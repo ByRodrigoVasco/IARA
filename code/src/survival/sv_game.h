@@ -231,6 +231,8 @@ typedef struct
     float pure_timer;      // Tempo até a Função Pura voltar; 0 = pronta para anular o próximo golpe
     float pure_flash;      // Aviso na tela logo depois que a Função Pura anula um golpe
     bool moving;           // Andando neste quadro
+    float down_time;       // Dupla: segundos que quem caiu ainda pode esperar o parceiro (veja SV_DUO_DOWN_TIME)
+    bool out;              // Dupla: o tempo de quem caiu acabou; continua caído e não pode mais ser levantado
     bool down;             // Dupla: caiu e espera o parceiro levantar (nunca acontece no solo)
     float revive;          // Dupla: segundos que o parceiro já passou ao lado para levantar este jogador
     SvPlayerStats stats;   // Números da partida, zerados no começo junto com o resto de sv_run

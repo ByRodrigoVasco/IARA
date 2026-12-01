@@ -122,6 +122,7 @@ Vector2 sv_duo_focus(void)
 
 static const char *fall_banner[SV_DUO_PLAYERS] = {"JOGADOR 1 CAIU", "JOGADOR 2 CAIU"};
 static const char *revive_banner[SV_DUO_PLAYERS] = {"JOGADOR 1 VOLTOU", "JOGADOR 2 VOLTOU"};
+static const char *out_banner[SV_DUO_PLAYERS] = {"JOGADOR 1 ESTÁ FORA", "JOGADOR 2 ESTÁ FORA"};
 
 void sv_duo_fall(int index)
 {
@@ -132,6 +133,8 @@ void sv_duo_fall(int index)
     p->stats.falls++;
     p->hp = 0.0f;
     p->revive = 0.0f;
+    p->down_time = SV_DUO_DOWN_TIME;
+    p->out = false;
     p->moving = false;
     p->walk_time = 0.0f;
     p->slow = p->root = p->invert = 0.0f;
@@ -157,6 +160,21 @@ float sv_duo_revive_progress(int index)
     return p->down ? Clamp(p->revive / SV_DUO_REVIVE_TIME, 0.0f, 1.0f) : 0.0f;
 }
 
+float sv_duo_down_left(int index)
+{
+    SvPlayer *p;
+
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return 0.0f;
+    p = sv_duo_player(index);
+    return (p->down && !p->out) ? Clamp(p->down_time / SV_DUO_DOWN_TIME, 0.0f, 1.0f) : 0.0f;
+}
+
+bool sv_duo_out(int index)
+{
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return false;
+    return sv_duo_player(index)->out;
+}
+
 static void update_revive(float dt)
 {
     for (int i = 0; i < SV_DUO_PLAYERS; i++)
@@ -164,11 +182,25 @@ static void update_revive(float dt)
         SvPlayer *fallen = sv_duo_player(i);
         SvPlayer *partner = sv_duo_player(1 - i);
 
-        if (!fallen->down) continue;
+        if (!fallen->down || fallen->out) continue;
 
         // O parceiro precisa estar de pé e ao lado. Se sair de perto, o progresso vai voltando
+        // e o relógio de quem caiu volta a correr (com o parceiro ao lado, ele fica parado)
         if (!partner->down && Vector2Distance(fallen->pos, partner->pos) < SV_DUO_REVIVE_RANGE) fallen->revive += dt;
-        else fallen->revive = fmaxf(0.0f, fallen->revive - dt * 0.5f);
+        else
+        {
+            fallen->revive = fmaxf(0.0f, fallen->revive - dt * 0.5f);
+            fallen->down_time -= dt;
+            if (fallen->down_time <= 0.0f)
+            {
+                fallen->down_time = 0.0f;
+                fallen->revive = 0.0f;
+                fallen->out = true;
+                sv_banner(out_banner[i], 2.5f);
+                sv_sfx(SND_morte);
+                continue;
+            }
+        }
 
         if (fallen->revive >= SV_DUO_REVIVE_TIME)
         {

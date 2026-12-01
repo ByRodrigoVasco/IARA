@@ -3323,6 +3323,7 @@ void sv_cheat_heal(void)
         SvPlayer *p = sv_duo_player(i);
 
         p->down = false;
+        p->out = false;
         p->revive = 0.0f;
         p->hp = p->max_hp;
     }
