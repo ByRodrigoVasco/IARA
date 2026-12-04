@@ -384,6 +384,14 @@ static void start_run(void)
     last_rank_order = 0;
     sv_ranking_cloud_new_run();
     sv_duo_mode = duo;
+    // Desfaz o sprite do easter egg da partida anterior
+    sv_load_player(sv_meta.character);
+    if (duo)
+    {
+        sv_use_player_slot(1);
+        sv_load_player(sv_meta.character2);
+        sv_use_player_slot(0);
+    }
     sv_game_start((unsigned)(GetTime() * 1000.0) | 1u);
     sv_time_scale = 1;
     screen = SCREEN_RUN;
@@ -871,10 +879,50 @@ static void render_shop(void)
 // Partida
 // -----------------------------------------------------------------------------
 
+// Easter egg: digitar "faltafatal" durante a partida troca a trilha e o sprite e dá +10% de velocidade, dano e XP
+#define EASTER_EGG_WORD "faltafatal"
+#define EASTER_EGG_SPRITE_FOLDER "LucasH"
+
+static void check_easter_egg(void)
+{
+    static char typed[sizeof(EASTER_EGG_WORD)] = "";
+    const size_t word_length = sizeof(EASTER_EGG_WORD) - 1;
+    int codepoint = GetCharPressed();
+
+    while (codepoint > 0)
+    {
+        size_t length = strlen(typed);
+
+        if (length == word_length)
+        {
+            memmove(typed, typed + 1, word_length - 1);
+            length--;
+        }
+        typed[length] = (char)((codepoint >= 'A' && codepoint <= 'Z') ? codepoint + ('a' - 'A') : (codepoint < 128 ? codepoint : '?'));
+        typed[length + 1] = '\0';
+
+        if (strcmp(typed, EASTER_EGG_WORD) == 0)
+        {
+            typed[0] = '\0';
+            if (sv_game_faltafatal())
+            {
+                sv_use_player_slot(sv_run.active);
+                sv_load_player_alt(EASTER_EGG_SPRITE_FOLDER);
+                sv_use_player_slot(0);
+                sv_banner("FALTA FATAL!", 2.5f);
+            }
+        }
+        codepoint = GetCharPressed();
+    }
+}
+
 static void render_run(void)
 {
     float dt = GetFrameTime();
     bool debug_pause = sv_debug_update();   // F2 abre o menu de cheats (só no modo debug) e a partida fica parada
+
+    if (sv_run.phase == SV_PLAYING) check_easter_egg();
+    sv_egg_update();
 
     if (sv_run.phase == SV_LEVELUP)
     {

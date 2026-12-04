@@ -1,4 +1,5 @@
 #include <math.h>
+#include <string.h>
 #include "raylib.h"
 #include "sv_audio.h"
 #include "assets_fs.h"
@@ -46,7 +47,7 @@ static const int sfx_voice_counts[SND_COUNT] = {
 static const char *music_names[MUS_COUNT] = {
     "musMenu", "musLoja", "musGameOver", "musVitoria",
     "musAto1", "musAto2", "musAto3", "musAto4", "musAto5",
-    "musImpressora", "musModelo", "musDiego", "musRene", "musIara", "musHoraExtra"};
+    "musImpressora", "musModelo", "musDiego", "musRene", "musIara", "musHoraExtra", "faltafatal"};
 
 static const char *ambient_names[SV_AMBIENT_COUNT] = {
     "ambEscritorio", "ambCopa", "ambReuniao", "ambDiretoria", "ambDataCenter", "ambTreino", "ambArquivo",
@@ -273,7 +274,8 @@ void sv_sfx(SvSound sound)
 
 static Music open_stream(const char *name)
 {
-    return asset_load_music(TextFormat("%s%s.ogg", SV_AUDIO_PATH, name));
+    // A faixa do easter egg é .wav; todas as outras são .ogg
+    return asset_load_music(TextFormat("%s%s.%s", SV_AUDIO_PATH, name, strcmp(name, "faltafatal") == 0 ? "wav" : "ogg"));
 }
 
 // Toca a faixa: a preparada, se for ela (sem ler o disco), ou abre do disco na hora
@@ -292,6 +294,9 @@ static void start_stream(Music *stream, bool *loaded, const char *name, float vo
 void sv_music_play(SvMusic music)
 {
     if (!audio_ready || music == music_id) return;
+
+    // Easter egg: as trilhas de ato e de chefe não tiram a faixa; menu, loja, derrota e vitória encerram o efeito
+    if (music_id == MUS_FALTAFATAL && music >= MUS_ATO1 && music <= MUS_HORAEXTRA) return;
 
     music_id = music;
     music_fade = 0.0f;
