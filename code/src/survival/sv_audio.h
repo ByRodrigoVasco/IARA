@@ -21,7 +21,7 @@ typedef enum { TIER_ALERTA, TIER_ATAQUE, TIER_EVENTO, TIER_UI, TIER_PODER, TIER_
     X(dano, TIER_ALERTA, 0.25f, 1) X(morte, TIER_ALERTA, 1.0f, 1) X(chefeSurge, TIER_ALERTA, 1.0f, 1) X(chefeMorre, TIER_ALERTA, 1.0f, 1) \
     X(diegoPorta, TIER_ALERTA, 0.5f, 1) X(impressoraJustaCausa, TIER_ALERTA, 0.5f, 1) X(reneDecisao, TIER_ALERTA, 0.5f, 1)                \
     X(reneEscudoCai, TIER_ALERTA, 0.5f, 1) X(iaraOnda, TIER_ALERTA, 0.5f, 1) X(iaraCanto, TIER_ALERTA, 0.5f, 1)                          \
-    X(iaraMentira, TIER_ALERTA, 0.5f, 1) X(horaExtra, TIER_ALERTA, 1.0f, 1) X(afogou, TIER_ALERTA, 1.0f, 1)                              \
+    X(iaraMentira, TIER_ALERTA, 0.5f, 1) X(horaExtra, TIER_ALERTA, 1.0f, 1) X(afogou, TIER_ALERTA, 1.0f, 1) X(alertaHacker, TIER_ALERTA, 1.0f, 1)                          \
     X(impressoraLeque, TIER_ATAQUE, 0.25f, 2) X(impressoraPapelada, TIER_ATAQUE, 0.25f, 2) X(modeloMarca, TIER_ATAQUE, 0.25f, 2)         \
     X(modeloExplode, TIER_ATAQUE, 0.25f, 2) X(modeloOlhar, TIER_ATAQUE, 0.25f, 2) X(modeloClones, TIER_ATAQUE, 0.25f, 2)                \
     X(diegoNegado, TIER_ATAQUE, 0.25f, 2) X(diegoGarras, TIER_ATAQUE, 0.25f, 2) X(diegoFantasmas, TIER_ATAQUE, 0.25f, 2)                \
@@ -54,6 +54,7 @@ typedef enum
     MUS_MENU, MUS_LOJA, MUS_GAMEOVER, MUS_VITORIA,
     MUS_ATO1, MUS_ATO2, MUS_ATO3, MUS_ATO4, MUS_ATO5,
     MUS_IMPRESSORA, MUS_MODELO, MUS_DIEGO, MUS_RENE, MUS_IARA, MUS_HORAEXTRA,
+    MUS_FALTAFATAL,   // Easter egg (faltafatal.wav): toma o lugar das trilhas de ato e de chefe até o fim da partida
     MUS_COUNT, MUS_NONE = -1
 } SvMusic;
 

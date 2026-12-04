@@ -373,6 +373,15 @@ static void recompute_stats(void)
         p->pure_every = c->pure_every;
     }
 
+    // Easter egg "faltafatal": +20% de velocidade, de dano e de XP e +40% de alcance de coleta
+    if (p->faltafatal)
+    {
+        p->speed_mult *= 1.20f;
+        p->dmg_mult *= 1.20f;
+        p->xp_mult *= 1.20f;
+        p->magnet_range *= 1.40f;
+    }
+
     if (old_max > 0.0f) p->hp += p->max_hp - old_max;
     if (p->hp > p->max_hp) p->hp = p->max_hp;
 }
@@ -2706,6 +2715,37 @@ static void check_level_up_duo(void)
         sv_sfx(SND_subirNivel);
         return;
     }
+}
+
+bool sv_game_faltafatal(void)
+{
+    if (sv_run.player.faltafatal) return false;
+
+    sv_run.player.faltafatal = true;
+    sv_run.egg_start = GetTime();
+    sv_run.egg_sound_played = false;
+    recompute_stats();
+    sv_music_play(MUS_FALTAFATAL);
+    sv_sfx(SND_conquista);
+    return true;
+}
+
+void sv_egg_update(void)
+{
+    if (sv_run.egg_start <= 0.0 || sv_run.egg_sound_played) return;
+    if (GetTime() - sv_run.egg_start < SV_EGG_BANNER_SECONDS) return;
+
+    sv_run.egg_sound_played = true;
+    sv_sfx(SND_alertaHacker);
+}
+
+float sv_egg_alert_time(void)
+{
+    float t;
+
+    if (sv_run.egg_start <= 0.0) return -1.0f;
+    t = (float)(GetTime() - sv_run.egg_start) - SV_EGG_BANNER_SECONDS;
+    return (t >= 0.0f && t < SV_EGG_ALERT_SECONDS) ? t : -1.0f;
 }
 
 void sv_game_choose(int index)
