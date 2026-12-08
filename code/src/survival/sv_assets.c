@@ -95,11 +95,6 @@ float sv_load_sprites_step(void)
     return (float)sprites_next / (float)SPR_COUNT;
 }
 
-void sv_load_sprites(void)
-{
-    while (sv_load_sprites_step() < 1.0f) { }
-}
-
 void sv_unload_sprites(void)
 {
     int count = sprites_loaded ? SPR_COUNT : sprites_next;
