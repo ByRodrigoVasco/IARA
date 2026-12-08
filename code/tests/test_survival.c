@@ -1741,6 +1741,29 @@ static void test_correcoes_do_bug_tracker(void)
     sv_debug_mode = false;
 }
 
+static void test_faltafatal(void)
+{
+    printf("\nEaster egg faltafatal\n");
+
+    sv_duo_mode = true;
+    sv_game_start(7u);
+    float dano_1 = sv_duo_player(0)->dmg_mult, dano_2 = sv_duo_player(1)->dmg_mult;
+
+    check("SV-190", "na dupla, o easter egg dá o bônus aos dois, e o jogador em cena continua o mesmo",
+          sv_game_faltafatal() && sv_duo_player(0)->dmg_mult > dano_1 && sv_duo_player(1)->dmg_mult > dano_2 && sv_run.active == 0);
+    check("SV-191", "digitar de novo na mesma partida não soma outro bônus", !sv_game_faltafatal());
+
+    // Sem chamar sv_egg_update (jogo pausado) o alerta não anda
+    sv_egg_update(SV_EGG_BANNER_SECONDS - 0.5f);
+    bool antes = sv_egg_alert_time() < 0.0f;
+    sv_egg_update(1.0f);
+    check("SV-192", "o alerta conta só o tempo de tela da partida", antes && sv_egg_alert_time() >= 0.0f);
+
+    sv_duo_mode = false;
+    sv_game_start(7u);
+    check("SV-193", "a partida seguinte começa sem o easter egg", !sv_run.egg_on && !sv_run.player.faltafatal);
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -1762,6 +1785,7 @@ int main(void)
     test_hora_extra();
     test_correcoes_do_bug_tracker();
     test_poderes_por_personagem();
+    test_faltafatal();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

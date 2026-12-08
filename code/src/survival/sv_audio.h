@@ -54,7 +54,7 @@ typedef enum
     MUS_MENU, MUS_LOJA, MUS_GAMEOVER, MUS_VITORIA,
     MUS_ATO1, MUS_ATO2, MUS_ATO3, MUS_ATO4, MUS_ATO5,
     MUS_IMPRESSORA, MUS_MODELO, MUS_DIEGO, MUS_RENE, MUS_IARA, MUS_HORAEXTRA,
-    MUS_FALTAFATAL,   // Easter egg (faltafatal.wav): toma o lugar das trilhas de ato e de chefe até o fim da partida
+    MUS_FALTAFATAL,   // Easter egg (faltafatal.ogg): toma o lugar das trilhas de ato e de chefe até o fim da partida
     MUS_COUNT, MUS_NONE = -1
 } SvMusic;
 

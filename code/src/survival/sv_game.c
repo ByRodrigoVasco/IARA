@@ -2719,21 +2719,30 @@ static void check_level_up_duo(void)
 
 bool sv_game_faltafatal(void)
 {
-    if (sv_run.player.faltafatal) return false;
+    int was = sv_run.active;
 
-    sv_run.player.faltafatal = true;
-    sv_run.egg_start = GetTime();
+    if (sv_run.egg_on) return false;
+
+    sv_run.egg_on = true;
+    sv_run.egg_time = 0.0f;
     sv_run.egg_sound_played = false;
-    recompute_stats();
+    for (int i = 0; i < sv_duo_count(); i++)
+    {
+        sv_duo_use(i);
+        sv_run.player.faltafatal = true;
+        recompute_stats();
+    }
+    sv_duo_use(was);
     sv_music_play(MUS_FALTAFATAL);
     sv_sfx(SND_conquista);
     return true;
 }
 
-void sv_egg_update(void)
+void sv_egg_update(float dt)
 {
-    if (sv_run.egg_start <= 0.0 || sv_run.egg_sound_played) return;
-    if (GetTime() - sv_run.egg_start < SV_EGG_BANNER_SECONDS) return;
+    if (!sv_run.egg_on) return;
+    sv_run.egg_time += dt;
+    if (sv_run.egg_sound_played || sv_run.egg_time < SV_EGG_BANNER_SECONDS) return;
 
     sv_run.egg_sound_played = true;
     sv_sfx(SND_alertaHacker);
@@ -2743,8 +2752,8 @@ float sv_egg_alert_time(void)
 {
     float t;
 
-    if (sv_run.egg_start <= 0.0) return -1.0f;
-    t = (float)(GetTime() - sv_run.egg_start) - SV_EGG_BANNER_SECONDS;
+    if (!sv_run.egg_on) return -1.0f;
+    t = sv_run.egg_time - SV_EGG_BANNER_SECONDS;
     return (t >= 0.0f && t < SV_EGG_ALERT_SECONDS) ? t : -1.0f;
 }
 

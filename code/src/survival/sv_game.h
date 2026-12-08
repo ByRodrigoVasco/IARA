@@ -290,7 +290,8 @@ typedef struct
     int enemy_count;
     float banner;          // Aviso grande na tela (novo ato, chefe)
     const char *banner_text;
-    double egg_start;      // Easter egg: GetTime() de quando foi digitado (0 = não ativo). O alerta segue o relógio real, igual ao som
+    bool egg_on;           // Easter egg ativo nesta partida
+    float egg_time;        // Segundos de tela da partida desde a ativação: para junto com a pausa
     bool egg_sound_played;
     float shake;
     bool overtime;
@@ -393,11 +394,11 @@ void sv_game_choose(int index);
 #define SV_EGG_BEEP_PERIOD 0.5f      // O áudio tem um beep a cada 0,5 s...
 #define SV_EGG_BEEP_ON 0.3f          // ...e cada beep soa por 0,3 s
 
-/** @brief Easter egg "faltafatal": o jogador em cena ganha +20% de velocidade, dano e XP, +40% de alcance de coleta e a trilha muda. Devolve false se já estava ativo. */
+/** @brief Easter egg "faltafatal": cada jogador da partida ganha +20% de velocidade, dano e XP, +40% de alcance de coleta e a trilha muda. Devolve false se já estava ativo. */
 bool sv_game_faltafatal(void);
 
-/** @brief Easter egg: chamar uma vez por quadro (mesmo parado). Toca o alertaHacker.wav quando o alerta começa. */
-void sv_egg_update(void);
+/** @brief Easter egg: chamar a cada quadro da tela da partida (não na pausa). Toca o alertaHacker.wav quando o alerta começa. */
+void sv_egg_update(float dt);
 
 /** @brief Easter egg: segundos desde o início do alerta, ou -1 se o alerta não está na tela. */
 float sv_egg_alert_time(void);

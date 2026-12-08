@@ -1224,7 +1224,7 @@ static void draw_hud(Camera2D camera)
         sv_text_centered(sv_run.banner_text, w / 2.0f, h * 0.28f, 90.0f * ui, (Color){230, 40, 50, (unsigned char)(255 * alpha)});
     }
 
-    // Easter egg: logo depois do "FALTA FATAL!", o alerta pisca por 2 segundos
+    // Easter egg: logo depois do "FALTA FATAL!", o alerta pisca enquanto o áudio toca (SV_EGG_ALERT_SECONDS)
     float egg_t = sv_egg_alert_time();
 
     // Acende junto com cada beep do áudio: 0,3 s ligado a cada 0,5 s

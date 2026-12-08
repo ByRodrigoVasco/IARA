@@ -1,5 +1,4 @@
 #include <math.h>
-#include <string.h>
 #include "raylib.h"
 #include "sv_audio.h"
 #include "assets_fs.h"
@@ -274,8 +273,7 @@ void sv_sfx(SvSound sound)
 
 static Music open_stream(const char *name)
 {
-    // A faixa do easter egg é .wav; todas as outras são .ogg
-    return asset_load_music(TextFormat("%s%s.%s", SV_AUDIO_PATH, name, strcmp(name, "faltafatal") == 0 ? "wav" : "ogg"));
+    return asset_load_music(TextFormat("%s%s.ogg", SV_AUDIO_PATH, name));
 }
 
 // Toca a faixa: a preparada, se for ela (sem ler o disco), ou abre do disco na hora
