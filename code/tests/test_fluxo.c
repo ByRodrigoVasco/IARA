@@ -2385,8 +2385,10 @@ static void testar_ajustes_do_modo_historia(void)
            calado_no_comeco && avisa_ao_errar && avisa_ao_demorar && sem_dono_sem_aviso);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    bool so_sobrevivencia = argc > 1 && strcmp(argv[1], "sobrevivencia") == 0;
+
     SetTraceLogLevel(LOG_WARNING);
 
     abrir_janela_de_teste(LARGURA_JANELA, ALTURA_JANELA, "IARA - testes de fluxo");
@@ -2407,6 +2409,20 @@ int main(void)
     initialize_fonts();
     initialize_menu_variables();
     preparar_saves_de_teste();
+
+    if (so_sobrevivencia)
+    {
+        testar_abertura();        /* o jogo precisa estar no menu */
+        testar_sobrevivencia();
+        testar_textos_do_sobrevivencia();
+
+        printf("\n Bloco 3 (so Sobrevivencia): %d de %d casos aprovados\n\n", casos_ok, total_casos);
+        limpar_saves_de_teste();
+        save_slots_set_root(NULL);
+        unload_fonts();
+        CloseWindow();
+        return (casos_ok == total_casos) ? 0 : 1;
+    }
 
     testar_estado_inicial();
     testar_abertura();
