@@ -154,6 +154,13 @@ Arquivo: `survival.c`, função `render_over()`.
 
 Pronto quando: as telas de derrota e vitória, no solo e na dupla, ficam iguais ao mockup "Relatório", com os números reais da partida.
 
+**Andamento (09/12):** o relatório já está no jogo com os dados que existem hoje. A coluna da direita mostra os poderes e as passivas, cada um com o seu nível. Na dupla, as abas J1 e J2 mostram os números de cada jogador e trocam com Q/E ou com um clique. Ficam para depois da etapa 4, quando o passo 0 do rebalanceamento estiver na `develop`:
+
+- as colunas Dano, Tempo e DPS da tabela por poder;
+- a linha "Demitido por".
+
+Os pontos já saem de `sv_ranking_score()`, a mesma conta do ranking.
+
 ### Etapa 6: vitória e hora extra
 
 Arquivo: `survival.c`, função `render_victory()`.
@@ -162,6 +169,8 @@ Arquivo: `survival.c`, função `render_victory()`.
 - Com o rebalanceamento (passo 1), vencer é derrotar a IARA e o "tudo em dobro" sai. O texto da vitória não fala em dobro: a Hora Extra é a próxima volta pelos chefes, mais forte a cada ciclo.
 - Ela ganha o mesmo visual do relatório: título verde e o resumo da partida até a queda da IARA.
 - Quem encerra vai para o relatório (etapa 5). Quem continua volta para a partida, e o relatório final aparece só quando a hora extra acabar.
+
+**Andamento (09/12):** a vitória ganhou o resumo do relatório: Sobreviveu, Nível, Inimigos e Chefes, lado a lado. O texto do "dobro" continua porque ainda é a regra do jogo na `develop` e sai junto com o passo 1 do rebalanceamento.
 
 ### Etapa 7: testes e documentação
 
@@ -205,7 +214,7 @@ A branch `feature/rebalanceamento-sobrevivencia` segue `docs/fds/plano-rebalance
 2. `feat: HUD da dupla com barra de XP dividida` (etapa 2)
 3. `feat: ficha do funcionário na tela de novo nível` (etapa 3)
 4. `feat: guarda dano por poder e quem derrubou o jogador` (etapa 4, com os testes)
-5. `feat: relatório do expediente no fim da partida` (etapas 5 e 6)
+5. `feat: relatório do expediente no fim da partida` (etapas 5 e 6, sem os dados da etapa 4)
 6. `docs: manual e bug tracker com a nova interface` (etapa 7)
 
 O PR vai de `feature/interface-sobrevivencia` para a `develop`.
