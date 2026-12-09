@@ -133,6 +133,14 @@ int   killed_by_streak;         // Golpes seguidos do mesmo autor antes da queda
 
 Pronto quando: os testes novos da etapa 7 passam.
 
+**Andamento (09/12):** feita sem esperar o passo 0, que segue no PR #153.
+
+- **Dano por poder:** `SvPlayerStats` guarda `weapon_damage[W_COUNT]`, `other_damage` (Espinhos e o resto) e `weapon_since[W_COUNT]`. Tiros e áreas levam o poder que os criou (campo `weapon`), e `sv_credit_damage()` soma no jogador em cena e no poder atual.
+- **Quem demitiu:** quem machuca o jogador chama `sv_hit_cause(SV_HIT_ENEMY ou SV_HIT_BOSS, id)` antes do golpe. O golpe que zera a vida grava `killed_by_kind` e `killed_by_id`.
+- **Fusão com o rebalanceamento:** quando o PR #153 entrar, cada `sv_hit_cause` fica ao lado do `sv_medicao_causa` do mesmo ponto. Dá para trocar os dois por uma chamada só, sem mudar o relatório.
+- **Sequência de golpes:** a contagem de golpes seguidos ("no Nº golpe seguido") ficou de fora; o relatório mostra só quem demitiu.
+- **Testes:** SVI-10 a SVI-15.
+
 ### Etapa 5: Relatório do expediente
 
 Arquivo: `survival.c`, função `render_over()`.
@@ -154,12 +162,7 @@ Arquivo: `survival.c`, função `render_over()`.
 
 Pronto quando: as telas de derrota e vitória, no solo e na dupla, ficam iguais ao mockup "Relatório", com os números reais da partida.
 
-**Andamento (09/12):** o relatório já está no jogo com os dados que existem hoje. A coluna da direita mostra os poderes e as passivas, cada um com o seu nível. Na dupla, as abas J1 e J2 mostram os números de cada jogador e trocam com Q/E ou com um clique. Ficam para depois da etapa 4, quando o passo 0 do rebalanceamento estiver na `develop`:
-
-- as colunas Dano, Tempo e DPS da tabela por poder;
-- a linha "Demitido por".
-
-Os pontos já saem de `sv_ranking_score()`, a mesma conta do ranking.
+**Andamento (09/12):** pronto. A tabela por poder mostra Poder, Nv., Dano, Tempo e DPS, do maior dano para o menor, com o maior dano e o maior DPS em dourado e a linha "Outros" embaixo. "Demitido por" aparece na derrota (na dupla, um nome para cada jogador). Os pontos saem de `sv_ranking_score()`, a mesma conta do ranking.
 
 ### Etapa 6: vitória e hora extra
 
@@ -185,6 +188,8 @@ Arquivo: `survival.c`, função `render_victory()`.
 - **Rodar só o modo alterado:** `tools/tests/run_tests.ps1 -Modo sobrevivencia`.
 - **Teste à mão no monitor ARZOPA:** alteração local em `janela_de_teste.h` e `main.c`, nunca comitada.
 - **Documentos:** atualizar `docs/fds/testes/bugs.md` com o que aparecer, atualizar o manual do modo e regenerar o Artifact-manual.
+
+**Andamento (09/12):** os testes estão em `test_survival.c` (SVI-01 a SVI-15), e nenhum bug novo apareceu para o `bugs.md`. O texto da nova interface (tela da partida, ficha e relatório) já está no gerador do manual. O Artifact **não** foi republicado porque o gerador parou nos 14 poderes da época e a `develop` tem 17, além de passivas novas. Pô-lo em dia é um trabalho à parte.
 
 ## Compatibilidade com o rebalanceamento
 
@@ -214,7 +219,7 @@ A branch `feature/rebalanceamento-sobrevivencia` segue `docs/fds/plano-rebalance
 2. `feat: HUD da dupla com barra de XP dividida` (etapa 2)
 3. `feat: ficha do funcionário na tela de novo nível` (etapa 3)
 4. `feat: guarda dano por poder e quem derrubou o jogador` (etapa 4, com os testes)
-5. `feat: relatório do expediente no fim da partida` (etapas 5 e 6, sem os dados da etapa 4)
+5. `feat: relatório do expediente no fim da partida` (etapas 5 e 6)
 6. `docs: manual e bug tracker com a nova interface` (etapa 7)
 
 O PR vai de `feature/interface-sobrevivencia` para a `develop`.
