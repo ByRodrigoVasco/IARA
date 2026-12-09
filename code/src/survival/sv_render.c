@@ -1231,65 +1231,6 @@ static void draw_player_hp(Camera2D camera, const SvPlayer *p)
     DrawRectangle((int)x, (int)top.y, (int)(width * fraction), (int)height, p->hurt_flash > 0.0f ? WHITE : COLOR_HP);
 }
 
-// Dupla: vida, XP, nível e poderes de um jogador, no lado esquerdo (jogador 1) ou direito (jogador 2)
-static void draw_duo_panel(int index)
-{
-    SvPlayer *p = sv_duo_player(index);
-    bool right = index == 1;
-    float ui = sv_ui();
-    float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
-    float pad = 18.0f * ui;
-    float bar_w = 300.0f * ui;
-    float x = right ? w - pad - bar_w : pad;
-    float icon = 24.0f * 2.0f * ui;
-    char text[96];
-
-    snprintf(text, sizeof(text), "J%d", index + 1);
-    sv_text(text, right ? x - 46.0f * ui : x + bar_w + 12.0f * ui, pad - 6.0f * ui, 34.0f * ui, duo_colors[index]);
-
-    draw_bar(x, pad, bar_w, 20.0f * ui, p->down ? 0.0f : p->hp / p->max_hp, COLOR_HP);
-    if (p->out) snprintf(text, sizeof(text), "FORA");
-    else if (p->down) snprintf(text, sizeof(text), "CAIU (%d s)", (int)ceilf(p->down_time));
-    else snprintf(text, sizeof(text), "%d / %d", (int)ceilf(p->hp > 0 ? p->hp : 0), (int)p->max_hp);
-    sv_text(text, x + 8.0f * ui, pad - 2.0f * ui, 22.0f * ui, WHITE);
-
-    draw_bar(x, pad + 30.0f * ui, bar_w, 12.0f * ui, p->xp / (float)p->xp_needed, COLOR_XP);
-    snprintf(text, sizeof(text), "NÍVEL %d", p->level);
-    sv_text(text, right ? x + bar_w - sv_text_width(text, 24.0f * ui) : x, pad + 46.0f * ui, 24.0f * ui, COLOR_XP);
-
-    // Poderes embaixo: o jogador 1 a partir da esquerda, o jogador 2 a partir da direita, acima do botão de tempo
-    {
-        float y = h - pad - icon - (right ? 54.0f * ui : 0.0f);
-        float step = icon + 8.0f * ui;
-        float small = icon * 0.75f;
-
-        x = right ? w - pad - icon : pad;
-        for (int i = 0; i < p->weapon_count; i++)
-        {
-            SvWeapon *wp = &p->weapons[i];
-
-            DrawRectangle((int)x - 2, (int)y - 2, (int)icon + 4, (int)icon + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_weapon_icon(wp->id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 2.0f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", wp->level);
-            sv_text(text, x + icon - 14.0f * ui, y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});
-            x += right ? -step : step;
-        }
-
-        x = right ? w - pad - small : pad;
-        y -= icon + 10.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
-        {
-            SvPassive *ps = &p->passives[i];
-
-            DrawRectangle((int)x - 2, (int)y - 2, (int)small + 4, (int)small + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){x + small / 2.0f, y + small / 2.0f}, 1.5f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, x + small - 12.0f * ui, y + small - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
-            x += right ? -(small + 8.0f * ui) : small + 8.0f * ui;
-        }
-    }
-}
-
 // Dupla: o tempo de quem caiu, grande, no meio da parte de baixo da tela (acima do Banco de Horas).
 // A barra sobre quem caiu some quando ele sai da tela ou no meio da confusão; esta não sai do lugar.
 // Não depende só da cor: o texto diz quem caiu, o que fazer e quantos segundos faltam. No fim, a
@@ -1337,15 +1278,25 @@ static void draw_hud(Camera2D camera)
     float ui = sv_ui();
     float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
     float pad = 18.0f * ui;
-    float font = 30.0f * ui;
     int seconds = (int)sv_run.time;
     char text[96];
 
-    // Vida e XP (na dupla, um painel para cada jogador)
+    // Vida e XP. Na dupla a barra de XP se divide no meio: o J1 enche da esquerda, o J2 da direita,
+    // cada um com o seu nível, porque cada jogador sobe de nível separado. Quem caiu não mostra vida:
+    // o anel de levantar já fica em volta dele.
     if (sv_run.duo)
     {
-        draw_duo_panel(0);
-        draw_duo_panel(1);
+        float half = w / 2.0f;
+        float gap = 2.0f * ui;
+
+        for (int k = 0; k < SV_DUO_PLAYERS; k++)
+        {
+            SvPlayer *q = sv_duo_player(k);
+
+            snprintf(text, sizeof(text), k == 0 ? "J1 · NÍVEL %d" : "NÍVEL %d · J2", q->level);
+            draw_top_xp_bar(k == 0 ? 0.0f : half + gap, half - gap, q->xp / (float)q->xp_needed, k == 1, duo_colors[k], text, k == 1);
+            if (!q->down) draw_player_hp(camera, q);
+        }
         draw_down_timer();
     }
     else
@@ -1356,9 +1307,9 @@ static void draw_hud(Camera2D camera)
         draw_player_hp(camera, p);
     }
 
-    // Tempo e ato (no solo, logo abaixo da barra de XP)
+    // Tempo e ato, no centro, logo abaixo da barra de XP
     {
-        float top = sv_run.duo ? pad : HUD_ROW_Y * ui;
+        float top = HUD_ROW_Y * ui;
 
         float remaining = SV_RUN_SECONDS - sv_run.time;
 
@@ -1382,26 +1333,33 @@ static void draw_hud(Camera2D camera)
         sv_text_centered(text, button.x + button.width / 2.0f, button.y + (button.height - SPEED_BUTTON_TEXT_SIZE * ui) / 2.0f - 2.0f * ui, SPEED_BUTTON_TEXT_SIZE * ui, WHITE);
     }
 
-    // Banco de Horas e abates (na dupla o alto à direita é do jogador 2, então eles descem para o centro, embaixo)
+    // Poderes e contadores, na linha abaixo da barra de XP.
+    // Solo: poderes à esquerda e contadores à direita.
+    // Dupla: os poderes do J1 à esquerda e os do J2 espelhados à direita, e cada um com o seu
+    // Banco de Horas e abates logo ao lado dos próprios poderes, virado para o centro.
     if (sv_run.duo)
     {
-        snprintf(text, sizeof(text), "BANCO DE HORAS %d    ABATES %d", sv_run.coins, sv_run.kills);
-        sv_text_centered(text, w / 2.0f, h - pad - font, font * 0.8f, (Color){255, 214, 80, 255});
+        SvPlayer *j1 = sv_duo_player(0), *j2 = sv_duo_player(1);
+        float powers = (SV_MAX_WEAPONS * (HUD_SLOT + HUD_SLOT_GAP) - HUD_SLOT_GAP) * ui;
+        float space = 24.0f * ui;
+
+        draw_power_slots(j1, pad, HUD_ROW_Y * ui, false);
+        draw_power_slots(j2, w - pad, HUD_ROW_Y * ui, true);
+        draw_counters(j1->stats.coins, j1->stats.kills, pad + powers + space, 0.0f, HUD_ROW_Y * ui);
+        draw_counters(j2->stats.coins, j2->stats.kills, -1.0f, w - pad - powers - space, HUD_ROW_Y * ui);
     }
     else
     {
-        // Solo: poderes à esquerda e contadores à direita, na linha abaixo da barra de XP
         draw_power_slots(p, pad, HUD_ROW_Y * ui, false);
         draw_counters(sv_run.coins, sv_run.kills, -1.0f, w - pad, HUD_ROW_Y * ui);
     }
 
-    // Barra do chefe: logo abaixo do ato, no centro, sem encostar em nada do HUD
-    // (no solo o ato termina em 106; na dupla, em 78)
+    // Barra do chefe: logo abaixo do ato (que termina em 106), no centro, sem encostar em nada do HUD
     if (sv_run.boss.active)
     {
         SvBoss *b = &sv_run.boss;
         float bar_w = fminf(w * 0.5f, 900.0f * ui);
-        float top = (sv_run.duo ? 92.0f : 118.0f) * ui;
+        float top = 118.0f * ui;
 
         sv_text_centered(sv_boss_name(b->id), w / 2.0f, top, 28.0f * ui, (Color){255, 120, 110, 255});
         draw_bar(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});

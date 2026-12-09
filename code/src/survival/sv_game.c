@@ -2375,9 +2375,14 @@ static void update_gems(float dt)
                 break;
             }
             case 1:
-                sv_run.coins += sv_run.endless ? (int)SV_OVERTIME_MULT : 1;
+            {
+                int amount = sv_run.endless ? (int)SV_OVERTIME_MULT : 1;
+
+                sv_run.coins += amount;
+                p->stats.coins += amount;   // Dupla: p é quem pegou a moeda (sv_duo_use acima)
                 sv_sfx(SND_coletaMoeda);
                 break;
+            }
             case 2:
                 p->hp += g->value;
                 if (p->hp > p->max_hp) p->hp = p->max_hp;
@@ -2829,6 +2834,7 @@ void sv_game_choose(int index)
     }
     default:
         sv_run.coins += 15;
+        p->stats.coins += 15;   // Dupla: p é quem escolheu a carta
         sv_sfx(SND_coletaMoeda);
         break;
     }
