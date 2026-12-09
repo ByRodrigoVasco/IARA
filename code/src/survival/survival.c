@@ -1163,6 +1163,28 @@ static void draw_report_summary(float x, float y, float width, bool won)
     snprintf(text, sizeof(text), "Pontos: abate %d · segundo %d · chefe %d · vitória %d%s", SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS,
              sv_run.time > SV_RUN_SECONDS ? " · hora extra em dobro" : "");
     sv_text(text, x, y, report_fit(text, 21.0f * ui, width), (Color){160, 150, 165, 255});
+    y += 36.0f * ui;
+
+    // Quem demitiu: na dupla, o último golpe de cada um que caiu
+    if (!won)
+    {
+        char who[160] = "";
+
+        for (int k = 0; k < sv_duo_count(); k++)
+        {
+            const char *name = sv_killer_name(&sv_duo_player(k)->stats);
+            size_t used = strlen(who);
+
+            if (!name) continue;
+            if (sv_run.duo) snprintf(who + used, sizeof(who) - used, "%sJ%d: %s", used ? "   " : "", k + 1, name);
+            else snprintf(who + used, sizeof(who) - used, "%s", name);
+        }
+        if (who[0])
+        {
+            snprintf(text, sizeof(text), "Demitido por %s", who);
+            sv_text(text, x, y, report_fit(text, 30.0f * ui, width), (Color){255, 120, 110, 255});
+        }
+    }
     y += 44.0f * ui;
 
     // Banco de Horas
@@ -1181,40 +1203,94 @@ static void draw_report_summary(float x, float y, float width, bool won)
     }
 }
 
-// Poderes e passivos de um jogador, com o nível de cada um
+// Tabela por poder: nível, dano, tempo com o poder e DPS, do maior dano para o menor. O maior dano
+// e o maior DPS ficam em dourado. Embaixo, "Outros" (Espinhos e o resto) e a linha das passivas.
 static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
 {
+    static const char *heads[5] = {"PODER", "NV.", "DANO", "TEMPO", "DPS"};
     float ui = sv_ui();
-    float icon = 40.0f * ui;
-    float row = 48.0f * ui;
+    float icon = 36.0f * ui;
+    float row = 44.0f * ui;
+    float head = 21.0f * ui, size = 26.0f * ui;
+    // Bordas direitas das colunas numéricas
+    float right[5] = {0.0f, x + width * 0.50f, x + width * 0.68f, x + width * 0.84f, x + width};
+    const SvPlayerStats *st = &p->stats;
+    int order[SV_MAX_WEAPONS];
+    float dps[SV_MAX_WEAPONS];
+    float best_damage = 0.0f, best_dps = 0.0f;
     char text[32];
 
-    sv_text("PODER", x, y, 21.0f * ui, (Color){160, 150, 165, 255});
-    sv_text("NV.", x + width - sv_text_width("NV.", 21.0f * ui), y, 21.0f * ui, (Color){160, 150, 165, 255});
+    for (int i = 0; i < 5; i++)
+    {
+        float hx = i == 0 ? x : right[i] - sv_text_width(heads[i], head);
+
+        sv_text(heads[i], hx, y, head, (Color){160, 150, 165, 255});
+    }
     y += 30.0f * ui;
     DrawRectangle((int)x, (int)y, (int)width, (int)(2.0f * ui + 0.5f), (Color){110, 70, 90, 255});
     y += 10.0f * ui;
 
     for (int i = 0; i < p->weapon_count; i++)
     {
-        const SvWeapon *wp = &p->weapons[i];
+        int id = p->weapons[i].id;
+        float held = fmaxf(sv_run.time - st->weapon_since[id], 1.0f);
+
+        order[i] = i;
+        dps[i] = st->weapon_damage[id] / held;
+        if (st->weapon_damage[id] > best_damage) best_damage = st->weapon_damage[id];
+        if (dps[i] > best_dps) best_dps = dps[i];
+    }
+    // Do maior dano para o menor (são no máximo SV_MAX_WEAPONS linhas)
+    for (int i = 1; i < p->weapon_count; i++)
+    {
+        for (int j = i; j > 0 && st->weapon_damage[p->weapons[order[j]].id] > st->weapon_damage[p->weapons[order[j - 1]].id]; j--)
+        {
+            int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t;
+        }
+    }
+
+    for (int r = 0; r < p->weapon_count; r++)
+    {
+        const SvWeapon *wp = &p->weapons[order[r]];
+        float damage = st->weapon_damage[wp->id];
+        float held = fmaxf(sv_run.time - st->weapon_since[wp->id], 0.0f);
+        Color gold = (Color){255, 214, 80, 255};
+        float ty = y + (icon - size) / 2.0f;
 
         DrawRectangle((int)x, (int)y, (int)icon, (int)icon, (Color){0, 0, 0, 185});
-        sv_draw(sv_weapon_icon(wp->id), 0, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 1.5f * ui, 0.0f, false, WHITE);
-        sv_text(sv_weapon_name(wp->id), x + icon + 16.0f * ui, y + 6.0f * ui, 28.0f * ui, WHITE);
+        sv_draw(sv_weapon_icon(wp->id), 0, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 1.4f * ui, 0.0f, false, WHITE);
+        sv_text(sv_weapon_name(wp->id), x + icon + 14.0f * ui, ty, fminf(size, report_fit(sv_weapon_name(wp->id), size, right[1] - x - icon - 70.0f * ui)), WHITE);
+
         snprintf(text, sizeof(text), "%d", wp->level);
-        sv_text(text, x + width - sv_text_width(text, 28.0f * ui), y + 6.0f * ui, 28.0f * ui, (Color){255, 220, 120, 255});
+        sv_text(text, right[1] - sv_text_width(text, size), ty, size, (Color){255, 220, 120, 255});
+        format_thousands(text, sizeof(text), (int)(damage + 0.5f));
+        sv_text(text, right[2] - sv_text_width(text, size), ty, size, damage > 0.0f && damage >= best_damage ? gold : WHITE);
+        snprintf(text, sizeof(text), "%d:%02d", (int)held / 60, (int)held % 60);
+        sv_text(text, right[3] - sv_text_width(text, size), ty, size, (Color){220, 205, 215, 255});
+        format_thousands(text, sizeof(text), (int)(dps[order[r]] + 0.5f));
+        sv_text(text, right[4] - sv_text_width(text, size), ty, size, dps[order[r]] > 0.0f && dps[order[r]] >= best_dps ? gold : WHITE);
         y += row;
     }
 
+    if (st->other_damage >= 0.5f)
+    {
+        float ty = y + (icon - size) / 2.0f;
+
+        sv_text("Outros (Espinhos e afins)", x + icon + 14.0f * ui, ty, size * 0.9f, (Color){160, 150, 165, 255});
+        format_thousands(text, sizeof(text), (int)(st->other_damage + 0.5f));
+        sv_text(text, right[2] - sv_text_width(text, size), ty, size, (Color){160, 150, 165, 255});
+        y += row;
+    }
+    sv_text("DPS: dano dividido pelo tempo com o poder.", x, y + 4.0f * ui, 20.0f * ui, (Color){140, 130, 145, 255});
+    y += 34.0f * ui;
+
     if (p->passive_count > 0)
     {
-        float small = 34.0f * ui;
+        float small = 32.0f * ui;
         float px = x;
 
-        y += 8.0f * ui;
-        sv_text("PASSIVOS", x, y, 21.0f * ui, (Color){160, 150, 165, 255});
-        y += 30.0f * ui;
+        sv_text("PASSIVAS", x, y, head, (Color){160, 150, 165, 255});
+        y += 28.0f * ui;
         for (int i = 0; i < p->passive_count; i++)
         {
             const SvPassive *ps = &p->passives[i];
@@ -1222,7 +1298,7 @@ static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
             DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
             sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
             snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, px + small + 6.0f * ui, y + 4.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
+            sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
             px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
         }
     }
