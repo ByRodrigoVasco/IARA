@@ -1,0 +1,412 @@
+# Plano de rebalanceamento do Modo Sobrevivência
+
+Status: **em discussão**. Vamos fechar parte por parte antes de implementar.
+
+| Parte | Assunto | Status |
+|---|---|---|
+| 1 | Chefes: mecânica acima do dano | Fechada (Renê e IARA pendentes) |
+| 2 | Inimigos: papel, spawn por ato, Eco, Auditor e inteligência | Fechada |
+| 3 | Atos por chefe e Hora Extra | Fechada |
+| 4 | Ranking | Fechada |
+| 5 | Ordem de implementação | Em discussão |
+| 6 | Site do ranking e `/iara-admin` | Depois do jogo |
+| 7 | Curva de dificuldade e o roguelike | Fechada |
+
+> **IMPORTANTE, antes de começar a desenvolver:** o Renê e a IARA vão passar por um rework. A mecânica, a janela e a fúria dos dois estão **pendentes** e precisam ser decididas antes de implementar a Parte 1 desses chefes (decidido em 09/12/2026).
+
+## Diagnóstico
+
+Teste de referência: save **Vasco**, jogado do zero e evoluindo normalmente. O começo está bom e até o 3º chefe a dificuldade está certa. Depois do 3º chefe, tudo fica fácil.
+
+- **Chefes são esponjas de vida.** Os golpes têm aviso e dá para desviar, mas o chefe morre só por dano (`boss_hp_table` em `sv_rules.c`: 770, 1.980, 3.520, 7.700 e 15.400). Depois do 3º chefe a build já resolve, e nada no chefe pede jogar melhor. Só o Renê tem algo parecido com mecânica: os escudos liberam os golpes dele.
+- **Eco** (`sv_game.c`, comportamento `EN_ECO`): puxa o jogador sem parar a 32 px/s quando ele está a menos de 300 px. O puxão de vários Ecos se soma, então três deles já anulam boa parte da velocidade. Não há aviso nem como reagir.
+- **Auditor** (`sv_game.c`, `kill_enemy`): sempre solta um chip `kind 3`, que é um nível inteiro, mais uma moeda. Ele tem peso 4 no ato IV e 7 no ato V, justamente quando a build devia estar fechando, e isso acelera a bola de neve.
+- **Atos e chefes vão pelo relógio** (`sv_rules.c`: 3:00, 4:45, 6:30, 8:15 e 10:00). Depois dos 600 s vem a hora extra, cujos abates contam em dobro no ranking. No save Vasco, 86% dos pontos vieram dela.
+
+## Parte 1. Chefes: mecânica acima do dano
+
+### Regra comum: resistência e janela
+
+- Fora da janela, o chefe toma só uma fração do dano (proposta: **25%**).
+- O jogador abre uma **janela de vulnerabilidade** jogando a mecânica do chefe. Dentro dela o chefe toma **150%** por alguns segundos.
+- Uma build forte ainda encurta a luta, mas quem joga a mecânica vence bem mais rápido.
+- Ponto único no código: onde o chefe recebe dano, em `sv_boss.c`.
+
+### Mecânica de cada chefe
+
+| Chefe | Mecânica | O que abre a janela |
+|---|---|---|
+| Impressora (ato I) | Tutorial: depois do Leque de Rescisões, o papel atola | Fica 3 s atolada |
+| Modelo (ato II) | **Sobreajuste**: mira prevendo a direção do jogador. Mudar de direção no último instante faz ela errar | Errar deixa ela "recalibrando" |
+| Diego (ato III) | **Porta das 03:12**: atrair o Diego para atravessar a porta aberta. O Pelas Costas deixa ele exposto atrás do jogador | Fica exposto depois do teleporte |
+| Renê (ato IV) | **PENDENTE: vão passar por rework, decidir antes de começar o desenvolvimento** | A definir |
+| IARA (ato V) | **PENDENTE: vão passar por rework, decidir antes de começar o desenvolvimento** | A definir |
+
+**Dupla:** as mecânicas dos chefes devem dar motivo real para os dois jogarem juntos, por exemplo dividindo tarefas na arena. Vale levar isso para o rework do Renê e da IARA.
+
+### Modo fúria de cada chefe
+
+Depois de 3 min de luta, o chefe entra em fúria (decidido em 09/12/2026). A fúria muda o jeito de lutar, não só os números. Proposta inicial:
+
+| Chefe | Fúria |
+|---|---|
+| Impressora | **Fila de impressão:** o Leque de Rescisões sai sem pausa e a Papelada cobre metade da arena |
+| Modelo | **Overfitting total:** dois Sobreajustes seguidos e o rastro do Viés não some mais |
+| Diego | **Plantão das 03:12:** duas portas abertas ao mesmo tempo e Pelas Costas a cada poucos segundos |
+| Renê | **PENDENTE: vão passar por rework, decidir antes de começar o desenvolvimento** |
+| IARA | **PENDENTE: vão passar por rework, decidir antes de começar o desenvolvimento** |
+
+### Fechada para Impressora, Modelo e Diego (09/12/2026)
+
+- **Resistência e janela:** fora da janela o chefe toma **25%** do dano; dentro, **150%**. Cada janela dura cerca de **3 s**.
+- **Impressora e Modelo:** resistência mais leve, de **50%** fora da janela, porque o começo do jogo está bom. A resistência cheia começa no Diego.
+- **Mecânicas e fúrias** da Impressora, da Modelo e do Diego ficam como nas tabelas acima.
+- Os números podem ser ajustados depois, com a medição do passo 0.
+
+### Pendente
+
+- **IMPORTANTE:** rework do Renê e da IARA (mecânica, janela e fúria), antes de começar o desenvolvimento desses dois.
+
+## Parte 2. Inimigos: papel de cada um, spawn por ato, Eco e Auditor
+
+Problema (09/12/2026): mesmo sem puxar, o Eco lotaria o mapa, porque hoje cada ato é só uma lista de pesos sorteados sem limite por tipo. Falta um motivo para cada inimigo existir e um momento certo para ele aparecer. Também não há sistema de efeito temporário (buff ou penalidade com duração), então o rework não pode depender de um.
+
+### Papel de cada inimigo
+
+| Inimigo | Nível | Papel | O que pede do jogador |
+|---|---|---|---|
+| Chamado | 1 | Enxame básico | Dano em área |
+| Mini | 1 | Sobra da Auto-resposta | Não deixar acumular |
+| Notificação | 2 | Rápido em zigue-zague | Mira e movimento |
+| Alucinação | 2 | Truque: 4 rostos, só 1 real | Ler a tela |
+| Esvaziado | 3 | Tanque lento | Dano concentrado |
+| Dado | 3 | Formação: parede de 7 que cruza o mapa | Achar a brecha |
+| Auto-resposta | 3 | Divisor: vira 2 Minis | Matar antes que encoste |
+| Crachá | 3 | Atravessa paredes | Não confiar no corredor |
+| Afogado | 4 | Atirador | Desviar dos projéteis |
+| Eco | 5 | Controle: puxa | Reagir ao aviso |
+| Auditor | 5 | Elite: alvo a perseguir | Correr atrás dele |
+
+### Spawn em três camadas
+
+1. **Fluxo base:** o enxame contínuo, só com os comuns do ato. A taxa sobe dentro dos 2:30 do ato (começa calmo, pico antes do chefe) e cai para 25% durante a luta, como hoje.
+2. **Eventos:** formações em momentos marcados do ato, com aviso (detalhados abaixo). Dão ritmo sem lotar o mapa.
+3. **Especiais com teto:** cada especial tem um **máximo ao mesmo tempo** e um **intervalo entre um e outro**. Isso resolve a superlotação:
+   - Afogado: até 6 vivos.
+   - Eco: até 2 vivos, um novo a cada 20 s no máximo.
+   - Auditor: só 1 vivo, um a cada 60 a 90 s.
+
+### Eventos do ato (decidido em 09/12/2026)
+
+Um evento é um momento curto e marcado em que o padrão do ato muda: uma formação de inimigos que pede uma resposta específica. Serve para dar ritmo e variedade sem lotar o mapa.
+
+**Como funcionam:**
+- **2 eventos por ato**, perto de **1:00** e de **2:00** dos 2:30 de ondas. Nenhum durante a luta com o chefe.
+- **Sorteados** da lista do ato, então cada partida tem uma combinação diferente.
+- **Aviso de 2 s antes:** faixa com o nome do evento, um som próprio e marcas na borda da tela mostrando de onde vem.
+- Duram **10 a 15 s**. Durante o evento, o fluxo base cai para a metade, para o total de inimigos não explodir.
+- Respeitam o limite de inimigos e os tetos dos especiais.
+
+**Lista:**
+
+| Evento | A partir do ato | O que acontece | O que o jogador faz |
+|---|---|---|---|
+| **Caixa de entrada cheia** | I | Um anel de Chamados surge em volta do jogador e fecha o cerco, com uma brecha | Sai pela brecha ou abre caminho com dano em área |
+| **Parede de Dados** | II | Duas ou três paredes de 7 Dados cruzam o mapa uma depois da outra, cada uma de um lado e com uma brecha. Hoje já existe uma parede solta; o evento vira uma sequência | Lê a direção e passa pela brecha |
+| **Bando de Alucinações** | II | Três ou quatro grupos de 4 rostos, só 1 real em cada | Descobre qual é o real; os falsos somem ao encostar |
+| **Invasão de Crachás** | III | Crachás atravessam o mapa em linha reta, vindos de vários lados, passando pelas paredes | Desvia das linhas, sem confiar em corredores |
+| **Resposta automática em massa** | III | Um grupo de Auto-respostas surge junto, e cada uma vira 2 Minis ao morrer | Mata de longe, antes que o grupo se divida em cima dele |
+| **Maré** | V | Afogados surgem em semicírculo e atiram juntos, dentro do teto de 6 | Fecha o semicírculo por um lado em vez de ficar no meio |
+
+Na Hora Extra os eventos de todos os atos entram no sorteio, e pode haver dois ao mesmo tempo a partir do 2º ciclo.
+
+### Estreia por ato
+
+Cada ato apresenta inimigos novos, e os antigos vão perdendo espaço no fluxo base.
+
+| Ato | Estreia | Fluxo base | Eventos | Especiais |
+|---|---|---|---|---|
+| I (Impressora) | Chamado, Notificação, Esvaziado (no fim) | Chamado, Notificação | Horda de Chamados | — |
+| II (Modelo) | Dado, Alucinação | Chamado, Notificação, Esvaziado | Parede de Dados, bando de Alucinações | — |
+| III (Diego) | Auto-resposta, Crachá | Notificação, Esvaziado, Auto-resposta, Crachá | Parede de Dados, invasão de Crachás | — |
+| IV (Renê) | Afogado, Auditor | Esvaziado, Auto-resposta, Crachá | Parede de Dados, bando de Alucinações | Afogado, Auditor |
+| V (IARA) | Eco | Auto-resposta, Crachá, Esvaziado | Todos os anteriores | Afogado, Eco, Auditor |
+| Hora Extra | — | Mistura de todos os atos | Todos | Todos, com o teto subindo 1 a cada ciclo |
+
+O Afogado e o Eco combinam com o ato da IARA (água e voz). A força de cada inimigo continua vindo do ato (Parte 3).
+
+### Eco (decidido em 09/12/2026)
+
+- Um círculo avisa por **1 s** e depois vem **um** puxão de cerca de **120 px**.
+- Só um Eco puxa por vez, com **6 s** de espera comum a todos os Ecos.
+- Acertar o Eco durante o aviso cancela o puxão.
+- O teto de especiais impede que ele lote o mapa.
+
+### Auditor: recolhe o XP do chão (sem efeito temporário)
+
+- Ele **não dá mais nível** e **não aplica penalidade com duração**.
+- Ele anda até os chips de XP caídos no mapa e **os recolhe**, ficando maior a cada chip. Foge do jogador.
+- **Se morrer, devolve tudo o que recolheu com bônus de 50%**, mais moedas do Banco de Horas.
+- Se não for caçado, o XP que ele pegou fica com ele. A perda é só o que ficou no chão, nunca uma punição que se acumula.
+- Só 1 vivo por vez, então não vira penalidade infinita.
+
+### Inteligência dos inimigos e obstáculos (pedido de 09/12/2026)
+
+**Problema:** os inimigos travam em obstáculos e ficam andando parados contra eles, acumulando nesses pontos.
+
+**Como é hoje** (`sv_game.c`, movimento dos inimigos): o inimigo anda reto até o jogador. Ao bater num objeto, `sv_map_collide` o empurra para fora e ele contorna por 0,6 s para um lado escolhido pelo número dele (par ou ímpar), sem olhar qual lado está livre. Se o lado escolhido também está bloqueado, ou se 0,6 s não basta para passar do objeto, ele volta a empurrar de frente e trava. Como todos vão na mesma direção, se juntam no mesmo ponto.
+
+**Decidido:** os inimigos continuam colidindo com os obstáculos, mas **ao colidir desviam**. **Quanto maior o nível do inimigo, mais inteligente ele é.** O Dado e o Crachá continuam atravessando objetos de propósito.
+
+**Proposta por nível:**
+
+| Nível | Inimigos | Como se movem |
+|---|---|---|
+| Todos | — | **Escolhe o lado livre:** ao bater, testa os dois lados e vai pelo que está aberto, em vez de sortear pelo número. **Contorna até passar:** segue desviando até ter caminho livre de novo, não por um tempo fixo. **Percebe que travou:** se quase não saiu do lugar em 1 s, troca de lado ou recua um pouco. |
+| 1 e 2 | Chamado, Mini, Notificação, Alucinação | Só o básico acima: batem e desviam. Podem errar o caminho de vez em quando, o que combina com inimigos fracos. |
+| 3 | Esvaziado, Auto-resposta | **Olha à frente:** percebe o obstáculo um pouco antes de bater e já começa a desviar. **Mantém distância dos vizinhos**, para não formar bolos. |
+| 4 e 5 | Afogado, Eco, Auditor | **Seguem um mapa de caminho:** um campo de direção calculado para o mapa todo, que aponta o caminho mais curto até o jogador contornando os objetos. É calculado uma vez para todos e atualizado poucas vezes por segundo, então pesa pouco. O Afogado busca um ponto com linha de tiro livre, e o Auditor usa o mesmo campo para fugir e chegar aos chips de XP. |
+| Chefes | — | Usam o mapa de caminho, como os de nível 4 e 5. |
+
+**Como medir:** na bancada do passo 0, um teste que solta inimigos de cada nível atrás de um obstáculo e confere se chegam ao jogador sem ficar presos, além de um teste automático na suíte do sobrevivência.
+
+**Aprovado em 09/12/2026, com cuidado para não causar bugs.** Cuidados na implementação:
+
+- **PR só para isso**, separado do spawn e dos eventos, para que um problema seja fácil de achar e de desfazer.
+- **Chave no modo debug** para ligar e desligar a navegação nova e comparar com a antiga na mesma partida.
+- **Sempre um caminho de volta:** se o mapa de caminho não tiver direção para um ponto (fora do mapa, dentro de um objeto, ainda não calculado), o inimigo usa o desvio básico, nunca fica parado sem direção.
+- **Nada de direção zerada:** normalizar um vetor de tamanho zero dá valor inválido e o inimigo some ou trava; toda direção é conferida antes de usar.
+- **Inimigo preso de vez:** se ficar 3 s sem sair do lugar fora da tela, volta para a borda da tela, como já acontece com quem fica longe demais.
+- **Inimigo que nasce dentro de objeto:** o ponto de nascimento é conferido e trocado se estiver bloqueado.
+- **Dupla:** o caminho aponta para o jogador mais próximo que está de pé (`sv_duo_focus` e afins), e muda de alvo sem travar quando um dos dois cai.
+- **Desempenho:** medir com o `iara-desempenho.log` no pior caso (Hora Extra, limite de inimigos em dobro, eventos) e manter o mesmo tempo de quadro de hoje.
+- **Testes automáticos:** inimigos atrás de obstáculos chegam ao jogador; nenhum fica parado mais de alguns segundos; nenhuma posição vira valor inválido; a dupla troca de alvo sem travar.
+
+### Fechada (09/12/2026)
+
+A tabela de estreias, os tetos dos especiais e o Auditor recolhendo XP do chão ficam como estão acima. Os números podem ser ajustados depois, com a medição do passo 0 e os testes.
+
+## Parte 3. Atos por chefe e Hora Extra
+
+### Decidido (09/12/2026)
+
+- **Cada ato tem 2:30 de ondas, e então o chefe aparece.** O tempo continua contando durante a luta.
+- **O ato seguinte só começa quando o chefe morre.** A partir daí contam mais 2:30 até o próximo chefe, e assim por diante. Durante a luta as ondas continuam, mais fracas, como já acontece hoje (`* 0.25f`).
+- **O fim do jogo deixa de ser os 10 minutos e passa a ser derrotar a IARA.** `SV_RUN_SECONDS` e os horários fixos de `boss_time` saem.
+- **A força dos inimigos passa a vir do ato, não do relógio.** Hoje `sv_spawn_rate` e `sv_enemy_hp_scale` sobem com o tempo total. Sem teto, quem demora num chefe receberia ondas impossíveis no ato seguinte. As duas passam a usar o ato e o tempo dentro do ato.
+- **Depois da IARA vem a Hora Extra** (o nome fica):
+  - O Ato VI repete a Impressora e a contagem continua (VII, VIII…). Cada volta pelos 5 chefes é um ciclo.
+  - **A cada ciclo, a vida dos chefes e as ondas sobem 50% sobre a base, somando:** 1,5× no 2º ciclo, 2× no 3º, 2,5× no 4º. Nas ondas, o aumento vale para a quantidade de inimigos, a vida e o dano deles. O chefe repetido também ganha **mais um golpe ou golpes combinados** e janelas mais curtas (Parte 1).
+  - A Hora Extra atual, com "tudo em dobro" e os abates contando em dobro no ranking, sai.
+- **HUD: só o tempo total**, contando para cima desde o início da partida, junto do nome do ato.
+
+## Parte 4. Ranking
+
+A posição no ranking passa a ser a **soma de pontos**, e cada fonte de pontos fica listada. Valores decididos em 09/12/2026.
+
+### Fontes de pontos (decidido em 09/12/2026)
+
+| Fonte | Pontos | Observação |
+|---|---|---|
+| Cada segundo vivo | 2 | Ver o risco de enrolar logo abaixo |
+| Inimigo abatido | Pelo nível do inimigo (1 a 5, já existe em `enemy_levels`) | Tabela abaixo |
+| Chefe abatido / ato concluído | Número do ato × 1.000 | Ato I: 1.000, ato II: 2.000 … ato V (IARA): 5.000, ato VI: 6.000 … |
+
+Pontos por inimigo, pelo nível:
+
+| Nível | Inimigos | Pontos |
+|---|---|---|
+| 1 | Chamado, Mini | 5 |
+| 2 | Notificação, Alucinação | 10 |
+| 3 | Esvaziado, Dado, Auto-resposta, Crachá | 15 |
+| 4 | Afogado | 20 |
+| 5 | Eco, Auditor | 25 |
+
+- **Desligar a IARA não tem bônus à parte:** ela já vale 5.000 como ato V, o maior salto até ali.
+- **Na Hora Extra (a partir do ato VI), decidido em 09/12/2026:** cada inimigo abatido vale **o dobro** da tabela (10, 20, 30, 40, 50), e cada segundo vivo vale **5 pontos**. O ato continua crescendo (VI = 6.000, VII = 7.000…).
+- **Desempate:** menos tempo para chegar ao mesmo ato.
+
+Conta de exemplo (alguém que desliga a IARA em 20 min com 3.000 abates de nível médio 2): 1.200 s × 2 = 2.400; 3.000 × 10 = 30.000; atos I a V = 15.000. Total: 47.400.
+
+### Contra enrolar no chefe: modo fúria (decidido em 09/12/2026)
+
+Com o ato só passando quando o chefe morre, fugir do chefe sem matá-lo renderia pontos de tempo e de abate sem fim. Por isso, **depois de 3 min de luta, o chefe entra em fúria**, e **cada chefe tem a sua própria fúria**, descrita na Parte 1.
+
+## Parte 5. Ordem de implementação (proposta)
+
+Uma branch e um PR para a `develop` por passo, rodando só os testes do sobrevivência (`run_tests.ps1 -Modo sobrevivencia`). Cada passo é medido com o passo 0 antes e depois.
+
+| Passo | O quê | Partes | Depende de |
+|---|---|---|---|
+| 0 | **Medição:** registro por partida e bancada no modo debug (começar em qualquer ato com build pronta) | 7 | — |
+| 1 | **Atos por chefe e Hora Extra:** 2:30 até o chefe, ato passa ao matar, fim na IARA, ciclos +50%, força pelo ato, HUD com tempo total | 3 | 0 |
+| 2 | **Spawn por ato:** três camadas, estreias, tetos dos especiais, eventos, Eco e Auditor novos | 2 | 1 |
+| 3 | **Navegação dos inimigos:** desvio por nível e mapa de caminho, com os cuidados anotados na Parte 2 | 2 | 0 |
+| 4 | **Build:** 5 poderes e 5 passivas até o nível 10, armadura em %, tetos de redução e de cura, regra da Vera Fischer, cartas do nível máximo | 7 | 0 |
+| 5 | **Chefes:** resistência e janela, mecânicas e fúrias da Impressora, da Modelo e do Diego | 1 | 1 |
+| 6 | **Curva e Banco de Horas:** curva de XP pelo nível alvo, upgrades recalibrados, moedas por ato, reembolso total nos saves locais e na nuvem | 7 | 0 a 5 |
+| 7 | **Ranking novo e nuvem:** pontuação por segundo, inimigo e ato, regras da Hora Extra. Depois, regenerar o manual do modo | 4 | 1, 6 |
+| — | **Renê e IARA:** só depois do rework deles | 1 | rework |
+| — | **Site e `/iara-admin`** | 6 | depois do jogo |
+
+Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e o 2, desde que não mexam nos mesmos trechos de `sv_game.c` ao mesmo tempo.
+
+### Fluxo de cada passo
+
+Cada passo passa por três papéis, nesta ordem:
+
+1. **Desenvolvimento:** implementa o passo e compila sem erros nem avisos novos.
+2. **Teste:** escreve os testes do passo (casos de borda, dupla, Hora Extra), roda a suíte do sobrevivência e mede.
+3. **Auditoria:** confere o passo contra o plano, revisa o código e os testes, e dá o veredito **aprovado** ou **reprovado**.
+
+Se o teste falhar ou a auditoria reprovar, o passo volta para o desenvolvimento com a lista do que corrigir, e o ciclo se repete. Só depois da aprovação o passo vai para commit e PR.
+
+## Parte 6. Site do ranking e `/iara-admin` (depois do jogo)
+
+Fica para depois de fechar o rebalanceamento. O site atual está no repositório `ByRodrigoVasco/IARA-Ranking-ao-vivo`, na Vercel, lendo do Supabase.
+
+- **Reformular o site** do ranking.
+- **`/` (raiz):** ranking geral, com **todas** as partidas de todos os eventos juntas.
+- **`/iara-admin`:** área de gestão com usuário e senha.
+  - Criar um ranking para cada evento.
+  - Gerenciar os rankings: nome, período, abrir e encerrar, mostrar ou esconder.
+  - Rankings anteriores continuam salvos; nada é apagado ao criar um novo.
+- **Página própria por evento**, por exemplo `/evento/<nome>`, mostrando só o ranking daquele evento quando ele estiver visível.
+- **Os rankings de hoje viram um evento arquivado** (por exemplo "Pré-rebalanceamento"), em vez de sumir.
+
+### Em aberto (para quando chegarmos aqui)
+
+- Como o jogo sabe em qual evento a partida entra: escolhido no `/iara-admin` como "evento ativo", ou configurado no exe do evento.
+- O login do admin: conta do Supabase Auth ou usuário único. A senha nunca vai para o repositório.
+- Se o ranking geral mistura partidas de antes e depois do rebalanceamento, ou só as novas.
+
+## Parte 7. Curva de dificuldade e o roguelike
+
+Objetivo (09/12/2026): nem fácil demais nem difícil demais, mantendo o que é essencial num roguelike.
+
+### Pilares
+
+1. **Morrer faz parte e ensina.** Cada morte deve ter uma causa clara que o jogador entende e pode evitar na próxima.
+2. **Cada partida é diferente.** Cartas de nível, eventos do ato e especiais sorteados mudam a partida, não só os números.
+3. **A habilidade pesa mais que a progressão permanente.** O Banco de Horas facilita, mas não substitui saber jogar.
+4. **Escolhas com risco e recompensa.** Caçar o Auditor, entrar na janela do chefe, seguir na Hora Extra.
+
+### Curva alvo (decidido em 09/12/2026)
+
+| Momento | Jogador novo | Jogador experiente |
+|---|---|---|
+| Partidas 1 a 5 | Morre no ato I ou II | — |
+| Partidas 3 a 7 | Chega ao Diego (ato III) | — |
+| Partidas 7 a 10 | Primeira vitória | Vence com frequência |
+| Hora Extra | Morre no 1º ciclo | Chega ao 2º ou 3º ciclo, e um dia todos caem |
+
+O save Vasco é um save de testes: a maior parte das 29 partidas foi teste, então ele não mede quantas partidas um jogador leva até vencer. O que ele mostra é o fim de partida: depois do 3º chefe a tensão some, e com a build completa o jogador fica imortal (veja abaixo). A curva alvo será conferida com a medição do passo 0 e com testes de jogadores novos.
+
+### O que hoje deixa o fim fácil (no código)
+
+- **Bola de neve de níveis:** na partida de teste o save Vasco chegou ao nível 150. O Auditor dava nível pronto, e a curva de XP (`sv_xp_to_next`) cresce devagar demais para os atos finais.
+- **Armadura:** é subtração fixa com piso de 40% do golpe (`sv_game.c`). Com Banco de Horas, a passiva Crachá e o bônus de personagem, os inimigos fracos passam a tirar quase nada.
+- **Progressão permanente no máximo:** +80% de vida, dano de 0,92 para 1,42, +24% de velocidade, -32% de recarga. Somado à build da partida, atropela os chefes, que hoje só têm vida.
+- **Força dos inimigos pelo relógio:** vida `1 + t/90` e dano até +80% em 10 min, sem relação com o quanto o jogador já cresceu.
+
+### Build completa: o jogador fica imortal
+
+Relato da partida de vitória do save Vasco (09/12/2026): com todos os poderes e passivas no máximo, nada mais matava o jogador. Ele quase não tomava dano (redução de dano por golpe) e se curava o tempo todo (vida por segundo e a cura do Colega de Plantão). Conferido no código:
+
+- **Todo o pacote cabe numa partida.** São 6 poderes e 6 passivas, cada um até o nível 5. Por volta do nível 60 está tudo no máximo; o save chegou ao 150, e daí em diante as cartas viram marmita (40% da vida).
+- **Redução fixa de dano.** Armadura do Banco de Horas (até 5) + passiva Crachá (até 5) + bônus de personagem, subtraídos de cada golpe, com piso de 40%. Os golpes comuns caem para o piso.
+- **Teto de dano recebido.** Depois de cada golpe o jogador fica 0,45 s invulnerável. Mesmo cercado, ele toma no máximo um golpe a cada 0,45 s.
+- **Cura somada.** Marmita Térmica dá até 2 de vida por segundo, o Colega de Plantão cura até 4 a cada 6 s, alguns personagens curam por abate, e ainda há marmitas no chão. Com o teto acima, a cura passa o dano.
+- **Vera Fischer dá imunidade quase sem fim.** Ao levar um golpe ela dá 1,3 s de imunidade e volta a ficar pronta em 1,9 s × recarga. Com o Banco de Horas e o Café no máximo, a recarga cai para cerca de 0,9 s, menos que a imunidade: cada golpe renova a imunidade antes de ela acabar. Isso é quase um bug.
+- **Os chefes não acompanham.** O golpe de chefe é percentual da vida base (100), não da vida máxima, então quem tem 180 de vida sente cada golpe pela metade.
+
+Provavelmente há outras combinações desequilibradas. A ideia é revisar todas, não só essas.
+
+### Revisão de todos os poderes e passivas (proposta)
+
+1. **Classificar cada poder e passiva** num papel: dano, sobrevivência, controle ou utilidade.
+2. **Dar um orçamento à sobrevivência:**
+   - Redução de dano somada (armadura, Crachá, personagem) **em percentual e com teto**, por exemplo 50%.
+   - **Teto de cura por segundo** somando todas as fontes, proporcional à vida máxima.
+   - **Imunidade nunca maior que a própria recarga** (Vera Fischer e parecidos), com recarga mínima.
+3. **Os inimigos sempre escalam e o jogador não.** O dano dos inimigos sobe por ato e por ciclo da Hora Extra, e o da build tem teto. Assim, na Hora Extra, todo mundo acaba caindo, como decidido na curva alvo.
+4. **Golpe de chefe percentual da vida máxima**, mantendo o teto por golpe.
+5. **Testar cada combinação suspeita na bancada do modo debug** (passo 0), com build pronta, e anotar o resultado aqui.
+
+### Alavancas propostas
+
+- **Força pelo ato** (Parte 3) e **chefes com resistência e janela** (Parte 1): a build forte não resolve sozinha.
+- **Nível alvo por chefe:** algo como nível 10 na Impressora, 20 na Modelo, 30 no Diego, 40 no Renê e 50 na IARA, ajustando a curva de XP para chegar perto disso.
+- **Armadura em percentual** em vez de subtração fixa, com teto (por exemplo, no máximo 50% de redução).
+- **Recalibrar o Banco de Horas** (decidido): veja a seção própria.
+
+### Ritmo de níveis (decidido em 09/12/2026)
+
+- **Em média 10 níveis por ato**, para mais ou para menos conforme o jogador. Com cerca de 3,5 a 4,5 min por ato (2:30 de ondas e 1 a 2 min de luta), dá um nível a cada 20 a 27 s.
+- Nível alvo de referência: 10 na Impressora, 20 na Modelo, 30 no Diego, 40 no Renê e 50 na IARA.
+
+### Quando tudo chega ao nível máximo (decidido em 09/12/2026)
+
+Hoje, sem carta nova, o jogo oferece só a **Marmita** (recupera 40% da vida). Isso alimenta a imortalidade: quanto mais forte o jogador, mais ele se cura.
+
+Com 5 + 5 até o nível 10 (100 escolhas), isso só acontece fundo na Hora Extra. As cartas depois disso não dão sobrevivência:
+
+- **Banco de Horas:** moedas para a progressão permanente.
+- **Pontos:** um bônus direto no ranking, maior a cada ciclo da Hora Extra.
+- **Marmita só com a vida abaixo de 50%,** e curando menos (por exemplo 20%).
+
+Assim, o nível continua sendo uma recompensa, mas não deixa o jogador mais difícil de matar enquanto os inimigos seguem escalando.
+
+### Banco de Horas: recalibrar (decidido em 09/12/2026)
+
+Hoje (`sv_rules.c` e `sv_game.c`):
+
+| Upgrade | Níveis | Efeito no máximo | Custo total |
+|---|---|---|---|
+| Vida | 8 | +80 de vida | 1.258 |
+| Dano | 10 | dano de 0,92 para 1,42 (+54%) | 2.937 |
+| Velocidade | 6 | +24% | 904 |
+| Recarga | 8 | -32% | 2.203 |
+| Área | 6 | +30% | 904 |
+| Ímã | 5 | +75% de alcance | 385 |
+| XP | 8 | +40% | 1.887 |
+| Armadura | 5 | -5 por golpe | 1.032 |
+| Recomeço | 1 | uma volta por partida | 400 |
+| **Total** | | | **11.910** |
+
+O custo cresce devagar (`base × (1 + 0,55 × nível)^1,25`) e o ganho é igual em todo nível, então os últimos níveis dão o mesmo poder que os primeiros.
+
+Proposta:
+
+- **Primeiros níveis baratos e fortes, últimos caros e pequenos.** O jogador novo sente a diferença logo (meta de vencer em 7 a 10 partidas), e quem já tem quase tudo ganha pouco poder a mais.
+- **Teto de poder menor**, combinando com os tetos da build: por exemplo dano até +30%, vida até +50, recarga até -20%.
+- **Armadura em percentual**, somando com a passiva Crachá dentro do teto de 50% de redução.
+- **XP pelo nível alvo por chefe**, para o upgrade de XP não furar a curva.
+- **Moedas por partida ligadas aos atos**: como o tempo não tem mais teto, o bônus vem por ato concluído, não por segundo.
+- **Saves existentes (decidido em 09/12/2026, reembolso total):** na primeira abertura da versão nova, os upgrades comprados são desfeitos e **todo o Banco de Horas gasto volta** para o jogador comprar de novo nos valores novos. Vale também para os saves na nuvem.
+
+### Vagas e níveis da build (decidido em 09/12/2026)
+
+- **5 poderes e 5 passivas** (hoje são 6 de cada), e **cada um vai até o nível 10** (hoje é 5).
+- **O poder no nível máximo continua o mesmo de hoje.** Os ganhos de cada nível ficam menores e mais frequentes: o caminho do nível 1 ao 10 passa pelos mesmos valores de hoje, com degraus intermediários.
+- Motivo: o jogador recebe uma recompensa com mais frequência e o jogo não fica longos trechos sem novidade.
+- Conta: com 5 poderes e 5 passivas até o 10, a build completa leva 100 escolhas (hoje são 60, com 6 + 6 até o 5). Com o nível alvo de 50 na IARA, o jogador chega ao fim com cerca de metade da build, e a Hora Extra é onde ela se completa.
+- No código: as tabelas de cada poder (`weapon_defs` em `sv_game.c`) e das passivas passam de 5 para 10 valores, e `SV_WEAPON_MAX_LEVEL`, `SV_PASSIVE_MAX_LEVEL`, `SV_MAX_WEAPONS` e `SV_MAX_PASSIVES` mudam.
+
+### Como saber se acertamos
+
+Medir em vez de chutar:
+
+- **Registro por partida:** tempo de cada ato, nível ao chegar em cada chefe, vida perdida e tempo de luta em cada chefe, e o que matou o jogador.
+- **Bancada no modo debug:** começar em qualquer ato com uma build pronta (fraca, média ou forte), para testar cada chefe sem jogar a partida inteira.
+- **Metas:** luta de chefe entre 1 e 2 min com build média jogando a mecânica; build forte que ignora a mecânica deve levar mais tempo que isso.
+- **Testes com a equipe e o professor Lucas**, comparando o registro com a curva alvo.
+
+### Decidido ao fechar a Parte 7 (09/12/2026)
+
+- **Armadura em percentual:** cada nível reduz uma porcentagem do golpe, em vez de subtrair um valor fixo.
+- **Tetos de sobrevivência:**
+  - Redução de dano somada (armadura, Crachá e personagem): **no máximo 50%**.
+  - Cura somada de todas as fontes: **no máximo 2% da vida máxima por segundo**.
+  - **Vera Fischer:** a imunidade nunca dura mais que a recarga dela.
+- **Os valores novos do Banco de Horas** saem da medição do passo 0.
