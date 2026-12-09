@@ -11,6 +11,7 @@ Status: **em discussão**. Vamos fechar parte por parte antes de implementar.
 | 5 | Ordem de implementação | Em discussão |
 | 6 | Site do ranking e `/iara-admin` | Depois do jogo |
 | 7 | Curva de dificuldade e o roguelike | Fechada |
+| 8 | Rework do Renê e da IARA | Proposta, em discussão |
 
 > **IMPORTANTE, antes de começar a desenvolver:** o Renê e a IARA vão passar por um rework. A mecânica, a janela e a fúria dos dois estão **pendentes** e precisam ser decididas antes de implementar a Parte 1 desses chefes (decidido em 09/12/2026).
 
@@ -257,6 +258,7 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
 - **Passo 1 → passo 6:** o bônus de tempo no Banco de Horas (`tempo / 10`) rende mais com partidas mais longas. Rever junto com as moedas por ato.
 - **Passo 4 → passo 5:** o golpe de chefe passa a tirar uma porcentagem da vida máxima (item 4 da revisão da Parte 7).
 - **Passo 4 (registro):** o teto de 2% de cura por segundo vale para as curas contínuas (regeneração, enfermeira do Colega, cura por abate da Nicollas). A Marmita do chão, a carta de Marmita e o Ctrl+Z ficam fora do teto, porque são curas pontuais. A redução de dano máxima possível hoje é 43%, então o teto de 50% é só uma rede de segurança.
+- **Passo 5 (registro):** para a janela não ficar aberta metade da luta, o Leque da Impressora passou de 4 para 9 s de recarga e as Garras do Diego de 6 para 10 s. O Diego abre a janela sempre que usa o Pelas Costas ou atravessa a porta sem o jogador dentro; se a medição mostrar a luta fácil demais, é o primeiro ponto a revisar. Na fúria, as duas portas do Diego são iguais, e a nova interface pode dar uma pista de qual é a verdadeira. O golpe em porcentagem da vida máxima também vale para o Renê e a IARA, porque o caminho do dano é comum.
 - **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados".
 
 ### Fluxo de cada passo
@@ -438,3 +440,64 @@ Medir em vez de chutar:
   - Cura somada de todas as fontes: **no máximo 2% da vida máxima por segundo**.
   - **Vera Fischer:** a imunidade nunca dura mais que a recarga dela.
 - **Os valores novos do Banco de Horas** saem da medição do passo 0.
+
+## Parte 8. Rework do Renê e da IARA (proposta, em discussão)
+
+Proposta de 09/12/2026 para fechar o pendente da Parte 1. Segue a regra comum dos outros chefes: fora da janela o chefe toma **25%** do dano, dentro dela **150%**, janela de cerca de **3 s**, fúria depois de **3 min** de luta e golpes em porcentagem da vida máxima.
+
+### Como estão hoje (`sv_boss.c`)
+
+| Chefe | Golpes | O problema |
+|---|---|---|
+| Renê (ato IV) | Decisão Final (martelo no jogador), Premissa H (sombra), Premissa D → C (corrente em linha), Premissa D (contrato que persegue). Não sai da cadeira. 3 escudos que caem a cada 25% de vida e liberam golpes | Os escudos caem só por dano. Como ele não se mexe, basta ficar longe e atirar |
+| IARA (ato V) | Resposta Confiante (zona que parece segura e machuca), Canto (anel com vão que inverte os controles), Onda (parede de rostos com vão), Mãos d'Água (prende o jogador) | Bons golpes, mas nada que o jogador faça abre a guarda. É o chefe de maior vida e vira só esponja |
+
+### Renê: "A Prova"
+
+O professor de lógica aplica uma prova. Ele continua na cadeira, que é a identidade dele, mas a arena passa a ter **placas de premissa** que obrigam o jogador a se mexer.
+
+- **Placas de premissa:** 3 placas surgem em pontos da arena, cada uma com um rótulo (P, P → Q e Q). Um quadro acima do Renê mostra a ordem do raciocínio: "P. Se P então Q. Logo, Q."
+- **O que abre a janela:** acertar as placas na ordem certa (modus ponens). Cada placa acertada acende. Fechar a cadeia dá **"Q.E.D."**: um escudo cai e o Renê fica exposto por 3 s.
+- **Erro:** acertar fora da ordem é uma **falácia**. As placas se apagam, trocam de lugar e o Renê responde com a Decisão Final no jogador.
+- **Escudos:** continuam 3, mas só caem pela prova, não pelo dano. Sem escudo, a última prova vale a vitória: cada Q.E.D. abre a janela de novo.
+- **Golpes revistos:**
+  - **Decisão Final:** o martelo continua, com aviso de 2 s. É a punição da falácia e o golpe mais forte (cerca de 25% da vida máxima).
+  - **Tabela-Verdade:** o chão vira uma grade de casas V e F, que se invertem a cada 2 s. As F machucam. Substitui a Sombra.
+  - **Corrente (D → C):** continua. Agora ela liga duas placas e fecha o caminho entre elas por alguns segundos.
+  - **Contrato:** continua perseguindo. Se o jogador fizer o contrato bater numa placa errada, ela se apaga sem punir (contra-jogada).
+- **Fúria, "Prova Final":** as placas trocam de lugar a cada 5 s, o quadro mostra a cadeia **embaralhada** (o jogador precisa montar a ordem) e a cadeira passa a deslizar devagar atrás do jogador.
+- **Dupla:** uma das placas vira **conjunção (P ∧ Q)**: duas placas precisam ser acertadas com menos de 1 s de diferença. Na solo dá para fazer com poderes de área; na dupla, cada jogador cuida de uma.
+- **Hora Extra:** a cada ciclo entra mais uma premissa (silogismo de 4 placas no ciclo 2, de 5 no ciclo 3) e a janela encurta, até o mínimo de 1,5 s.
+
+### IARA: "Desligar a IARA"
+
+O chefe final é a IA que assombra o jogador e a Iara das águas. A luta tem **3 fases por vida** e o jogador vence **desligando-a**, o que casa com o título da vitória ("A IARA FOI DESLIGADA").
+
+- **O que abre a janela: terminais.** Surgem 3 terminais na arena. O jogador fica **2 s parado em cima de um terminal** para desconectá-lo; levar golpe interrompe. Cada terminal desconectado faz a IARA **travar por 3 s** (janela). Os terminais voltam depois de 20 s.
+- **Fase 1, "Assistente" (100% a 66%):** golpes de hoje, um pouco mais lentos. É onde o jogador aprende os terminais.
+  - **Resposta Confiante revista:** surgem **duas** zonas, uma segura de verdade e uma falsa. A falsa tem uma falha visual sutil (pisca, borda quebrada). Ler a pista é a mecânica.
+- **Fase 2, "Treinamento" (66% a 33%):** a IARA **imita o poder que mais causou dano** ao longo da partida e o usa contra o jogador. Usa o dano por poder que a nova interface já vai guardar (`weapon_damage`). Força o jogador a lidar com a própria build.
+- **Fase 3, "Maré" (33% a 0%):** a arena **inunda aos poucos** a partir das bordas e a área seca encolhe. Desconectar um terminal também **baixa a maré**. O Canto (controles invertidos) e as Mãos d'Água ficam mais frequentes.
+- **Golpes revistos:**
+  - **Canto:** o anel com vão continua, mas a inversão dos controles passa a ter um aviso visual de 1 s e dura 1,5 s no máximo.
+  - **Onda:** continua. Em fase 3 vem em pares cruzados.
+  - **Mãos d'Água:** continuam, com aviso de 0,8 s. Na dupla, o parceiro pode soltar quem foi preso encostando nele.
+- **Fúria, "Alucinação Total":** surgem **2 cópias** da IARA que repetem os golpes dela. Só a verdadeira toma dano e tem **reflexo na água**; as cópias não. Os terminais religam em 10 s.
+- **Dupla:** um jogador desconecta o terminal enquanto o outro protege. Dois terminais desconectados ao mesmo tempo dão uma janela maior (4,5 s).
+- **Hora Extra:** a cada ciclo, mais um terminal precisa ser desconectado para abrir a janela (2 juntos no ciclo 2) e a janela encurta, até o mínimo de 1,5 s. A IARA repetida já começa na fase 2.
+
+### O que muda no código e nos recursos
+
+- **Código:** placas e terminais são objetos novos do chefe (como os `hazards`), com posição, estado e colisão com os tiros. A fase da IARA é guardada no `SvBoss`. Tudo passa pela mesma regra de resistência e janela do passo 5.
+- **Interface:** expor por função a fase da IARA, as placas (rótulo e estado) e os terminais (progresso), para a nova barra do chefe mostrar.
+- **Artes novas:** placa de premissa (3 estados: apagada, acesa, errada), quadro da prova, casas V/F, terminal (ligado e desconectado), água da maré, reflexo da IARA. Os sons atuais servem, com 2 novos: acerto de premissa e terminal desconectado.
+
+### Decisões em aberto
+
+| # | Pergunta | Proposta |
+|---|---|---|
+| 1 | O Renê continua sem sair da cadeira, só deslizando na fúria? | Sim |
+| 2 | A IARA copia o poder mais usado na fase 2, ou isso fica pesado demais de fazer agora? | Copiar só o padrão de disparo, com o visual dela |
+| 3 | Os terminais pedem 2 s parado. Ou basta passar por cima? | 2 s parado, interrompido por golpe |
+| 4 | A maré da fase 3 tira vida ou só deixa lento? | Deixa lento (50%) e machuca de leve a cada 2 s |
+| 5 | As artes novas: gerar no estilo atual ou a equipe desenha? | Gerar no estilo atual |
