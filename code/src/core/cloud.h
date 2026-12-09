@@ -62,12 +62,20 @@ typedef struct
     bool in_use;            // Aberto em outro notebook
 } cloud_save_info;
 
+#define CLOUD_KILL_LEVELS 5        // Níveis de força dos inimigos (1 a 5), os mesmos de SV_SCORE_LEVELS
+
 typedef struct
 {
     char name[CLOUD_ROW_NAME_BYTES];
     int seconds, kills, level, bosses, character;
     bool won;
-    int extra_kills;      // Abates depois dos 10 minutos (valem o dobro); só vai ao servidor se houver
+    int extra_kills;      // Abates na Hora Extra (ato VI em diante), no total; só informativo
+    int rules;            // Versão das regras do ranking: o servidor só aceita a atual (0 = partida da fila antiga)
+    int kills_level[CLOUD_KILL_LEVELS];        // Abates fora da Hora Extra, por nível de força (índice 0 = nível 1)
+    int extra_kills_level[CLOUD_KILL_LEVELS];  // Abates na Hora Extra, por nível
+    int extra_seconds;    // Dos segundos, os vividos na Hora Extra
+    int bonus;            // Pontos das cartas do nível máximo
+    int points;           // Só na leitura: a pontuação que o servidor calculou
 } cloud_match;
 
 typedef struct

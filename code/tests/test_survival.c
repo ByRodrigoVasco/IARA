@@ -1066,27 +1066,27 @@ static void test_ranking(void)
     {
         SvRankEntry e = {0};
 
-        e.kills = 100;
+        e.kills_level[0] = 100;
         e.seconds = 60;
         e.bosses = 2;
         e.won = true;
-        check("SV-143", "a pontuacao soma abates, tempo, chefes e o bonus de vitoria",
-              sv_ranking_score(&e) == 100 * SV_SCORE_PER_KILL + 60 * SV_SCORE_PER_SECOND + 2 * SV_SCORE_PER_BOSS + SV_SCORE_WIN_BONUS);
+        check("SV-143", "a pontuacao soma tempo, abates pelo nivel e atos concluidos (1000 + 2000)",
+              sv_ranking_score(&e) == 100 * 5 + 60 * SV_SCORE_PER_SECOND + 3000);
         e.won = false;
-        check("SV-144", "sem vitoria nao tem o bonus", sv_ranking_score(&e) == 100 * SV_SCORE_PER_KILL + 60 * SV_SCORE_PER_SECOND + 2 * SV_SCORE_PER_BOSS);
+        check("SV-144", "nao ha bonus de vitoria: vencer ou nao nao muda os pontos", sv_ranking_score(&e) == 100 * 5 + 60 * SV_SCORE_PER_SECOND + 3000);
     }
 
-    sv_ranking_add("Ana", 300, 120, 10, 1, 0, false, NULL);     // 3200 pontos
-    sv_ranking_add("Bruno", 420, 40, 12, 1, 1, false, NULL);    // 3000: sobreviveu mais, mas quase não lutou
+    sv_ranking_add("Ana", 300, 120, 10, 1, 0, false, NULL);     // 2200 pontos (600 de tempo, 600 de abates, 1000 do ato I)
+    sv_ranking_add("Bruno", 420, 40, 12, 1, 1, false, NULL);    // 2040: sobreviveu mais, mas quase não lutou
     {
-        int pos = sv_ranking_add("Caio", 280, 200, 9, 1, 2, false, NULL);   // 3900
+        int pos = sv_ranking_add("Caio", 280, 200, 9, 1, 2, false, NULL);   // 2560
 
         check("SV-101", "quem derrotou mais inimigos passa na frente de quem so sobreviveu mais tempo",
               pos == 1 && strcmp(sv_ranking_get(0)->name, "Caio") == 0 && strcmp(sv_ranking_get(1)->name, "Ana") == 0 && strcmp(sv_ranking_get(2)->name, "Bruno") == 0);
     }
-    check("SV-102", "desligar a IARA da o bonus de vitoria e leva ao topo", sv_ranking_add("Duda", 600, 10, 20, 5, 3, true, NULL) == 1);
-    check("SV-145", "empate de pontos: quem derrotou mais inimigos fica na frente",
-          sv_ranking_add("Gabi", 200, 170, 8, 1, 0, false, NULL) == 3 && strcmp(sv_ranking_get(3)->name, "Ana") == 0);   // 3200, igual a Ana
+    check("SV-102", "desligar a IARA (5 atos concluidos) leva ao topo", sv_ranking_add("Duda", 600, 10, 20, 5, 3, true, NULL) == 1);   // 16250
+    check("SV-145", "empate de pontos e de atos: menos tempo fica na frente",
+          sv_ranking_add("Gabi", 200, 160, 8, 1, 0, false, NULL) == 3 && strcmp(sv_ranking_get(3)->name, "Ana") == 0);   // 2200, igual a Ana, com 100 s a menos
     check("SV-103", "empate total: quem chegou primeiro fica na frente", sv_ranking_add("Eva", 300, 120, 10, 1, 0, false, NULL) == 5 && strcmp(sv_ranking_get(3)->name, "Ana") == 0);
     sv_ranking_remove("Gabi");
 
@@ -1688,6 +1688,7 @@ static void test_hora_extra(void)
         float before = sv_run.time;
 
         sv_run.kills += 25;
+        sv_run.score_extra_kills[0] += 25;   // Os abates da Hora Extra (ato VI em diante) são contados à parte, por nível
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
         check("SV-184", "continuar volta ao jogo no ato VI (ciclo 2), uma vez só, com a Impressora pendente e os abates da Hora Extra à parte",
               continued && sv_run.endless && sv_run.time > before && !sv_game_continue() && sv_run.act_number == 5 && sv_run.act == 0 && sv_run_cycle() == 2 &&
@@ -1726,22 +1727,30 @@ static void test_hora_extra(void)
         SvRankEntry normal = {0}, extra = {0};
 
         normal.seconds = 600;
-        normal.kills = 100;
+        normal.kills_level[0] = 100;
         extra = normal;
         extra.seconds = 660;
-        extra.kills = 150;
+        extra.extra_seconds = 60;
+        extra.extra_kills_level[0] = 50;
         extra.extra_kills = 50;
-        check("SV-187", "a Hora Extra não vale mais em dobro no ranking: segundos e abates somam uma vez",
-              sv_ranking_score(&extra) - sv_ranking_score(&normal) == 60 * SV_SCORE_PER_SECOND + 50 * SV_SCORE_PER_KILL);
+        check("SV-187", "na Hora Extra o segundo vale 5 e o abate vale o dobro da tabela",
+              sv_ranking_score(&extra) - sv_ranking_score(&normal) == 60 * SV_SCORE_PER_SECOND_EXTRA + 50 * 5 * SV_SCORE_EXTRA_KILL_MULT);
     }
     sv_ranking_set_path("teste.ranking");
     sv_ranking_clear();
     {
         bool record = false;
+        SvScoreInput in = {0};
 
-        sv_ranking_add_run("Ana", 660, 150, 20, 5, 0, true, 50, &record);
-        check("SV-188", "o ranking guarda os abates da hora extra no arquivo",
-              record && sv_ranking_load() && sv_ranking_count() == 1 && sv_ranking_get(0)->extra_kills == 50);
+        in.seconds = 660;
+        in.extra_seconds = 60;
+        in.kills[0] = 100;
+        in.extra_kills[0] = 50;
+        in.acts = 5;
+        sv_ranking_add_score("Ana", &in, 20, 0, true, &record);
+        check("SV-188", "o ranking guarda os abates e os segundos da hora extra no arquivo",
+              record && sv_ranking_load() && sv_ranking_count() == 1 && sv_ranking_get(0)->extra_kills == 50 && sv_ranking_get(0)->extra_seconds == 60 &&
+                  sv_ranking_get(0)->extra_kills_level[0] == 50);
     }
     sv_ranking_clear();
     remove("teste.ranking");
@@ -2836,16 +2845,18 @@ static void test_atos_por_chefe(void)
         {
             SvRankEntry a = {0};
 
-            a.kills = 100;
-            a.seconds = 1000;
-            a.bosses = 5;
+            a.kills_level[0] = 100;
+            a.extra_kills_level[0] = 100;
             a.extra_kills = 100;
+            a.seconds = 1000;
+            a.extra_seconds = 400;
+            a.bosses = 5;
             a.won = true;
-            check("SV-295", "sem dobro: a pontuação soma uma vez só, mesmo com 1000 s e 100 abates de Hora Extra (extra_kills não entra na conta)",
-                  sv_ranking_score(&a) == 100 * SV_SCORE_PER_KILL + 1000 * SV_SCORE_PER_SECOND + 5 * SV_SCORE_PER_BOSS + SV_SCORE_WIN_BONUS);
+            check("SV-295", "a pontuação da Hora Extra: 600 s a 2, 400 s a 5, 100 abates a 5, 100 abates a 10 e 15.000 dos atos I a V",
+                  sv_ranking_score(&a) == 600 * 2 + 400 * 5 + 100 * 5 + 100 * 10 + 15000);
             a.extra_kills = 0;
-            check("SV-296", "o campo extra_kills continua no registro e no arquivo, só não pesa na pontuação", sv_ranking_score(&a) == 100 * SV_SCORE_PER_KILL + 1000 * SV_SCORE_PER_SECOND + 5 * SV_SCORE_PER_BOSS + SV_SCORE_WIN_BONUS);
-            a.seconds = -5; a.kills = -3; a.bosses = -1; a.won = false;
+            check("SV-296", "o campo extra_kills é só informativo: a conta usa os abates por nível", sv_ranking_score(&a) == 600 * 2 + 400 * 5 + 100 * 5 + 100 * 10 + 15000);
+            a.seconds = -5; a.extra_seconds = -9; a.kills_level[0] = -3; a.extra_kills_level[0] = -3; a.bosses = -1; a.bonus = -4; a.won = false;
             check("SV-297", "valores negativos no registro não dão pontos negativos", sv_ranking_score(&a) == 0);
         }
     }
@@ -7772,6 +7783,359 @@ static void test_passo6(void)
     sv_debug_mode = false;
 }
 
+// -----------------------------------------------------------------------------
+// Passo 7: pontuação nova, acumuladores por partida, ranking com versão das regras
+// -----------------------------------------------------------------------------
+
+// Lê um arquivo de texto inteiro (vazio se não existir)
+static void passo7_read_text(const char *path, char *out, size_t size)
+{
+    FILE *file = fopen(path, "rb");
+    size_t n = 0;
+
+    out[0] = '\0';
+    if (!file) return;
+    n = fread(out, 1, size - 1, file);
+    out[n] = '\0';
+    fclose(file);
+}
+
+static void passo7_write_text(const char *path, const char *text)
+{
+    FILE *file = fopen(path, "wb");
+
+    if (!file) return;
+    fputs(text, file);
+    fclose(file);
+}
+
+static void test_passo7_formula(void)
+{
+    SvScoreInput in = {0};
+    SvScoreInput other = {0};
+
+    printf("\nPasso 7: formula da pontuacao\n");
+
+    check("SV-800", "o abate vale 5 x o nivel do inimigo (5, 10, 15, 20, 25) e o dobro na Hora Extra; nivel fora da faixa vale 0",
+          sv_score_kill_points(1, false) == 5 && sv_score_kill_points(2, false) == 10 && sv_score_kill_points(3, false) == 15 &&
+          sv_score_kill_points(4, false) == 20 && sv_score_kill_points(5, false) == 25 &&
+          sv_score_kill_points(1, true) == 10 && sv_score_kill_points(3, true) == 30 && sv_score_kill_points(5, true) == 50 &&
+          sv_score_kill_points(0, false) == 0 && sv_score_kill_points(6, true) == 0 && sv_score_kill_points(-1, false) == 0);
+
+    check("SV-801", "a tabela de pontos bate com o nivel de cada inimigo do jogo (Chamado 5, Notificacao 10, Dado 15, Afogado 20, Eco e Auditor 25)",
+          sv_score_kill_points(sv_enemy_level(EN_CHAMADO), false) == 5 && sv_score_kill_points(sv_enemy_level(EN_MINI), false) == 5 &&
+          sv_score_kill_points(sv_enemy_level(EN_NOTIFICACAO), false) == 10 && sv_score_kill_points(sv_enemy_level(EN_ALUCINACAO), false) == 10 &&
+          sv_score_kill_points(sv_enemy_level(EN_DADO), false) == 15 && sv_score_kill_points(sv_enemy_level(EN_CRACHA), false) == 15 &&
+          sv_score_kill_points(sv_enemy_level(EN_AFOGADO), false) == 20 &&
+          sv_score_kill_points(sv_enemy_level(EN_ECO), false) == 25 && sv_score_kill_points(sv_enemy_level(EN_AUDITOR), false) == 25);
+
+    in.seconds = 100;
+    check("SV-802", "cada segundo vivo vale 2", sv_score_total(&in) == 200);
+
+    check("SV-803", "ato concluido vale o numero do ato x 1.000, somando os anteriores: I 1.000, II 3.000, V 15.000, VI 21.000",
+          sv_score_acts_points(0) == 0 && sv_score_acts_points(1) == 1000 && sv_score_acts_points(2) == 3000 && sv_score_acts_points(5) == 15000 &&
+          sv_score_acts_points(6) == 21000 && sv_score_acts_points(-3) == 0);
+
+    {
+        // O exemplo do plano: IARA desligada aos 20 min, 3.000 abates de nivel 2
+        SvScoreInput example = {0};
+
+        example.seconds = 1200;
+        example.kills[1] = 3000;
+        example.acts = 5;
+        check("SV-804", "exemplo do plano: 2.400 do tempo + 30.000 dos abates + 15.000 dos atos = 47.400, sem bonus de vitoria", sv_score_total(&example) == 47400);
+    }
+
+    in.seconds = 100;
+    in.extra_seconds = 100;
+    check("SV-805", "na Hora Extra cada segundo vale 5", sv_score_total(&in) == 500);
+    in.seconds = 160;
+    in.extra_seconds = 60;
+    check("SV-806", "os segundos da Hora Extra ja estao dentro do total: 100 a 2 e 60 a 5", sv_score_total(&in) == 100 * 2 + 60 * 5);
+    in.extra_seconds = 9999;
+    check("SV-807", "segundos de Hora Extra acima do total sao cortados no total", sv_score_total(&in) == 160 * 5);
+
+    memset(&in, 0, sizeof(in));
+    in.kills[0] = 10;
+    in.kills[4] = 2;
+    in.extra_kills[0] = 10;
+    in.extra_kills[4] = 2;
+    check("SV-808", "abates da Hora Extra valem o dobro: 10 de nivel 1 e 2 de nivel 5 = 100 normais e 200 na Hora Extra",
+          sv_score_total(&in) == (10 * 5 + 2 * 25) + (10 * 10 + 2 * 50) && sv_score_kills_total(&in) == 24);
+
+    memset(&in, 0, sizeof(in));
+    in.bonus = 300;
+    other = in;
+    other.bonus = -50;
+    check("SV-809", "os pontos das cartas do nivel maximo somam; negativo vira 0", sv_score_total(&in) == 300 && sv_score_total(&other) == 0);
+
+    memset(&other, 0, sizeof(other));
+    other.kills[0] = -5;
+    other.extra_kills[2] = -1;
+    other.seconds = -10;
+    other.extra_seconds = -4;
+    other.acts = -2;
+    check("SV-810", "valores negativos nunca dao pontos negativos", sv_score_total(&other) == 0);
+
+    check("SV-811", "desempate: mais pontos, depois mais atos, depois menos tempo, depois quem chegou primeiro",
+          sv_score_better(100, 1, 500, 2, 90, 5, 10, 1) && !sv_score_better(90, 5, 10, 1, 100, 1, 500, 2) &&
+          sv_score_better(100, 3, 500, 2, 100, 2, 100, 1) && !sv_score_better(100, 2, 100, 1, 100, 3, 500, 2) &&
+          sv_score_better(100, 3, 400, 2, 100, 3, 500, 1) && !sv_score_better(100, 3, 500, 1, 100, 3, 400, 2) &&
+          sv_score_better(100, 3, 400, 1, 100, 3, 400, 2) && !sv_score_better(100, 3, 400, 2, 100, 3, 400, 1));
+
+    check("SV-812", "teto plausivel dos pontos de carta: 100 x ciclo x numero de cartas (ciclo 2 a partir do ato VI)",
+          sv_score_bonus_limit(0, 10) == 1000 && sv_score_bonus_limit(4, 10) == 1000 && sv_score_bonus_limit(5, 10) == 2000 &&
+          sv_score_bonus_limit(10, 3) == 900 && sv_score_bonus_limit(2, 0) == 0 && sv_score_bonus_limit(2, -4) == 0);
+
+    check("SV-813", "a versao das regras do ranking e a 2 (a antiga e a 1)", SV_RANK_RULES == 2 && SV_OVERTIME_FIRST_ACT == 5);
+}
+
+static void test_passo7_acumuladores(void)
+{
+    int before_normal[SV_SCORE_LEVELS], before_extra[SV_SCORE_LEVELS];
+    int kills_before, normal_sum, extra_sum;
+
+    printf("\nPasso 7: acumuladores por partida\n");
+
+    sv_meta_reset();
+    sv_game_start(8001);
+    sv_run.player.xp_needed = 1000000;   // Os chips dos abates não podem abrir a tela de nível no meio do teste
+    {
+        SvScoreInput in = sv_run_score_input();
+        bool zero = in.seconds == 0 && in.extra_seconds == 0 && in.acts == 0 && in.bonus == 0 && sv_run_score() == 0;
+
+        for (int i = 0; i < SV_SCORE_LEVELS; i++) zero = zero && in.kills[i] == 0 && in.extra_kills[i] == 0;
+        check("SV-814", "a partida comeca com tudo zerado e 0 pontos", zero && sv_overtime_kills() == 0);
+    }
+
+    // Abates fora da Hora Extra: o Ctrl+Z derruba quem está por perto pelo mesmo caminho de um abate normal
+    sv_cheat_clear_enemies();
+    sv_run.act_number = 2;
+    sv_run.act = 2;
+    sv_run.act_start = 0.0f;
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        before_normal[i] = sv_run.score_kills[i];
+        before_extra[i] = sv_run.score_extra_kills[i];
+    }
+    kills_before = sv_run.kills;
+    for (int i = 0; i < 2; i++) sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 90.0f + (float)i * 6.0f, sv_run.player.pos.y}, false);
+    sv_spawn_enemy_at(EN_NOTIFICACAO, (Vector2){sv_run.player.pos.x - 90.0f, sv_run.player.pos.y}, false);
+    sv_spawn_enemy_at(EN_AFOGADO, (Vector2){sv_run.player.pos.x, sv_run.player.pos.y + 100.0f}, false);
+    sv_spawn_enemy_at(EN_ECO, (Vector2){sv_run.player.pos.x, sv_run.player.pos.y - 100.0f}, false);
+    sv_run.player.revive_ready = true;
+    sv_run.player.hp = 0.0f;
+    sv_run.player.invulnerable = 0.0f;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    normal_sum = 0;
+    extra_sum = 0;
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        normal_sum += sv_run.score_kills[i];
+        extra_sum += sv_run.score_extra_kills[i];
+    }
+    check("SV-815", "cada abate soma no nivel do inimigo (Chamado 1, Notificacao 2, Afogado 4, Eco 5) e nenhum cai na Hora Extra",
+          sv_run.score_kills[0] - before_normal[0] >= 2 && sv_run.score_kills[1] - before_normal[1] >= 1 && sv_run.score_kills[3] - before_normal[3] >= 1 &&
+          sv_run.score_kills[4] - before_normal[4] >= 1 && extra_sum == 0 && sv_overtime_kills() == 0);
+    check("SV-816", "a soma por nivel e o total de abates da partida coincidem (sem clones falsos)", normal_sum + extra_sum == sv_run.kills - kills_before + 0 && sv_run.kills - kills_before >= 5);
+
+    // Na Hora Extra (ato VI em diante) os abates vao para o acumulador proprio
+    sv_cheat_clear_enemies();
+    sv_run.act_number = SV_OVERTIME_FIRST_ACT;
+    sv_run.act = 0;
+    sv_run.act_start = sv_run.time;
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        before_normal[i] = sv_run.score_kills[i];
+        before_extra[i] = sv_run.score_extra_kills[i];
+    }
+    sv_spawn_enemy_at(EN_ESVAZIADO, (Vector2){sv_run.player.pos.x + 90.0f, sv_run.player.pos.y}, false);
+    sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x - 90.0f, sv_run.player.pos.y}, false);
+    sv_run.player.revive_ready = true;
+    sv_run.player.hp = 0.0f;
+    sv_run.player.invulnerable = 0.0f;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    normal_sum = 0;
+    for (int i = 0; i < SV_SCORE_LEVELS; i++) normal_sum += sv_run.score_kills[i] - before_normal[i];
+    check("SV-817", "no ato VI em diante o abate entra no acumulador da Hora Extra (nivel 3 e nivel 1) e o normal nao muda",
+          sv_run.score_extra_kills[2] - before_extra[2] >= 1 && sv_run.score_extra_kills[0] - before_extra[0] >= 1 && normal_sum == 0 &&
+          sv_overtime_kills() >= 2);
+
+    // Clones falsos nao pontuam
+    sv_cheat_clear_enemies();
+    for (int i = 0; i < SV_SCORE_LEVELS; i++) before_extra[i] = sv_run.score_extra_kills[i];
+    kills_before = sv_run.kills;
+    sv_spawn_enemy_at(EN_ALUCINACAO, (Vector2){sv_run.player.pos.x + 90.0f, sv_run.player.pos.y}, true);
+    sv_run.player.revive_ready = true;
+    sv_run.player.hp = 0.0f;
+    sv_run.player.invulnerable = 0.0f;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    check("SV-818", "o clone falso conta nos abates da partida, mas nao vale pontos", sv_run.kills > kills_before && sv_run.score_extra_kills[1] == before_extra[1]);
+
+    // Segundos: só os do ato VI em diante contam como Hora Extra
+    sv_cheat_clear_enemies();
+    sv_run.player.hp = sv_run.player.max_hp;
+    sv_run.extra_time = 0.0f;
+    sv_run.act_number = 3;
+    sv_run.act = 3;
+    sv_run.act_start = sv_run.time;
+    for (int i = 0; i < 10; i++) sv_game_update(0.05f, (Vector2){0.0f, 0.0f});
+    check("SV-819", "fora da Hora Extra os segundos nao entram no acumulador extra", sv_run.extra_time == 0.0f);
+    sv_run.act_number = SV_OVERTIME_FIRST_ACT;
+    sv_run.act = 0;
+    sv_run.act_start = sv_run.time;
+    for (int i = 0; i < 20; i++) sv_game_update(0.05f, (Vector2){0.0f, 0.0f});
+    check("SV-820", "no ato VI em diante cada quadro soma no acumulador de segundos da Hora Extra", sv_run.extra_time > 0.9f && sv_run.extra_time < 1.1f);
+
+    // sv_run_score: uma funcao so, igual a formula pura
+    memset(sv_run.score_kills, 0, sizeof(sv_run.score_kills));
+    memset(sv_run.score_extra_kills, 0, sizeof(sv_run.score_extra_kills));
+    sv_run.time = 700.5f;
+    sv_run.extra_time = 100.2f;
+    sv_run.score_kills[0] = 10;
+    sv_run.score_extra_kills[2] = 4;
+    sv_run.bosses_defeated = 5;
+    sv_run.bonus_points = 200;
+    {
+        SvScoreInput in = sv_run_score_input();
+
+        check("SV-821", "a entrada da partida traz os segundos inteiros, os da Hora Extra, os atos concluidos e os pontos de carta",
+              in.seconds == 700 && in.extra_seconds == 100 && in.acts == 5 && in.bonus == 200 && in.kills[0] == 10 && in.extra_kills[2] == 4);
+        check("SV-822", "sv_run_score e a formula unica: 600 x 2 + 100 x 5 + 10 x 5 + 4 x 30 + 15.000 + 200 = 17.070",
+              sv_run_score() == sv_score_total(&in) && sv_run_score() == 600 * 2 + 100 * 5 + 10 * 5 + 4 * 30 + 15000 + 200);
+    }
+    sv_run.extra_time = 9999.0f;
+    check("SV-823", "segundos de Hora Extra nunca passam do tempo total da partida", sv_run_score_input().extra_seconds == 700);
+
+    // O ranking guarda exatamente o que o relatorio mostra
+    sv_ranking_set_path("teste.ranking");
+    remove("teste.ranking");
+    sv_ranking_clear();
+    sv_run.extra_time = 100.2f;
+    {
+        SvScoreInput in = sv_run_score_input();
+        bool record = false;
+
+        sv_ranking_add_score("Relatorio", &in, 22, 0, true, &record);
+        check("SV-824", "o ranking local calcula a mesma pontuacao do relatorio (sv_run_score)",
+              record && sv_ranking_count() == 1 && sv_ranking_score(sv_ranking_get(0)) == sv_run_score() &&
+              sv_ranking_get(0)->kills == 14 && sv_ranking_get(0)->extra_kills == 4 && sv_ranking_get(0)->bosses == 5);
+    }
+    sv_ranking_clear();
+    remove("teste.ranking");
+    sv_ranking_set_path(NULL);
+    sv_meta_reset();
+}
+
+static void test_passo7_ranking_local(void)
+{
+    char text[2048];
+    bool record = false;
+    SvScoreInput in = {0};
+
+    printf("\nPasso 7: ranking local e versao das regras\n");
+
+    // Arquivo de antes do passo 7: sem o campo de regras (9 campos, e uma linha ainda mais antiga com 8)
+    passo7_write_text("teste.ranking", "Velho|600|500|15|5|0|1|7|120\nAntigo|300|100|8|1|2|0|3\n");
+    sv_ranking_set_path("teste.ranking");
+    check("SV-825", "o arquivo antigo e lido sem quebrar, mas as linhas das regras antigas nao entram na tabela",
+          sv_ranking_load() && sv_ranking_count() == 0 && sv_ranking_get(0) == NULL && sv_ranking_find("Velho") == -1 && sv_ranking_archived_count() == 2);
+
+    in.seconds = 400;
+    in.kills[0] = 100;
+    in.kills[2] = 20;
+    in.extra_seconds = 0;
+    in.acts = 2;
+    in.bonus = 100;
+    check("SV-826", "uma partida nova entra na tabela mesmo com o arquivo antigo e fica em primeiro", sv_ranking_add_score("Nova", &in, 12, 1, false, &record) == 1 && record && sv_ranking_count() == 1);
+
+    passo7_read_text("teste.ranking", text, sizeof(text));
+    check("SV-827", "ao gravar, as linhas antigas voltam ao arquivo exatamente como estavam (evento arquivado)",
+          strstr(text, "Velho|600|500|15|5|0|1|7|120\n") != NULL && strstr(text, "Antigo|300|100|8|1|2|0|3\n") != NULL && strstr(text, "Nova|400|120|12|2|1|0|") != NULL);
+
+    sv_ranking_clear();
+    check("SV-828", "ler de novo: a tabela tem so a partida nova, com tudo que a pontuacao precisa, e as 2 antigas seguem arquivadas",
+          sv_ranking_load() && sv_ranking_count() == 1 && sv_ranking_archived_count() == 2 && strcmp(sv_ranking_get(0)->name, "Nova") == 0 &&
+          sv_ranking_get(0)->rules == SV_RANK_RULES && sv_ranking_get(0)->kills_level[0] == 100 && sv_ranking_get(0)->kills_level[2] == 20 &&
+          sv_ranking_get(0)->bosses == 2 && sv_ranking_get(0)->bonus == 100 &&
+          sv_ranking_score(sv_ranking_get(0)) == 400 * 2 + 100 * 5 + 20 * 15 + 3000 + 100);
+
+    // Mesmo nome nas duas versoes: nao se misturam
+    passo7_write_text("teste.ranking", "Nova|9999|9999|99|5|0|1|50|0\n");
+    sv_ranking_load();
+    check("SV-829", "o mesmo nome com registro antigo nao aparece e nao bloqueia o registro novo", sv_ranking_find("Nova") == -1 && sv_ranking_add_score("Nova", &in, 12, 1, false, &record) == 1 && record && sv_ranking_count() == 1);
+    passo7_read_text("teste.ranking", text, sizeof(text));
+    check("SV-830", "e os dois ficam no arquivo, cada um na sua versao", strstr(text, "Nova|9999|9999|99|5|0|1|50|0\n") != NULL && strstr(text, "|2|100,0,20,0,0|0,0,0,0,0|0|100\n") != NULL);
+
+    // Linha de uma versao futura (regras 3): tambem fica arquivada, sem entrar na tabela
+    passo7_write_text("teste.ranking", "Futuro|300|100|8|1|2|0|9|0|3|1,0,0,0,0|0,0,0,0,0|0|0\nAtual|660|150|20|5|0|1|11|50|2|100,0,0,0,0|50,0,0,0,0|60|300\n");
+    check("SV-831", "linha de outra versao das regras fica arquivada; a de regras atuais entra com os campos da Hora Extra",
+          sv_ranking_load() && sv_ranking_count() == 1 && sv_ranking_archived_count() == 1 && strcmp(sv_ranking_get(0)->name, "Atual") == 0 &&
+          sv_ranking_get(0)->extra_seconds == 60 && sv_ranking_get(0)->extra_kills_level[0] == 50 && sv_ranking_get(0)->extra_kills == 50 &&
+          sv_ranking_score(sv_ranking_get(0)) == 600 * 2 + 60 * 5 + 100 * 5 + 50 * 10 + 15000 + 300);
+
+    // Apagar o jogador (save apagado) mexe so na versao atual
+    check("SV-832", "apagar o jogador tira a partida atual e deixa o arquivo antigo",
+          sv_ranking_remove("Atual") && sv_ranking_count() == 0 && sv_ranking_load() && sv_ranking_count() == 0 && sv_ranking_archived_count() == 1);
+
+    // Linhas quebradas sao ignoradas
+    passo7_write_text("teste.ranking", "sem barra nenhuma\nX|abc\n\nOk|100|10|2|0|0|0|1|0|2|10,0,0,0,0|0,0,0,0,0|0|0\n");
+    check("SV-833", "linhas quebradas sao ignoradas, a boa entra", sv_ranking_load() && sv_ranking_count() == 1 && strcmp(sv_ranking_get(0)->name, "Ok") == 0);
+
+    // Ordem do ranking: pontos, depois atos concluidos, depois menos tempo
+    sv_ranking_clear();
+    remove("teste.ranking");
+    {
+        SvScoreInput a = {0}, b = {0}, c = {0};
+
+        a.seconds = 500;   // 1000 + 1000 do ato I = 2000
+        a.acts = 1;
+        b.seconds = 1000;  // 2000 de tempo, nenhum ato: tambem 2000, mas sem ato concluido
+        c.seconds = 400;   // 800 + 1000 + 200 de carta = 2000 e o mesmo ato I, com menos tempo
+        c.acts = 1;
+        c.bonus = 200;
+        sv_ranking_add_score("A", &a, 5, 0, false, NULL);
+        sv_ranking_add_score("B", &b, 5, 0, false, NULL);
+        sv_ranking_add_score("C", &c, 5, 0, false, NULL);
+        check("SV-834", "mesma pontuacao: quem concluiu mais atos vem antes; mesmo ato, quem levou menos tempo",
+              sv_ranking_count() == 3 && strcmp(sv_ranking_get(0)->name, "C") == 0 && strcmp(sv_ranking_get(1)->name, "A") == 0 && strcmp(sv_ranking_get(2)->name, "B") == 0);
+    }
+
+    // Uma linha da nuvem traz a pontuacao pronta do servidor
+    {
+        SvRankEntry cloud = {0};
+
+        cloud.points_known = true;
+        cloud.points = 12345;
+        cloud.seconds = 10;
+        check("SV-835", "a entrada da nuvem usa os pontos que o servidor calculou", sv_ranking_score(&cloud) == 12345);
+    }
+
+    // O servidor e o jogo usam a mesma formula: o supabase.sql traz os mesmos pesos e a mesma versao
+    {
+        static char sql[65536];
+
+        passo7_read_text("tools/nuvem/supabase.sql", sql, sizeof(sql));
+        check("SV-836", "o supabase.sql traz a versao das regras e os pesos da formula do jogo (segundo 2 e 5, abate 5 e 10 x nivel, ato 1.000)",
+              strstr(sql, "select 2 $function$") != NULL && strstr(sql, "(p_segundos - p_segundos_extra) * 2 + p_segundos_extra * 5") != NULL &&
+              strstr(sql, "sum(v * 5 * i)") != NULL && strstr(sql, "sum(v * 10 * i)") != NULL && strstr(sql, "1000 * (p_chefes * (p_chefes + 1) / 2)") != NULL &&
+              strstr(sql, "regras = iara_regras_atual()") != NULL);
+    }
+
+    sv_ranking_clear();
+    remove("teste.ranking");
+    sv_ranking_set_path(NULL);
+}
+
+static void test_passo7(void)
+{
+    test_passo7_formula();
+    test_passo7_acumuladores();
+    test_passo7_ranking_local();
+    sv_cheat_clear_toggles();
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -7802,6 +8166,7 @@ int main(void)
     test_build();
     test_chefes();
     test_passo6();
+    test_passo7();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

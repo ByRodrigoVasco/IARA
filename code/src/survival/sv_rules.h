@@ -267,7 +267,7 @@ bool sv_marmita_card_available(float hp, float max_hp);
 float sv_marmita_card_heal(float max_hp);
 
 // Pontos da carta de pontos de ranking, maior a cada ciclo da Hora Extra (ciclo 1 = primeira volta).
-// Valor provisório: o passo 7 (ranking) decide como soma na pontuação.
+// Soma direto na pontuação da partida (sv_score_total).
 int sv_bonus_card_points(int cycle);
 
 // O personagem que começa com o poder, ou -1 se o poder não é de ninguém.
@@ -382,5 +382,52 @@ bool sv_nav_stuck(float moved, float speed, float window);
 
 // A diferença de posição (dx, dy) até o jogador mais próximo já está fora da tela?
 bool sv_nav_offscreen(float dx, float dy);
+
+/*
+ * Pontuação da partida (passo 7 do plano de rebalanceamento). Uma fórmula só, usada pelo jogo, pelo relatório, pelo ranking
+ * local e igual à do servidor (tools/nuvem/supabase.sql, função iara_pontos):
+ *  - 2 pontos por segundo vivo;
+ *  - cada inimigo abatido vale 5 x o nível dele (nível 1 = 5 ... nível 5 = 25);
+ *  - cada ato concluído vale o número do ato x 1.000 (ato I = 1.000 ... ato V = 5.000, ato VI = 6.000...);
+ *  - mais os pontos das cartas do nível máximo.
+ * Na Hora Extra (do ato VI em diante) o inimigo vale o dobro e cada segundo vivo vale 5. Não há bônus de vitória à parte.
+ */
+#define SV_SCORE_LEVELS 5               // Níveis de força dos inimigos (1 a 5)
+#define SV_SCORE_PER_SECOND 2           // Cada segundo vivo
+#define SV_SCORE_PER_SECOND_EXTRA 5     // Cada segundo vivo na Hora Extra
+#define SV_SCORE_PER_KILL_LEVEL 5       // Inimigo abatido: isto x o nível
+#define SV_SCORE_EXTRA_KILL_MULT 2      // Na Hora Extra o abate vale o dobro
+#define SV_SCORE_PER_ACT 1000           // Ato concluído: isto x o número do ato
+#define SV_OVERTIME_FIRST_ACT 5         // Primeiro ato da Hora Extra (ato VI, contado de 0)
+#define SV_RANK_RULES 2                 // Versão das regras do ranking: 1 = fórmula antiga (arquivada), 2 = esta
+
+typedef struct
+{
+    int kills[SV_SCORE_LEVELS];         // Abates fora da Hora Extra, por nível de força (índice 0 = nível 1)
+    int extra_kills[SV_SCORE_LEVELS];   // Abates na Hora Extra, por nível
+    int seconds;                        // Segundos vivos no total (os da Hora Extra também entram aqui)
+    int extra_seconds;                  // Dos segundos acima, os da Hora Extra
+    int acts;                           // Atos concluídos (chefes derrotados)
+    int bonus;                          // Pontos das cartas do nível máximo
+} SvScoreInput;
+
+// Pontos de um abate do nível informado (1 a 5), na Hora Extra ou fora dela. Nível fora da faixa vale 0.
+int sv_score_kill_points(int level, bool overtime);
+
+// Pontos dos atos concluídos: 1.000 + 2.000 + ... + (acts x 1.000).
+int sv_score_acts_points(int acts);
+
+// A pontuação total. Valores negativos contam como 0 e os segundos da Hora Extra nunca passam do total.
+int sv_score_total(const SvScoreInput *in);
+
+// Total de abates (fora e dentro da Hora Extra).
+int sv_score_kills_total(const SvScoreInput *in);
+
+// O mesmo critério do ranking: a entrada com mais pontos fica na frente; no empate, mais atos concluídos; depois, menos
+// tempo; persistindo o empate, a que chegou primeiro (order menor). Devolve true se a fica na frente de b.
+bool sv_score_better(int score_a, int acts_a, int seconds_a, long order_a, int score_b, int acts_b, int seconds_b, long order_b);
+
+// Teto plausível dos pontos de cartas do nível máximo: 100 x o ciclo do ato alcançado x o número de cartas possíveis.
+int sv_score_bonus_limit(int acts, int cards_possible);
 
 #endif // SV_RULES_H

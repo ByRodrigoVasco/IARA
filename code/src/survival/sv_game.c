@@ -487,7 +487,34 @@ float sv_act_elapsed(void)
 
 int sv_overtime_kills(void)
 {
-    return sv_run.endless ? sv_run.kills - sv_run.kills_at_overtime : 0;
+    int total = 0;
+
+    for (int i = 0; i < SV_SCORE_LEVELS; i++) total += sv_run.score_extra_kills[i];
+    return total;
+}
+
+SvScoreInput sv_run_score_input(void)
+{
+    SvScoreInput in = {0};
+    float extra = sv_run.extra_time < sv_run.time ? sv_run.extra_time : sv_run.time;
+
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        in.kills[i] = sv_run.score_kills[i];
+        in.extra_kills[i] = sv_run.score_extra_kills[i];
+    }
+    in.seconds = (int)sv_run.time;
+    in.extra_seconds = (int)extra;
+    in.acts = sv_run.bosses_defeated;
+    in.bonus = sv_run.bonus_points;
+    return in;
+}
+
+int sv_run_score(void)
+{
+    SvScoreInput in = sv_run_score_input();
+
+    return sv_score_total(&in);
 }
 
 // Até onde os nascimentos vão: +50% a cada ciclo da Hora Extra, sem passar do que cabe em tela
@@ -516,7 +543,6 @@ bool sv_game_continue(void)
     if (sv_run.phase != SV_WON || sv_run.endless) return false;
     sv_run.iara_defeated = true;
     sv_run.endless = true;
-    sv_run.kills_at_overtime = sv_run.kills;
     sv_run.spawn_accumulator = 0.0f;
     sv_run.phase = SV_PLAYING;
     sv_act_advance();   // O ato VI repete a Impressora; o aviso abaixo cobre o do ato
@@ -1113,6 +1139,17 @@ static void kill_enemy(SvEnemy *e)
     sv_run.enemy_count--;
     sv_run.kills++;
     sv_run.player.stats.kills++;   // Dupla: quem está em cena é o dono do tiro, da área ou do golpe
+    if (!e->fake)
+    {
+        int level = sv_enemy_level(e->type);
+
+        // Pontuação: o abate vale pelo nível do inimigo, e o dobro na Hora Extra (do ato VI em diante)
+        if (level >= 1 && level <= SV_SCORE_LEVELS)
+        {
+            if (sv_run.act_number >= SV_OVERTIME_FIRST_ACT) sv_run.score_extra_kills[level - 1]++;
+            else sv_run.score_kills[level - 1]++;
+        }
+    }
 
     // Nicollas: a cada tantos chamados atendidos, recupera um pouco de vida
     if (!e->fake && sv_run.player.kill_heal_every > 0 && ++sv_run.player.kills_since_heal >= sv_run.player.kill_heal_every)
@@ -4100,6 +4137,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     if (dt > 0.05f) dt = 0.05f;
 
     sv_run.time += dt;
+    if (sv_run.act_number >= SV_OVERTIME_FIRST_ACT) sv_run.extra_time += dt;   // Segundo vivo da Hora Extra vale mais
     if (sv_run.eco_cooldown > 0.0f) sv_run.eco_cooldown -= dt;
     if (sv_run.banner > 0.0f) sv_run.banner -= dt;
     if (sv_run.shake > 0.0f) sv_run.shake -= dt;

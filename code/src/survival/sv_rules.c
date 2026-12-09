@@ -636,3 +636,65 @@ bool sv_nav_offscreen(float dx, float dy)
 {
     return fabsf(dx) > SV_NAV_OFFSCREEN_X || fabsf(dy) > SV_NAV_OFFSCREEN_Y;
 }
+
+// -----------------------------------------------------------------------------
+// Pontuação da partida
+// -----------------------------------------------------------------------------
+
+static int non_negative(int value)
+{
+    return value > 0 ? value : 0;
+}
+
+int sv_score_kill_points(int level, bool overtime)
+{
+    if (level < 1 || level > SV_SCORE_LEVELS) return 0;
+    return level * SV_SCORE_PER_KILL_LEVEL * (overtime ? SV_SCORE_EXTRA_KILL_MULT : 1);
+}
+
+int sv_score_acts_points(int acts)
+{
+    acts = non_negative(acts);
+    return SV_SCORE_PER_ACT * (acts * (acts + 1) / 2);
+}
+
+int sv_score_kills_total(const SvScoreInput *in)
+{
+    int total = 0;
+
+    for (int i = 0; i < SV_SCORE_LEVELS; i++) total += non_negative(in->kills[i]) + non_negative(in->extra_kills[i]);
+    return total;
+}
+
+int sv_score_total(const SvScoreInput *in)
+{
+    int seconds = non_negative(in->seconds);
+    int extra_seconds = non_negative(in->extra_seconds);
+    int score = 0;
+
+    if (extra_seconds > seconds) extra_seconds = seconds;
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        score += non_negative(in->kills[i]) * sv_score_kill_points(i + 1, false);
+        score += non_negative(in->extra_kills[i]) * sv_score_kill_points(i + 1, true);
+    }
+    score += (seconds - extra_seconds) * SV_SCORE_PER_SECOND + extra_seconds * SV_SCORE_PER_SECOND_EXTRA;
+    score += sv_score_acts_points(in->acts);
+    score += non_negative(in->bonus);
+    return score;
+}
+
+bool sv_score_better(int score_a, int acts_a, int seconds_a, long order_a, int score_b, int acts_b, int seconds_b, long order_b)
+{
+    if (score_a != score_b) return score_a > score_b;
+    if (acts_a != acts_b) return acts_a > acts_b;
+    if (seconds_a != seconds_b) return seconds_a < seconds_b;
+    return order_a < order_b;
+}
+
+int sv_score_bonus_limit(int acts, int cards_possible)
+{
+    int cycle = non_negative(acts) / SV_ACT_COUNT + 1;
+
+    return sv_bonus_card_points(cycle) * non_negative(cards_possible);
+}

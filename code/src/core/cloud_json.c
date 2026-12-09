@@ -393,6 +393,20 @@ void cj_add_int(cj_writer *writer, const char *key, long long value)
     append_text(writer, number);
 }
 
+void cj_add_int_array(cj_writer *writer, const char *key, const int *values, int count)
+{
+    char number[32];
+
+    add_key(writer, key);
+    append_text(writer, "[");
+    for (int i = 0; i < count; i++)
+    {
+        snprintf(number, sizeof(number), "%s%d", i > 0 ? "," : "", values[i]);
+        append_text(writer, number);
+    }
+    append_text(writer, "]");
+}
+
 void cj_add_bool(cj_writer *writer, const char *key, bool value)
 {
     add_key(writer, key);

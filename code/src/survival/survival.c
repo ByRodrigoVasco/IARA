@@ -368,8 +368,12 @@ static void finish_run(void)
     if (!sv_run.cheated) cloud_sync_active_save();   // sv_game_finish gravou o progresso
     if (run_ranked || sv_run.cheated) return;   // Partida com cheat não entra no ranking
     run_ranked = true;
-    sv_ranking_cloud_submit(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, cloud_characters(), sv_run_won(), sv_overtime_kills());
-    last_rank_position = sv_ranking_add_run(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, sv_run.player.character, sv_run_won(), sv_overtime_kills(), &last_run_record);
+    {
+        SvScoreInput score = sv_run_score_input();   // A mesma conta que o relatório mostra
+
+        sv_ranking_cloud_submit(player_name(), &score, sv_run.player.level, cloud_characters(), sv_run_won());
+        last_rank_position = sv_ranking_add_score(player_name(), &score, sv_run.player.level, sv_run.player.character, sv_run_won(), &last_run_record);
+    }
     last_rank_order = last_rank_position > 0 ? sv_ranking_get(last_rank_position - 1)->order : 0;
 }
 
@@ -1250,15 +1254,8 @@ static void render_over(void)
     sv_text_centered(text, w / 2.0f, 290.0f * ui, 34.0f * ui, (Color){220, 205, 215, 255});
 
     {
-        // A mesma conta do ranking, para o jogador entender a posição dele
-        SvRankEntry run = {0};
-
-        run.seconds = (int)sv_run.time;
-        run.kills = sv_run.kills;
-        run.bosses = sv_run.bosses_defeated;
-        run.won = won;
-        run.extra_kills = sv_overtime_kills();
-        snprintf(text, sizeof(text), "%d PONTOS   (abate %d · segundo %d · chefe %d · vitória %d)", sv_ranking_score(&run), SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS);
+        // A mesma conta do ranking (sv_run_score), para o jogador entender a posição dele
+        snprintf(text, sizeof(text), "%d PONTOS   (segundo %d · abate 5 x nível · ato %d x número)", sv_run_score(), SV_SCORE_PER_SECOND, SV_SCORE_PER_ACT);
         sv_text_centered(text, w / 2.0f, 335.0f * ui, 28.0f * ui, (Color){255, 214, 80, 255});
     }
 
