@@ -1520,18 +1520,37 @@ void sv_render_levelup(int selected)
         int level = sv_choice_level(c);
         float center = card.x + card.width / 2.0f;
         char text[64];
+        bool rescue = c->kind == 7;
+        Color desc_color = rescue ? (Color){200, 208, 222, 255} : (Color){170, 165, 178, 255};
+        Color divider_color = (Color){110, 70, 90, 255};
 
         sv_levelup_layout(c, &layout);
 
-        DrawRectangleRec(card, is_selected ? (Color){60, 14, 24, 245} : (Color){24, 12, 28, 235});
-        // A carta Socorro tem a borda na cor de quem ela levanta, para não passar despercebida
-        DrawRectangleLinesEx(card, is_selected ? 5.0f * ui : (c->kind == 7 ? 4.0f : 2.0f) * ui,
-                             is_selected ? (Color){240, 50, 60, 255} : c->kind == 7 ? duo_colors[c->id] : (Color){110, 70, 90, 255});
+        if (rescue)
+        {
+            // Carta Socorro: toda na cor de quem ela levanta (fundo escuro dessa cor, faixa no alto e borda),
+            // para se destacar das outras. Escolhida, a borda fica branca, que aparece sobre o vermelho e o azul
+            Color partner = duo_colors[c->id];
+            float shade = is_selected ? 0.34f : 0.22f;
+            float band_h = 30.0f * ui;
+
+            DrawRectangleRec(card, (Color){(unsigned char)(partner.r * shade), (unsigned char)(partner.g * shade), (unsigned char)(partner.b * shade), 245});
+            DrawRectangleRec((Rectangle){card.x, card.y, card.width, band_h}, partner);
+            sv_text_centered("PARCEIRO CAÍDO", card.x + card.width / 2.0f, card.y + (band_h - 20.0f * ui) / 2.0f, 20.0f * ui,
+                             (Color){(unsigned char)(partner.r * 0.15f), (unsigned char)(partner.g * 0.15f), (unsigned char)(partner.b * 0.15f), 255});
+            DrawRectangleLinesEx(card, (is_selected ? 6.0f : 4.0f) * ui, is_selected ? WHITE : partner);
+            divider_color = (Color){(unsigned char)(partner.r * 0.55f), (unsigned char)(partner.g * 0.55f), (unsigned char)(partner.b * 0.55f), 255};
+        }
+        else
+        {
+            DrawRectangleRec(card, is_selected ? (Color){60, 14, 24, 245} : (Color){24, 12, 28, 235});
+            DrawRectangleLinesEx(card, is_selected ? 5.0f * ui : 2.0f * ui, is_selected ? (Color){240, 50, 60, 255} : (Color){110, 70, 90, 255});
+        }
 
         sv_draw(sv_choice_icon(c), anim_frame(GetTime(), 4.0f) % 4, (Vector2){center, card.y + SV_CARD_ICON_Y * ui}, 4.0f * ui, 0.0f, false, WHITE);
         sv_text_centered(sv_choice_title(c), center, card.y + SV_CARD_TITLE_Y * ui, layout.title_size * ui, WHITE);
 
-        if (c->kind == 7) snprintf(text, sizeof(text), "PARCEIRO CAÍDO");
+        if (rescue) snprintf(text, sizeof(text), "RESGATE");
         else if (c->kind == 0 || c->kind == 2) snprintf(text, sizeof(text), "NOVO");
         else if (level > 0) snprintf(text, sizeof(text), "NÍVEL %d", level);
         else snprintf(text, sizeof(text), "BÔNUS");
@@ -1545,7 +1564,7 @@ void sv_render_levelup(int selected)
             if (count > SV_CARD_MAX_DESC_LINES) count = SV_CARD_MAX_DESC_LINES;
             for (int k = 0; k < count; k++)
             {
-                sv_text_centered(lines[k], center, card.y + (SV_CARD_DESC_Y + (float)k * layout.desc_size * 1.15f) * ui, layout.desc_size * ui, (Color){170, 165, 178, 255});
+                sv_text_centered(lines[k], center, card.y + (SV_CARD_DESC_Y + (float)k * layout.desc_size * 1.15f) * ui, layout.desc_size * ui, desc_color);
             }
         }
 
@@ -1554,7 +1573,7 @@ void sv_render_levelup(int selected)
             char changes[SV_CHOICE_LINES][96];
             int n = sv_choice_lines(c, changes);
 
-            DrawRectangle((int)(card.x + 20.0f * ui), (int)(card.y + layout.divider_y * ui), (int)(card.width - 40.0f * ui), (int)(2.0f * ui + 0.5f), (Color){110, 70, 90, 255});
+            DrawRectangle((int)(card.x + 20.0f * ui), (int)(card.y + layout.divider_y * ui), (int)(card.width - 40.0f * ui), (int)(2.0f * ui + 0.5f), divider_color);
             for (int k = 0; k < n; k++)
             {
                 float size = fit_text_size(changes[k], layout.change_size * ui, card.width - 2.0f * SV_CARD_TEXT_MARGIN * ui, SV_CARD_CHANGE_MIN * ui);
@@ -1564,6 +1583,7 @@ void sv_render_levelup(int selected)
         }
 
         snprintf(text, sizeof(text), "%d", i + 1);
-        sv_text(text, card.x + 12.0f * ui, card.y + 6.0f * ui, 28.0f * ui, (Color){150, 130, 150, 255});
+        // Na carta Socorro o número fica sobre a faixa colorida: escuro, para dar contraste
+        sv_text(text, card.x + 12.0f * ui, card.y + 6.0f * ui, 28.0f * ui, rescue ? (Color){20, 16, 24, 255} : (Color){150, 130, 150, 255});
     }
 }
