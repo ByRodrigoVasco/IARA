@@ -31,10 +31,8 @@ int sv_ranking_score(const SvRankEntry *e)
     int seconds = e->seconds < 0 ? 0 : e->seconds;
     int bosses = e->bosses < 0 ? 0 : e->bosses;
 
-    int extra_kills = e->extra_kills < 0 ? 0 : e->extra_kills > kills ? kills : e->extra_kills;
-    int extra_seconds = seconds > (int)SV_RUN_SECONDS ? seconds - (int)SV_RUN_SECONDS : 0;
-
-    return (kills + extra_kills) * SV_SCORE_PER_KILL + (seconds + extra_seconds) * SV_SCORE_PER_SECOND + bosses * SV_SCORE_PER_BOSS + (e->won ? SV_SCORE_WIN_BONUS : 0);
+    // Sem o dobro da Hora Extra antiga: a pontuação nova (por segundo, inimigo e ato) é do passo 7 do plano
+    return kills * SV_SCORE_PER_KILL + seconds * SV_SCORE_PER_SECOND + bosses * SV_SCORE_PER_BOSS + (e->won ? SV_SCORE_WIN_BONUS : 0);
 }
 
 bool sv_ranking_better(const SvRankEntry *a, const SvRankEntry *b)

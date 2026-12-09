@@ -156,7 +156,8 @@ void sv_boss_spawn(int id)
     memset(b, 0, sizeof(*b));
     b->active = true;
     b->id = id;
-    b->max_hp = sv_boss_hp(id);
+    // A vida base do chefe vezes o multiplicador do ciclo do ato (1,5x no ato VI em diante, 2x no ato XI...)
+    b->max_hp = sv_boss_hp(id) * sv_cycle_mult(sv_act_cycle(sv_run.act_number));
     b->hp = b->max_hp;
     b->radius = boss_stats[id].radius;
     b->shields = id == BOSS_RENE ? 3 : 0;
@@ -219,8 +220,9 @@ bool sv_damage_boss(float amount)
         spawn_defeat_rewards(b);
         sv_boss_clear_hazards();
 
-        if (b->id == BOSS_IARA)
+        if (b->id == BOSS_IARA && !sv_run.endless)
         {
+            // A primeira IARA decide a partida; nos ciclos da Hora Extra ela é só mais um chefe e o jogo segue
             sv_run.phase = SV_WON;
             sv_run.banner = 0.0f;   // O nome dela não fica por cima da tela de vitória
             sv_music_play(MUS_VITORIA);
@@ -228,6 +230,7 @@ bool sv_damage_boss(float amount)
         else
         {
             sv_banner("CHEFE DERROTADO", 2.5f);
+            sv_act_advance();   // O ato seguinte começa agora e traz o aviso dele
         }
         return true;
     }

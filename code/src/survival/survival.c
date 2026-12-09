@@ -1078,8 +1078,8 @@ static void render_victory(void)
         sv_text_centered("A IARA FOI DESLIGADA", w / 2.0f, h * 0.14f, 100.0f * ui, (Color){120, 230, 160, 255});
         snprintf(text, sizeof(text), "Tempo %d:%02d   Abates %d   Chefes %d", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_run.kills, sv_run.bosses_defeated);
         sv_text_centered(text, w / 2.0f, h * 0.30f, 40.0f * ui, (Color){220, 205, 215, 255});
-        sv_text_centered("Fazer hora extra? Inimigos, XP e Banco de Horas em dobro,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
-        sv_text_centered("10% mais fortes a cada minuto, e pontos valendo o dobro.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("Fazer hora extra? Os chefes voltam, do ato VI em diante,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("e a cada ciclo as ondas e os chefes ficam 50% mais fortes.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
         for (int i = 0; i < VICTORY_OPTIONS; i++)
         {
             sv_text_centered(labels[i], w / 2.0f, h * 0.54f + (float)i * 90.0f * ui, 56.0f * ui, i == victory_selected ? (Color){255, 70, 80, 255} : (Color){225, 215, 225, 255});
@@ -1218,8 +1218,7 @@ static void render_over(void)
         run.bosses = sv_run.bosses_defeated;
         run.won = won;
         run.extra_kills = sv_overtime_kills();
-        snprintf(text, sizeof(text), "%d PONTOS   (abate %d · segundo %d · chefe %d · vitória %d%s)", sv_ranking_score(&run), SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS,
-                 sv_run.time > SV_RUN_SECONDS ? " · hora extra em dobro" : "");
+        snprintf(text, sizeof(text), "%d PONTOS   (abate %d · segundo %d · chefe %d · vitória %d)", sv_ranking_score(&run), SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS);
         sv_text_centered(text, w / 2.0f, 335.0f * ui, 28.0f * ui, (Color){255, 214, 80, 255});
     }
 

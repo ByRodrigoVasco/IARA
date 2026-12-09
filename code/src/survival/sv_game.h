@@ -20,8 +20,8 @@
 #define SV_WORLD_W (SV_COLS * SV_CELL_W)
 #define SV_WORLD_H (SV_ROWS * SV_CELL_H)
 
-#define SV_MAX_ENEMIES 660          // A hora extra dobra os inimigos em tela
-#define SV_ENEMY_LIMIT 320          // Até onde os nascimentos vão nos 10 minutos (na hora extra, o dobro)
+#define SV_MAX_ENEMIES 660          // Teto de inimigos em tela (a Hora Extra sobe o limite de nascimentos até aqui)
+#define SV_ENEMY_LIMIT 320          // Até onde os nascimentos vão no ciclo 1 (a cada ciclo da Hora Extra, +50%, até SV_MAX_ENEMIES)
 #define SV_MAX_SHOTS 120
 #define SV_MAX_ZONES 80
 #define SV_MAX_HAZARDS 140
@@ -266,11 +266,13 @@ typedef struct
 {
     SvPhase phase;
     float time;
-    int act;
+    int act;               // Posição do ato dentro do ciclo, de 0 a 4 (tabela de nascimentos, música e luz)
+    int act_number;        // O ato da partida, de 0: ato I = 0, a Hora Extra continua (VI = 5, VII = 6...)
+    float act_start;       // Segundo da partida em que o ato atual começou
+    bool boss_pending;     // O chefe do ato ainda vai surgir (aos 2:30 do ato)
     int kills;
     int coins;             // Banco de Horas coletado na partida
     int bosses_defeated;
-    int next_boss;
     float spawn_accumulator;
     unsigned next_enemy_id;
     unsigned rng;
@@ -301,11 +303,9 @@ typedef struct
     float banner;          // Aviso grande na tela (novo ato, chefe)
     const char *banner_text;
     float shake;
-    bool overtime;
-    int kills_at_overtime;       // Abates que já havia aos 10:00: os de depois valem o dobro de pontos
+    int kills_at_overtime;       // Abates que já havia quando a Hora Extra começou (para contar os de depois)
     bool iara_defeated;          // A IARA caiu: a partida já é uma vitória, mesmo que continue
-    bool endless;                // O jogador escolheu continuar depois da IARA (hora extra em dobro)
-    float endless_start;         // Instante em que continuou
+    bool endless;                // O jogador escolheu continuar depois da IARA (Hora Extra: ato VI em diante)
     bool cheated;                // Alguma trapaça foi usada: a partida não conta para o progresso do save
     bool cheats[CHEAT_COUNT];    // Trapaças ligadas agora
     bool bancada;                // A partida foi montada na bancada do debug (sv_cheat_bancada); sempre é trapaceada também
@@ -346,13 +346,19 @@ SvProgress sv_progress_saved(void);
 // A partida é uma vitória (a IARA caiu, continuando ou não).
 bool sv_run_won(void);
 
-// Continua a partida vencida, na hora extra. Só vale logo depois de derrotar a IARA.
+// Continua a partida vencida, na Hora Extra (ato VI). Só vale logo depois de derrotar a IARA.
 bool sv_game_continue(void);
 
-// Multiplicador atual de vida e dano dos inimigos: 1 fora da hora extra.
-float sv_extra_strength(void);
+// Passa para o ato seguinte (chamado quando o chefe do ato morre): zera o relógio do ato e deixa o próximo chefe pendente.
+void sv_act_advance(void);
 
-// Abates feitos depois dos 10 minutos.
+// Ciclo da partida agora: 1 nos atos I a V, 2 na Hora Extra (VI a X), 3 depois... (para a interface mostrar)
+int sv_run_cycle(void);
+
+// Segundos que o ato atual já durou.
+float sv_act_elapsed(void);
+
+// Abates feitos na Hora Extra (do ato VI em diante).
 int sv_overtime_kills(void);
 
 // Nível de força do inimigo, de 1 a 5.
@@ -375,8 +381,7 @@ int sv_cheat_passive_level(int passive);
  * @brief Bancada de testes: leva a partida para o começo de um ato com uma build pronta, para testar cada
  * chefe sem jogar a partida inteira. Limpa inimigos, perigos e o chefe da tela, troca os poderes e passivas
  * pela build (a mesma nos dois jogadores da dupla), sobe o nível junto, cura, avança o relógio para o começo
- * do ato e deixa o próximo chefe como se os anteriores já tivessem caído. Com os atos ainda por tempo, o
- * ato N+1 começa com o chefe N surgindo em seguida. Marca a partida como bancada e trapaceada.
+ * do ato e deixa o chefe do ato pendente (surge 2:30 depois), com os anteriores já derrotados. Marca a partida como bancada e trapaceada.
  * @param act   ato de 0 (I) a 4 (V)
  * @param build 0 fraca, 1 média, 2 forte (sv_bancada_build)
  */
@@ -389,6 +394,7 @@ void sv_cheat_level_up(void);
 void sv_cheat_heal(void);
 void sv_cheat_revive(void);                // Ctrl+Z de volta
 void sv_cheat_jump_time(float seconds);
+void sv_cheat_jump_to_boss(float lead_seconds);   // Avança o relógio até faltarem lead_seconds para o chefe do ato surgir
 void sv_cheat_clear_enemies(void);
 void sv_cheat_clear_hazards(void);
 
@@ -433,7 +439,7 @@ int sv_choice_lines(const SvChoice *choice, char lines[SV_CHOICE_LINES][96]);
 SvSpriteId sv_choice_icon(const SvChoice *choice);
 int sv_choice_level(const SvChoice *choice);
 const char *sv_boss_name(int boss);
-const char *sv_act_name(int act);
+const char *sv_act_name(int act);   // act contado de 0, sem limite: "ATO I", "ATO VI"...
 int sv_area_ambient(int area);
 int sv_start_ambient(void);   // Ambiente da área onde a partida começa (para deixá-lo pronto no carregamento)
 int sv_area_room(int row, int col);

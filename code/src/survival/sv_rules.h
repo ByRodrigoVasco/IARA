@@ -8,8 +8,10 @@
 
 #include <stdbool.h>
 
-#define SV_RUN_SECONDS 600.0f   // Uma partida dura 10 minutos
-#define SV_ACT_COUNT 5          // Atos I a V
+#define SV_CURVA_SECONDS 600.0f // Referência da curva de dificuldade de um ciclo (atos I a V); não é mais o fim da partida
+#define SV_ACT_SECONDS 150.0f   // Cada ato tem 2:30 de ondas, e então surge o chefe do ato
+#define SV_ACT_COUNT 5          // Atos de um ciclo (I a V); na Hora Extra a contagem continua (VI, VII...)
+#define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, vida dos chefes e ondas somam +50% sobre a base
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
@@ -20,23 +22,50 @@
 // Os 5 chefes, na ordem em que aparecem.
 typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, BOSS_COUNT } SvBossId;
 
-// Momento (em segundos) em que cada chefe surge.
-float sv_boss_spawn_time(SvBossId boss);
-
-// Vida total de cada chefe.
+// Vida total de cada chefe na base (ciclo 1).
 float sv_boss_hp(SvBossId boss);
 
-// Ato (0 a 4) em que a partida está no instante t.
-int sv_act_at(float seconds);
+/*
+ * Atos. O ato (contado de 0: ato I = 0, VI = 5...) dura 2:30 de ondas, e então surge o chefe dele. O ato seguinte só
+ * começa quando o chefe morre. O fim do jogo é derrotar a IARA (chefe do ato V); depois vem a Hora Extra, que repete
+ * os 5 chefes em ciclos cada vez mais fortes.
+ */
 
-// Segundo em que o ato (0 a 4) começa. O ato 0 começa em 0; o seguinte começa quando surge o chefe do anterior.
-float sv_act_start(int act);
+// O chefe do ato (0 a 4, repete a cada ciclo: o ato VI é a Impressora de novo).
+SvBossId sv_act_boss(int act);
 
-// Quantos inimigos por segundo nascem no instante t.
-float sv_spawn_rate(float seconds);
+// A posição do ato dentro do ciclo, de 0 a 4 (a tabela de nascimentos, a música e a luz usam esta).
+int sv_act_slot(int act);
 
-// Multiplicador da vida dos inimigos no instante t.
-float sv_enemy_hp_scale(float seconds);
+// O ciclo do ato, de 1 em diante: 1 = atos I a V, 2 = atos VI a X...
+// É o ponto único para o passo 5 dar golpes extras e janelas mais curtas aos chefes repetidos.
+int sv_act_cycle(int act);
+
+// Multiplicador do ciclo: 1,0 no primeiro, 1,5 no segundo, 2,0 no terceiro...
+float sv_cycle_mult(int cycle);
+
+// Vida do chefe no ato informado (a base do chefe vezes o multiplicador do ciclo do ato).
+float sv_boss_hp_for_act(int act);
+
+// Segundo da partida em que o ato começa se os chefes anteriores caíssem sem luta (só para a bancada do debug).
+float sv_act_nominal_start(int act);
+
+// Texto do ato: "ATO I", "ATO VI"... (act contado de 0). O texto cabe em 24 bytes.
+void sv_act_label(int act, char *out, int size);
+
+// Tempo da curva de dificuldade (0 a SV_CURVA_SECONDS) no ato e no segundo dentro dele. Sobe de forma contínua durante
+// os 2:30 do ato e fica parado na luta com o chefe: quem demora não recebe ondas piores. Reproduz a curva de antes
+// para quem derrota cada chefe no tempo normal. Do ato VI em diante fica em SV_CURVA_SECONDS (o fim do ato V), sem voltar ao início; só o multiplicador do ciclo (abaixo) sobe.
+float sv_curve_seconds(int act, float seconds_in_act);
+
+// Quantos inimigos por segundo nascem no ato, no segundo dentro dele. Inclui o multiplicador do ciclo.
+float sv_spawn_rate(int act, float seconds_in_act);
+
+// Multiplicador da vida dos inimigos. Inclui o multiplicador do ciclo.
+float sv_enemy_hp_scale(int act, float seconds_in_act);
+
+// Multiplicador do dano dos inimigos. Inclui o multiplicador do ciclo.
+float sv_enemy_damage_scale(int act, float seconds_in_act);
 
 // XP necessário para sair do nível indicado (o primeiro nível é 1).
 int sv_xp_to_next(int level);
@@ -119,12 +148,6 @@ const char *sv_weapon_unlock_text(int weapon);
 
 // Peso do poder novo no sorteio das cartas: quanto mais alto o tier, menor (veja sv_rules.c).
 int sv_weapon_weight(int weapon);
-
-#define SV_OVERTIME_MULT 2.0f       // Hora extra: inimigos, vida, dano, XP e Banco de Horas em dobro
-#define SV_OVERTIME_STEP 1.10f      // E a cada minuto completo dela os inimigos ficam 10% mais fortes
-
-// Multiplicador de vida e dano dos inimigos depois de tantos segundos de hora extra.
-float sv_overtime_strength(float seconds_in_overtime);
 
 // Chance, em partes por mil, de um inimigo forte soltar uma marmita no instante t. luck é o nível de Sorte.
 int sv_heal_drop_chance(float seconds, int luck);

@@ -13,15 +13,15 @@
  * registrada; o jogo nunca trava nem avisa por causa disso.
  *
  * Colunas, separadas por vírgula, com ponto nos decimais e sem aspas (nenhum valor tem vírgula):
- *   regras            versão das regras medidas (SV_MEDICAO_REGRAS); muda quando os atos deixam de ser por tempo
+ *   regras            versão das regras medidas (SV_MEDICAO_REGRAS); muda a cada passo do rebalanceamento que altera o jogo
  *   data_hora         AAAA-MM-DD HH:MM:SS (hora local)
  *   personagens       pasta do personagem; na dupla, "J1+J2"
  *   modo              solo | dupla
  *   venceu            sim | nao (a IARA caiu, mesmo que a partida tenha seguido na Hora Extra)
  *   tempo_s           segundos de partida (inclui a Hora Extra)
  *   abates, nivel     inimigos derrotados e nível final (na dupla, o maior dos dois)
- *   hora_extra        sim | nao (o jogador continuou depois da IARA)
- *   c1..c5_surgiu_s   segundo da partida em que o chefe surgiu (vazio se não chegou)
+ *   hora_extra        sim | nao (o jogador continuou depois da IARA, ou seja, chegou ao ato VI ou além)
+ *   c1..c5_surgiu_s   segundo da partida (tempo total) em que o chefe surgiu (vazio se não chegou). Só o primeiro ciclo (atos I a V) é medido
  *   c1..c5_nivel      nível do jogador ao surgir (na dupla, o maior dos dois)
  *   c1..c5_luta_s     segundos de luta até o chefe morrer (vazio se ele não morreu)
  *   c1..c5_vida       vida que o jogador (na dupla, os dois somados) perdeu desde que o chefe surgiu
@@ -36,7 +36,7 @@
  */
 
 #define SV_MEDICAO_PATH "sv-medicao.csv"   // Caminho padrão, relativo: a pasta dos dados do jogo
-#define SV_MEDICAO_REGRAS "atos-por-tempo"   // O jogo de antes do passo 1
+#define SV_MEDICAO_REGRAS "atos-por-chefe"   // Passo 1: 2:30 de ondas por ato, o ato passa ao matar o chefe, fim na IARA e Hora Extra em ciclos (antes: "atos-por-tempo")
 
 // O que deu o golpe, para a coluna causa_morte.
 typedef enum { SV_CAUSA_NENHUMA, SV_CAUSA_INIMIGO, SV_CAUSA_CHEFE_CONTATO, SV_CAUSA_CHEFE_GOLPE } SvCausa;

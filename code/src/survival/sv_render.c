@@ -1136,13 +1136,10 @@ static void draw_hud(Camera2D camera)
 
     // Tempo e ato
     {
-        float remaining = SV_RUN_SECONDS - sv_run.time;
-
-        if (sv_run.endless) snprintf(text, sizeof(text), "HORA EXTRA +%d:%02d  x%.1f", (int)(-remaining) / 60, (int)(-remaining) % 60, sv_extra_strength());
-        else if (remaining < 0.0f) snprintf(text, sizeof(text), "HORA EXTRA +%d:%02d", (int)(-remaining) / 60, (int)(-remaining) % 60);
-        else snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
-        sv_text_centered(text, w / 2.0f, pad - 4.0f * ui, 44.0f * ui, remaining < 0.0f ? (Color){230, 60, 60, 255} : WHITE);
-        sv_text_centered(sv_act_name(sv_run.act), w / 2.0f, pad + 38.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
+        // Só o tempo total, contando para cima desde o início da partida, e o ato (na Hora Extra a contagem continua: VI, VII...)
+        snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
+        sv_text_centered(text, w / 2.0f, pad - 4.0f * ui, 44.0f * ui, WHITE);
+        sv_text_centered(sv_act_name(sv_run.act_number), w / 2.0f, pad + 38.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
     }
 
     // Botão de velocidade do tempo

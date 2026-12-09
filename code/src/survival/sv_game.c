@@ -130,7 +130,6 @@ static const char *passive_descriptions[P_COUNT] = {
 static const SvSpriteId passive_icons[P_COUNT] = {SPR_ps_cafe, SPR_ps_manual, SPR_ps_colinha, SPR_ps_ergonomia, SPR_ps_cracha, SPR_ps_saude, SPR_ps_network, SPR_ps_horaextra, SPR_it_marmita, SPR_it_moeda, SPR_ic_tarja, SPR_ic_prompt, SPR_ps_lanterna};
 
 static const char *boss_names[BOSS_COUNT] = {"Impressora de Rescisões", "Modelo Enviesado", "Diego, o Crachá Ativo", "Renê, na cabeceira", "IARA, a Mãe-d'Água"};
-static const char *act_names[SV_ACT_COUNT] = {"ATO I", "ATO II", "ATO III", "ATO IV", "ATO V"};
 
 
 // -----------------------------------------------------------------------------
@@ -216,7 +215,17 @@ const char *sv_passive_name(int passive) { return passive_names[passive]; }
 const char *sv_passive_description(int passive) { return passive_descriptions[passive]; }
 SvSpriteId sv_passive_icon(int passive) { return passive_icons[passive]; }
 const char *sv_boss_name(int boss) { return boss_names[boss]; }
-const char *sv_act_name(int act) { return act_names[act]; }
+const char *sv_act_name(int act)
+{
+    // Vários textos de ato podem estar na tela ao mesmo tempo (aviso e HUD), então o buffer gira entre quatro
+    static char labels[4][24];
+    static int next = 0;
+    char *label = labels[next];
+
+    next = (next + 1) % 4;
+    sv_act_label(act, label, (int)sizeof(labels[0]));
+    return label;
+}
 
 // Mapa: área de cada célula (ver o catálogo). OPE alterna entre os dois desenhos.
 enum { A_OPE, A_COP, A_REU, A_DIR, A_DAT, A_TRE, A_FIN, A_ARQ, A_SUP, A_RHH, A_CAT, A_REC, A_ALA, A_FUN };
@@ -438,14 +447,39 @@ bool sv_run_won(void)
     return sv_run.phase == SV_WON || sv_run.iara_defeated;
 }
 
-float sv_extra_strength(void)
+int sv_run_cycle(void)
 {
-    return sv_run.endless ? sv_overtime_strength(sv_run.time - sv_run.endless_start) : 1.0f;
+    return sv_act_cycle(sv_run.act_number);
+}
+
+float sv_act_elapsed(void)
+{
+    float elapsed = sv_run.time - sv_run.act_start;
+
+    return elapsed > 0.0f ? elapsed : 0.0f;
 }
 
 int sv_overtime_kills(void)
 {
-    return sv_run.overtime ? sv_run.kills - sv_run.kills_at_overtime : 0;
+    return sv_run.endless ? sv_run.kills - sv_run.kills_at_overtime : 0;
+}
+
+// Até onde os nascimentos vão: +50% a cada ciclo da Hora Extra, sem passar do que cabe em tela
+static int enemy_limit(void)
+{
+    int limit = (int)((float)SV_ENEMY_LIMIT * sv_cycle_mult(sv_act_cycle(sv_run.act_number)));
+
+    return limit < SV_MAX_ENEMIES - 20 ? limit : SV_MAX_ENEMIES - 20;
+}
+
+void sv_act_advance(void)
+{
+    sv_run.act_number++;
+    sv_run.act = sv_act_slot(sv_run.act_number);
+    sv_run.act_start = sv_run.time;
+    sv_run.boss_pending = true;
+    sv_banner(sv_act_name(sv_run.act_number), 3.0f);
+    sv_sfx(SND_novoAto);
 }
 
 bool sv_game_continue(void)
@@ -453,17 +487,18 @@ bool sv_game_continue(void)
     if (sv_run.phase != SV_WON || sv_run.endless) return false;
     sv_run.iara_defeated = true;
     sv_run.endless = true;
-    sv_run.endless_start = sv_run.time;
+    sv_run.kills_at_overtime = sv_run.kills;
     sv_run.spawn_accumulator = 0.0f;
     sv_run.phase = SV_PLAYING;
-    sv_banner("HORA EXTRA: TUDO EM DOBRO", 4.0f);
+    sv_act_advance();   // O ato VI repete a Impressora; o aviso abaixo cobre o do ato
+    sv_banner("HORA EXTRA", 4.0f);
     sv_sfx(SND_horaExtra);
     return true;
 }
 
 void sv_spawn_enemy_at(int type, Vector2 pos, bool fake)
 {
-    float scale = sv_enemy_hp_scale(sv_run.time);
+    float scale = sv_enemy_hp_scale(sv_run.act_number, sv_act_elapsed());
 
     for (int i = 0; i < SV_MAX_ENEMIES; i++)
     {
@@ -474,7 +509,7 @@ void sv_spawn_enemy_at(int type, Vector2 pos, bool fake)
         e->alive = true;
         e->type = type;
         e->pos = clamp_to_world(pos, 20.0f);
-        e->max_hp = enemy_stats[type].hp * scale * sv_extra_strength();
+        e->max_hp = enemy_stats[type].hp * scale;
         if (type == EN_AUDITOR) e->max_hp *= 1.0f;
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
@@ -602,7 +637,7 @@ static void kill_enemy(SvEnemy *e)
     if (e->type == EN_CHAMADO) sv_sfx(SND_chamadoMorre);
     // Cada chip vale o dobro do XP do inimigo; os mais fracos nem sempre soltam um
     if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY || (int)(sv_rand() * 100.0f) < SV_WEAK_CHIP_PERCENT)
-        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * (sv_run.endless ? SV_OVERTIME_MULT : 1.0f));
+        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2));
 
     if (e->type == EN_AUTORESPOSTA)
     {
@@ -2064,7 +2099,7 @@ static void update_shots(float dt)
 static void update_enemies(float dt)
 {
     SvPlayer *p = &sv_run.player;
-    float danger_scale = (1.0f + sv_run.time / 600.0f * 0.8f) * sv_extra_strength();
+    float danger_scale = sv_enemy_damage_scale(sv_run.act_number, sv_act_elapsed());
 
     if (sv_run.cheats[CHEAT_FREEZE]) return;   // Trapaça: inimigos parados
 
@@ -2334,7 +2369,7 @@ static void update_gems(float dt)
                 break;
             }
             case 1:
-                sv_run.coins += sv_run.endless ? (int)SV_OVERTIME_MULT : 1;
+                sv_run.coins++;
                 sv_sfx(SND_coletaMoeda);
                 break;
             case 2:
@@ -2859,6 +2894,9 @@ void sv_game_start(unsigned seed)
     }
 
     sv_run.act = 0;
+    sv_run.act_number = 0;
+    sv_run.act_start = 0.0f;
+    sv_run.boss_pending = true;
     sv_banner("ATO I", 3.0f);
     sv_music_play(MUS_ATO1);
 }
@@ -3031,33 +3069,16 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     if (sv_run.banner > 0.0f) sv_run.banner -= dt;
     if (sv_run.shake > 0.0f) sv_run.shake -= dt;
 
-    // Novo ato
+    // Chefe do ato: surge depois de 2:30 de ondas. O ato seguinte só começa quando ele morre (sv_act_advance)
+    if (sv_run.boss_pending && !sv_run.boss.active && sv_act_elapsed() >= SV_ACT_SECONDS)
     {
-        int act = sv_act_at(sv_run.time);
-
-        if (act != sv_run.act)
-        {
-            sv_run.act = act;
-            sv_banner(act_names[act], 3.0f);
-            sv_sfx(SND_novoAto);
-        }
-    }
-
-    // Chefes
-    if (sv_run.next_boss < BOSS_COUNT && !sv_run.boss.active && sv_run.time >= sv_boss_spawn_time(sv_run.next_boss))
-    {
-        sv_boss_spawn(sv_run.next_boss++);
+        sv_run.boss_pending = false;
+        sv_boss_spawn(sv_act_boss(sv_run.act_number));
         if (sv_run.duo)
         {
             sv_run.boss.max_hp *= SV_DUO_BOSS_HP_MULT;
             sv_run.boss.hp = sv_run.boss.max_hp;
         }
-    }
-    if (sv_run.time >= SV_RUN_SECONDS && !sv_run.overtime)
-    {
-        sv_run.overtime = true;
-        sv_run.kills_at_overtime = sv_run.kills;
-        sv_sfx(SND_horaExtra);
     }
 
     if (!sv_run.duo) update_player(dt, move);
@@ -3074,9 +3095,9 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     }
 
     // Nascimentos
-    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.time) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f) * (sv_run.endless ? SV_OVERTIME_MULT : 1.0f);
-    budget = sv_run.endless ? 12 : 6;
-    while (sv_run.spawn_accumulator >= 1.0f && budget-- > 0 && sv_run.enemy_count < SV_ENEMY_LIMIT * (sv_run.endless ? (int)SV_OVERTIME_MULT : 1))
+    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f);
+    budget = sv_act_cycle(sv_run.act_number) > 1 ? 12 : 6;
+    while (sv_run.spawn_accumulator >= 1.0f && budget-- > 0 && sv_run.enemy_count < enemy_limit())
     {
         sv_run.spawn_accumulator -= (float)spawn_event();
     }
@@ -3126,8 +3147,6 @@ int sv_game_finish(void)
     if (sv_run.cheated) return 0;   // Partida com trapaça não conta para o progresso do save
 
     earned = sv_run.coins + (int)(sv_run.time / 10.0f) + sv_run.bosses_defeated * 30 + (sv_run_won() ? 300 : 0);
-    // Na hora extra, o bônus por tempo também vem em dobro
-    if (sv_run.endless) earned += (int)((sv_run.time - sv_run.endless_start) / 10.0f);
     if (sv_run.player.coin_mult > 0.0f) earned = (int)((float)earned * sv_run.player.coin_mult + 0.5f);
     sv_meta.coins += earned;
     sv_meta.runs++;
@@ -3345,11 +3364,13 @@ void sv_cheat_bancada(int act, int build)
     }
     sv_duo_use(active);
 
-    // O chefe do fim de um ato surge quando o próximo ato começa (sv_boss_spawn_time == sv_act_start do seguinte):
-    // ao começar no ato N+1 os chefes de 0 a N-1 já caíram e o N surge logo no primeiro quadro.
-    sv_run.time = sv_act_start(act);
-    sv_run.next_boss = act > 0 ? act - 1 : 0;
-    sv_run.bosses_defeated = sv_run.next_boss;
+    // A bancada começa no início do ato: os chefes dos atos anteriores já caíram e o do ato surge 2:30 depois
+    sv_run.time = sv_act_nominal_start(act);
+    sv_run.act_number = act;
+    sv_run.act = sv_act_slot(act);
+    sv_run.act_start = sv_run.time;
+    sv_run.boss_pending = true;
+    sv_run.bosses_defeated = act;
     sv_run.spawn_accumulator = 0.0f;
 }
 
@@ -3358,6 +3379,7 @@ void sv_cheat_spawn_boss(int boss)
     if (boss < 0 || boss >= BOSS_COUNT) return;
     sv_run.cheated = true;
     sv_boss_clear_hazards();
+    sv_run.boss_pending = false;
     sv_boss_spawn(boss);
 }
 
@@ -3418,6 +3440,14 @@ void sv_cheat_jump_time(float seconds)
     if (seconds <= 0.0f) return;
     sv_run.cheated = true;
     sv_run.time += seconds;
+}
+
+void sv_cheat_jump_to_boss(float lead_seconds)
+{
+    float target = SV_ACT_SECONDS - lead_seconds;
+
+    if (!sv_run.boss_pending || sv_act_elapsed() >= target) return;
+    sv_cheat_jump_time(target - sv_act_elapsed());
 }
 
 void sv_cheat_clear_enemies(void)
