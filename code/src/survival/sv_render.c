@@ -1089,8 +1089,8 @@ static void draw_offscreen_partner_arrow(Camera2D camera)
     }
 }
 
-// O botão fica no canto de baixo à direita: é a única parte da tela que o HUD deixa livre
-// (vida no alto à esquerda, tempo no centro, Banco de Horas no alto à direita, poderes embaixo à esquerda).
+// O botão fica no canto de baixo à direita, sozinho: o resto do HUD mora no alto da tela
+// (barra de XP de borda a borda e, abaixo dela, poderes, tempo e Banco de Horas).
 // A largura vem do maior texto que ele mostra, então o texto nunca passa da borda.
 #define SPEED_BUTTON_TEXT_SIZE 24.0f
 
@@ -1102,6 +1102,133 @@ Rectangle sv_speed_button_rect(void)
     float height = 44.0f * ui;
 
     return (Rectangle){(float)GetScreenWidth() - pad - width, (float)GetScreenHeight() - pad - height, width, height};
+}
+
+// -----------------------------------------------------------------------------
+// HUD do alto: a barra de XP atravessa a tela e o resto fica numa linha logo abaixo dela
+// -----------------------------------------------------------------------------
+
+#define HUD_XP_BAR_H 30.0f   // Altura da barra de XP do topo (referência 1080p)
+#define HUD_ROW_Y 46.0f      // Onde começa a linha de baixo da barra: poderes, tempo e contadores
+#define HUD_SLOT 48.0f       // Lado do espaço de uma arma
+#define HUD_SLOT_SMALL 36.0f // Lado do espaço de um passivo
+#define HUD_SLOT_GAP 8.0f
+
+// Um trecho da barra de XP do topo. from_right: enche da direita para a esquerda.
+// O texto fica dentro da barra, na ponta de onde ela começa a encher do lado oposto.
+static void draw_top_xp_bar(float x, float width, float fraction, bool from_right, Color fill, const char *label, bool label_right)
+{
+    float ui = sv_ui();
+    float height = HUD_XP_BAR_H * ui;
+    float size = 24.0f * ui;
+    float filled;
+
+    if (fraction < 0.0f) fraction = 0.0f;
+    if (fraction > 1.0f) fraction = 1.0f;
+    filled = width * fraction;
+
+    DrawRectangle((int)x, 0, (int)width, (int)height, (Color){14, 10, 22, 235});
+    if (filled > 0.0f)
+    {
+        float fx = from_right ? x + width - filled : x;
+        Color shine = {(unsigned char)(fill.r + (255 - fill.r) / 3), (unsigned char)(fill.g + (255 - fill.g) / 3), (unsigned char)(fill.b + (255 - fill.b) / 3), 255};
+
+        DrawRectangle((int)fx, 0, (int)filled, (int)height, fill);
+        DrawRectangle((int)fx, 0, (int)filled, (int)(3.0f * ui), shine);   // Brilho em cima, para não ficar chapada
+    }
+    DrawRectangle((int)x, (int)height, (int)width, (int)(3.0f * ui), (Color){0, 0, 0, 230});
+
+    if (label)
+    {
+        float tx = label_right ? x + width - 12.0f * ui - sv_text_width(label, size) : x + 12.0f * ui;
+
+        sv_text(label, tx, (height - size) / 2.0f + 1.0f * ui, size, WHITE);   // Um pouco abaixo do meio: o acento do Í precisa de espaço em cima
+    }
+}
+
+// Armas numa linha e passivos na linha de baixo, a partir de (x, y). right: cresce da direita para a esquerda.
+// Os espaços vazios também aparecem, apagados, para o jogador ver quantos poderes ainda cabem.
+static void draw_power_slots(const SvPlayer *p, float x, float y, bool right)
+{
+    float ui = sv_ui();
+    float big = HUD_SLOT * ui, small = HUD_SLOT_SMALL * ui, gap = HUD_SLOT_GAP * ui;
+    char text[8];
+
+    for (int row = 0; row < 2; row++)
+    {
+        float side = row == 0 ? big : small;
+        int count = row == 0 ? p->weapon_count : p->passive_count;
+        int slots = row == 0 ? SV_MAX_WEAPONS : SV_MAX_PASSIVES;
+        float sx = right ? x - side : x;
+
+        for (int i = 0; i < slots; i++)
+        {
+            bool used = i < count;
+
+            DrawRectangle((int)sx, (int)y, (int)side, (int)side, (Color){0, 0, 0, used ? 185 : 90});
+            DrawRectangleLinesEx((Rectangle){sx, y, side, side}, fmaxf(1.0f, 2.0f * ui), used ? (Color){120, 105, 130, 230} : (Color){70, 62, 80, 140});
+            if (used && row == 0)
+            {
+                const SvWeapon *wp = &p->weapons[i];
+
+                sv_draw(sv_weapon_icon(wp->id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){sx + side / 2.0f, y + side / 2.0f}, 1.75f * ui, 0.0f, false, WHITE);
+                snprintf(text, sizeof(text), "%d", wp->level);
+                sv_text(text, sx + side - sv_text_width(text, 20.0f * ui) - 3.0f * ui, y + side - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});
+            }
+            else if (used)
+            {
+                const SvPassive *ps = &p->passives[i];
+
+                sv_draw(sv_passive_icon(ps->id), 0, (Vector2){sx + side / 2.0f, y + side / 2.0f}, 1.25f * ui, 0.0f, false, WHITE);
+                snprintf(text, sizeof(text), "%d", ps->level);
+                sv_text(text, sx + side - sv_text_width(text, 17.0f * ui) - 2.0f * ui, y + side - 17.0f * ui, 17.0f * ui, (Color){170, 230, 255, 255});
+            }
+            sx += right ? -(side + gap) : side + gap;
+        }
+        y += side + gap;
+    }
+}
+
+// Banco de Horas (moeda + número) e abates numa linha só. right_edge: onde o texto termina (alinhado à direita);
+// com left_edge >= 0 ele começa ali, alinhado à esquerda.
+static void draw_counters(int coins, int kills, float left_edge, float right_edge, float y)
+{
+    float ui = sv_ui();
+    float size = 30.0f * ui;
+    float icon = 30.0f * ui;
+    float gap = 22.0f * ui;
+    char coin_text[24], kill_text[32];
+    float total, x;
+
+    snprintf(coin_text, sizeof(coin_text), "%d", coins);
+    snprintf(kill_text, sizeof(kill_text), "%d abates", kills);
+    total = icon + 8.0f * ui + sv_text_width(coin_text, size) + gap + sv_text_width(kill_text, size * 0.85f);
+    x = left_edge >= 0.0f ? left_edge : right_edge - total;
+
+    sv_draw(SPR_it_moeda, 0, (Vector2){x + icon / 2.0f, y + size / 2.0f + 2.0f * ui}, 1.5f * ui, 0.0f, false, WHITE);
+    x += icon + 8.0f * ui;
+    sv_text(coin_text, x, y, size, (Color){255, 214, 80, 255});
+    x += sv_text_width(coin_text, size) + gap;
+    sv_text(kill_text, x, y + size * 0.1f, size * 0.85f, (Color){220, 220, 220, 255});
+}
+
+// Vida embaixo do personagem, como no Vampire Survivors. Fica em medidas do mundo (acompanha o zoom)
+// e é desenhada por cima da luz, para nunca sumir no escuro.
+static void draw_player_hp(Camera2D camera, const SvPlayer *p)
+{
+    Vector2 top = GetWorldToScreen2D((Vector2){p->pos.x, p->pos.y + 19.0f}, camera);
+    float width = 40.0f * camera.zoom;
+    float height = fmaxf(4.0f, 4.0f * camera.zoom);
+    float fraction = p->max_hp > 0.0f ? p->hp / p->max_hp : 0.0f;
+    float border = fmaxf(1.0f, camera.zoom);
+    float x = top.x - width / 2.0f;
+
+    if (fraction < 0.0f) fraction = 0.0f;
+    if (fraction > 1.0f) fraction = 1.0f;
+
+    DrawRectangle((int)(x - border), (int)(top.y - border), (int)(width + border * 2.0f), (int)(height + border * 2.0f), (Color){0, 0, 0, 220});
+    DrawRectangle((int)x, (int)top.y, (int)width, (int)height, COLOR_BAR_BACK);
+    DrawRectangle((int)x, (int)top.y, (int)(width * fraction), (int)height, p->hurt_flash > 0.0f ? WHITE : COLOR_HP);
 }
 
 // Dupla: vida, XP, nível e poderes de um jogador, no lado esquerdo (jogador 1) ou direito (jogador 2)
@@ -1223,26 +1350,23 @@ static void draw_hud(Camera2D camera)
     }
     else
     {
-        float bar_w = 300.0f * ui;
-
-        draw_bar(pad, pad, bar_w, 20.0f * ui, p->hp / p->max_hp, COLOR_HP);
-        snprintf(text, sizeof(text), "%d / %d", (int)ceilf(p->hp > 0 ? p->hp : 0), (int)p->max_hp);
-        sv_text(text, pad + 8.0f * ui, pad - 2.0f * ui, 22.0f * ui, WHITE);
-
-        draw_bar(pad, pad + 30.0f * ui, bar_w, 12.0f * ui, p->xp / (float)p->xp_needed, COLOR_XP);
+        // Solo: a barra de XP atravessa o topo; a vida fica embaixo do personagem
         snprintf(text, sizeof(text), "NÍVEL %d", p->level);
-        sv_text(text, pad, pad + 46.0f * ui, 24.0f * ui, COLOR_XP);
+        draw_top_xp_bar(0.0f, w, p->xp / (float)p->xp_needed, false, COLOR_XP, text, true);
+        draw_player_hp(camera, p);
     }
 
-    // Tempo e ato
+    // Tempo e ato (no solo, logo abaixo da barra de XP)
     {
+        float top = sv_run.duo ? pad : HUD_ROW_Y * ui;
+
         float remaining = SV_RUN_SECONDS - sv_run.time;
 
         if (sv_run.endless) snprintf(text, sizeof(text), "HORA EXTRA +%d:%02d  x%.1f", (int)(-remaining) / 60, (int)(-remaining) % 60, sv_extra_strength());
         else if (remaining < 0.0f) snprintf(text, sizeof(text), "HORA EXTRA +%d:%02d", (int)(-remaining) / 60, (int)(-remaining) % 60);
         else snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
-        sv_text_centered(text, w / 2.0f, pad - 4.0f * ui, 44.0f * ui, remaining < 0.0f ? (Color){230, 60, 60, 255} : WHITE);
-        sv_text_centered(sv_act_name(sv_run.act), w / 2.0f, pad + 38.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
+        sv_text_centered(text, w / 2.0f, top - 4.0f * ui, 44.0f * ui, remaining < 0.0f ? (Color){230, 60, 60, 255} : WHITE);
+        sv_text_centered(sv_act_name(sv_run.act), w / 2.0f, top + 38.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
     }
 
     // Botão de velocidade do tempo
@@ -1266,56 +1390,25 @@ static void draw_hud(Camera2D camera)
     }
     else
     {
-        snprintf(text, sizeof(text), "BANCO DE HORAS %d", sv_run.coins);
-        sv_text(text, w - pad - sv_text_width(text, font), pad - 2.0f * ui, font, (Color){255, 214, 80, 255});
-        snprintf(text, sizeof(text), "ABATES %d", sv_run.kills);
-        sv_text(text, w - pad - sv_text_width(text, font * 0.8f), pad + 32.0f * ui, font * 0.8f, (Color){220, 220, 220, 255});
+        // Solo: poderes à esquerda e contadores à direita, na linha abaixo da barra de XP
+        draw_power_slots(p, pad, HUD_ROW_Y * ui, false);
+        draw_counters(sv_run.coins, sv_run.kills, -1.0f, w - pad, HUD_ROW_Y * ui);
     }
 
-    // Poderes e passivos
-    if (!sv_run.duo)
-    {
-        float icon = 24.0f * 2.0f * ui;
-        float x = pad;
-        float y = h - pad - icon;
-
-        for (int i = 0; i < p->weapon_count; i++)
-        {
-            SvWeapon *wp = &p->weapons[i];
-
-            DrawRectangle((int)x - 2, (int)y - 2, (int)icon + 4, (int)icon + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_weapon_icon(wp->id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 2.0f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", wp->level);
-            sv_text(text, x + icon - 14.0f * ui, y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});
-            x += icon + 8.0f * ui;
-        }
-
-        x = pad;
-        y -= icon + 10.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
-        {
-            SvPassive *ps = &p->passives[i];
-
-            DrawRectangle((int)x - 2, (int)y - 2, (int)(icon * 0.75f) + 4, (int)(icon * 0.75f) + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){x + icon * 0.375f, y + icon * 0.375f}, 1.5f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, x + icon * 0.75f - 12.0f * ui, y + icon * 0.75f - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
-            x += icon * 0.75f + 8.0f * ui;
-        }
-    }
-
-    // Barra do chefe: logo abaixo do ato (que termina em 78), sem encostar em nada do HUD
+    // Barra do chefe: logo abaixo do ato, no centro, sem encostar em nada do HUD
+    // (no solo o ato termina em 106; na dupla, em 78)
     if (sv_run.boss.active)
     {
         SvBoss *b = &sv_run.boss;
         float bar_w = fminf(w * 0.5f, 900.0f * ui);
+        float top = (sv_run.duo ? 92.0f : 118.0f) * ui;
 
-        sv_text_centered(sv_boss_name(b->id), w / 2.0f, 92.0f * ui, 28.0f * ui, (Color){255, 120, 110, 255});
-        draw_bar(w / 2.0f - bar_w / 2.0f, 128.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});
+        sv_text_centered(sv_boss_name(b->id), w / 2.0f, top, 28.0f * ui, (Color){255, 120, 110, 255});
+        draw_bar(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});
         if (b->id == BOSS_RENE)
         {
             snprintf(text, sizeof(text), "ESCUDOS %d", b->shields);
-            sv_text_centered(text, w / 2.0f, 148.0f * ui, 20.0f * ui, (Color){190, 200, 255, 255});
+            sv_text_centered(text, w / 2.0f, top + 56.0f * ui, 20.0f * ui, (Color){190, 200, 255, 255});
         }
         draw_offscreen_boss_arrow(camera);
     }
