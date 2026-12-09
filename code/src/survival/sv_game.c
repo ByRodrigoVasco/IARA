@@ -615,9 +615,14 @@ static int spawn_event(void)
     return count;
 }
 
+int sv_coin_drop_chance(void)
+{
+    return 4 + sv_run.act + 2 * passive_level(P_SORTE) + sv_run.player.coin_luck;
+}
+
 static void kill_enemy(SvEnemy *e)
 {
-    int coin_chance = 4 + sv_run.act + 2 * passive_level(P_SORTE) + sv_run.player.coin_luck;
+    int coin_chance = sv_coin_drop_chance();
 
     e->alive = false;
     sv_run.enemy_count--;
@@ -2746,6 +2751,127 @@ int sv_choice_level(const SvChoice *c)
     case 3: return passive_level(c->id) + 1;
     default: return 0;
     }
+}
+
+// -----------------------------------------------------------------------------
+// Ficha do funcionário
+// -----------------------------------------------------------------------------
+
+static const struct { const char *label; int group; } stat_defs[SV_STAT_COUNT] = {
+    [SV_STAT_VIDA] = {"Vida", 0},
+    [SV_STAT_REGEN] = {"Vida por segundo", 0},
+    [SV_STAT_ARMADURA] = {"Dano a menos", 0},
+    [SV_STAT_VELOCIDADE] = {"Velocidade", 0},
+    [SV_STAT_DANO] = {"Dano", 1},
+    [SV_STAT_RECARGA] = {"Recarga", 1},
+    [SV_STAT_AREA] = {"Área", 1},
+    [SV_STAT_DURACAO] = {"Duração", 1},
+    [SV_STAT_CRITICO] = {"Crítico", 1},
+    [SV_STAT_COLETA] = {"Alcance de coleta", 2},
+    [SV_STAT_XP] = {"XP ganho", 2},
+    [SV_STAT_SORTE] = {"Chance de Banco de Horas", 2},
+    [SV_STAT_VISAO] = {"Campo de visão", 2},
+};
+
+// Linha da ficha de cada passivo. Os Espinhos não têm linha: acendem só o ícone dele.
+static const int passive_stat[P_COUNT] = {
+    [P_CAFE] = SV_STAT_RECARGA, [P_MANUAL] = SV_STAT_AREA, [P_COLINHA] = SV_STAT_XP,
+    [P_ERGONOMIA] = SV_STAT_VELOCIDADE, [P_CRACHA] = SV_STAT_ARMADURA, [P_SAUDE] = SV_STAT_VIDA,
+    [P_NETWORK] = SV_STAT_COLETA, [P_HORAEXTRA] = SV_STAT_DURACAO, [P_REGEN] = SV_STAT_REGEN,
+    [P_SORTE] = SV_STAT_SORTE, [P_ESPINHOS] = -1, [P_FOCO] = SV_STAT_DANO, [P_LANTERNA] = SV_STAT_VISAO,
+};
+
+const char *sv_stat_group_name(int group)
+{
+    static const char *names[SV_STAT_GROUPS] = {"SOBREVIVÊNCIA", "ATAQUE", "COLETA"};
+    return group >= 0 && group < SV_STAT_GROUPS ? names[group] : "";
+}
+
+int sv_stat_group(SvStat stat) { return stat_defs[stat].group; }
+const char *sv_stat_label(SvStat stat) { return stat_defs[stat].label; }
+
+// Multiplicador como variação sobre 100%: 1,06 vira "+6%", 0,88 vira "-12%"
+static bool format_mult(char *out, size_t size, float mult)
+{
+    int percent = (int)lroundf((mult - 1.0f) * 100.0f);
+
+    if (percent == 0) snprintf(out, size, "0%%");
+    else snprintf(out, size, "%+d%%", percent);
+    return percent != 0;
+}
+
+bool sv_stat_value(SvStat stat, char *out, size_t size)
+{
+    const SvPlayer *p = &sv_run.player;
+    char number[32];
+
+    switch (stat)
+    {
+    case SV_STAT_VIDA:
+        snprintf(out, size, "%d / %d", (int)ceilf(p->hp > 0.0f ? p->hp : 0.0f), (int)ceilf(p->max_hp));
+        return true;
+    case SV_STAT_REGEN:
+        format_number(number, sizeof(number), p->regen);
+        snprintf(out, size, "%s/s", number);
+        return p->regen > 0.0f;
+    case SV_STAT_ARMADURA:
+        format_number(number, sizeof(number), p->armor);
+        snprintf(out, size, "%s por golpe", number);
+        return p->armor > 0.0f;
+    case SV_STAT_VELOCIDADE: return format_mult(out, size, p->speed_mult);
+    case SV_STAT_DANO: return format_mult(out, size, p->dmg_mult);
+    case SV_STAT_RECARGA: return format_mult(out, size, p->cooldown_mult);
+    case SV_STAT_AREA: return format_mult(out, size, p->area_mult);
+    case SV_STAT_DURACAO: return format_mult(out, size, p->duration_mult);
+    case SV_STAT_CRITICO:
+        snprintf(out, size, "%d%%", (int)lroundf(p->crit_chance * 100.0f));
+        return p->crit_chance > 0.0f;
+    case SV_STAT_COLETA:
+        snprintf(out, size, "%d", (int)lroundf(p->magnet_range));
+        return true;
+    case SV_STAT_XP: return format_mult(out, size, p->xp_mult);
+    case SV_STAT_SORTE:
+        snprintf(out, size, "%d%%", sv_coin_drop_chance());
+        return true;
+    case SV_STAT_VISAO: return format_mult(out, size, p->vision_mult);
+    default:
+        snprintf(out, size, "-");
+        return false;
+    }
+}
+
+int sv_choice_stat(const SvChoice *c)
+{
+    if (c->kind == 2 || c->kind == 3) return passive_stat[c->id];
+    if (c->kind == 4) return SV_STAT_VIDA;
+    return -1;
+}
+
+bool sv_stat_preview(const SvChoice *c, SvStat stat, char *out, size_t size)
+{
+    SvPlayer saved;
+
+    if (sv_choice_stat(c) != (int)stat) return false;
+
+    // Aplica a carta numa cópia e recalcula com as mesmas contas do jogo; depois devolve o jogador como estava
+    saved = sv_run.player;
+    if (c->kind == 4)
+    {
+        sv_run.player.hp = fminf(sv_run.player.max_hp, sv_run.player.hp + sv_run.player.max_hp * 0.4f);
+    }
+    else
+    {
+        SvPlayer *p = &sv_run.player;
+        int i;
+
+        for (i = 0; i < p->passive_count && p->passives[i].id != c->id; i++) { }
+        if (i < p->passive_count) p->passives[i].level++;
+        else if (p->passive_count < SV_MAX_PASSIVES) p->passives[p->passive_count++] = (SvPassive){c->id, 1};
+        recompute_stats();
+    }
+    sv_stat_value(stat, out, size);
+    sv_run.player = saved;
+    return true;
 }
 
 // Dupla: os dois sobem de nível juntos (a XP é dividida) e escolhem um de cada vez, primeiro o jogador 1
