@@ -2085,6 +2085,59 @@ static void test_interface(void)
     start_duo(33);
     check("SVI-04", "uma partida nova começa com os contadores de Banco de Horas zerados",
           sv_duo_player(0)->stats.coins == 0 && sv_duo_player(1)->stats.coins == 0 && sv_run.coins == 0);
+
+    // Ficha do funcionário: cada passivo acende a sua linha, e a prévia não mexe no jogador
+    {
+        bool all_mapped = true, all_change = true, untouched = true;
+
+        sv_meta_reset();
+        sv_game_start(34);
+        for (int id = 0; id < P_COUNT; id++)
+        {
+            SvChoice card = {2, id};
+            int stat = sv_choice_stat(&card);
+            char now[32], after[32];
+            SvPlayer before = sv_run.player;
+
+            if (id == P_ESPINHOS)
+            {
+                if (stat != -1) all_mapped = false;   // Os Espinhos não têm linha: só o ícone acende
+                continue;
+            }
+            if (stat < 0 || stat >= SV_STAT_COUNT) { all_mapped = false; continue; }
+            sv_stat_value((SvStat)stat, now, sizeof(now));
+            if (!sv_stat_preview(&card, (SvStat)stat, after, sizeof(after)) || strcmp(now, after) == 0) all_change = false;
+            if (memcmp(&before, &sv_run.player, sizeof(before)) != 0) untouched = false;
+        }
+        check("SVI-05", "todo passivo (menos os Espinhos) acende uma linha da ficha", all_mapped);
+        check("SVI-06", "a prévia de todo passivo novo muda o valor da linha que ele acende", all_change);
+        check("SVI-07", "calcular a prévia não muda nada no jogador", untouched);
+    }
+
+    {
+        SvChoice marmita = {4, 0}, horas = {5, 0}, chip = {6, 0}, arma = {0, W_CANECA};
+        char text[32];
+
+        check("SVI-08", "a Marmita acende a Vida; Banco de Horas, Chip de XP e poderes não acendem linha",
+              sv_choice_stat(&marmita) == SV_STAT_VIDA && sv_choice_stat(&horas) == -1 && sv_choice_stat(&chip) == -1 &&
+              sv_choice_stat(&arma) == -1 && !sv_stat_preview(&horas, SV_STAT_VIDA, text, sizeof(text)));
+    }
+
+    // A prévia mostra o mesmo valor que a ficha mostra depois de escolher a carta
+    {
+        SvChoice cafe = {2, P_CAFE};
+        char preview[32], after[32];
+
+        sv_meta_reset();
+        sv_game_start(35);
+        sv_stat_preview(&cafe, SV_STAT_RECARGA, preview, sizeof(preview));
+        sv_run.phase = SV_LEVELUP;
+        sv_run.choices[0] = cafe;
+        sv_run.choice_count = 1;
+        sv_game_choose(0);
+        sv_stat_value(SV_STAT_RECARGA, after, sizeof(after));
+        check("SVI-09", "a prévia da carta bate com o valor da ficha depois de escolhê-la", strcmp(preview, after) == 0);
+    }
 }
 
 int main(void)
