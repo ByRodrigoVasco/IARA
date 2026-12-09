@@ -418,3 +418,21 @@ float sv_auditor_refund(float carried)
 {
     return carried > 0.0f ? carried * (1.0f + SV_AUDITOR_BONUS) : 0.0f;
 }
+
+int sv_nav_tier(int level)
+{
+    if (level >= 4) return SV_NAV_TIER_CAMINHO;
+    if (level == 3) return SV_NAV_TIER_OLHA;
+    return SV_NAV_TIER_BASICO;
+}
+
+bool sv_nav_stuck(float moved, float speed, float window)
+{
+    if (!(speed > 0.0f) || !(window > 0.0f) || !(moved >= 0.0f)) return false;   // Dados inválidos (inclusive NaN) nunca contam como travado
+    return moved < speed * window * SV_NAV_STUCK_FRACTION;
+}
+
+bool sv_nav_offscreen(float dx, float dy)
+{
+    return fabsf(dx) > SV_NAV_OFFSCREEN_X || fabsf(dy) > SV_NAV_OFFSCREEN_Y;
+}

@@ -242,4 +242,27 @@ const SvBancadaBuild *sv_bancada_build(int build);
 // (poderes x nível + passivas x nível; o poder inicial já vem de graça com o nível 1, que é o nível inicial).
 int sv_bancada_player_level(int build);
 
+// -----------------------------------------------------------------------------
+// Navegação dos inimigos (passo 3 do plano): quanto maior o nível, mais esperto o desvio dos objetos.
+// -----------------------------------------------------------------------------
+
+#define SV_NAV_TIER_BASICO 0    // Níveis 1 e 2: batem, escolhem o lado livre e contornam
+#define SV_NAV_TIER_OLHA 1      // Nível 3: percebem o objeto antes de bater e mantêm distância dos vizinhos
+#define SV_NAV_TIER_CAMINHO 2   // Níveis 4 e 5 (e os chefes): seguem o mapa de caminho até o jogador
+
+#define SV_NAV_STUCK_WINDOW 1.0f      // Janela, em segundos, para medir se o inimigo saiu do lugar
+#define SV_NAV_STUCK_FRACTION 0.25f   // Andou menos que esta fração do que a velocidade permitiria = travado
+#define SV_NAV_LOST_SECONDS 3.0f      // Preso de vez e fora da tela por este tempo: renasce na borda
+#define SV_NAV_OFFSCREEN_X 680.0f     // Distância do jogador, na horizontal, a partir da qual o inimigo está fora da tela
+#define SV_NAV_OFFSCREEN_Y 400.0f     // O mesmo na vertical
+
+// Camada de navegação do nível de força (1 a 5); fora da faixa vale como o básico.
+int sv_nav_tier(int level);
+
+// O inimigo ficou travado? moved é o quanto saiu do lugar na janela, speed a velocidade dele em px/s e window a janela em segundos.
+bool sv_nav_stuck(float moved, float speed, float window);
+
+// A diferença de posição (dx, dy) até o jogador mais próximo já está fora da tela?
+bool sv_nav_offscreen(float dx, float dy);
+
 #endif // SV_RULES_H

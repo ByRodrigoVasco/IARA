@@ -7,6 +7,7 @@
 #include "sv_meta.h"
 #include "sv_audio.h"
 #include "sv_map.h"
+#include "sv_nav.h"
 #include "sv_duo.h"
 #include "sv_medicao.h"
 
@@ -522,6 +523,34 @@ bool sv_game_continue(void)
     return true;
 }
 
+// O nascimento nunca cai dentro de um objeto: empurra o círculo para fora e, se ainda sobrar objeto (canto do mapa),
+// tenta pontos ao redor. O Dado e o Crachá atravessam objetos de propósito e ficam onde foram colocados.
+static Vector2 free_of_props(int type, Vector2 pos)
+{
+    float r = enemy_stats[type].radius * 0.7f;
+    Vector2 p = clamp_to_world(pos, 20.0f);
+
+    if (type == EN_CRACHA || type == EN_DADO) return p;
+    for (int ring = 0; ring <= 3; ring++)
+    {
+        for (int k = 0; k < (ring == 0 ? 1 : 8); k++)
+        {
+            float a = (float)k * PI / 4.0f;
+            Vector2 q = ring == 0 ? p : clamp_to_world(Vector2Add(p, (Vector2){cosf(a) * 48.0f * (float)ring, sinf(a) * 48.0f * (float)ring}), 20.0f);
+            Vector2 pushed = q;
+
+            sv_map_collide(&pushed, r, 10.0f);
+            pushed = clamp_to_world(pushed, 20.0f);
+            {
+                Vector2 check = pushed;
+
+                if (sv_map_collide(&check, r, 10.0f) <= 0.0f) return pushed;   // Livre também depois de voltar para dentro do mapa
+            }
+        }
+    }
+    return p;
+}
+
 static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
 {
     float scale = sv_enemy_hp_scale(sv_run.act_number, sv_act_elapsed());
@@ -534,7 +563,8 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         memset(e, 0, sizeof(*e));
         e->alive = true;
         e->type = type;
-        e->pos = clamp_to_world(pos, 20.0f);
+        e->pos = sv_nav_enabled() ? free_of_props(type, pos) : clamp_to_world(pos, 20.0f);
+        e->nav_mark = e->pos;
         e->max_hp = enemy_stats[type].hp * scale;
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
@@ -2564,8 +2594,11 @@ static void update_shots(float dt)
 // -----------------------------------------------------------------------------
 
 // Auditor: anda até o chip de XP solto mais perto e foge do jogador quando ele chega perto (o medo pesa mais que o chip).
-// Sem navegação nova: o desvio dos objetos é o básico de todos os inimigos (passo 3 do plano).
-static Vector2 auditor_heading(const SvEnemy *e, Vector2 toward, float distance)
+// Com a navegação nova (slot >= 0) o medo foge pelo mapa de caminho, para longe do jogador contornando os objetos,
+// e o caminho até um chip atrás de um objeto vem de um campo apontado para ele (chip_slot, 2 ou 3; -1 = desvio comum).
+static float auditor_goal_distance = 1.0e9f;   // Distância até o chip que o Auditor persegue neste quadro (o olhar à frente não conta o que está depois dele)
+
+static Vector2 auditor_heading(const SvEnemy *e, Vector2 toward, float distance, int slot, int chip_slot)
 {
     Vector2 v = {0.0f, 0.0f};
     float fear = (340.0f - distance) / 340.0f;
@@ -2573,6 +2606,7 @@ static Vector2 auditor_heading(const SvEnemy *e, Vector2 toward, float distance)
     const SvGem *target = NULL;
     float length;
 
+    auditor_goal_distance = 1.0e9f;
     if (fear < 0.0f) fear = 0.0f;
     for (int g = 0; g < SV_MAX_GEMS; g++)
     {
@@ -2590,8 +2624,26 @@ static Vector2 auditor_heading(const SvEnemy *e, Vector2 toward, float distance)
         }
     }
 
-    if (target) v = direction_of(e->pos, target->pos);
-    v = Vector2Add(v, Vector2Scale(toward, -2.2f * fear));
+    if (target)
+    {
+        Vector2 foot = {e->pos.x, e->pos.y + 10.0f}, chip = {target->pos.x, target->pos.y + 10.0f}, d;
+
+        v = direction_of(e->pos, target->pos);
+        auditor_goal_distance = sqrtf(best);
+        // Com a navegação nova, se há objeto entre ele e o chip o caminho vem de um campo apontado para o chip (só 2 Auditores por vez)
+        if (chip_slot >= 0 && !sv_nav_los(foot, chip))
+        {
+            sv_nav_aim(chip_slot, chip);
+            if (sv_nav_direction(chip_slot, foot, &d)) v = d;
+        }
+    }
+    if (fear > 0.0f)
+    {
+        Vector2 away = Vector2Scale(toward, -1.0f);
+
+        if (slot >= 0) sv_nav_flee_direction(slot, (Vector2){e->pos.x, e->pos.y + 10.0f}, &away);   // Sem rota de fuga, foge em linha reta
+        v = Vector2Add(v, Vector2Scale(away, 2.2f * fear));
+    }
 
     // Perto da borda do mapa, o medo não pode encurralá-lo: puxa para o centro
     if (e->pos.x < 220.0f || e->pos.y < 220.0f || e->pos.x > SV_WORLD_W - 220.0f || e->pos.y > SV_WORLD_H - 220.0f)
@@ -2604,10 +2656,277 @@ static Vector2 auditor_heading(const SvEnemy *e, Vector2 toward, float distance)
     return Vector2Scale(v, 1.0f / length);
 }
 
+// -----------------------------------------------------------------------------
+// Navegação dos inimigos (passo 3): desvio por nível, mapa de caminho e separação (veja sv_nav.h e sv_rules.h)
+// -----------------------------------------------------------------------------
+
+#define NAV_DETOUR_HOLD 0.3f     // O desvio dura mais um pouco depois que o caminho abre, para passar da quina
+#define NAV_SIDE_MEMORY 1.2f     // Quanto tempo o lado escolhido é lembrado (evita ir e voltar na mesma quina)
+#define SEP_CELL 48.0f
+#define SEP_CELL_I 48
+#define SEP_COLS (SV_WORLD_W / SEP_CELL_I + 2)
+#define SEP_ROWS (SV_WORLD_H / SEP_CELL_I + 2)
+
+static short sep_head[SEP_COLS * SEP_ROWS];
+static short sep_next[SV_MAX_ENEMIES];
+
+// Vetor unitário, ou o reserva se o tamanho é zero ou inválido (normalizar zero dá valor inválido)
+static Vector2 safe_unit(Vector2 v, Vector2 fallback)
+{
+    float length = sqrtf(v.x * v.x + v.y * v.y);
+
+    if (!(length > 0.0001f) || !isfinite(length)) return fallback;
+    return (Vector2){v.x / length, v.y / length};
+}
+
+// Todo quadro: entrega ao mapa de caminho onde está cada jogador de pé (pé = onde o círculo de colisão fica)
+static void nav_prepare(float dt)
+{
+    Vector2 goals[SV_DUO_PLAYERS];
+    bool standing[SV_DUO_PLAYERS];
+    int count = sv_duo_count();
+
+    if (!sv_nav_enabled()) return;
+    for (int i = 0; i < count && i < SV_DUO_PLAYERS; i++)
+    {
+        standing[i] = sv_duo_standing(i);
+        goals[i] = (Vector2){sv_duo_player(i)->pos.x, sv_duo_player(i)->pos.y + 10.0f};
+    }
+    sv_nav_tick(dt, goals, standing, count);
+
+    // Grade de vizinhança para a separação dos inimigos de nível 3 em diante
+    memset(sep_head, 0xFF, sizeof(sep_head));
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        const SvEnemy *e = &sv_run.enemies[i];
+        int c, r;
+
+        if (!e->alive || e->wall) continue;
+        c = (int)(e->pos.x / SEP_CELL);
+        r = (int)(e->pos.y / SEP_CELL);
+        if (c < 0 || r < 0 || c >= SEP_COLS || r >= SEP_ROWS) continue;
+        sep_next[i] = sep_head[r * SEP_COLS + c];
+        sep_head[r * SEP_COLS + c] = (short)i;
+    }
+}
+
+// Empurrão para longe dos vizinhos muito colados (soma ponderada, tamanho no máximo 1,5)
+static Vector2 nav_separation(int index)
+{
+    const SvEnemy *e = &sv_run.enemies[index];
+    Vector2 push = {0.0f, 0.0f};
+    int c = (int)(e->pos.x / SEP_CELL), r = (int)(e->pos.y / SEP_CELL);
+    float length;
+
+    for (int dr = -1; dr <= 1; dr++)
+    {
+        for (int dc = -1; dc <= 1; dc++)
+        {
+            int cc = c + dc, rr = r + dr;
+
+            if (cc < 0 || rr < 0 || cc >= SEP_COLS || rr >= SEP_ROWS) continue;
+            for (int j = sep_head[rr * SEP_COLS + cc]; j >= 0; j = sep_next[j])
+            {
+                const SvEnemy *o = &sv_run.enemies[j];
+                float dx, dy, d2, reach;
+
+                if (j == index || !o->alive || o->wall) continue;
+                dx = e->pos.x - o->pos.x;
+                dy = e->pos.y - o->pos.y;
+                d2 = dx * dx + dy * dy;
+                reach = (enemy_stats[e->type].radius + enemy_stats[o->type].radius) * 0.9f + 6.0f;
+                if (d2 >= reach * reach) continue;
+                if (d2 < 0.0001f)
+                {
+                    float a = (float)(e->id % 628u) * 0.01f;   // Exatamente no mesmo ponto: cada um sai para um lado
+
+                    push = Vector2Add(push, (Vector2){cosf(a), sinf(a)});
+                }
+                else
+                {
+                    float d = sqrtf(d2), w = (reach - d) / reach;
+
+                    push = Vector2Add(push, (Vector2){dx / d * w, dy / d * w});
+                }
+            }
+        }
+    }
+    length = sqrtf(push.x * push.x + push.y * push.y);
+    if (!isfinite(length)) return (Vector2){0.0f, 0.0f};
+    if (length > 1.5f) push = Vector2Scale(push, 1.5f / length);
+    return push;
+}
+
+// Escolhe o lado do desvio: o que está livre; com os dois livres, o que aproxima do jogador; com os dois fechados, deixa
+// para a troca de lado do travamento. O lado já escolhido há pouco vale de novo, para não ir e voltar na mesma quina.
+static void nav_begin_detour(SvEnemy *e, Vector2 normal, Vector2 toward, float probe, float radius)
+{
+    Vector2 foot = {e->pos.x, e->pos.y + 10.0f};
+    Vector2 tangent = {-normal.y, normal.x};
+    float reach = probe + radius + 6.0f;
+    bool free_a = !sv_map_point_blocked(Vector2Add(foot, Vector2Scale(tangent, reach)), radius);
+    bool free_b = !sv_map_point_blocked(Vector2Subtract(foot, Vector2Scale(tangent, reach)), radius);
+    int sign;
+
+    if (e->nav_side_mem > 0.0f && e->detour_sign != 0) sign = e->detour_sign;
+    else if (free_a != free_b) sign = free_a ? 1 : -1;
+    else if (free_a) sign = Vector2DotProduct(tangent, toward) >= 0.0f ? 1 : -1;
+    else sign = e->detour_sign != 0 ? e->detour_sign : ((e->id & 1u) ? 1 : -1);
+
+    e->detour_sign = sign;
+    e->nav_n = normal;
+    e->nav_side_mem = NAV_SIDE_MEMORY;
+}
+
+// Afogado: com um objeto entre ele e o jogador, procura em volta (até 200 px) o ponto livre mais perto que tem linha de tiro
+// até o jogador dentro do alcance do cuspe e vai até lá; o ponto é escolhido de novo a cada 0,5 s. Falso se não achou (usa o mapa de caminho).
+static bool nav_shot_heading(SvEnemy *e, Vector2 foot, Vector2 goal, float dt, Vector2 *dir)
+{
+    if (Vector2Distance(foot, goal) > 340.0f)
+    {
+        e->nav_aim_ok = false;
+        return false;
+    }
+    e->nav_aim_time -= dt;
+    if (e->nav_aim_time <= 0.0f)
+    {
+        float best = 0.0f;
+
+        // Períodos um pouco diferentes por id, para os Afogados não recalcularem todos no mesmo quadro
+        e->nav_aim_time = 0.42f + (float)(e->id % 8) * 0.02f;
+        e->nav_aim_ok = false;
+        for (int ring = 1; ring <= 5; ring++)
+        {
+            for (int k = 0; k < 12; k++)
+            {
+                float a = (float)k * PI / 6.0f;
+                Vector2 c = {foot.x + cosf(a) * 40.0f * (float)ring, foot.y + sinf(a) * 40.0f * (float)ring};
+                float d = Vector2Distance(c, goal);
+
+                if (d > 260.0f || sv_nav_cell_blocked((int)floorf(c.x / SV_NAV_CELL), (int)floorf(c.y / SV_NAV_CELL))) continue;
+                if (e->nav_aim_ok && d >= best) continue;
+                if (!sv_nav_los(c, goal) || !sv_nav_los(foot, c)) continue;
+                e->nav_aim = c;
+                e->nav_aim_ok = true;
+                best = d;
+            }
+            if (e->nav_aim_ok) break;   // O anel mais perto que tem ponto bom
+        }
+    }
+    if (!e->nav_aim_ok || Vector2Distance(foot, e->nav_aim) < 6.0f) return false;
+    if (!sv_nav_los(foot, e->nav_aim)) return false;
+    *dir = direction_of(foot, e->nav_aim);
+    return true;
+}
+
+// Níveis 4 e 5: sem linha livre até o jogador, a direção vem do mapa de caminho. Falso se não há direção (usa o desvio comum).
+static bool nav_flow_heading(int slot, SvEnemy *e, const SvPlayer *p, float dt, Vector2 *desired)
+{
+    Vector2 foot = {e->pos.x, e->pos.y + 10.0f};
+    Vector2 goal = {p->pos.x, p->pos.y + 10.0f};
+    Vector2 d;
+
+    if (sv_nav_los(foot, goal)) return false;
+    if (e->type == EN_AFOGADO && nav_shot_heading(e, foot, goal, dt, &d))
+    {
+        *desired = d;
+        return true;
+    }
+    if (!sv_nav_direction(slot, foot, &d)) return false;
+    *desired = d;
+    return true;
+}
+
+// Desvio dos objetos: olha à frente (mais longe nos níveis altos), começa a contornar pelo lado livre e segue até o caminho abrir.
+static void nav_avoid(SvEnemy *e, float radius, int tier, Vector2 toward, float goal_distance, bool used_flow, float dt, Vector2 *desired)
+{
+    float probe = tier >= SV_NAV_TIER_OLHA ? 42.0f : 14.0f;
+
+    if (e->nav_side_mem > 0.0f) e->nav_side_mem -= dt;
+
+    if (!used_flow && goal_distance > probe + radius + 6.0f)   // Perto do alvo não há o que olhar: o objeto que sobra está depois dele
+    {
+        Vector2 heading = safe_unit(*desired, toward);
+        Vector2 ahead = {e->pos.x + heading.x * (probe + radius), e->pos.y + 10.0f + heading.y * (probe + radius)};
+
+        if (sv_map_point_blocked(ahead, radius))
+        {
+            if (e->detour <= 0.0f) nav_begin_detour(e, Vector2Scale(heading, -1.0f), toward, probe, radius);
+            if (e->detour < NAV_DETOUR_HOLD) e->detour = NAV_DETOUR_HOLD;   // Segue contornando enquanto o caminho reto estiver fechado
+        }
+    }
+
+    if (e->detour > 0.0f)
+    {
+        Vector2 normal = safe_unit(e->nav_n, Vector2Scale(toward, -1.0f));
+        Vector2 side = {-normal.y * (float)e->detour_sign, normal.x * (float)e->detour_sign};
+
+        e->detour -= dt;
+        *desired = safe_unit(Vector2Add(Vector2Scale(side, 1.0f), Vector2Scale(toward, 0.35f)), side);
+    }
+}
+
+// Bateu num objeto: guarda a normal do contato e começa (ou renova) o desvio
+static void nav_contact(SvEnemy *e, Vector2 before, float pushed, Vector2 toward, bool used_flow, float radius, int tier)
+{
+    Vector2 moved;
+    float length;
+
+    if (pushed <= 0.05f || used_flow) return;
+    moved = Vector2Subtract(e->pos, before);
+    length = sqrtf(moved.x * moved.x + moved.y * moved.y);
+    if (!(length > 0.01f) || !isfinite(length)) return;   // Sem direção do empurrão: não há o que contornar
+    moved = Vector2Scale(moved, 1.0f / length);
+
+    if (e->detour <= 0.0f) nav_begin_detour(e, moved, toward, tier >= SV_NAV_TIER_OLHA ? 42.0f : 14.0f, radius);
+    else e->nav_n = moved;
+    if (e->detour < NAV_DETOUR_HOLD) e->detour = NAV_DETOUR_HOLD;
+}
+
+// Zera a memória de navegação (depois de renascer em outro ponto)
+static void nav_forget(SvEnemy *e)
+{
+    e->detour = 0.0f;
+    e->nav_side_mem = 0.0f;
+    e->nav_time = 0.0f;
+    e->nav_lost = 0.0f;
+    e->nav_mark = e->pos;
+}
+
+// Percebe que travou: se quase não saiu do lugar em SV_NAV_STUCK_WINDOW, troca de lado e recua um pouco.
+// Devolve true se ficou preso e fora da tela por SV_NAV_LOST_SECONDS (quem chama o faz renascer na borda).
+static bool nav_stuck_check(SvEnemy *e, float speed, float dt, Vector2 toward, float distance, Vector2 player_delta)
+{
+    float moved;
+
+    e->nav_time += dt;
+    if (e->nav_time < SV_NAV_STUCK_WINDOW) return false;
+
+    moved = Vector2Distance(e->pos, e->nav_mark);
+    if (sv_nav_stuck(moved, speed, e->nav_time) && distance > 40.0f)
+    {
+        e->detour_sign = e->detour_sign != 0 ? -e->detour_sign : 1;
+        e->detour = 0.9f;
+        e->nav_side_mem = 1.5f;
+        e->vel = Vector2Add(e->vel, Vector2Scale(toward, -70.0f));
+        if (sv_nav_offscreen(player_delta.x, player_delta.y)) e->nav_lost += e->nav_time;
+        else e->nav_lost = 0.0f;
+    }
+    else
+    {
+        e->nav_lost = 0.0f;
+    }
+    e->nav_time = 0.0f;
+    e->nav_mark = e->pos;
+    return e->nav_lost >= SV_NAV_LOST_SECONDS;
+}
+
 static void update_enemies(float dt)
 {
     SvPlayer *p = &sv_run.player;
     float danger_scale = sv_enemy_damage_scale(sv_run.act_number, sv_act_elapsed());
+    bool nav = sv_nav_enabled();
+    int auditors_seen = 0;
 
     if (sv_run.cheats[CHEAT_FREEZE]) return;   // Trapaça: inimigos parados
 
@@ -2617,15 +2936,19 @@ static void update_enemies(float dt)
         const EnemyStats *stats;
         Vector2 toward, desired;
         float distance;
+        int slot = 0, tier;
+        bool used_flow = false;
 
         if (!e->alive) continue;
         stats = &enemy_stats[e->type];
+        tier = sv_nav_tier(sv_enemy_level(e->type));
 
         // Dupla: o inimigo vai atrás de quem está de pé e mais perto. p passa a ser esse jogador
         if (sv_run.duo)
         {
             int target = sv_duo_nearest(e->pos);
 
+            slot = target;   // -1 se os dois caíram: sem mapa de caminho
             if (target >= 0) sv_duo_use(target);
         }
 
@@ -2643,8 +2966,20 @@ static void update_enemies(float dt)
 
         if (e->wall) desired = (Vector2){cosf(e->aux_angle), sinf(e->aux_angle)};
         else if (e->confused > 0.0f) desired = Vector2Scale((Vector2){-toward.x + sinf(e->timer * 9.0f) * 0.8f, -toward.y + cosf(e->timer * 7.0f) * 0.8f}, 0.7f);
-        else if (e->type == EN_AUDITOR) desired = auditor_heading(e, toward, distance);
+        else if (e->type == EN_AUDITOR)
+        {
+            int chip_slot = nav && auditors_seen < SV_NAV_SLOTS - SV_NAV_PLAYER_SLOTS ? SV_NAV_PLAYER_SLOTS + auditors_seen : -1;
+
+            auditors_seen++;
+            desired = auditor_heading(e, toward, distance, nav ? slot : -1, chip_slot);
+        }
         else desired = toward;
+
+        // Níveis 4 e 5: sem linha livre até o jogador, seguem o mapa de caminho
+        if (nav && !e->wall && e->confused <= 0.0f && e->type != EN_AUDITOR && e->type != EN_CRACHA && tier == SV_NAV_TIER_CAMINHO && slot >= 0)
+        {
+            used_flow = nav_flow_heading(slot, e, p, dt, &desired);
+        }
 
         if (e->type == EN_NOTIFICACAO && !e->wall && e->confused <= 0.0f)
         {
@@ -2653,13 +2988,27 @@ static void update_enemies(float dt)
             desired = Vector2Add(desired, Vector2Scale(perpendicular, sinf(e->timer * 6.0f) * 0.9f));
         }
 
-        // Bateu em um objeto há pouco: contorna por um lado em vez de empurrar de frente
-        if (e->detour > 0.0f)
+        if (!nav)
         {
-            Vector2 side = {-toward.y * (float)e->detour_sign, toward.x * (float)e->detour_sign};
+            // Navegação antiga (só no debug, para comparar): contorna por 0,6 s para o lado do número do inimigo
+            if (e->detour > 0.0f)
+            {
+                Vector2 side = {-toward.y * (float)e->detour_sign, toward.x * (float)e->detour_sign};
 
-            e->detour -= dt;
-            desired = Vector2Normalize(Vector2Add(Vector2Scale(desired, 0.4f), Vector2Scale(side, 0.9f)));
+                e->detour -= dt;
+                desired = Vector2Normalize(Vector2Add(Vector2Scale(desired, 0.4f), Vector2Scale(side, 0.9f)));
+            }
+        }
+        else
+        {
+            // Bateu num objeto ou vai bater: contorna pelo lado livre até o caminho abrir
+            if (!e->wall && e->type != EN_CRACHA) nav_avoid(e, stats->radius * 0.7f, tier, e->type == EN_AUDITOR ? safe_unit(desired, toward) : toward, e->type == EN_AUDITOR ? auditor_goal_distance : distance, used_flow, dt, &desired);
+
+            // Nível 3 em diante: mantém distância dos vizinhos, para não formar bolos
+            if (!e->wall && e->confused <= 0.0f && tier >= SV_NAV_TIER_OLHA)
+            {
+                desired = safe_unit(Vector2Add(desired, Vector2Scale(nav_separation(i), 0.9f)), desired);
+            }
         }
 
         e->pos = Vector2Add(e->pos, Vector2Scale(desired, stats->speed * dt));
@@ -2669,12 +3018,29 @@ static void update_enemies(float dt)
         // O Dado Enviesado e o Crachá Fantasma atravessam objetos; os outros batem neles
         if (!e->wall && e->type != EN_CRACHA)
         {
+            Vector2 before = e->pos;
             float pushed = sv_map_collide(&e->pos, stats->radius * 0.7f, 10.0f);
 
-            if (pushed > 0.4f && e->detour <= 0.0f)
+            if (nav)
+            {
+                nav_contact(e, before, pushed, e->type == EN_AUDITOR ? safe_unit(desired, toward) : toward, used_flow, stats->radius * 0.7f, tier);
+            }
+            else if (pushed > 0.4f && e->detour <= 0.0f)
             {
                 e->detour = 0.6f;
                 e->detour_sign = (e->id & 1u) ? 1 : -1;
+            }
+        }
+
+        // Percebe que travou (trocando de lado) e, preso de vez e fora da tela, renasce na borda
+        if (nav && !e->wall && e->type != EN_CRACHA)
+        {
+            if (nav_stuck_check(e, stats->speed, dt, toward, distance, Vector2Subtract(e->pos, p->pos)))
+            {
+                spawn_ring_position(820.0f, &e->pos);
+                e->pos = free_of_props(e->type, e->pos);
+                nav_forget(e);
+                distance = Vector2Distance(e->pos, p->pos);
             }
         }
 
@@ -2698,6 +3064,11 @@ static void update_enemies(float dt)
                 continue;
             }
             spawn_ring_position(820.0f, &e->pos);
+            if (nav)
+            {
+                e->pos = free_of_props(e->type, e->pos);
+                nav_forget(e);
+            }
             distance = Vector2Distance(e->pos, p->pos);
         }
 
@@ -2830,6 +3201,48 @@ static void update_enemies(float dt)
     }
 
     // Separação: ninguém fica em cima do outro
+    if (nav)
+    {
+        // Com a navegação nova os vizinhos vêm da grade de nav_prepare (custo linear em vez de comparar todos os pares)
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            SvEnemy *a = &sv_run.enemies[i];
+            int c, r;
+
+            if (!a->alive || a->wall) continue;
+            c = (int)(a->pos.x / SEP_CELL);
+            r = (int)(a->pos.y / SEP_CELL);
+            for (int rr = r - 1; rr <= r + 1; rr++)
+            {
+                for (int cc = c - 1; cc <= c + 1; cc++)
+                {
+                    if (cc < 0 || rr < 0 || cc >= SEP_COLS || rr >= SEP_ROWS) continue;
+                    for (int j = sep_head[rr * SEP_COLS + cc]; j >= 0; j = sep_next[j])
+                    {
+                        SvEnemy *b = &sv_run.enemies[j];
+                        float dx, dy, d2, minimum;
+
+                        if (j <= i || !b->alive || b->wall) continue;
+                        dx = a->pos.x - b->pos.x;
+                        dy = a->pos.y - b->pos.y;
+                        d2 = dx * dx + dy * dy;
+                        minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * 0.7f;
+                        if (d2 < minimum * minimum && d2 > 0.01f)
+                        {
+                            float d = sqrtf(d2);
+                            float push = (minimum - d) * 0.5f;
+
+                            a->pos.x += dx / d * push;
+                            a->pos.y += dy / d * push;
+                            b->pos.x -= dx / d * push;
+                            b->pos.y -= dy / d * push;
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
     for (int i = 0; i < SV_MAX_ENEMIES; i++)
     {
         SvEnemy *a = &sv_run.enemies[i];
@@ -3419,6 +3832,7 @@ void sv_game_start(unsigned seed)
     Vector2 start = {(SV_START_COL + 0.5f) * SV_CELL_W, (SV_START_ROW + 0.5f) * SV_CELL_H};
 
     sv_map_init();
+    sv_nav_reset();
     memset(&sv_run, 0, sizeof(sv_run));
     sv_medicao_reset();
     finished_flag = false;
@@ -3667,6 +4081,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     }
     update_shots(dt);
     update_zones(dt);
+    nav_prepare(dt);
     update_enemies(dt);
 
     // Dupla: o chefe mira em quem está de pé e mais perto dele

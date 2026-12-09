@@ -1,6 +1,6 @@
 // Testes do Modo Sobrevivência: regras puras, progresso salvo e uma partida simulada sem janela.
 // Compilar e rodar: tools/tests/run_tests.ps1
-//   ou: gcc code/tests/test_survival.c code/src/survival/sv_rules.c code/src/survival/sv_meta.c code/src/survival/sv_game.c code/src/survival/sv_boss.c code/src/survival/sv_audio.c code/src/survival/sv_map.c code/src/survival/sv_ranking.c code/src/survival/sv_duo.c code/src/survival/sv_medicao.c -Icode/src/survival -Icode/src/game -o test_survival.exe -lraylib -lopengl32 -lgdi32 -lwinmm && ./test_survival.exe
+//   ou: gcc code/tests/test_survival.c code/src/survival/sv_rules.c code/src/survival/sv_meta.c code/src/survival/sv_game.c code/src/survival/sv_boss.c code/src/survival/sv_audio.c code/src/survival/sv_map.c code/src/survival/sv_nav.c code/src/survival/sv_ranking.c code/src/survival/sv_duo.c code/src/survival/sv_medicao.c -Icode/src/survival -Icode/src/game -o test_survival.exe -lraylib -lopengl32 -lgdi32 -lwinmm && ./test_survival.exe
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -12,6 +12,7 @@
 #include "sv_game.h"
 #include "sv_meta.h"
 #include "sv_map.h"
+#include "sv_nav.h"
 #include "sv_rules.h"
 #include "sv_ranking.h"
 #include "sv_duo.h"
@@ -1456,10 +1457,21 @@ static void test_duo(void)
 
     // Partida inteira com dois bots
     {
-        RunResult r = simulate_duo(77, 660.0f);
+        // Os bots só fogem e não sabem se esconder, então a duração de uma partida varia muito de uma semente para outra (de 40 s a mais de 5 min,
+        // com a navegação antiga e com a nova). Vale a média de 4 sementes, cortadas em 150 s; a de 77 roda por último porque as checagens seguintes usam o estado final dela.
+        static const unsigned sementes[4] = {154u, 231u, 308u, 77u};
+        float soma_segundos = 0.0f;
+        bool todas_mataram = true;
+        RunResult r = {0};
 
-        printf("      dupla: %.0f s, nível %d, %d abates, %d chefes, pico de %d inimigos\n", r.seconds, r.level, r.kills, r.bosses, r.peak_enemies);
-        check("SV-133", "uma partida inteira em dupla roda sem travar e sem ninguém sair do mapa", r.seconds > 60.0f && r.kills > 0);
+        for (int i = 0; i < 4; i++)
+        {
+            r = simulate_duo(sementes[i], 150.0f);
+            soma_segundos += r.seconds;
+            if (r.kills <= 0) todas_mataram = false;
+        }
+        printf("      dupla: média de %.0f s em 4 sementes (cortadas em 150 s); a última: %.0f s, nível %d, %d abates, %d chefes, pico de %d inimigos\n", soma_segundos / 4.0f, r.seconds, r.level, r.kills, r.bosses, r.peak_enemies);
+        check("SV-133", "uma partida inteira em dupla roda sem travar e sem ninguém sair do mapa (média de 4 sementes acima de 60 s, todas com abates)", soma_segundos / 4.0f > 60.0f && todas_mataram);
 
         // Cada abate da partida fica com um dos dois: a soma da tabela bate com o total
         check("SV-191", "os abates de cada jogador somam o total da partida, e os dois aparecem na tabela com dano causado",
@@ -3904,6 +3916,1923 @@ static void test_spawn_por_ato(void)
     sv_debug_mode = false;
 }
 
+// -----------------------------------------------------------------------------
+// Passo 3 do rebalanceamento: navegação dos inimigos
+// -----------------------------------------------------------------------------
+
+// Um objeto comprido do mapa e sem vizinhos por perto: o inimigo fica de um lado e o jogador do outro
+typedef struct
+{
+    bool achou;
+    float cx, rx, ry, rw, rh;
+} Obstaculo;
+
+static Obstaculo acha_obstaculo(void)
+{
+    static const float folgas[] = {190.0f, 150.0f, 120.0f, 100.0f};
+    Obstaculo o = {0};
+
+    for (int f = 0; f < 4 && !o.achou; f++)
+    {
+        for (int i = 0; i < sv_map_prop_count() && !o.achou; i++)
+        {
+            const SvMapProp *p = sv_map_prop(i);
+            bool limpo = true;
+
+            if (p->rw < 90.0f || p->rh > 40.0f) continue;
+            if (p->x < 500.0f || p->x > SV_WORLD_W - 500.0f || p->y < 500.0f || p->y > SV_WORLD_H - 500.0f) continue;
+            for (int j = 0; j < sv_map_prop_count(); j++)
+            {
+                const SvMapProp *q = sv_map_prop(j);
+
+                if (j == i) continue;
+                if (q->rx < p->rx + p->rw + folgas[f] && q->rx + q->rw > p->rx - folgas[f] && q->ry < p->ry + p->rh + folgas[f] && q->ry + q->rh > p->ry - folgas[f]) limpo = false;
+            }
+            if (limpo)
+            {
+                o.achou = true;
+                o.cx = p->rx + p->rw / 2.0f;
+                o.rx = p->rx;
+                o.ry = p->ry;
+                o.rw = p->rw;
+                o.rh = p->rh;
+            }
+        }
+    }
+    return o;
+}
+
+typedef struct
+{
+    int total;
+    int chegaram;
+    int travados;      // Janelas de 3 s em que um inimigo que ainda não chegou saiu menos de 10 px
+    int invalidos;
+    float tempo_max;   // Segundo em que o último chegou
+    float passou;      // Inimigos que já passaram para o lado do jogador (nem todos chegam em cima dele)
+} ResObstaculo;
+
+static void liga_navegacao(bool nova)
+{
+    sv_debug_mode = !nova;   // Só o debug pode desligar a navegação nova
+    sv_nav_set_enabled(nova);
+}
+
+// n inimigos do tipo, num grupo acima do objeto, e o jogador parado do outro lado
+// raio_chegada: a que distância do jogador conta como "chegou" (num grupo eles se espalham em volta, não ficam em cima)
+static ResObstaculo roda_atras_do_obstaculo(const Obstaculo *o, int tipo, int n, bool nova, float segundos, unsigned seed, float raio_chegada)
+{
+    ResObstaculo r = {0};
+    float amostra_t = 0.0f;
+    Vector2 amostra_pos[64];
+    bool chegou[64] = {false};
+    SvEnemy *inimigos[64];
+    float dt = 1.0f / 60.0f;
+
+    cena_sem_nascimentos(seed);
+    liga_navegacao(nova);
+    sv_run.eco_cooldown = 1.0e9f;
+    sv_run.player.pos = (Vector2){o->cx, o->ry + o->rh + 80.0f - 10.0f};
+    apaga_gemas();
+    if (n > 64) n = 64;
+    for (int k = 0; k < n; k++)
+    {
+        inimigos[k] = colocar_inimigo(tipo, (Vector2){o->cx + ((float)k - (float)n / 2.0f) * 16.0f, o->ry - 80.0f - 10.0f - (float)(k / 8) * 18.0f});
+        amostra_pos[k] = inimigos[k] ? inimigos[k]->pos : (Vector2){0.0f, 0.0f};
+        sv_run.player.invulnerable = 1.0e9f;
+    }
+    r.total = n;
+
+    for (float t = 0.0f; t < segundos; t += dt)
+    {
+        int faltam = 0;
+
+        sv_game_update(dt, (Vector2){0.0f, 0.0f});
+        amostra_t += dt;
+        for (int k = 0; k < n; k++)
+        {
+            SvEnemy *e = inimigos[k];
+
+            if (!e || chegou[k]) continue;
+            if (!e->alive || e->id == 0) { chegou[k] = true; continue; }
+            if (!isfinite(e->pos.x) || !isfinite(e->pos.y)) r.invalidos++;
+            if (Vector2Distance(e->pos, sv_run.player.pos) < raio_chegada)
+            {
+                chegou[k] = true;
+                r.chegaram++;
+                r.tempo_max = t;
+                continue;
+            }
+            faltam++;
+            if (amostra_t >= 3.0f)
+            {
+                if (Vector2Distance(e->pos, amostra_pos[k]) < 10.0f && Vector2Distance(e->pos, sv_run.player.pos) > 120.0f) r.travados++;
+                amostra_pos[k] = e->pos;
+            }
+        }
+        if (amostra_t >= 3.0f) amostra_t = 0.0f;
+        if (faltam == 0) break;
+    }
+    for (int k = 0; k < n; k++)
+    {
+        if (inimigos[k] && inimigos[k]->alive && inimigos[k]->pos.y > o->ry + o->rh) r.passou += 1.0f;
+    }
+    liga_navegacao(true);
+    return r;
+}
+
+static void test_navegacao(void)
+{
+    Obstaculo o;
+    static const int tipos[] = {EN_CHAMADO, EN_NOTIFICACAO, EN_ESVAZIADO, EN_DADO, EN_ALUCINACAO, EN_AUTORESPOSTA, EN_AFOGADO, EN_ECO, EN_MINI};
+
+    printf("\nNavegação dos inimigos (passo 3)\n");
+    sv_debug_mode = false;
+    system("mkdir build\\tests >nul 2>&1");
+    sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+
+    // ---- Regras puras ----
+    check("SV-400", "camadas por nível: 1 e 2 básico, 3 olha à frente, 4 e 5 mapa de caminho; fora da faixa vale como o básico",
+          sv_nav_tier(1) == SV_NAV_TIER_BASICO && sv_nav_tier(2) == SV_NAV_TIER_BASICO && sv_nav_tier(3) == SV_NAV_TIER_OLHA &&
+          sv_nav_tier(4) == SV_NAV_TIER_CAMINHO && sv_nav_tier(5) == SV_NAV_TIER_CAMINHO && sv_nav_tier(0) == SV_NAV_TIER_BASICO && sv_nav_tier(-3) == SV_NAV_TIER_BASICO && sv_nav_tier(99) == SV_NAV_TIER_CAMINHO);
+    check("SV-401", "travado: andou menos de 25% do que a velocidade permite em 1 s; dados inválidos (zero, negativo, NaN) nunca contam como travado",
+          sv_nav_stuck(5.0f, 52.0f, 1.0f) && !sv_nav_stuck(20.0f, 52.0f, 1.0f) && !sv_nav_stuck(0.0f, 0.0f, 1.0f) && !sv_nav_stuck(0.0f, 52.0f, 0.0f) &&
+          !sv_nav_stuck(-1.0f, 52.0f, 1.0f) && !sv_nav_stuck(NAN, 52.0f, 1.0f) && !sv_nav_stuck(0.0f, NAN, 1.0f));
+    check("SV-402", "fora da tela: além de 680 px na horizontal ou 400 px na vertical do jogador; dentro disso é tela",
+          sv_nav_offscreen(700.0f, 0.0f) && sv_nav_offscreen(0.0f, -450.0f) && !sv_nav_offscreen(600.0f, 300.0f) && !sv_nav_offscreen(0.0f, 0.0f));
+
+    // ---- Mapa de caminho numa grade montada à mão ----
+    {
+        // 9 x 5, parede na coluna 4 com uma brecha só na linha 4; meta na linha 0, à direita da parede
+        enum { C = 9, R = 5 };
+        unsigned char grade[C * R];
+        short dist[C * R];
+        int fila[C * R];
+        int sc, sr, alcancadas;
+        bool desce = true;
+
+        memset(grade, 0, sizeof(grade));
+        for (int r = 0; r < 4; r++) grade[r * C + 4] = 1;
+        alcancadas = sv_nav_bfs(grade, C, R, 7, 0, dist, fila);
+        check("SV-403", "busca em largura: a meta fica com 0, as células da parede com -1, e o caminho de trás da parede dá a volta pela brecha",
+              alcancadas == C * R - 4 && dist[0 * C + 7] == 0 && dist[1 * C + 4] == -1 && dist[0 * C + 0] > 7 && dist[0 * C + 0] > dist[0 * C + 5]);
+        for (int r = 0; r < R && desce; r++)
+        {
+            for (int c = 0; c < C && desce; c++)
+            {
+                if (grade[r * C + c] || (c == 7 && r == 0)) continue;
+                if (!sv_nav_step(grade, dist, C, R, c, r, 7, 0, &sc, &sr)) desce = false;
+                else if (dist[sr * C + sc] != dist[r * C + c] - 1 || grade[sr * C + sc]) desce = false;
+            }
+        }
+        check("SV-404", "o passo de cada célula livre vai para um vizinho livre uma casa mais perto da meta; na meta não há passo; o caminho atravessa a brecha, nunca a parede",
+              desce && !sv_nav_step(grade, dist, C, R, 7, 0, 7, 0, &sc, &sr) && sv_nav_step(grade, dist, C, R, 1, 0, 7, 0, &sc, &sr) && sr >= 0 && sc >= 0);
+        check("SV-405", "grade, fila ou saída nulas, meta bloqueada ou fora da grade: a busca devolve 0 e não quebra",
+              sv_nav_bfs(NULL, C, R, 7, 0, dist, fila) == 0 && sv_nav_bfs(grade, C, R, 7, 0, NULL, fila) == 0 && sv_nav_bfs(grade, C, R, 7, 0, dist, NULL) == 0 &&
+              sv_nav_bfs(grade, C, R, 4, 1, dist, fila) == 0 && sv_nav_bfs(grade, C, R, -1, 0, dist, fila) == 0 && sv_nav_bfs(grade, C, R, 0, 99, dist, fila) == 0 && sv_nav_bfs(grade, 0, 0, 0, 0, dist, fila) == 0);
+        {
+            int fc, fr;
+
+            sv_nav_bfs(grade, C, R, 7, 0, dist, fila);
+            check("SV-406", "fugir sobe a distância do campo (vai para uma célula mais longe da meta); na célula mais longe não há fuga; célula bloqueada ou fora não quebra",
+                  sv_nav_flee_step(grade, dist, C, R, 6, 0, &fc, &fr) && dist[fr * C + fc] > dist[0 * C + 6] && !sv_nav_flee_step(grade, dist, C, R, 4, 1, &fc, &fr) && !sv_nav_flee_step(grade, dist, C, R, -1, 0, &fc, &fr) && !sv_nav_flee_step(NULL, dist, C, R, 6, 0, &fc, &fr));
+        }
+        check("SV-407", "linha de visão: livre no mesmo lado da parede, fechada atravessando a parede, livre pela brecha; ponto fora da grade ou NaN não é livre",
+              sv_nav_line_free(grade, C, R, (Vector2){5.0f * SV_NAV_CELL, 1.5f * SV_NAV_CELL}, (Vector2){8.0f * SV_NAV_CELL, 1.5f * SV_NAV_CELL}) &&
+              !sv_nav_line_free(grade, C, R, (Vector2){2.0f * SV_NAV_CELL, 1.5f * SV_NAV_CELL}, (Vector2){7.0f * SV_NAV_CELL, 1.5f * SV_NAV_CELL}) &&
+              sv_nav_line_free(grade, C, R, (Vector2){2.0f * SV_NAV_CELL, 4.5f * SV_NAV_CELL}, (Vector2){7.0f * SV_NAV_CELL, 4.5f * SV_NAV_CELL}) &&
+              !sv_nav_line_free(grade, C, R, (Vector2){-50.0f, 10.0f}, (Vector2){100.0f, 10.0f}) && !sv_nav_line_free(grade, C, R, (Vector2){NAN, 10.0f}, (Vector2){100.0f, 10.0f}));
+    }
+    {
+        // Duas células bloqueadas em diagonal: ninguém passa pela quina entre elas
+        unsigned char grade[4] = {0, 1, 1, 0};
+        short dist[4];
+        int fila[4];
+
+        sv_nav_bfs(grade, 2, 2, 1, 1, dist, fila);
+        check("SV-408", "nada de cortar quina: com as duas células ao lado bloqueadas a diagonal não vale, e a célula do outro canto fica sem caminho (-1)", dist[0] == -1 && dist[3] == 0);
+    }
+
+    // ---- Mapa do jogo ----
+    {
+        int bloqueadas = 0;
+        bool centros = true;
+        Vector2 d;
+
+        sv_nav_init();
+        for (int r = 0; r < sv_nav_rows(); r++)
+        {
+            for (int c = 0; c < sv_nav_cols(); c++) bloqueadas += sv_nav_cell_blocked(c, r) ? 1 : 0;
+        }
+        for (int i = 0; i < sv_map_prop_count(); i++)
+        {
+            const SvMapProp *p = sv_map_prop(i);
+            int c = (int)((p->rx + p->rw / 2.0f) / SV_NAV_CELL), r = (int)((p->ry + p->rh / 2.0f) / SV_NAV_CELL);
+
+            if (p->rw >= 32.0f && p->rh >= 16.0f && !sv_nav_cell_blocked(c, r)) centros = false;
+        }
+        printf("      grade %d x %d células de %.0f px, %d bloqueadas (%.1f%%)\n", sv_nav_cols(), sv_nav_rows(), SV_NAV_CELL, bloqueadas, 100.0f * (float)bloqueadas / (float)(sv_nav_cols() * sv_nav_rows()));
+        check("SV-409", "a grade cobre o mundo, o miolo de cada objeto grande é bloqueado, fora da grade conta como bloqueado e só uma parte pequena do mapa fica fechada",
+              sv_nav_cols() * SV_NAV_CELL >= SV_WORLD_W && sv_nav_rows() * SV_NAV_CELL >= SV_WORLD_H && centros && sv_nav_cell_blocked(-1, 0) && sv_nav_cell_blocked(0, -1) && sv_nav_cell_blocked(sv_nav_cols(), 0) && bloqueadas > 100 && bloqueadas < sv_nav_cols() * sv_nav_rows() / 4);
+        sv_nav_reset();
+        check("SV-410", "sem meta nenhum campo responde: sem direção, o inimigo usa o desvio comum (nada de ficar sem rumo)", !sv_nav_direction(0, (Vector2){500.0f, 500.0f}, &d) && !sv_nav_direction(1, (Vector2){500.0f, 500.0f}, &d) && !sv_nav_direction(-1, (Vector2){500.0f, 500.0f}, &d) && !sv_nav_direction(7, (Vector2){500.0f, 500.0f}, &d));
+        {
+            Vector2 metas[2] = {{2000.0f, 1200.0f}, {NAN, 10.0f}};
+            bool de_pe[2] = {true, true};
+
+            sv_nav_tick(0.016f, metas, de_pe, 2);
+            check("SV-411", "meta com NaN é ignorada, a boa gera direção unitária e finita, ponto de partida NaN ou meta fora do mundo não quebram",
+                  sv_nav_direction(0, (Vector2){1500.0f, 1000.0f}, &d) && isfinite(d.x) && isfinite(d.y) && fabsf(Vector2Length(d) - 1.0f) < 0.001f && !sv_nav_direction(1, (Vector2){1500.0f, 1000.0f}, &d) &&
+                  !sv_nav_direction(0, (Vector2){NAN, 1000.0f}, &d) && sv_nav_rebuild_count() >= 1);
+            metas[0] = (Vector2){-5000.0f, 99999.0f};
+            sv_nav_tick(0.5f, metas, de_pe, 1);
+            check("SV-412", "meta fora do mundo é levada para a célula livre mais perto (nunca estoura a grade)", !sv_nav_direction(0, (Vector2){1500.0f, 1000.0f}, &d) || (isfinite(d.x) && isfinite(d.y)));
+        }
+        {
+            // O campo não é refeito a cada quadro: 60 quadros com a meta parada pedem no máximo 1 refazimento por segundo
+            Vector2 meta[1] = {{2000.0f, 1200.0f}};
+            bool de_pe[1] = {true};
+            unsigned long antes;
+
+            sv_nav_reset();
+            sv_nav_tick(0.016f, meta, de_pe, 1);
+            sv_nav_direction(0, (Vector2){1500.0f, 1000.0f}, &d);
+            antes = sv_nav_rebuild_count();
+            for (int i = 0; i < 60 * 5; i++)
+            {
+                sv_nav_tick(1.0f / 60.0f, meta, de_pe, 1);
+                sv_nav_direction(0, (Vector2){1500.0f, 1000.0f}, &d);
+            }
+            check("SV-413", "meta parada: o campo é refeito no máximo 1 vez por segundo (5 s pedem até 5 refazimentos, não 300)", sv_nav_rebuild_count() - antes <= 6 && sv_nav_rebuild_count() > antes);
+            antes = sv_nav_rebuild_count();
+            for (int i = 0; i < 60 * 5; i++)
+            {
+                meta[0].x += 2.0f;   // Meta correndo a 120 px/s: muda de célula quase a cada 16 quadros
+                sv_nav_tick(1.0f / 60.0f, meta, de_pe, 1);
+                sv_nav_direction(0, (Vector2){1500.0f, 1000.0f}, &d);
+            }
+            check("SV-414", "meta em movimento: o campo é refeito no máximo 4 vezes por segundo (5 s pedem até 20, não 300)", sv_nav_rebuild_count() - antes <= 21 && sv_nav_rebuild_count() - antes >= 5);
+        }
+    }
+
+    // ---- Nascimento nunca dentro de um objeto ----
+    {
+        int dentro = 0, testados = 0;
+
+        partida_do_ato(5100u);
+        for (int i = 0; i < sv_map_prop_count(); i += 3)
+        {
+            const SvMapProp *p = sv_map_prop(i);
+            Vector2 centro = {p->rx + p->rw / 2.0f, p->ry + p->rh / 2.0f - 10.0f};
+            SvEnemy *e;
+            Vector2 depois;
+
+            sv_cheat_clear_enemies();
+            e = colocar_inimigo(EN_ESVAZIADO, centro);   // Bem no miolo do objeto
+            if (!e) continue;
+            depois = e->pos;
+            testados++;
+            if (sv_map_collide(&depois, sv_enemy_radius(EN_ESVAZIADO) * 0.7f, 10.0f) > 0.0f) dentro++;
+        }
+        check("SV-415", "nascer no miolo de um objeto (um a cada três do mapa): o ponto é trocado e o inimigo nunca começa dentro dele", testados > 100 && dentro == 0);
+    }
+
+    // ---- Quem não consegue passar de objeto chega ao jogador ----
+    o = acha_obstaculo();
+    printf("      objeto de teste: %.0f x %.0f px em (%.0f, %.0f)\n", o.rw, o.rh, o.rx, o.ry);
+    check("SV-416", "há um objeto comprido e isolado no mapa para os testes de desvio", o.achou);
+    if (o.achou)
+    {
+        bool todos = true;
+        int travados = 0, invalidos = 0;
+        char detalhe[400] = "";
+
+        for (unsigned i = 0; i < sizeof(tipos) / sizeof(tipos[0]); i++)
+        {
+            ResObstaculo nova = roda_atras_do_obstaculo(&o, tipos[i], 1, true, 40.0f, 5200u + i, sv_enemy_radius(tipos[i]) + 14.0f);
+            ResObstaculo antiga = roda_atras_do_obstaculo(&o, tipos[i], 1, false, 40.0f, 5200u + i, sv_enemy_radius(tipos[i]) + 14.0f);
+            char um[96];
+
+            snprintf(um, sizeof(um), "%s %s/%s ", sv_enemy_name(tipos[i]), nova.chegaram ? "ok" : "NAO", antiga.chegaram ? "ok" : "nao");
+            if (strlen(detalhe) + strlen(um) < sizeof(detalhe)) strcat(detalhe, um);
+            if (nova.chegaram != 1) todos = false;
+            travados += nova.travados;
+            invalidos += nova.invalidos;
+        }
+        printf("      atrás do objeto (nova/antiga): %s\n", detalhe);
+        check("SV-417", "um inimigo de cada tipo, do outro lado de um objeto, chega até o jogador em 40 s com a navegação nova (Chamado, Notificação, Esvaziado, Dado, Alucinação, Auto-resposta, Afogado, Eco e Mini)", todos);
+        check("SV-418", "nenhum deles fica parado 3 s seguidos longe do jogador, e nenhuma posição vira valor inválido", travados == 0 && invalidos == 0);
+
+        // Um grupo grande, do mesmo tipo, junto: o pior caso do acúmulo
+        {
+            ResObstaculo nova = roda_atras_do_obstaculo(&o, EN_ESVAZIADO, 40, true, 60.0f, 5300u, 70.0f);
+            ResObstaculo antiga = roda_atras_do_obstaculo(&o, EN_ESVAZIADO, 40, false, 60.0f, 5300u, 70.0f);
+            ResObstaculo nova1 = roda_atras_do_obstaculo(&o, EN_CHAMADO, 40, true, 60.0f, 5301u, 70.0f);
+            ResObstaculo antiga1 = roda_atras_do_obstaculo(&o, EN_CHAMADO, 40, false, 60.0f, 5301u, 70.0f);
+
+            printf("      40 Esvaziados (nível 3): chegaram %d (antiga %d) em até %.0f s (antiga %.0f s), %d janelas paradas (antiga %d)\n", nova.chegaram, antiga.chegaram, nova.tempo_max, antiga.tempo_max, nova.travados, antiga.travados);
+            printf("      40 Chamados (nível 1):   chegaram %d (antiga %d) em até %.0f s (antiga %.0f s), %d janelas paradas (antiga %d)\n", nova1.chegaram, antiga1.chegaram, nova1.tempo_max, antiga1.tempo_max, nova1.travados, antiga1.travados);
+            check("SV-419", "um grupo de 40 Esvaziados (nível 3) atrás do objeto chega ao jogador em 60 s sem se acumular", nova.chegaram >= 38 && nova.invalidos == 0);
+            check("SV-420", "um grupo de 40 Chamados (nível 1) atrás do objeto também chega, e a navegação nova não deixa mais gente presa que a antiga", nova1.chegaram >= 36 && nova1.chegaram >= antiga1.chegaram && nova1.invalidos == 0);
+        }
+    }
+
+    // ---- Dado e Crachá continuam atravessando ----
+    if (o.achou)
+    {
+        SvEnemy *dado, *cracha;
+        float y0;
+        bool atravessou_d, atravessou_c;
+
+        cena_sem_nascimentos(5400u);
+        liga_navegacao(true);
+        sv_run.player.pos = (Vector2){o.cx + 900.0f, o.ry};   // Longe: o que importa é o rumo fixo
+        dado = colocar_inimigo(EN_DADO, (Vector2){o.cx, o.ry - 100.0f});
+        cracha = colocar_inimigo(EN_CRACHA, (Vector2){o.cx + 30.0f, o.ry - 100.0f});
+        dado->wall = true;
+        dado->aux_angle = PI / 2.0f;     // Reto para baixo, por cima do objeto
+        cracha->wall = true;
+        cracha->aux_angle = PI / 2.0f;
+        y0 = dado->pos.y;
+        for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        atravessou_d = dado->alive && dado->pos.y > o.ry + o.rh + 20.0f && fabsf(dado->pos.x - o.cx) < 0.5f;
+        atravessou_c = cracha->alive && cracha->pos.y > o.ry + o.rh + 20.0f && fabsf(cracha->pos.x - (o.cx + 30.0f)) < 0.5f;
+        printf("      Dado: y %.0f -> %.0f; Crachá: y %.0f; objeto em y %.0f a %.0f\n", y0, dado->pos.y, cracha->pos.y, o.ry, o.ry + o.rh);
+        check("SV-421", "a Parede de Dados e a Invasão de Crachás (que andam em linha reta) continuam atravessando o objeto sem desviar, sem mudar de rumo", atravessou_d && atravessou_c);
+
+        // O Crachá comum (que persegue) também atravessa, sem contornar
+        cena_sem_nascimentos(5410u);
+        sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 80.0f - 10.0f};
+        cracha = colocar_inimigo(EN_CRACHA, (Vector2){o.cx, o.ry - 80.0f - 10.0f});
+        for (int i = 0; i < 60 * 4 && Vector2Distance(cracha->pos, sv_run.player.pos) > 30.0f; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-422", "o Crachá que persegue vai reto por cima do objeto: chega ao jogador do outro lado em 4 s e sem sair do eixo", cracha->alive && Vector2Distance(cracha->pos, sv_run.player.pos) <= 30.0f && fabsf(cracha->pos.x - o.cx) < 3.0f);
+    }
+
+    // ---- Travado e fora da tela: renasce na borda ----
+    {
+        SvEnemy *e;
+        Vector2 centro = cena_sem_nascimentos(5500u);
+        float antes;
+
+        liga_navegacao(true);
+        e = colocar_inimigo(EN_CHAMADO, Vector2Add(centro, (Vector2){900.0f, 0.0f}));   // Fora da tela
+        e->nav_lost = 2.5f;
+        e->nav_time = 0.99f;
+        e->nav_mark = e->pos;
+        e->detour_sign = 1;
+        antes = Vector2Distance(e->pos, centro);
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        // A janela fechou com o inimigo quase parado: pelo menos 3 s presos e fora da tela
+        check("SV-423", "preso de vez (3 s) e fora da tela: volta para a borda da tela, perto do jogador, com a memória de navegação zerada",
+              e->alive && Vector2Distance(e->pos, centro) < antes - 40.0f && Vector2Distance(e->pos, centro) > 400.0f && e->nav_lost == 0.0f && e->detour == 0.0f);
+        e = colocar_inimigo(EN_CHAMADO, Vector2Add(centro, (Vector2){300.0f, 0.0f}));   // Dentro da tela
+        e->nav_lost = 2.5f;
+        e->nav_time = 0.99f;
+        e->nav_mark = e->pos;
+        antes = Vector2Distance(e->pos, centro);
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-424", "preso mas dentro da tela: não é teletransportado (só troca de lado), e a contagem de preso fora da tela zera", e->alive && fabsf(Vector2Distance(e->pos, centro) - antes) < 20.0f && e->nav_lost == 0.0f);
+    }
+
+    // ---- Direções nunca inválidas: inimigos empilhados no mesmo ponto e em cima do jogador ----
+    {
+        Vector2 centro = cena_sem_nascimentos(5600u);
+        SvEnemy *pilha[20];
+        bool ok = true;
+        float espalhou = 0.0f;
+
+        liga_navegacao(true);
+        for (int i = 0; i < 20; i++) pilha[i] = colocar_inimigo(i < 10 ? EN_ESVAZIADO : EN_AFOGADO, Vector2Add(centro, (Vector2){400.0f, 0.0f}));
+        colocar_inimigo(EN_CHAMADO, centro);   // Exatamente em cima do jogador
+        colocar_inimigo(EN_AUDITOR, centro);
+        for (int i = 0; i < 60 * 3; i++)
+        {
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            for (int k = 0; k < SV_MAX_ENEMIES; k++)
+            {
+                const SvEnemy *e = &sv_run.enemies[k];
+
+                if (e->alive && (!isfinite(e->pos.x) || !isfinite(e->pos.y) || !isfinite(e->vel.x) || !isfinite(e->vel.y) || !isfinite(e->nav_n.x) || !isfinite(e->nav_n.y))) ok = false;
+            }
+        }
+        for (int i = 1; i < 10; i++) espalhou += Vector2Distance(pilha[0]->pos, pilha[i]->pos);
+        check("SV-425", "20 inimigos no mesmo ponto, um em cima do jogador e um Auditor no mesmo ponto: 3 s depois nenhuma posição, velocidade ou normal é inválida", ok);
+        check("SV-426", "os Esvaziados empilhados se separam (nível 3 mantém distância dos vizinhos): a soma das distâncias ao primeiro passa de 60 px", espalhou > 60.0f);
+    }
+
+    // ---- Dupla: o caminho segue o jogador de pé mais perto e muda de alvo sem travar ----
+    if (o.achou)
+    {
+        SvEnemy *e;
+        float d_antes, d_depois;
+        bool ok_finito = true;
+        int travado = 0;
+        Vector2 ultima;
+
+        sv_meta_reset();
+        sv_debug_mode = false;
+        sv_duo_mode = true;
+        sv_game_start(5700u);
+        sv_duo_mode = false;
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.cheated = false;
+        sv_cheat_clear_enemies();
+        for (int k = 0; k < SV_DUO_PLAYERS; k++)
+        {
+            SvPlayer *p = sv_duo_player(k);
+
+            p->weapon_count = 0;
+            p->hp = p->max_hp = 1.0e9f;
+            p->invulnerable = 1.0e9f;
+        }
+        sv_duo_player(1)->pos = (Vector2){o.cx, o.ry + o.rh + 80.0f - 10.0f};         // Perto: do outro lado do objeto
+        sv_duo_player(0)->pos = (Vector2){o.cx + 380.0f, o.ry + o.rh + 80.0f - 10.0f}; // Mais longe
+        e = colocar_inimigo(EN_AFOGADO, (Vector2){o.cx, o.ry - 80.0f - 10.0f});
+        d_antes = Vector2Distance(e->pos, sv_duo_player(0)->pos);
+        for (int i = 0; i < 60 * 3; i++) sv_game_update_duo(1.0f / 60.0f, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+        sv_duo_fall(1);   // O alvo cai: o inimigo passa a ir atrás do outro, sem ficar sem rumo
+        ultima = e->pos;
+        for (int i = 0; i < 60 * 30 && e->alive; i++)
+        {
+            sv_game_update_duo(1.0f / 60.0f, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+            if (!isfinite(e->pos.x) || !isfinite(e->pos.y)) ok_finito = false;
+            if (i % 180 == 179)
+            {
+                if (Vector2Distance(e->pos, ultima) < 10.0f && Vector2Distance(e->pos, sv_duo_player(0)->pos) > 40.0f) travado++;
+                ultima = e->pos;
+            }
+        }
+        d_depois = Vector2Distance(e->pos, sv_duo_player(0)->pos);
+        printf("      dupla: distância ao jogador 1 de pé %.0f -> %.0f px\n", d_antes, d_depois);
+        check("SV-427", "dupla: com o alvo mais perto caído o Afogado do outro lado do objeto troca para o jogador de pé, contorna e chega a ele em 30 s, sem parar 3 s seguidos", ok_finito && travado == 0 && d_depois < 40.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // ---- Chefe contorna o objeto ----
+    if (o.achou)
+    {
+        float d_antes, d_depois;
+
+        cena_sem_nascimentos(5800u);
+        liga_navegacao(true);
+        sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 220.0f};
+        sv_cheat_spawn_boss(BOSS_IMPRESSORA);
+        sv_run.boss.pos = (Vector2){o.cx, o.ry - 200.0f};
+        sv_run.boss.invulnerable = 1.0e9f;
+        d_antes = Vector2Distance(sv_run.boss.pos, sv_run.player.pos);
+        for (int i = 0; i < 60 * 40 && Vector2Distance(sv_run.boss.pos, sv_run.player.pos) > 190.0f; i++)
+        {
+            sv_run.player.hp = sv_run.player.max_hp;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        d_depois = Vector2Distance(sv_run.boss.pos, sv_run.player.pos);
+        printf("      chefe atrás do objeto: distância %.0f -> %.0f px\n", d_antes, d_depois);
+        check("SV-428", "o chefe do outro lado de um objeto contorna e chega à distância dele (190 px) em 40 s, sem posição inválida", d_depois <= 190.0f && isfinite(sv_run.boss.pos.x) && isfinite(sv_run.boss.pos.y));
+        sv_cheat_kill_boss();
+    }
+
+    // ---- Fuga sem platô, Afogado com linha de tiro e Auditor atrás de objeto até o chip ----
+    {
+        // Grade 7 x 5 com a linha de baixo bloqueada, meta no alto: a célula logo abaixo da meta fica num platô (vizinhos ao lado têm a mesma distância)
+        enum { C = 7, R = 5 };
+        unsigned char grade[C * R];
+        short dist[C * R];
+        int fila[C * R], sc = -1, sr = -1, sc2 = -1, sr2 = -1;
+        bool antigo, novo;
+
+        memset(grade, 0, sizeof(grade));
+        for (int c = 0; c < C; c++) grade[4 * C + c] = 1;
+        sv_nav_bfs(grade, C, R, 3, 0, dist, fila);
+        antigo = sv_nav_flee_step(grade, dist, C, R, 3, 3, &sc, &sr);
+        novo = sv_nav_flee_step_from(grade, dist, C, R, 3, 3, 3, 0, &sc2, &sr2);
+        check("SV-470", "fuga contra a parede: no platô (célula de frente para a parede, vizinhos ao lado com a mesma distância) a fuga antiga fica sem passo e a nova anda ao longo da parede, sempre para longe da meta; na meta e em célula sem caminho não há fuga",
+              !antigo && novo && sr2 == 3 && sc2 != 3 && !sv_nav_flee_step_from(grade, dist, C, R, 3, 4, 3, 0, &sc2, &sr2) && !sv_nav_flee_step_from(NULL, dist, C, R, 3, 3, 3, 0, &sc2, &sr2) && !sv_nav_flee_step_from(grade, dist, C, R, -1, 0, 3, 0, &sc2, &sr2));
+    }
+    if (o.achou)
+    {
+        SvEnemy *afogado;
+        float primeira[2] = {-1.0f, -1.0f}, dist_primeira[2] = {0.0f, 0.0f};
+
+        for (int volta = 0; volta < 2; volta++)
+        {
+            cena_sem_nascimentos(9500u);
+            liga_navegacao(volta == 0);
+            sv_run.eco_cooldown = 1.0e9f;
+            sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 80.0f - 10.0f};
+            afogado = colocar_inimigo(EN_AFOGADO, (Vector2){o.cx, o.ry - 100.0f});
+            for (int i = 0; i < 60 * 8 && primeira[volta] < 0.0f; i++)
+            {
+                Vector2 pe_j, pe;
+
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                pe_j = (Vector2){sv_run.player.pos.x, sv_run.player.pos.y + 10.0f};
+                pe = (Vector2){afogado->pos.x, afogado->pos.y + 10.0f};
+                if (sv_nav_los(pe, pe_j))
+                {
+                    primeira[volta] = (float)i / 60.0f;
+                    dist_primeira[volta] = Vector2Distance(pe, pe_j);
+                }
+            }
+        }
+        liga_navegacao(true);
+        printf("      Afogado 100 px atrás do objeto: primeira linha de tiro livre nova em %.1f s a %.0f px, antiga em %.1f s a %.0f px (-1 = nunca)", primeira[0], dist_primeira[0], primeira[1], dist_primeira[1]);
+        putchar(10);
+        check("SV-471", "o Afogado do outro lado de um objeto procura um ponto com linha de tiro livre dentro do alcance do cuspe (280 px): em 8 s ele tem linha livre a menos de 280 px, e não demora mais que a navegação antiga",
+              primeira[0] >= 0.0f && dist_primeira[0] < 280.0f && (primeira[1] < 0.0f || primeira[0] <= primeira[1] + 0.5f));
+    }
+    if (o.achou)
+    {
+        SvEnemy *aud;
+        int chips[2] = {0, 0};
+        float tempo[2] = {-1.0f, -1.0f};
+
+        for (int volta = 0; volta < 2; volta++)
+        {
+            cena_sem_nascimentos(9600u);
+            liga_navegacao(volta == 0);
+            sv_run.eco_cooldown = 1.0e9f;
+            apaga_gemas();
+            sv_run.player.pos = (Vector2){o.cx + 950.0f, o.ry};   // Longe: sem medo
+            aud = colocar_inimigo(EN_AUDITOR, (Vector2){o.cx, o.ry - 70.0f});
+            sv_add_gem((Vector2){o.cx, o.ry + o.rh + 110.0f}, 0, 7.0f);   // O chip está do outro lado do objeto
+            for (int i = 0; i < 60 * 25 && aud->chips == 0; i++)
+            {
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                tempo[volta] = (float)i / 60.0f;
+            }
+            chips[volta] = aud->chips;
+        }
+        liga_navegacao(true);
+        printf("      Auditor com o chip do outro lado do objeto (25 s): nova %s (%.0f s), antiga %s (%.0f s)\n", chips[0] ? "recolheu" : "NAO recolheu", tempo[0], chips[1] ? "recolheu" : "nao recolheu", tempo[1]);
+        check("SV-472", "o Auditor com um objeto entre ele e o chip de XP contorna pelo mapa de caminho e o recolhe em 25 s", chips[0] == 1);
+    }
+
+    // ---- A chave do debug ----
+    {
+        partida_do_ato(5900u);
+        sv_debug_mode = false;
+        sv_nav_set_enabled(false);
+        check("SV-429", "fora do debug a navegação nova não se desliga (a chave só vale com o modo debug ligado)", sv_nav_enabled());
+        sv_debug_mode = true;
+        check("SV-430", "com o debug ligado a chave desliga a navegação nova e liga de volta, sem marcar a partida como trapaceada", !sv_nav_enabled() && !sv_run.cheated);
+        sv_nav_set_enabled(true);
+        check("SV-431", "ligada de novo, a navegação nova volta a valer", sv_nav_enabled());
+        sv_debug_mode = false;
+    }
+
+    // ---- Acúmulo no mapa real: inimigos presos longe do jogador, navegação nova contra a antiga ----
+    {
+        // O ponto mais cheio de objetos do mapa: o pior lugar para ficar parado
+        Vector2 denso = {SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        int melhor = 0;
+        long presos[2] = {0, 0}, amostras[2] = {0, 0};
+        double soma_ms[2] = {0.0, 0.0}, maior_ms[2] = {0.0, 0.0};
+        unsigned long refaz[2] = {0, 0};
+
+        for (float y = 600.0f; y < SV_WORLD_H - 600.0f; y += 120.0f)
+        {
+            for (float x = 700.0f; x < SV_WORLD_W - 700.0f; x += 120.0f)
+            {
+                int n = 0;
+
+                for (int i = 0; i < sv_map_prop_count(); i++)
+                {
+                    const SvMapProp *p = sv_map_prop(i);
+
+                    if (fabsf(p->x - x) < 300.0f && fabsf(p->y - y) < 300.0f) n++;
+                }
+                if (n > melhor)
+                {
+                    melhor = n;
+                    denso = (Vector2){x, y};
+                }
+            }
+        }
+        for (int volta = 0; volta < 2; volta++)
+        {
+            Vector2 antes[SV_MAX_ENEMIES];
+            int quadros = 60 * 45;
+
+            sim_prepara(3, 6000u, false);   // Ato IV
+            liga_navegacao(volta == 0);
+            sv_run.player.pos = denso;
+            sv_run.eco_cooldown = 1.0e9f;
+            // Um bando fixo dos níveis 1 a 5 em volta do jogador, sem nascimentos novos: o que importa é para onde eles vão
+            sv_cheat_clear_enemies();
+            for (int k = 0; k < 600; k++)
+            {
+                static const int tipos_mistos[] = {EN_CHAMADO, EN_NOTIFICACAO, EN_ESVAZIADO, EN_AUTORESPOSTA, EN_AFOGADO, EN_ECO};
+                float a = (float)k * 2.399963f;
+                float r = 380.0f + (float)(k % 7) * 60.0f;
+
+                sv_spawn_enemy_at(tipos_mistos[k % 6], Vector2Add(denso, (Vector2){cosf(a) * r, sinf(a) * r * 0.7f}), false);
+            }
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.cheated = false;
+            memset(antes, 0, sizeof(antes));
+            for (int i = 0; i < quadros; i++)
+            {
+                double t0 = agora_ms(), t1;
+
+                sv_game_update(1.0f / 60.0f, (Vector2){cosf((float)i * 0.004f), sinf((float)i * 0.004f)});   // O jogador anda em círculo
+                t1 = agora_ms() - t0;
+                soma_ms[volta] += t1;
+                if (t1 > maior_ms[volta]) maior_ms[volta] = t1;
+                if (i % 180 == 179)
+                {
+                    for (int k = 0; k < SV_MAX_ENEMIES; k++)
+                    {
+                        const SvEnemy *e = &sv_run.enemies[k];
+
+                        if (!e->alive || e->wall) continue;
+                        if (i >= 180 * 2 && Vector2Distance(e->pos, sv_run.player.pos) > 250.0f && Vector2Distance(e->pos, sv_run.player.pos) < 900.0f)
+                        {
+                            amostras[volta]++;
+                            if (Vector2Distance(e->pos, antes[k]) < 10.0f && e->type != EN_CRACHA) presos[volta]++;
+                        }
+                        antes[k] = e->pos;
+                    }
+                }
+            }
+            refaz[volta] = sv_nav_rebuild_count();
+            liga_navegacao(true);
+        }
+        printf("      ponto mais cheio do mapa: %d objetos num quadrado de 600 px em (%.0f, %.0f); 600 inimigos (níveis 1 a 5) em volta e o jogador andando em círculo, 45 s\n", melhor, denso.x, denso.y);
+        printf("      presos por 3 s a mais de 250 px do jogador: nova %ld de %ld (%.2f%%), antiga %ld de %ld (%.2f%%)\n", presos[0], amostras[0], 100.0 * (double)presos[0] / (double)(amostras[0] ? amostras[0] : 1), presos[1], amostras[1], 100.0 * (double)presos[1] / (double)(amostras[1] ? amostras[1] : 1));
+        printf("      tempo por quadro: nova %.3f ms em média e %.3f ms no pior (%lu campos refeitos em 2700 quadros); antiga %.3f ms em média e %.3f ms no pior\n", soma_ms[0] / 2700.0, maior_ms[0], refaz[0], soma_ms[1] / 2700.0, maior_ms[1]);
+        check("SV-433", "num mapa denso com 600 inimigos de todos os níveis, a navegação nova deixa menos gente presa por 3 s a mais de 250 px do jogador que a antiga, e menos de 1% do total",
+              amostras[0] > 1000 && presos[0] <= presos[1] && (double)presos[0] < 0.01 * (double)amostras[0]);
+        check("SV-434", "no mesmo caso o mapa de caminho é refeito poucas vezes (no máximo 4 por segundo por jogador) e o quadro continua dentro dos 16,6 ms",
+              refaz[0] > 0 && refaz[0] <= (unsigned long)(45 * 4 + 8) && soma_ms[0] / 2700.0 < 16.6);
+    }
+
+    // ---- Desempenho: a navegação nova contra a antiga, no pior caso ----
+    {
+        double soma[2] = {0.0, 0.0}, maior[2] = {0.0, 0.0};
+        int pico[2] = {0, 0};
+        unsigned long refaz = 0;
+        int quadros = 60 * 30;
+
+        for (int volta = 0; volta < 2; volta++)
+        {
+            bool nova = volta == 0;
+
+            sim_prepara(15, 5000u, false);   // Hora Extra, ciclo 4: o teto de inimigos mais alto
+            liga_navegacao(nova);
+            sv_run.time = sv_run.act_start + 55.0f;
+            sv_run.event_time[0] = 60.0f;
+            sv_run.event_time[1] = 120.0f;
+            sv_cheat_spawn_enemies(EN_CHAMADO, 900);
+            sv_cheat_event(EV_CAIXA);
+            sv_cheat_event(EV_MARE);
+            for (int i = 0; i < quadros; i++)
+            {
+                double t0 = agora_ms(), t1;
+
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                t1 = agora_ms() - t0;
+                soma[volta] += t1;
+                if (t1 > maior[volta]) maior[volta] = t1;
+                if (sv_run.enemy_count > pico[volta]) pico[volta] = sv_run.enemy_count;
+            }
+            if (nova) refaz = sv_nav_rebuild_count();
+        }
+        liga_navegacao(true);
+        printf("      pior caso, navegação nova:  pico %d inimigos, %.3f ms por quadro em média, %.3f ms no pior quadro, %lu campos refeitos em %d quadros\n", pico[0], soma[0] / quadros, maior[0], refaz, quadros);
+        printf("      pior caso, navegação antiga: pico %d inimigos, %.3f ms por quadro em média, %.3f ms no pior quadro\n", pico[1], soma[1] / quadros, maior[1]);
+        check("SV-435", "desempenho: no pior caso (Hora Extra ciclo 4, mapa cheio, dois eventos) a média por quadro com a navegação nova fica abaixo de 16,6 ms e o campo é refeito no máximo 4 vezes por segundo",
+              soma[0] / quadros < 16.6 && refaz <= (unsigned long)(30 * 4 + 8));
+    }
+
+    remove(TEST_MEDICAO_PATH);
+    sv_medicao_definir_caminho(NULL);
+    sv_meta_reset();
+    sv_debug_mode = false;
+    sv_nav_set_enabled(true);
+}
+
+// -----------------------------------------------------------------------------
+// Passo 3 (testador): grade, nascimento, dupla, chave do debug, formações, Auditor/Eco e desempenho
+// -----------------------------------------------------------------------------
+
+#define NAVX_MAX_CELULAS (200 * 120)
+
+static unsigned char navx_bloq[NAVX_MAX_CELULAS];
+static short navx_dist[NAVX_MAX_CELULAS];
+static int navx_fila[NAVX_MAX_CELULAS];
+
+// O inimigo está dentro de algum objeto? Usa a mesma colisão que o jogo, com 1 px de folga para o arredondamento.
+static bool inimigo_em_objeto(const SvEnemy *e)
+{
+    Vector2 c = e->pos;
+
+    return sv_map_collide(&c, sv_enemy_radius(e->type) * 0.7f, 10.0f) > 1.0f;
+}
+
+// Quem atravessa objetos de propósito: o Crachá e a formação em linha (Dado e Crachá "wall")
+static bool atravessa_objeto(const SvEnemy *e)
+{
+    return e->wall || e->type == EN_CRACHA;
+}
+
+static float clampf_t(float v, float lo, float hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Cópia da grade do jogo para os testes puros (sv_nav_bfs etc.) rodarem no mapa real
+static void navx_copia_grade(void)
+{
+    int cols = sv_nav_cols(), rows = sv_nav_rows();
+
+    for (int r = 0; r < rows; r++)
+    {
+        for (int c = 0; c < cols; c++) navx_bloq[r * cols + c] = sv_nav_cell_blocked(c, r) ? 1 : 0;
+    }
+}
+
+// O ponto do mapa com mais objetos em volta (quadrado de 600 px)
+static Vector2 navx_ponto_denso(int *quantos)
+{
+    Vector2 denso = {SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+    int melhor = 0;
+
+    for (float y = 600.0f; y < SV_WORLD_H - 600.0f; y += 120.0f)
+    {
+        for (float x = 700.0f; x < SV_WORLD_W - 700.0f; x += 120.0f)
+        {
+            int n = 0;
+
+            for (int i = 0; i < sv_map_prop_count(); i++)
+            {
+                const SvMapProp *p = sv_map_prop(i);
+
+                if (fabsf(p->x - x) < 300.0f && fabsf(p->y - y) < 300.0f) n++;
+            }
+            if (n > melhor)
+            {
+                melhor = n;
+                denso = (Vector2){x, y};
+            }
+        }
+    }
+    if (quantos) *quantos = melhor;
+    return denso;
+}
+
+// Uma faixa do mapa (largura x altura) sem nenhum objeto, para os testes que precisam de chão aberto
+static bool navx_faixa_livre(float w, float h, Vector2 *centro)
+{
+    for (float y = h / 2.0f + 60.0f; y < SV_WORLD_H - h / 2.0f - 60.0f; y += 60.0f)
+    {
+        for (float x = w / 2.0f + 60.0f; x < SV_WORLD_W - w / 2.0f - 60.0f; x += 60.0f)
+        {
+            bool limpo = true;
+
+            for (int i = 0; i < sv_map_prop_count() && limpo; i++)
+            {
+                const SvMapProp *p = sv_map_prop(i);
+
+                if (p->rx < x + w / 2.0f && p->rx + p->rw > x - w / 2.0f && p->ry < y + h / 2.0f && p->ry + p->rh > y - h / 2.0f) limpo = false;
+            }
+            if (limpo)
+            {
+                *centro = (Vector2){x, y};
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Soma que muda se qualquer inimigo vivo mudar de lugar (para comparar duas execuções)
+static double navx_assinatura(void)
+{
+    double s = 0.0;
+
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        const SvEnemy *e = &sv_run.enemies[i];
+
+        if (e->alive) s += (double)e->pos.x * 1.0001 + (double)e->pos.y * 0.7 + (double)i;
+    }
+    return s;
+}
+
+// Partida em dupla, sem armas e sem dano, com os dois jogadores à mão do teste
+static void navx_dupla(unsigned seed, bool sem_nascimentos)
+{
+    sv_meta_reset();
+    sv_debug_mode = false;
+    sv_duo_mode = true;
+    sv_game_start(seed);
+    sv_duo_mode = false;
+    if (sem_nascimentos) sv_cheat_toggle(CHEAT_NO_SPAWN);
+    sv_run.cheated = false;
+    sv_cheat_clear_enemies();
+    for (int k = 0; k < SV_DUO_PLAYERS; k++)
+    {
+        SvPlayer *p = sv_duo_player(k);
+
+        p->weapon_count = 0;
+        p->hp = p->max_hp = 1.0e9f;
+        p->invulnerable = 1.0e9f;
+    }
+}
+
+// Quantos inimigos vivos (fora os que atravessam) estão mais fundo que "limite" px dentro de objeto, e quantos têm posição inválida.
+// A colisão do mapa (duas passadas) deixa até uns 14 px de sobra quando um bolo de inimigos se espreme contra uma quina; isso já era assim antes da navegação nova.
+static void navx_varre(int *em_objeto, int *invalidos, float *pior, float limite)
+{
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        const SvEnemy *e = &sv_run.enemies[i];
+        Vector2 c;
+        float empurrao;
+
+        if (!e->alive) continue;
+        if (!isfinite(e->pos.x) || !isfinite(e->pos.y) || !isfinite(e->vel.x) || !isfinite(e->vel.y)) { (*invalidos)++; continue; }
+        if (atravessa_objeto(e)) continue;
+        c = e->pos;
+        empurrao = sv_map_collide(&c, sv_enemy_radius(e->type) * 0.7f, 10.0f);
+        if (empurrao > *pior) *pior = empurrao;
+        if (empurrao > limite) (*em_objeto)++;
+    }
+}
+
+// Cenário "atrás do objeto": 4 Chamados, 4 Afogados e o chefe Impressora de um lado, o jogador do outro, 10 s.
+// modo 0: navegação nova ligada; 1: desligada pelo debug; 2: desligada, mas fora do debug (a chave não vale).
+// Devolve a assinatura das posições no fim; refaz é quantas vezes o mapa de caminho foi refeito, desvios e errados contam os desvios antigos (lado pelo número do inimigo).
+static double navx_cenario_objeto(const Obstaculo *o, int modo, unsigned long *refaz, int *desvios, int *errados)
+{
+    double ass;
+
+    cena_sem_nascimentos(8700u);
+    if (modo == 1) liga_navegacao(false);
+    else
+    {
+        liga_navegacao(true);
+        if (modo == 2) sv_nav_set_enabled(false);
+    }
+    sv_run.player.pos = (Vector2){o->cx, o->ry + o->rh + 80.0f - 10.0f};
+    sv_run.eco_cooldown = 1.0e9f;
+    for (int k = 0; k < 8; k++) colocar_inimigo(k % 2 ? EN_AFOGADO : EN_CHAMADO, (Vector2){o->cx + ((float)k - 3.5f) * 14.0f, o->ry - 80.0f - 10.0f});
+    sv_cheat_spawn_boss(BOSS_IMPRESSORA);
+    sv_run.boss.pos = (Vector2){o->cx, o->ry - 220.0f};
+    sv_run.boss.invulnerable = 1.0e9f;
+    *desvios = 0;
+    *errados = 0;
+    for (int i = 0; i < 60 * 10; i++)
+    {
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int k = 0; k < SV_MAX_ENEMIES; k++)
+        {
+            const SvEnemy *e = &sv_run.enemies[k];
+
+            if (!e->alive || e->wall || e->detour <= 0.0f) continue;
+            (*desvios)++;
+            if (e->detour_sign != ((e->id & 1u) ? 1 : -1) || e->detour > 0.6f + 0.001f) (*errados)++;
+        }
+    }
+    *refaz = sv_nav_rebuild_count();
+    ass = navx_assinatura() + (double)sv_run.boss.pos.x * 3.0 + (double)sv_run.boss.pos.y;
+    sv_cheat_kill_boss();
+    sv_nav_set_enabled(true);
+    liga_navegacao(true);
+    return ass;
+}
+
+static void test_navegacao_testador(void)
+{
+    Obstaculo o;
+    static const float eps = 0.01f;
+
+    printf("\nNavegação dos inimigos: grade, nascimento, dupla, chave do debug, formações e desempenho (passo 3, testador)\n");
+    sv_debug_mode = false;
+    system("mkdir build\\tests >nul 2>&1");
+    sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+    sv_nav_set_enabled(true);
+    sv_nav_init();
+    o = acha_obstaculo();
+
+    // ---- Grade coerente com os objetos ----
+    {
+        int cols = sv_nav_cols(), rows = sv_nav_rows();
+        int livre_perto = 0, bloqueada_longe = 0, livres = 0, bloqueadas = 0;
+        int alcancadas, inicio_c = cols / 2, inicio_r = rows / 2, achou = 0;
+        float menor_livre = 1.0e9f;
+
+        for (int r = 0; r < rows; r++)
+        {
+            for (int c = 0; c < cols; c++)
+            {
+                float cx = ((float)c + 0.5f) * SV_NAV_CELL, cy = ((float)r + 0.5f) * SV_NAV_CELL, melhor = 1.0e9f;
+                bool bloq = sv_nav_cell_blocked(c, r);
+
+                for (int i = 0; i < sv_map_prop_count(); i++)
+                {
+                    const SvMapProp *p = sv_map_prop(i);
+                    float nx = clampf_t(cx, p->rx, p->rx + p->rw), ny = clampf_t(cy, p->ry, p->ry + p->rh);
+                    float d = sqrtf((cx - nx) * (cx - nx) + (cy - ny) * (cy - ny));
+
+                    if (d < melhor) melhor = d;
+                }
+                if (melhor < SV_NAV_INFLATE - eps && !bloq) livre_perto++;
+                if (melhor > SV_NAV_INFLATE + eps && bloq) bloqueada_longe++;
+                if (bloq) bloqueadas++;
+                else
+                {
+                    livres++;
+                    if (melhor < menor_livre) menor_livre = melhor;
+                }
+            }
+        }
+        check("SV-436", "grade: toda célula com o centro a menos de 11 px de um objeto é bloqueada, e nenhuma célula é bloqueada sem objeto por perto (grade e objetos dizem a mesma coisa)", livre_perto == 0 && bloqueada_longe == 0);
+        check("SV-437", "grade: toda célula livre tem o centro a pelo menos 11 px de qualquer objeto (folga para o maior inimigo comum passar)", menor_livre >= SV_NAV_INFLATE - eps && livres > 0 && bloqueadas > 0);
+
+        // Regiões fechadas: células livres que a busca em largura, vinda do centro do mapa, nunca alcança
+        navx_copia_grade();
+        for (int d = 0; d < 20 && !achou; d++)
+        {
+            for (int dr = -d; dr <= d && !achou; dr++)
+            {
+                for (int dc = -d; dc <= d && !achou; dc++)
+                {
+                    if (!navx_bloq[(inicio_r + dr) * cols + inicio_c + dc]) { inicio_c += dc; inicio_r += dr; achou = 1; }
+                }
+            }
+        }
+        alcancadas = sv_nav_bfs(navx_bloq, cols, rows, inicio_c, inicio_r, navx_dist, navx_fila);
+        printf("      grade %d x %d: %d livres, %d alcançadas a partir do centro (%d células livres isoladas, %.2f%%)\n", cols, rows, livres, alcancadas, livres - alcancadas, 100.0 * (double)(livres - alcancadas) / (double)livres);
+        check("SV-438", "mapa real: a busca em largura a partir do centro alcança 97% ou mais das células livres (quase nenhuma célula livre fica fechada por objetos)", achou && alcancadas * 100 >= livres * 97);
+    }
+
+    // ---- Alvo e inimigo em lugares impossíveis: dentro de objeto, fora do mapa, valores inválidos ----
+    {
+        Vector2 metas[96], pes[96];
+        int nm = 0, np = 0, violacoes = 0, respostas = 0;
+
+        metas[nm++] = (Vector2){-500.0f, -500.0f};
+        metas[nm++] = (Vector2){1.0e9f, 1.0e9f};
+        metas[nm++] = (Vector2){INFINITY, 5.0f};
+        metas[nm++] = (Vector2){NAN, NAN};
+        metas[nm++] = (Vector2){0.0f, 0.0f};
+        metas[nm++] = (Vector2){SV_WORLD_W, SV_WORLD_H};
+        metas[nm++] = (Vector2){SV_WORLD_W + 300.0f, 100.0f};
+        pes[np++] = (Vector2){-50.0f, -50.0f};
+        pes[np++] = (Vector2){1.0e9f, 5.0f};
+        pes[np++] = (Vector2){-1.0e9f, -1.0e9f};
+        pes[np++] = (Vector2){NAN, 40.0f};
+        pes[np++] = (Vector2){INFINITY, -INFINITY};
+        pes[np++] = (Vector2){0.0f, 0.0f};
+        pes[np++] = (Vector2){SV_WORLD_W - 0.01f, SV_WORLD_H - 0.01f};
+        pes[np++] = (Vector2){SV_WORLD_W, SV_WORLD_H};
+        for (int i = 0; i < sv_map_prop_count() && nm < 90; i += 9)   // Centro de objetos: alvo e inimigo dentro de célula bloqueada
+        {
+            const SvMapProp *p = sv_map_prop(i);
+            Vector2 centro = {p->rx + p->rw / 2.0f, p->ry + p->rh / 2.0f};
+
+            metas[nm++] = centro;
+            if (np < 90) pes[np++] = centro;
+        }
+        pes[np++] = (Vector2){2000.0f, 1200.0f};
+        for (int m = 0; m < nm; m++)
+        {
+            bool de_pe[1] = {true};
+
+            sv_nav_reset();
+            sv_nav_tick(0.016f, &metas[m], de_pe, 1);
+            for (int f = 0; f < np; f++)
+            {
+                for (int slot = -1; slot <= 2; slot++)
+                {
+                    Vector2 d = {7.0f, 7.0f};
+
+                    if (sv_nav_direction(slot, pes[f], &d))
+                    {
+                        respostas++;
+                        if (!isfinite(d.x) || !isfinite(d.y) || fabsf(sqrtf(d.x * d.x + d.y * d.y) - 1.0f) > 0.01f) violacoes++;
+                    }
+                    d = (Vector2){7.0f, 7.0f};
+                    if (sv_nav_flee_direction(slot, pes[f], &d))
+                    {
+                        respostas++;
+                        if (!isfinite(d.x) || !isfinite(d.y) || fabsf(sqrtf(d.x * d.x + d.y * d.y) - 1.0f) > 0.01f) violacoes++;
+                    }
+                }
+            }
+        }
+        printf("      %d metas x %d pontos de partida: %d direções devolvidas, %d inválidas\n", nm, np, respostas, violacoes);
+        check("SV-439", "alvo dentro de objeto, fora do mapa, infinito ou NaN, com o inimigo também em lugar impossível: nenhuma direção devolvida é inválida (sempre finita e de tamanho 1), e o slot -1 ou 2 não quebra", violacoes == 0 && respostas > 0);
+        {
+            Vector2 meta = {2000.0f, 1200.0f};
+            bool de_pe[2] = {true, true};
+
+            sv_nav_reset();
+            sv_nav_tick(0.016f, NULL, de_pe, 2);
+            sv_nav_tick(0.016f, &meta, NULL, 1);
+            sv_nav_tick(0.016f, &meta, de_pe, 0);
+            sv_nav_tick(0.016f, &meta, de_pe, 99);
+            sv_nav_tick(-1.0f, &meta, de_pe, 1);
+            sv_nav_tick(NAN, &meta, de_pe, 1);
+            sv_nav_tick(0.0f, &meta, de_pe, -3);
+            check("SV-440", "sv_nav_tick com lista nula, contagem 0, negativa ou maior que 2 e dt negativo, zero ou NaN não quebra", true);
+        }
+    }
+
+    // ---- Inimigo cercado: região inalcançável não trava nem gera lixo ----
+    {
+        enum { C = 7, R = 7 };
+        unsigned char g[C * R];
+        short dist[C * R];
+        int fila[C * R], sc = -1, sr = -1, alc, alc2;
+        bool sem_valor_solto = true;
+
+        memset(g, 0, sizeof(g));
+        for (int r = 2; r <= 4; r++)
+        {
+            for (int c = 2; c <= 4; c++) g[r * C + c] = (r == 3 && c == 3) ? 0 : 1;   // Anel fechado em volta da célula (3,3)
+        }
+        alc = sv_nav_bfs(g, C, R, 0, 0, dist, fila);
+        for (int i = 0; i < C * R; i++)
+        {
+            if (dist[i] < -1 || dist[i] > C * R) sem_valor_solto = false;
+        }
+        check("SV-441", "inimigo cercado por um anel fechado: o campo vindo de fora deixa o miolo em -1 (40 das 49 células alcançadas), e sem caminho não há passo nem fuga (devolve falso, sem valor solto)",
+              alc == C * R - 9 && dist[3 * C + 3] == -1 && sem_valor_solto && !sv_nav_step(g, dist, C, R, 3, 3, 0, 0, &sc, &sr) && !sv_nav_flee_step(g, dist, C, R, 3, 3, &sc, &sr));
+        check("SV-442", "dentro da parede (célula bloqueada) o passo escolhe uma célula livre com caminho; a linha reta do miolo para fora é fechada",
+              sv_nav_step(g, dist, C, R, 2, 2, 0, 0, &sc, &sr) && !g[sr * C + sc] && dist[sr * C + sc] >= 0 &&
+              !sv_nav_line_free(g, C, R, (Vector2){3.5f * SV_NAV_CELL, 3.5f * SV_NAV_CELL}, (Vector2){0.5f * SV_NAV_CELL, 0.5f * SV_NAV_CELL}));
+        alc2 = sv_nav_bfs(g, C, R, 3, 3, dist, fila);
+        check("SV-443", "meta dentro do anel: só a própria célula é alcançada e quem está fora fica sem passo (falso), sem quebrar", alc2 == 1 && dist[0] == -1 && !sv_nav_step(g, dist, C, R, 0, 0, 3, 3, &sc, &sr));
+        {
+            unsigned char um[1] = {0}, corredor[5] = {0, 0, 1, 0, 0};
+            short d1[1], d5[5];
+            int f1[1], f5[5];
+
+            check("SV-444", "grades mínimas: 1 x 1 alcança só a meta e não tem passo; corredor de 5 com uma célula bloqueada no meio deixa o outro lado em -1",
+                  sv_nav_bfs(um, 1, 1, 0, 0, d1, f1) == 1 && !sv_nav_step(um, d1, 1, 1, 0, 0, 0, 0, &sc, &sr) &&
+                  sv_nav_bfs(corredor, 5, 1, 0, 0, d5, f5) == 2 && d5[1] == 1 && d5[3] == -1 && d5[4] == -1 && !sv_nav_step(corredor, d5, 5, 1, 4, 0, 0, 0, &sc, &sr));
+        }
+    }
+
+    // ---- Nascimento fora de objetos, para todos os tipos ----
+    {
+        int testados = 0, dentro = 0, fora_do_mundo = 0, nao_nasceu = 0;
+        int cracha_dentro = 0, dado_dentro = 0, cracha_mexido = 0, dado_mexido = 0, antigo_mexido = 0, antigo_dentro = 0;
+        const Vector2 cantos[] = {{0.0f, 0.0f}, {SV_WORLD_W, 0.0f}, {0.0f, SV_WORLD_H}, {SV_WORLD_W, SV_WORLD_H}, {-100.0f, -100.0f}, {SV_WORLD_W + 500.0f, SV_WORLD_H + 500.0f}, {5.0f, SV_WORLD_H / 2.0f}};
+
+        for (int tipo = 0; tipo < EN_COUNT; tipo++)
+        {
+            partida_do_ato(8000u + (unsigned)tipo);
+            for (int i = 0; i < sv_map_prop_count() + 7; i++)
+            {
+                Vector2 alvo;
+                SvEnemy *e;
+
+                if (i < sv_map_prop_count())
+                {
+                    const SvMapProp *p = sv_map_prop(i);
+
+                    if (i % 4 != 0) continue;
+                    alvo = (Vector2){p->rx + p->rw / 2.0f, p->ry + p->rh / 2.0f - 10.0f};
+                }
+                else alvo = cantos[i - sv_map_prop_count()];
+                sv_cheat_clear_enemies();
+                e = colocar_inimigo(tipo, alvo);
+                if (!e) { nao_nasceu++; continue; }
+                if (tipo == EN_CRACHA || tipo == EN_DADO)
+                {
+                    Vector2 esperado = {clampf_t(alvo.x, 20.0f, SV_WORLD_W - 20.0f), clampf_t(alvo.y, 20.0f, SV_WORLD_H - 20.0f)};
+
+                    if (e->pos.x != esperado.x || e->pos.y != esperado.y) { if (tipo == EN_CRACHA) cracha_mexido++; else dado_mexido++; }
+                    if (inimigo_em_objeto(e)) { if (tipo == EN_CRACHA) cracha_dentro++; else dado_dentro++; }
+                    continue;
+                }
+                testados++;
+                if (inimigo_em_objeto(e)) dentro++;
+                if (e->pos.x < 0.0f || e->pos.y < 0.0f || e->pos.x > SV_WORLD_W || e->pos.y > SV_WORLD_H) fora_do_mundo++;
+            }
+        }
+        check("SV-445", "nascimento: de todos os tipos (menos Crachá e Dado) em cima do miolo de um a cada quatro objetos e nos cantos e fora do mapa, nenhum começa dentro de objeto nem fora do mundo", testados > 500 && dentro == 0 && fora_do_mundo == 0 && nao_nasceu == 0);
+        printf("      Dado e Crachá postos no miolo de objetos: %d ficaram dentro (Dado) e %d (Crachá), %d e %d mudados de lugar\n", dado_dentro, cracha_dentro, dado_mexido, cracha_mexido);
+        check("SV-446", "Dado e Crachá nascem exatamente onde foram postos (só dentro do mundo), mesmo dentro de objeto: a formação em linha nunca é deslocada", dado_mexido == 0 && cracha_mexido == 0 && dado_dentro > 0 && cracha_dentro > 0);
+
+        // Com a chave desligada (debug), o nascimento volta a ser o antigo: só ajusta ao mundo
+        partida_do_ato(8100u);
+        sv_debug_mode = true;
+        sv_nav_set_enabled(false);
+        for (int i = 0; i < sv_map_prop_count(); i += 4)
+        {
+            const SvMapProp *p = sv_map_prop(i);
+            Vector2 alvo = {p->rx + p->rw / 2.0f, p->ry + p->rh / 2.0f - 10.0f};
+            SvEnemy *e;
+
+            sv_cheat_clear_enemies();
+            e = colocar_inimigo(EN_ESVAZIADO, alvo);
+            if (!e) continue;
+            if (e->pos.x != alvo.x || e->pos.y != alvo.y) antigo_mexido++;
+            if (inimigo_em_objeto(e)) antigo_dentro++;
+        }
+        sv_nav_set_enabled(true);
+        sv_debug_mode = false;
+        check("SV-447", "chave desligada (debug): o nascimento é o antigo, sem trocar o ponto (os objetos voltam a poder prender quem nasce dentro deles)", antigo_mexido == 0 && antigo_dentro > 100);
+    }
+
+    // ---- Renascimento na borda (longe demais): fora de objeto e sem memória de navegação ----
+    {
+        int tentativas = 0, ruins = 0, dentro = 0, perto_demais = 0, memoria = 0;
+        static const int tipos_r[] = {EN_CHAMADO, EN_ESVAZIADO, EN_AFOGADO, EN_AUTORESPOSTA};
+
+        for (int k = 0; k < sv_map_prop_count() && tentativas < 80; k++)
+        {
+            const SvMapProp *p = sv_map_prop(k);
+            Vector2 jogador, longe;
+            SvEnemy *e;
+            float d;
+
+            if (p->x < 900.0f || p->x > SV_WORLD_W - 900.0f || p->y < 600.0f || p->y > SV_WORLD_H - 600.0f) continue;
+            cena_sem_nascimentos(8200u + (unsigned)k);
+            jogador = (Vector2){p->x, p->y + 40.0f};
+            sv_run.player.pos = jogador;
+            longe = (Vector2){jogador.x + (jogador.x > SV_WORLD_W / 2.0f ? -1200.0f : 1200.0f), jogador.y};
+            e = colocar_inimigo(tipos_r[tentativas % 4], longe);
+            if (!e) continue;
+            e->detour = 0.5f;
+            e->nav_side_mem = 1.0f;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            tentativas++;
+            d = Vector2Distance(e->pos, sv_run.player.pos);
+            if (!e->alive || !isfinite(e->pos.x) || !isfinite(e->pos.y) || e->pos.x < 0.0f || e->pos.y < 0.0f || e->pos.x > SV_WORLD_W || e->pos.y > SV_WORLD_H) { ruins++; continue; }
+            if (d < 600.0f || d > 1000.0f) perto_demais++;
+            if (inimigo_em_objeto(e)) dentro++;
+            if (e->detour != 0.0f || e->nav_side_mem != 0.0f || e->nav_lost != 0.0f) memoria++;
+        }
+        check("SV-448", "renascimento por distância (mais de 1150 px): volta para o anel de 820 px do jogador, fora de objeto e dentro do mundo, com a memória de desvio zerada (80 casos perto de objetos do mapa)",
+              tentativas >= 40 && ruins == 0 && dentro == 0 && perto_demais == 0 && memoria == 0);
+    }
+
+    // ---- Simulação longa no mapa cheio, com chefe e fim de ato: ninguém fica enterrado em objeto ----
+    {
+        int fundo[2] = {0, 0}, raso[2] = {0, 0}, invalidos[2] = {0, 0}, amostras[2] = {0, 0}, ato_antes = 0, ato_depois = 0;
+        float pior[2] = {0.0f, 0.0f};
+        bool chefe_veio = false;
+        double total_ms[2] = {0.0, 0.0};
+        int pico = 0;
+
+        for (int volta = 0; volta < 2; volta++)
+        {
+            sim_prepara(12, 8300u, true);   // Hora Extra, ciclo 3, ato com o Diego
+            liga_navegacao(volta == 0);
+            sv_run.player.pos = navx_ponto_denso(NULL);
+            sv_run.time = sv_run.act_start + 125.0f;   // O chefe surge 25 s depois
+            if (volta == 0) ato_antes = sv_run.act_number;
+            for (int i = 0; i < 60 * 45; i++)
+            {
+                double t0 = agora_ms();
+
+                sv_game_update(1.0f / 60.0f, (Vector2){cosf((float)i * 0.01f), sinf((float)i * 0.01f)});
+                total_ms[volta] += agora_ms() - t0;
+                if (volta == 0 && sv_run.boss.active) chefe_veio = true;
+                if (i == 60 * 35 && sv_run.boss.active) sv_cheat_kill_boss();   // Fim do ato: o chefe morre e o ato seguinte começa
+                if (sv_run.enemy_count > pico) pico = sv_run.enemy_count;
+                if (i % 30 == 29)
+                {
+                    navx_varre(&fundo[volta], &invalidos[volta], &pior[volta], 16.0f);
+                    navx_varre(&raso[volta], &invalidos[volta], &pior[volta], 1.0f);
+                    amostras[volta]++;
+                }
+            }
+            if (volta == 0) ato_depois = sv_run.act_number;
+        }
+        liga_navegacao(true);
+        printf("      simulação longa (ciclo 3, ponto mais cheio, 45 s com chefe e fim de ato %d -> %d, pico %d inimigos): amostras com mais de 1 px dentro de objeto nova %d, antiga %d; com mais de 16 px: nova %d, antiga %d; maior empurrão nova %.1f px, antiga %.1f px; %.3f ms por quadro (antiga %.3f)\n",
+               ato_antes, ato_depois, pico, raso[0], raso[1], fundo[0], fundo[1], pior[0], pior[1], total_ms[0] / (60.0 * 45.0), total_ms[1] / (60.0 * 45.0));
+        check("SV-449", "45 s no ponto mais cheio da Hora Extra (ciclo 3) com chefe e fim de ato: nenhum inimigo comum fica enterrado em objeto (mais de 16 px) em nenhuma amostra (a cada 0,5 s), nenhuma posição ou velocidade é inválida, e a navegação nova não deixa mais gente dentro de objeto que a antiga em mais de 5 amostras",
+              amostras[0] > 80 && fundo[0] == 0 && invalidos[0] == 0 && invalidos[1] == 0 && chefe_veio && ato_depois > ato_antes && raso[0] <= raso[1] + 5);
+    }
+
+    // ---- Dupla: alvo é o mais perto de pé ----
+    {
+        Vector2 metas[2] = {{1000.0f, 1000.0f}, {2000.0f, 1000.0f}}, d = {0.0f, 0.0f}, perto0 = {1100.0f, 1000.0f}, perto1 = {1900.0f, 1000.0f};
+        bool de_pe[2] = {true, true};
+        bool ok_dois, ok_um, ok_nenhum, finito = true;
+        unsigned long antes;
+
+        navx_dupla(8400u, true);
+        sv_duo_player(0)->pos = metas[0];
+        sv_duo_player(1)->pos = metas[1];
+        ok_dois = sv_duo_nearest(perto0) == 0 && sv_duo_nearest(perto1) == 1;
+        sv_duo_fall(0);
+        ok_um = sv_duo_nearest(perto0) == 1 && sv_duo_nearest(perto1) == 1 && !sv_duo_standing(0);
+        sv_duo_fall(1);
+        ok_nenhum = sv_duo_nearest(perto0) == -1 && sv_duo_all_down();
+        check("SV-450", "dupla: o alvo é o jogador de pé mais perto; com um caído é sempre o outro; com os dois caídos o alvo é -1 (fallback)", ok_dois && ok_um && ok_nenhum);
+
+        sv_nav_reset();
+        de_pe[0] = true;
+        de_pe[1] = false;
+        sv_nav_tick(0.016f, metas, de_pe, 2);
+        ok_um = sv_nav_direction(0, (Vector2){1500.0f, 1000.0f}, &d) && isfinite(d.x) && !sv_nav_direction(1, (Vector2){1500.0f, 1000.0f}, &d) && !sv_nav_flee_direction(1, (Vector2){1500.0f, 1000.0f}, &d);
+        de_pe[0] = false;
+        sv_nav_tick(0.016f, metas, de_pe, 2);
+        ok_nenhum = !sv_nav_direction(0, (Vector2){1500.0f, 1000.0f}, &d) && !sv_nav_direction(1, (Vector2){1500.0f, 1000.0f}, &d);
+        de_pe[0] = false;
+        de_pe[1] = true;   // Um jogador é levantado: o campo dele volta a existir
+        antes = sv_nav_rebuild_count();
+        sv_nav_tick(0.016f, metas, de_pe, 2);
+        ok_dois = sv_nav_direction(1, (Vector2){1500.0f, 1000.0f}, &d);
+        finito = isfinite(d.x) && isfinite(d.y);
+        check("SV-451", "campos da dupla: só o de quem está de pé responde; com os dois caídos nenhum responde; quem é levantado ganha o campo de volta (refeito na hora, sem lixo)", ok_um && ok_nenhum && ok_dois && finito && sv_nav_rebuild_count() > antes);
+    }
+    {
+        // Inimigos de cada lado, em chão aberto, vão para o jogador do seu lado (o mais perto), e trocam de alvo quando ele cai
+        Vector2 faixa;
+        bool tem = navx_faixa_livre(800.0f, 200.0f, &faixa);
+
+        check("SV-452", "há uma faixa de 800 x 200 px do mapa sem objeto para os testes de dupla em chão aberto", tem);
+        if (tem)
+        {
+            SvEnemy *esq[4], *dir[4];
+            float d_esq0[4], d_dir0[4];
+            int chegando = 0, trocaram = 0, invalidos = 0;
+            Vector2 p0 = {faixa.x - 200.0f, faixa.y}, p1 = {faixa.x + 200.0f, faixa.y};
+
+            navx_dupla(8500u, true);
+            sv_duo_player(0)->pos = p0;
+            sv_duo_player(1)->pos = p1;
+            for (int k = 0; k < 4; k++)
+            {
+                esq[k] = colocar_inimigo(k % 2 ? EN_AFOGADO : EN_ESVAZIADO, Vector2Add(p0, (Vector2){-150.0f, ((float)k - 1.5f) * 36.0f}));
+                dir[k] = colocar_inimigo(k % 2 ? EN_AFOGADO : EN_ESVAZIADO, Vector2Add(p1, (Vector2){150.0f, ((float)k - 1.5f) * 36.0f}));
+                d_esq0[k] = Vector2Distance(esq[k]->pos, p0);
+                d_dir0[k] = Vector2Distance(dir[k]->pos, p1);
+            }
+            for (int i = 0; i < 60 * 2; i++) sv_game_update_duo(1.0f / 60.0f, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+            for (int k = 0; k < 4; k++)
+            {
+                if (Vector2Distance(esq[k]->pos, sv_duo_player(0)->pos) < d_esq0[k] - 40.0f && Vector2Distance(dir[k]->pos, sv_duo_player(1)->pos) < d_dir0[k] - 40.0f) chegando++;
+            }
+            check("SV-453", "dupla em chão aberto: cada grupo de inimigos vai para o jogador do próprio lado (o de pé mais perto), todos chegam mais de 40 px mais perto em 2 s", chegando == 4);
+            sv_duo_fall(0);   // O da esquerda cai: o grupo dele passa a ir para o da direita, atravessando o mapa
+            for (int i = 0; i < 60 * 10; i++)
+            {
+                sv_game_update_duo(1.0f / 60.0f, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+                for (int k = 0; k < 4; k++)
+                {
+                    if (!isfinite(esq[k]->pos.x) || !isfinite(esq[k]->pos.y)) invalidos++;
+                }
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                if (esq[k]->alive && esq[k]->pos.x > p0.x + 100.0f) trocaram++;   // Passou do lugar do jogador caído, rumo ao outro
+            }
+            check("SV-454", "dupla: quando o jogador do lado cai, os inimigos dele trocam de alvo, passam do lugar de quem caiu e seguem para o outro, sem posição inválida", trocaram >= 3 && invalidos == 0);
+        }
+    }
+    {
+        // Dupla com um caído, nascimentos ligados e tetos altos: 25 s sem erro, sem inimigo em objeto
+        int em_objeto = 0, invalidos = 0, amostras = 0;
+        float pior = 0.0f;
+
+        navx_dupla(8600u, false);
+        sv_run.act_number = 15;   // Hora Extra, ciclo 4
+        sv_run.act = sv_act_slot(15);
+        sv_run.act_start = sv_run.time;
+        sv_duo_player(0)->pos = navx_ponto_denso(NULL);
+        sv_duo_player(1)->pos = Vector2Add(sv_duo_player(0)->pos, (Vector2){60.0f, 0.0f});
+        sv_duo_fall(1);
+        sv_cheat_spawn_enemies(EN_AFOGADO, 60);
+        sv_cheat_spawn_enemies(EN_ESVAZIADO, 100);
+        sv_run.cheated = false;
+        for (int i = 0; i < 60 * 25; i++)
+        {
+            sv_game_update_duo(1.0f / 60.0f, (Vector2){cosf((float)i * 0.01f), 0.0f}, (Vector2){0.0f, 0.0f});
+            if (i % 30 == 29)
+            {
+                navx_varre(&em_objeto, &invalidos, &pior, 16.0f);
+                amostras++;
+            }
+        }
+        check("SV-455", "dupla com um jogador caído no ciclo 4, 25 s no ponto mais cheio do mapa: nenhum inimigo comum enterrado em objeto (mais de 16 px) e nenhuma posição inválida", amostras > 40 && em_objeto == 0 && invalidos == 0 && sv_run.enemy_count > 100);
+
+        // Os dois caídos: o jogo termina ou segue sem alvo, mas nunca quebra
+        sv_duo_fall(0);
+        for (int i = 0; i < 60 * 3; i++) sv_game_update_duo(1.0f / 60.0f, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+        invalidos = 0;
+        em_objeto = 0;
+        navx_varre(&em_objeto, &invalidos, &pior, 16.0f);
+        printf("      os dois caídos: fase %d depois de 3 s, %d inimigos vivos\n", (int)sv_run.phase, sv_run.enemy_count);
+        check("SV-456", "dupla com os dois caídos (alvo -1): 3 s de quadros não quebram e nenhuma posição vira valor inválido", invalidos == 0 && sv_run.enemy_count >= 0 && sv_run.enemy_count <= SV_MAX_ENEMIES);
+        sv_cheat_clear_toggles();
+    }
+
+    // ---- A chave do debug ----
+    if (o.achou)
+    {
+        unsigned long refaz[5];
+        int desvios[5], errados[5];
+        double ass[5];
+
+        // 0 e 4: ligada; 1 e 3: desligada pelo debug; 2: "desligada" fora do debug (não vale)
+        ass[0] = navx_cenario_objeto(&o, 0, &refaz[0], &desvios[0], &errados[0]);
+        ass[1] = navx_cenario_objeto(&o, 1, &refaz[1], &desvios[1], &errados[1]);
+        ass[2] = navx_cenario_objeto(&o, 2, &refaz[2], &desvios[2], &errados[2]);
+        ass[3] = navx_cenario_objeto(&o, 1, &refaz[3], &desvios[3], &errados[3]);
+        ass[4] = navx_cenario_objeto(&o, 0, &refaz[4], &desvios[4], &errados[4]);
+        printf("      campos refeitos em 10 s atrás do objeto: chave ligada %lu, desligada no debug %lu, 'desligada' fora do debug %lu\n", refaz[0], refaz[1], refaz[2]);
+        check("SV-457", "chave desligada (debug): 10 s com Afogados, Chamados e um chefe atrás do objeto não refazem o mapa de caminho nenhuma vez, e todo desvio é o antigo (lado do número do inimigo, no máximo 0,6 s)", refaz[1] == 0 && desvios[1] > 0 && errados[1] == 0);
+        check("SV-458", "chave ligada: o mesmo cenário refaz o mapa de caminho; fora do debug a chave não tem efeito (mesma contagem de refazimentos e mesmas posições que ligada)", refaz[0] > 0 && refaz[2] == refaz[0] && ass[2] == ass[0]);
+        check("SV-459", "determinismo: a mesma semente e o mesmo cenário repetidos dão exatamente as mesmas posições, com a navegação antiga e com a nova (nada de memória sobrando entre partidas); as duas são diferentes entre si",
+              ass[1] == ass[3] && ass[0] == ass[4] && refaz[0] == refaz[4] && ass[0] != ass[1]);
+    }
+
+    // ---- O mapa de caminho só roda sob demanda ----
+    if (o.achou)
+    {
+        unsigned long sem_demanda, com_demanda;
+
+        cena_sem_nascimentos(8800u);
+        liga_navegacao(true);
+        sv_run.eco_cooldown = 1.0e9f;
+        sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 80.0f - 10.0f};
+        for (int k = 0; k < 6; k++) colocar_inimigo(k % 3 == 0 ? EN_CHAMADO : (k % 3 == 1 ? EN_NOTIFICACAO : EN_ESVAZIADO), (Vector2){o.cx + ((float)k - 2.5f) * 18.0f, o.ry - 90.0f});
+        colocar_inimigo(EN_AUDITOR, (Vector2){o.cx + 700.0f, o.ry + o.rh + 300.0f});
+        for (int i = 0; i < 60 * 6; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        sem_demanda = sv_nav_rebuild_count();
+        colocar_inimigo(EN_AFOGADO, (Vector2){o.cx, o.ry - 420.0f});   // Longe do alcance do cuspe (340 px): sem ponto de tiro por perto, só o campo leva até o jogador
+        for (int i = 0; i < 60 * 3; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        com_demanda = sv_nav_rebuild_count();
+        printf("      campos refeitos: %lu só com níveis 1 a 3 e um Auditor longe; %lu depois que um Afogado entrou\n", sem_demanda, com_demanda);
+        check("SV-460", "sob demanda: com só inimigos de nível 1 a 3 (e um Auditor sem medo) o mapa de caminho nunca é refeito; quando entra um de nível 4 sem linha livre, ele passa a ser", sem_demanda == 0 && com_demanda > 0);
+    }
+
+    // ---- Chefe em ciclos da Hora Extra e depois de morto ----
+    if (o.achou)
+    {
+        static const int atos[] = {10, 12, 15};   // Impressora, Diego, Impressora: ciclos 3 e 4
+        bool todos = true;
+        unsigned long antes_morto = 0, depois_morto = 0;
+        char detalhe[200] = "";
+
+        for (int a = 0; a < 3; a++)
+        {
+            bool passou = false;
+            float t_passou = -1.0f;
+            char um[64];
+
+            sim_prepara(atos[a], 8900u + (unsigned)a, false);
+            liga_navegacao(true);
+            sv_cheat_clear_enemies();
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.cheated = false;
+            sv_run.player.weapon_count = 0;
+            sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 220.0f};
+            sv_cheat_spawn_boss(sv_act_boss(atos[a]));
+            sv_run.boss.pos = (Vector2){o.cx, o.ry - 200.0f};
+            sv_run.boss.invulnerable = 1.0e9f;
+            for (int i = 0; i < 60 * 40 && !passou; i++)
+            {
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                if (!isfinite(sv_run.boss.pos.x) || !isfinite(sv_run.boss.pos.y)) { todos = false; break; }
+                if (sv_run.boss.pos.y > o.ry + o.rh + 10.0f) { passou = true; t_passou = (float)i / 60.0f; }
+            }
+            snprintf(um, sizeof(um), "ato %d: %s (%.0f s) ", atos[a], passou ? "passou" : "NAO passou", t_passou);
+            if (strlen(detalhe) + strlen(um) < sizeof(detalhe)) strcat(detalhe, um);
+            if (!passou) todos = false;
+            if (a == 2)
+            {
+                antes_morto = sv_nav_rebuild_count();
+                sv_cheat_kill_boss();
+                for (int i = 0; i < 60 * 8; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                depois_morto = sv_nav_rebuild_count();
+                printf("      chefe morto: fase %d, ato %d, %lu campos refeitos nos 8 s seguintes\n", (int)sv_run.phase, sv_run.act_number, depois_morto - antes_morto);
+            }
+        }
+        printf("      chefes atrás do objeto na Hora Extra: %s\n", detalhe);
+        check("SV-461", "chefes (Impressora e Diego) da Hora Extra, ciclos 3 e 4, do outro lado de um objeto: contornam e passam para o lado do jogador em 40 s, sem posição inválida", todos);
+        check("SV-462", "chefe morto: sem chefe e sem inimigo de nível 4 em campo, o mapa de caminho para de ser refeito (8 s com no máximo 1 refazimento, o do quadro da morte)", depois_morto - antes_morto <= 1);
+    }
+
+    // ---- Formações em linha: Parede de Dados e Invasão de Crachás ----
+    {
+        static const int eventos[2] = {EV_PAREDE, EV_CRACHAS};
+        bool linha_ok[2] = {false, false}, rumo_ok[2] = {false, false};
+        int quantos[2] = {0, 0};
+
+        for (int v = 0; v < 2; v++)
+        {
+            int idx[16], n = 0;
+            Vector2 inicio[16];
+            float ang[16];
+
+            cena_sem_nascimentos(9000u + (unsigned)v);
+            liga_navegacao(true);
+            sv_run.eco_cooldown = 1.0e9f;
+            sv_cheat_event(eventos[v]);
+            for (int i = 0; i < 60 * 20 && n == 0; i++)
+            {
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                for (int k = 0; k < SV_MAX_ENEMIES && n < 16; k++)
+                {
+                    const SvEnemy *e = &sv_run.enemies[k];
+
+                    if (e->alive && e->wall && e->type == (v == 0 ? EN_DADO : EN_CRACHA)) { idx[n] = k; inicio[n] = e->pos; ang[n] = e->aux_angle; n++; }
+                }
+            }
+            quantos[v] = n;
+            if (n >= 2)
+            {
+                float t = 0.0f;
+
+                for (int i = 0; i < 60 * 3; i++) { sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f}); t += 1.0f / 60.0f; }
+                linha_ok[v] = true;
+                rumo_ok[v] = true;
+                for (int a = 0; a < n; a++)
+                {
+                    const SvEnemy *ea = &sv_run.enemies[idx[a]];
+
+                    if (!ea->alive || !ea->wall || ea->aux_angle != ang[a]) { rumo_ok[v] = false; continue; }
+                    // Cada um andou em linha reta pelo rumo, e a formação (diferença entre pares) não mudou
+                    for (int b = a + 1; b < n; b++)
+                    {
+                        const SvEnemy *eb = &sv_run.enemies[idx[b]];
+                        Vector2 antes = Vector2Subtract(inicio[b], inicio[a]), depois;
+
+                        if (!eb->alive) { linha_ok[v] = false; continue; }
+                        depois = Vector2Subtract(eb->pos, ea->pos);
+                        if (Vector2Distance(antes, depois) > 0.5f) linha_ok[v] = false;
+                    }
+                    {
+                        Vector2 andou = Vector2Subtract(ea->pos, inicio[a]), dir = {cosf(ang[a]), sinf(ang[a])};
+                        float lateral = fabsf(andou.x * -dir.y + andou.y * dir.x);
+
+                        if (lateral > 0.5f) rumo_ok[v] = false;
+                    }
+                }
+                (void)t;
+            }
+        }
+        printf("      formações: Parede de Dados com %d Dados, Invasão de Crachás com %d Crachás\n", quantos[0], quantos[1]);
+        check("SV-463", "Parede de Dados (7 Dados) e Invasão de Crachás: depois de 3 s de marcha com a navegação nova a formação continua idêntica (diferença entre pares muda menos de 0,5 px), em linha reta e com o mesmo rumo", quantos[0] >= 5 && quantos[1] >= 3 && linha_ok[0] && linha_ok[1] && rumo_ok[0] && rumo_ok[1]);
+    }
+
+    // ---- Auditor e Eco com a navegação nova ----
+    {
+        // O jogador ao norte de um objeto e o Auditor entre os dois, colado no objeto: ele precisa conseguir fugir (nos objetos de um a cada quatro do mapa)
+        int casos = 0, presos[2] = {0, 0};
+        double soma[2] = {0.0, 0.0};
+        bool finito = true;
+
+        for (int k = 0; k < sv_map_prop_count(); k += 4)
+        {
+            const SvMapProp *p = sv_map_prop(k);
+
+            if (p->x < 700.0f || p->x > SV_WORLD_W - 700.0f || p->y < 500.0f || p->y > SV_WORLD_H - 500.0f) continue;
+            casos++;
+            for (int volta = 0; volta < 2; volta++)
+            {
+                SvEnemy *aud;
+                float d;
+
+                cena_sem_nascimentos(9100u + (unsigned)k);
+                liga_navegacao(volta == 0);
+                sv_run.eco_cooldown = 1.0e9f;
+                apaga_gemas();
+                sv_run.player.pos = (Vector2){p->x, p->ry - 120.0f};
+                aud = colocar_inimigo(EN_AUDITOR, (Vector2){p->x, p->ry - 30.0f});
+                for (int i = 0; i < 60 * 6; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                d = Vector2Distance(aud->pos, sv_run.player.pos);
+                if (!isfinite(d)) finito = false;
+                soma[volta] += d;
+                if (d < 200.0f) presos[volta]++;
+            }
+        }
+        liga_navegacao(true);
+        printf("      Auditor colado num objeto, com o jogador do outro lado (%d objetos, 6 s): ficaram a menos de 200 px do jogador nova %d, antiga %d; distância média nova %.0f px, antiga %.0f px\n", casos, presos[0], presos[1], soma[0] / casos, soma[1] / casos);
+        check("SV-464", "Auditor colado num objeto com o jogador do outro lado: a navegação nova não o deixa preso perto do jogador mais vezes que a antiga (a fuga pelo mapa de caminho tem que contornar o objeto, não parar de frente para ele)", finito && casos >= 20 && presos[0] <= presos[1]);
+    }
+    if (o.achou)
+    {
+        SvEnemy *aud, *eco;
+        float inicio_x;
+        int chips_antes;
+
+        // O Auditor ainda vai buscar chip de XP no chão (longe do jogador) e recolhe
+        cena_sem_nascimentos(9200u);
+        liga_navegacao(true);
+        sv_run.eco_cooldown = 1.0e9f;
+        apaga_gemas();
+        sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 600.0f};
+        aud = colocar_inimigo(EN_AUDITOR, (Vector2){o.cx - 150.0f, o.ry - 120.0f});
+        inicio_x = aud->pos.x;
+        sv_add_gem(Vector2Add(aud->pos, (Vector2){160.0f, 0.0f}), 0, 10.0f);
+        chips_antes = aud->chips;
+        for (int i = 0; i < 60 * 10 && aud->chips == chips_antes; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-465", "com a navegação nova o Auditor ainda anda até um chip de XP a 160 px e o recolhe (o caminho até o chip é o desvio comum)", aud->chips > chips_antes && aud->pos.x > inicio_x + 20.0f);
+
+        // O Eco, depois de contornar o objeto, avisa e puxa
+        cena_sem_nascimentos(9300u);
+        liga_navegacao(true);
+        sv_run.eco_cooldown = 0.0f;
+        sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 80.0f - 10.0f};
+        eco = colocar_inimigo(EN_ECO, (Vector2){o.cx, o.ry - 80.0f - 10.0f});
+        {
+            bool avisou = false, puxou = false;
+
+            for (int i = 0; i < 60 * 40 && !(avisou && puxou); i++)
+            {
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                if (eco->warn > 0.0f) avisou = true;
+                if (eco->pull > 0.0f) puxou = true;
+            }
+            check("SV-466", "o Eco atrás do objeto contorna, chega ao alcance e faz o aviso e o puxão normalmente (em 40 s)", avisou && puxou);
+        }
+    }
+
+    // ---- Desempenho no pior caso: o campo é forçado (inimigos de nível 4 e 5 sem linha livre) ----
+    {
+        int quantos = 0;
+        Vector2 denso = navx_ponto_denso(&quantos);
+        double soma[2] = {0.0, 0.0}, pior[2] = {0.0, 0.0};
+        int pico[2] = {0, 0}, quadros = 60 * 20;
+        unsigned long refaz[2] = {0, 0};
+
+        for (int volta = 0; volta < 2; volta++)
+        {
+            sim_prepara(15, 9400u, false);   // Hora Extra, ciclo 4: os tetos mais altos
+            liga_navegacao(volta == 0);
+            sv_run.time = sv_run.act_start + 55.0f;
+            sv_run.event_time[0] = 60.0f;
+            sv_run.event_time[1] = 120.0f;
+            sv_run.player.pos = denso;
+            sv_run.eco_cooldown = 1.0e9f;
+            sv_cheat_spawn_enemies(EN_AFOGADO, 250);
+            sv_cheat_spawn_enemies(EN_ECO, 150);
+            sv_cheat_spawn_enemies(EN_ESVAZIADO, 150);
+            sv_cheat_spawn_enemies(EN_CHAMADO, 300);
+            sv_cheat_event(EV_CAIXA);
+            sv_cheat_event(EV_MARE);
+            for (int i = 0; i < quadros; i++)
+            {
+                double t0 = agora_ms(), t1;
+
+                sv_game_update(1.0f / 60.0f, (Vector2){cosf((float)i * 0.01f), sinf((float)i * 0.01f)});
+                t1 = agora_ms() - t0;
+                soma[volta] += t1;
+                if (t1 > pior[volta]) pior[volta] = t1;
+                if (sv_run.enemy_count > pico[volta]) pico[volta] = sv_run.enemy_count;
+            }
+            refaz[volta] = sv_nav_rebuild_count();
+        }
+        liga_navegacao(true);
+        printf("      campo forçado (ciclo 4, ponto mais cheio com %d objetos, 20 s): nova %.3f ms por quadro (pior %.3f, %lu campos refeitos, pico %d inimigos); antiga %.3f ms (pior %.3f)\n", quantos, soma[0] / quadros, pior[0], refaz[0], pico[0], soma[1] / quadros, pior[1]);
+        check("SV-467", "desempenho com o campo forçado (Afogados e Ecos sem linha livre, Hora Extra ciclo 4, mapa cheio, dois eventos): média abaixo de 16,6 ms por quadro, no máximo 4 refazimentos por segundo, e a nova não custa mais que o dobro da antiga mais 2 ms",
+              soma[0] / quadros < 16.6 && refaz[0] > 0 && refaz[0] <= (unsigned long)(20 * 4 + 8) && soma[0] / quadros <= 2.0 * soma[1] / quadros + 2.0);
+    }
+    {
+        // A mesma carga em dupla: dois campos, os dois jogadores andando (cada um refaz o seu 4 vezes por segundo)
+        int quantos = 0, quadros = 60 * 15;
+        Vector2 denso = navx_ponto_denso(&quantos);
+        double soma = 0.0, pior = 0.0;
+        unsigned long refaz;
+
+        navx_dupla(9500u, false);
+        sv_run.act_number = 15;
+        sv_run.act = sv_act_slot(15);
+        sv_run.act_start = sv_run.time;
+        sv_duo_player(0)->pos = denso;
+        sv_duo_player(1)->pos = Vector2Add(denso, (Vector2){200.0f, 0.0f});
+        sv_cheat_spawn_enemies(EN_AFOGADO, 250);
+        sv_cheat_spawn_enemies(EN_ECO, 150);
+        sv_cheat_spawn_enemies(EN_ESVAZIADO, 150);
+        sv_cheat_spawn_enemies(EN_CHAMADO, 300);
+        sv_run.cheated = false;
+        sv_run.eco_cooldown = 1.0e9f;
+        for (int i = 0; i < quadros; i++)
+        {
+            double t0 = agora_ms(), t1;
+
+            sv_game_update_duo(1.0f / 60.0f, (Vector2){cosf((float)i * 0.01f), sinf((float)i * 0.01f)}, (Vector2){-cosf((float)i * 0.013f), sinf((float)i * 0.013f)});
+            t1 = agora_ms() - t0;
+            soma += t1;
+            if (t1 > pior) pior = t1;
+        }
+        refaz = sv_nav_rebuild_count();
+        printf("      campo forçado em dupla (ciclo 4, 15 s): %.3f ms por quadro (pior %.3f), %lu campos refeitos, %d inimigos no fim\n", soma / quadros, pior, refaz, sv_run.enemy_count);
+        check("SV-468", "desempenho em dupla com o campo forçado: média abaixo de 16,6 ms, e os dois campos refeitos no máximo 4 vezes por segundo cada (até 8 por segundo no total)", soma / quadros < 16.6 && refaz <= (unsigned long)(15 * 8 + 12));
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Custo de um refazimento sozinho: a busca em largura na grade inteira
+        double t0, t1;
+        int n = 300;
+        int alcancadas = 0;
+
+        navx_copia_grade();
+        t0 = agora_ms();
+        for (int i = 0; i < n; i++) alcancadas = sv_nav_bfs(navx_bloq, sv_nav_cols(), sv_nav_rows(), 20 + (i % 50), 20, navx_dist, navx_fila);
+        t1 = agora_ms();
+        printf("      uma busca em largura na grade inteira: %.3f ms (%d células alcançadas)\n", (t1 - t0) / n, alcancadas);
+        check("SV-469", "uma busca em largura na grade inteira custa menos de 2 ms (a 4 por segundo por jogador, no máximo 8 ms por segundo)", (t1 - t0) / n < 2.0 && alcancadas > 1000);
+    }
+
+    remove(TEST_MEDICAO_PATH);
+    sv_medicao_definir_caminho(NULL);
+    sv_meta_reset();
+    sv_debug_mode = false;
+    sv_nav_set_enabled(true);
+}
+
+// -----------------------------------------------------------------------------
+// Passo 3, segunda rodada (testador): campos extras do Auditor, vários Auditores, Afogado sem ponto livre e separação
+// -----------------------------------------------------------------------------
+
+// Pares de inimigos (fora os da formação) mais de 50% dentro um do outro: mede o bolo
+static int navx_pares_sobrepostos(void)
+{
+    int n = 0;
+
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        const SvEnemy *a = &sv_run.enemies[i];
+
+        if (!a->alive || a->wall) continue;
+        for (int j = i + 1; j < SV_MAX_ENEMIES; j++)
+        {
+            const SvEnemy *b = &sv_run.enemies[j];
+            float minimo;
+
+            if (!b->alive || b->wall) continue;
+            minimo = (sv_enemy_radius(a->type) + sv_enemy_radius(b->type)) * 0.7f;
+            if (Vector2Distance(a->pos, b->pos) < minimo * 0.5f) n++;
+        }
+    }
+    return n;
+}
+
+static void test_navegacao_testador2(void)
+{
+    Obstaculo o;
+
+    printf("\nNavegação dos inimigos: campos extras, vários Auditores, Afogado sem ponto livre e separação (passo 3, testador, 2ª rodada)\n");
+    sv_debug_mode = false;
+    system("mkdir build\\tests >nul 2>&1");
+    sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+    sv_nav_set_enabled(true);
+    sv_nav_init();
+    o = acha_obstaculo();
+
+    // ---- Campos extras (slots 2 e 3) sem conflitar com os dos jogadores ----
+    {
+        Vector2 jogadores[2] = {{1000.0f, 1000.0f}, {2000.0f, 1000.0f}}, chip = {1500.0f, 1500.0f}, foot = {1500.0f, 1000.0f}, d0 = {0, 0}, d1 = {0, 0}, d2 = {0, 0}, d3 = {0, 0};
+        bool de_pe[2] = {true, true};
+        bool tres, sem_aim, nao_jogador, finito = true;
+        unsigned long antes;
+
+        sv_nav_reset();
+        sv_nav_tick(0.016f, jogadores, de_pe, 2);
+        sv_nav_aim(2, chip);
+        sv_nav_aim(3, (Vector2){3000.0f, 600.0f});
+        tres = sv_nav_direction(0, foot, &d0) && sv_nav_direction(1, foot, &d1) && sv_nav_direction(2, foot, &d2) && sv_nav_direction(3, foot, &d3);
+        finito = isfinite(d0.x + d1.x + d2.x + d3.x + d0.y + d1.y + d2.y + d3.y);
+        check("SV-473", "os 4 campos (2 jogadores e 2 extras) respondem ao mesmo tempo, cada um para a sua meta: as quatro direções são finitas e diferentes entre si",
+              tres && finito && (fabsf(d0.x - d1.x) > 0.5f) && (fabsf(d2.y - d0.y) > 0.3f) && (fabsf(d2.x - d3.x) + fabsf(d2.y - d3.y) > 0.2f));
+        // O campo do jogador não muda quando o extra é apontado de novo
+        {
+            Vector2 antes0 = d0, depois0 = {0, 0};
+
+            sv_nav_aim(2, (Vector2){500.0f, 500.0f});
+            sv_nav_direction(2, foot, &d2);
+            sv_nav_direction(0, foot, &depois0);
+            check("SV-474", "reapontar um campo extra não mexe no campo do jogador (a direção do slot 0 continua a mesma)", fabsf(depois0.x - antes0.x) < 0.001f && fabsf(depois0.y - antes0.y) < 0.001f);
+        }
+        // Sem apontar no quadro seguinte o extra deixa de responder; os de jogador continuam
+        sv_nav_tick(0.016f, jogadores, de_pe, 2);
+        sem_aim = !sv_nav_direction(2, foot, &d2) && !sv_nav_direction(3, foot, &d3);
+        nao_jogador = sv_nav_direction(0, foot, &d0) && sv_nav_direction(1, foot, &d1);
+        check("SV-475", "sem sv_nav_aim no quadro, os slots 2 e 3 não respondem e os dos jogadores respondem", sem_aim && nao_jogador);
+        // Slots fora da faixa e alvo inválido
+        antes = sv_nav_rebuild_count();
+        sv_nav_aim(0, chip);   // Slot de jogador: ignorado
+        sv_nav_aim(1, chip);
+        sv_nav_aim(4, chip);
+        sv_nav_aim(-1, chip);
+        sv_nav_aim(99, chip);
+        sv_nav_aim(2, (Vector2){NAN, 5.0f});
+        sv_nav_aim(3, (Vector2){INFINITY, INFINITY});
+        sv_nav_aim(2, (Vector2){-1.0e9f, 1.0e9f});
+        {
+            bool ok2 = sv_nav_direction(2, foot, &d2);
+
+            check("SV-476", "sv_nav_aim com slot de jogador, slot fora da faixa, NaN, infinito ou fora do mundo não quebra nem troca a meta de jogador; a direção que sobra é finita", (!ok2 || (isfinite(d2.x) && isfinite(d2.y))) && sv_nav_direction(0, foot, &d0) && sv_nav_rebuild_count() >= antes);
+        }
+    }
+
+    // ---- Dupla: o Auditor usa o campo extra e vai até o chip sem perturbar os jogadores ----
+    if (o.achou)
+    {
+        SvEnemy *aud, *afogado;
+        float d_afogado0, d_afogado1;
+        int invalidos = 0, chips0;
+        bool pegou = false;
+        unsigned long refaz;
+
+        navx_dupla(9700u, true);
+        sv_run.eco_cooldown = 1.0e9f;
+        apaga_gemas();
+        sv_duo_player(0)->pos = (Vector2){o.cx - 450.0f, o.ry + o.rh + 300.0f};
+        sv_duo_player(1)->pos = (Vector2){o.cx + 450.0f, o.ry + o.rh + 300.0f};
+        aud = colocar_inimigo(EN_AUDITOR, (Vector2){o.cx - 60.0f, o.ry - 60.0f});
+        sv_add_gem(Vector2Add((Vector2){o.cx - 60.0f, o.ry + o.rh + 90.0f}, (Vector2){0.0f, 0.0f}), 0, 10.0f);   // O chip fica do outro lado do objeto
+        afogado = colocar_inimigo(EN_AFOGADO, (Vector2){o.cx + 700.0f, o.ry - 200.0f});
+        d_afogado0 = Vector2Distance(afogado->pos, sv_duo_player(1)->pos);
+        chips0 = aud->chips;
+        for (int i = 0; i < 60 * 25; i++)
+        {
+            sv_game_update_duo(1.0f / 60.0f, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+            for (int k = 0; k < SV_MAX_ENEMIES; k++)
+            {
+                const SvEnemy *e = &sv_run.enemies[k];
+
+                if (e->alive && (!isfinite(e->pos.x) || !isfinite(e->pos.y) || !isfinite(e->vel.x) || !isfinite(e->vel.y))) invalidos++;
+            }
+            if (aud->alive && aud->chips > chips0) pegou = true;
+        }
+        d_afogado1 = Vector2Distance(afogado->pos, sv_duo_player(1)->pos);
+        refaz = sv_nav_rebuild_count();
+        printf("      dupla com Auditor atrás do objeto: pegou o chip %s, Afogado %.0f -> %.0f px do jogador 2, %lu campos refeitos em 25 s\n", pegou ? "sim" : "NÃO", d_afogado0, d_afogado1, refaz);
+        check("SV-477", "dupla: o Auditor usa o campo extra para chegar a um chip do outro lado do objeto (recolhe em 25 s) enquanto um Afogado segue o campo de um jogador, sem posição inválida e com no máximo 4 refazimentos por segundo por campo (3 campos ativos)",
+              pegou && invalidos == 0 && d_afogado1 < d_afogado0 - 100.0f && refaz <= (unsigned long)(25 * 4 * 3 + 12));
+        sv_cheat_clear_toggles();
+    }
+
+    // ---- Mais de 2 Auditores ao mesmo tempo ----
+    if (o.achou)
+    {
+        enum { N = 6 };
+        SvEnemy *aud[N];
+        int recolheram = 0, invalidos = 0;
+        unsigned long refaz;
+        float pior_ms = 0.0f;
+
+        cena_sem_nascimentos(9800u);
+        liga_navegacao(true);
+        sv_run.eco_cooldown = 1.0e9f;
+        apaga_gemas();
+        sv_run.player.pos = (Vector2){o.cx, o.ry + o.rh + 700.0f};   // O jogador longe: ninguém sente medo
+        for (int k = 0; k < N; k++)
+        {
+            aud[k] = colocar_inimigo(EN_AUDITOR, (Vector2){o.cx + ((float)k - 2.5f) * 40.0f, o.ry - 70.0f});
+            sv_add_gem((Vector2){o.cx + ((float)k - 2.5f) * 40.0f, o.ry + o.rh + 70.0f}, 0, 10.0f);
+        }
+        for (int i = 0; i < 60 * 30; i++)
+        {
+            double t0 = agora_ms(), t1;
+
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            t1 = agora_ms() - t0;
+            if ((float)t1 > pior_ms) pior_ms = (float)t1;
+            for (int k = 0; k < N; k++)
+            {
+                if (aud[k]->alive && (!isfinite(aud[k]->pos.x) || !isfinite(aud[k]->pos.y) || !isfinite(aud[k]->vel.x) || !isfinite(aud[k]->vel.y))) invalidos++;
+            }
+        }
+        for (int k = 0; k < N; k++)
+        {
+            if (aud[k]->alive && aud[k]->chips > 0) recolheram++;
+        }
+        refaz = sv_nav_rebuild_count();
+        printf("      6 Auditores com chip do outro lado do objeto: %d recolheram em 30 s, %lu campos refeitos, pior quadro %.2f ms\n", recolheram, refaz, pior_ms);
+        check("SV-478", "6 Auditores de uma vez com chips atrás de um objeto (só 2 por quadro usam o campo extra): nenhuma posição inválida, pelo menos 2 recolhem o chip em 30 s e os campos são refeitos no máximo 4 vezes por segundo por campo extra (2 extras)",
+              invalidos == 0 && recolheram >= 2 && refaz <= (unsigned long)(30 * 4 * 2 + 12));
+        check("SV-479", "os 6 Auditores não estouram o quadro: o pior quadro fica abaixo de 16,6 ms", pior_ms < 16.6f);
+    }
+
+    // ---- Afogado sem ponto com linha de tiro: cai no mapa de caminho ----
+    {
+        int quantos = 0, n = 24, invalidos = 0, travados = 0, sem_ponto_visto = 0, chegaram = 0;
+        Vector2 denso = navx_ponto_denso(&quantos);
+        SvEnemy *afogados[24];
+        Vector2 marca[24];
+        unsigned long antes;
+
+        cena_sem_nascimentos(9900u);
+        liga_navegacao(true);
+        sv_run.eco_cooldown = 1.0e9f;
+        sv_run.player.pos = denso;
+        for (int k = 0; k < n; k++)
+        {
+            float a = (float)k * 6.2831853f / (float)n;
+
+            afogados[k] = colocar_inimigo(EN_AFOGADO, Vector2Add(denso, (Vector2){cosf(a) * (260.0f + (float)(k % 3) * 40.0f), sinf(a) * (260.0f + (float)(k % 3) * 40.0f)}));
+            marca[k] = afogados[k] ? afogados[k]->pos : denso;
+        }
+        antes = sv_nav_rebuild_count();
+        for (int i = 0; i < 60 * 20; i++)
+        {
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            for (int k = 0; k < n; k++)
+            {
+                const SvEnemy *e = afogados[k];
+
+                if (!e || !e->alive) continue;
+                if (!isfinite(e->pos.x) || !isfinite(e->pos.y) || !isfinite(e->nav_aim.x) || !isfinite(e->nav_aim.y)) invalidos++;
+                if (!e->nav_aim_ok && Vector2Distance(e->pos, denso) < 340.0f && !sv_nav_los((Vector2){e->pos.x, e->pos.y + 10.0f}, (Vector2){denso.x, denso.y + 10.0f})) sem_ponto_visto++;
+                if (i % 180 == 179)
+                {
+                    if (Vector2Distance(e->pos, marca[k]) < 10.0f && Vector2Distance(e->pos, denso) > 80.0f && !sv_nav_los((Vector2){e->pos.x, e->pos.y + 10.0f}, (Vector2){denso.x, denso.y + 10.0f})) travados++;
+                    marca[k] = e->pos;
+                }
+            }
+        }
+        for (int k = 0; k < n; k++)
+        {
+            if (afogados[k] && afogados[k]->alive && Vector2Distance(afogados[k]->pos, denso) < 300.0f) chegaram++;
+        }
+        printf("      %d Afogados em volta do ponto mais cheio (%d objetos), 20 s: %d chegaram a 300 px, %d quadros-inimigo sem ponto de tiro, %d janelas de 3 s paradas sem linha, %lu campos refeitos\n", n, quantos, chegaram, sem_ponto_visto, travados, sv_nav_rebuild_count() - antes);
+        check("SV-480", "Afogados em volta do ponto mais cheio do mapa (muitos sem ponto de tiro livre): nenhuma posição ou ponto de mira inválido e nenhum fica parado 3 s seguidos sem linha de tiro", invalidos == 0 && travados == 0);
+        check("SV-481", "os sem ponto livre caem no mapa de caminho (o campo é refeito) e quase todos chegam a 300 px do jogador em 20 s", sv_nav_rebuild_count() > antes && chegaram >= n - 3);
+    }
+
+    // ---- Separação com a chave desligada: o comportamento antigo; com a nova, poucos pares sobrepostos ----
+    {
+        int pares[2] = {0, 0}, invalidos = 0;
+        double ass[2] = {0.0, 0.0};
+
+        for (int volta = 0; volta < 2; volta++)
+        {
+            Vector2 centro = cena_sem_nascimentos(10000u);
+
+            liga_navegacao(volta == 0);
+            sv_run.eco_cooldown = 1.0e9f;
+            for (int k = 0; k < 20; k++) colocar_inimigo(EN_CHAMADO, Vector2Add(centro, (Vector2){500.0f, 0.0f}));
+            for (int k = 0; k < 20; k++) colocar_inimigo(EN_ESVAZIADO, Vector2Add(centro, (Vector2){500.0f, 6.0f}));
+            for (int k = 0; k < 10; k++) colocar_inimigo(EN_AFOGADO, Vector2Add(centro, (Vector2){-500.0f, 0.0f}));
+            for (int i = 0; i < 60 * 4; i++)
+            {
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                if (i == 60 * 4 - 1) pares[volta] = navx_pares_sobrepostos();
+                for (int k = 0; k < SV_MAX_ENEMIES; k++)
+                {
+                    const SvEnemy *e = &sv_run.enemies[k];
+
+                    if (e->alive && (!isfinite(e->pos.x) || !isfinite(e->pos.y))) invalidos++;
+                }
+            }
+            ass[volta] = navx_assinatura();
+        }
+        liga_navegacao(true);
+        printf("      bolo de 50 inimigos no mesmo ponto, 4 s: pares mais de 50%% sobrepostos: nova %d, antiga %d\n", pares[0], pares[1]);
+        check("SV-482", "separação: com a navegação nova (grade espacial) o bolo de 50 inimigos no mesmo ponto se desfaz (menos de 10 pares muito sobrepostos em 1225 possíveis; a antiga, que fica como era, deixa mais), sem posição inválida, e a chave troca de fato o caminho de código (resultados diferentes)",
+              invalidos == 0 && pares[0] < 10 && ass[0] != ass[1]);
+        check("SV-483", "a separação nova não deixa mais pares sobrepostos que a antiga (no máximo 10 a mais)", pares[0] <= pares[1] + 10);
+
+        // Determinismo da antiga: a mesma partida repetida com a chave desligada dá as mesmas posições
+        {
+            double ass2;
+            Vector2 centro = cena_sem_nascimentos(10000u);
+
+            liga_navegacao(false);
+            sv_run.eco_cooldown = 1.0e9f;
+            for (int k = 0; k < 20; k++) colocar_inimigo(EN_CHAMADO, Vector2Add(centro, (Vector2){500.0f, 0.0f}));
+            for (int k = 0; k < 20; k++) colocar_inimigo(EN_ESVAZIADO, Vector2Add(centro, (Vector2){500.0f, 6.0f}));
+            for (int k = 0; k < 10; k++) colocar_inimigo(EN_AFOGADO, Vector2Add(centro, (Vector2){-500.0f, 0.0f}));
+            for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            ass2 = navx_assinatura();
+            liga_navegacao(true);
+            check("SV-484", "chave desligada: a separação antiga é determinística (mesma semente, mesmas posições) e nunca refaz o mapa de caminho", ass2 == ass[1] && sv_nav_rebuild_count() == 0);
+        }
+    }
+
+    // ---- Vários inimigos separando em Hora Extra, com a grade: ninguém some, a contagem bate ----
+    {
+        int vivos_antes, vivos_depois, contagem_ok;
+
+        sim_prepara(15, 10100u, false);
+        liga_navegacao(true);
+        sv_run.player.pos = navx_ponto_denso(NULL);
+        sv_cheat_spawn_enemies(EN_ESVAZIADO, 300);
+        sv_cheat_spawn_enemies(EN_CHAMADO, 300);
+        vivos_antes = sv_run.enemy_count;
+        for (int i = 0; i < 60 * 10; i++) sv_game_update(1.0f / 60.0f, (Vector2){cosf((float)i * 0.01f), sinf((float)i * 0.01f)});
+        vivos_depois = 0;
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            if (sv_run.enemies[i].alive) vivos_depois++;
+        }
+        contagem_ok = vivos_depois == sv_run.enemy_count;
+        printf("      Hora Extra ciclo 4, 600 inimigos juntos, 10 s: %d -> %d (contador %d)\n", vivos_antes, vivos_depois, sv_run.enemy_count);
+        check("SV-485", "com a grade de separação (Hora Extra, ciclo 4, 600 inimigos num ponto cheio) o contador de inimigos bate com os vivos de verdade depois de 10 s", contagem_ok && vivos_antes > 400);
+    }
+
+    remove(TEST_MEDICAO_PATH);
+    sv_medicao_definir_caminho(NULL);
+    sv_meta_reset();
+    sv_debug_mode = false;
+    sv_nav_set_enabled(true);
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -3928,6 +5857,9 @@ int main(void)
     test_medicao();
     test_atos_por_chefe();
     test_spawn_por_ato();
+    test_navegacao();
+    test_navegacao_testador();
+    test_navegacao_testador2();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

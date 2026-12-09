@@ -72,6 +72,14 @@ typedef struct
     float detour;         // Segundos desviando de um objeto
     float warn;           // Eco: segundos que faltam do círculo de aviso do puxão (acertá-lo cancela)
     float pull;           // Eco: segundos que faltam do puxão em andamento
+    Vector2 nav_n;        // Navegação: normal (para fora) do último contato com um objeto
+    Vector2 nav_mark;     // Navegação: onde estava no começo da janela de travamento
+    float nav_time;       // Navegação: tempo da janela de travamento
+    float nav_side_mem;   // Navegação: segundos em que o lado do desvio ainda vale (evita ir e voltar na quina)
+    Vector2 nav_aim;      // Afogado: ponto com linha de tiro livre até o jogador, escolhido por último
+    float nav_aim_time;   // Afogado: segundos até escolher o ponto de novo
+    bool nav_aim_ok;      // Afogado: nav_aim vale
+    float nav_lost;       // Navegação: segundos seguidos preso e fora da tela (passou de SV_NAV_LOST_SECONDS, renasce na borda)
     float carried;        // Auditor: XP dos chips que recolheu do chão (devolvido com bônus ao morrer)
     int chips;            // Auditor: quantos chips recolheu (ele cresce a cada um)
     int detour_sign;
