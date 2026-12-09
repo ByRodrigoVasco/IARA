@@ -1370,6 +1370,55 @@ static void test_duo(void)
     step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
     check("SV-127", "a partida acaba quando os dois caem", sv_run.phase == SV_DEAD && sv_run.active == 0);
 
+    // Quem caiu espera no máximo SV_DUO_DOWN_TIME: com o parceiro ao lado o relógio para; sem ele, quem
+    // caiu fica fora e a partida segue com um só
+    start_duo(22);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        Vector2 fallen = sv_duo_player(1)->pos;
+        float at_start = sv_duo_down_left(1);
+        float after_ten;
+        float before_help;
+        bool out_at_end;
+
+        sv_duo_player(0)->pos = Vector2Add(fallen, (Vector2){300.0f, 0.0f});
+        step_duo(600, (Vector2){0, 0}, (Vector2){0, 0});
+        after_ten = sv_duo_down_left(1);
+        check("SV-193", "quem cai tem SV_DUO_DOWN_TIME para ser levantado, e o tempo corre longe do parceiro",
+              SV_DUO_DOWN_TIME >= 30.0f && at_start > 0.99f && fabsf(after_ten - (1.0f - 10.0f / SV_DUO_DOWN_TIME)) < 0.02f && !sv_duo_out(1));
+
+        // O parceiro fica ao lado por menos que o tempo de levantar: o relógio fica parado
+        before_help = sv_duo_player(1)->down_time;
+        sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+        step_duo((int)(60 * SV_DUO_REVIVE_TIME * 0.5f), (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-194", "com o parceiro ao lado, o tempo de quem caiu fica parado",
+              sv_duo_player(1)->down && fabsf(sv_duo_player(1)->down_time - before_help) < 0.001f);
+
+        // O parceiro vai embora e não volta: o tempo acaba
+        sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){300.0f, 0.0f});
+        for (int s = 0; s < (int)SV_DUO_DOWN_TIME && sv_run.phase == SV_PLAYING; s++)
+        {
+            clear_enemies();
+            step_duo(60, (Vector2){0, 0}, (Vector2){0, 0});
+        }
+        out_at_end = sv_duo_out(1);
+
+        // Agora nem ficando ao lado ele levanta
+        sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+        step_duo((int)(60 * SV_DUO_REVIVE_TIME) + 30, (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-195", "quando o tempo acaba, quem caiu fica fora: a partida segue e ele não pode mais ser levantado",
+              out_at_end && sv_duo_player(1)->down && sv_duo_out(1) && sv_duo_down_left(1) == 0.0f && sv_run.phase == SV_PLAYING);
+
+        // Com um fora, a partida acaba quando o outro cai
+        sv_duo_player(0)->revive_ready = false;
+        sv_duo_player(0)->hp = 0.0f;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-196", "com um jogador fora, a partida acaba quando o outro cai", sv_run.phase == SV_DEAD);
+    }
+
     // Os inimigos vão atrás de quem está de pé
     start_duo(18);
     clear_enemies();

@@ -504,15 +504,27 @@ Color sv_duo_color(int index)
 static void draw_fallen_player(SvPlayer *p, int index)
 {
     float progress = sv_duo_revive_progress(index);
+    float left = sv_duo_down_left(index);
+    bool out = sv_duo_out(index);
     char label[8];
 
+    // Quem está fora fica mais apagado e sem anel: não dá mais para levantar
     draw_shadow(p->pos, 12.0f);
-    sv_draw_player(p->direction, 0, p->pos, 1.0f, (Color){110, 105, 120, 220});
-    DrawCircleLinesV(p->pos, 20.0f, (Color){duo_colors[index].r, duo_colors[index].g, duo_colors[index].b, 120});
-    if (progress > 0.0f) DrawRing(p->pos, 18.0f, 22.0f, -90.0f, -90.0f + 360.0f * progress, 32, (Color){120, 230, 160, 255});
+    sv_draw_player(p->direction, 0, p->pos, 1.0f, out ? (Color){70, 66, 80, 150} : (Color){110, 105, 120, 220});
+    if (!out)
+    {
+        // Tempo que ainda resta: barra que encolhe acima da cabeça, do verde ao vermelho, piscando no fim
+        Color time_color = left > 0.5f ? (Color){120, 230, 160, 255} : left > 0.2f ? (Color){240, 200, 80, 255} : (Color){235, 80, 80, 255};
+
+        DrawCircleLinesV(p->pos, 20.0f, (Color){duo_colors[index].r, duo_colors[index].g, duo_colors[index].b, 120});
+        if (progress > 0.0f) DrawRing(p->pos, 18.0f, 22.0f, -90.0f, -90.0f + 360.0f * progress, 32, (Color){120, 230, 160, 255});
+        DrawRectangleRec((Rectangle){p->pos.x - 17.0f, p->pos.y - 29.0f, 34.0f, 5.0f}, (Color){20, 18, 26, 200});
+        // No fim pisca 2 vezes por segundo: abaixo do limite de 3 piscadas por segundo (WCAG 2.3.1)
+        if (left > 0.2f || ((int)(sv_run.time * 4.0f) % 2)) DrawRectangleRec((Rectangle){p->pos.x - 16.0f, p->pos.y - 28.0f, 32.0f * left, 3.0f}, time_color);
+    }
     snprintf(label, sizeof(label), "J%d", index + 1);
     sv_text_centered(label, p->pos.x, p->pos.y - 40.0f, 12.0f, duo_colors[index]);
-    sv_text_centered(progress > 0.0f ? "LEVANTANDO" : "FIQUE AO LADO", p->pos.x, p->pos.y + 18.0f, 9.0f, (Color){230, 230, 235, 230});
+    sv_text_centered(out ? "FORA" : progress > 0.0f ? "LEVANTANDO" : "FIQUE AO LADO", p->pos.x, p->pos.y + 18.0f, 9.0f, (Color){230, 230, 235, 230});
 }
 
 // Dupla: marcador J1 / J2 sobre a cabeça, para cada um achar o seu personagem
@@ -1011,7 +1023,7 @@ static void draw_offscreen_partner_arrow(Camera2D camera)
         Vector2 screen;
         char label[8];
 
-        if (!p->down) continue;
+        if (!p->down || p->out) continue;   // Quem está fora não precisa mais da seta
         screen = GetWorldToScreen2D(p->pos, camera);
         if (screen.x > 0 && screen.x < w && screen.y > 0 && screen.y < h) continue;
 
@@ -1064,7 +1076,8 @@ static void draw_duo_panel(int index)
     sv_text(text, right ? x - 46.0f * ui : x + bar_w + 12.0f * ui, pad - 6.0f * ui, 34.0f * ui, duo_colors[index]);
 
     draw_bar(x, pad, bar_w, 20.0f * ui, p->down ? 0.0f : p->hp / p->max_hp, COLOR_HP);
-    if (p->down) snprintf(text, sizeof(text), "CAIU");
+    if (p->out) snprintf(text, sizeof(text), "FORA");
+    else if (p->down) snprintf(text, sizeof(text), "CAIU (%d s)", (int)ceilf(p->down_time));
     else snprintf(text, sizeof(text), "%d / %d", (int)ceilf(p->hp > 0 ? p->hp : 0), (int)p->max_hp);
     sv_text(text, x + 8.0f * ui, pad - 2.0f * ui, 22.0f * ui, WHITE);
 
@@ -1105,6 +1118,47 @@ static void draw_duo_panel(int index)
     }
 }
 
+// Dupla: o tempo de quem caiu, grande, no meio da parte de baixo da tela (acima do Banco de Horas).
+// A barra sobre quem caiu some quando ele sai da tela ou no meio da confusão; esta não sai do lugar.
+// Não depende só da cor: o texto diz quem caiu, o que fazer e quantos segundos faltam. No fim, a
+// borda pulsa devagar em vez de piscar, e nada cobre o meio da tela, onde está a ação.
+static void draw_down_timer(void)
+{
+    float ui = sv_ui();
+    float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
+    float bar_w = fminf(w * 0.4f, 640.0f * ui);
+    float bar_h = 22.0f * ui;
+    float x = w / 2.0f - bar_w / 2.0f;
+    float y = h - 18.0f * ui - 30.0f * ui - 50.0f * ui;
+    char text[96];
+
+    for (int i = 0; i < SV_DUO_PLAYERS; i++)
+    {
+        SvPlayer *p = sv_duo_player(i);
+        float left = sv_duo_down_left(i);
+        float progress = sv_duo_revive_progress(i);
+        Color fill = left > 0.5f ? (Color){120, 230, 160, 255} : left > 0.2f ? (Color){240, 200, 80, 255} : (Color){235, 80, 80, 255};
+        Color frame = duo_colors[i];
+
+        if (!p->down || p->out) continue;
+
+        if (progress > 0.0f) snprintf(text, sizeof(text), "J%d ESTÁ LEVANTANDO J%d: %d%%   (TEMPO PARADO)", 2 - i, i + 1, (int)(progress * 100.0f));
+        else snprintf(text, sizeof(text), "J%d CAIU: FIQUE AO LADO PARA LEVANTAR   %d s", i + 1, (int)ceilf(p->down_time));
+        sv_text_centered(text, w / 2.0f, y - 36.0f * ui, 28.0f * ui, frame);
+
+        // Nos últimos segundos, a borda pulsa (suave, 1 vez por segundo) em vez de piscar
+        if (left <= 0.2f && progress <= 0.0f)
+        {
+            float pulse = 0.5f + 0.5f * sinf(sv_run.time * 2.0f * PI);
+
+            frame = (Color){235, 80, 80, (unsigned char)(120 + 135 * pulse)};
+        }
+        DrawRectangleRec((Rectangle){x - 4.0f * ui, y - 4.0f * ui, bar_w + 8.0f * ui, bar_h + 8.0f * ui}, frame);
+        draw_bar(x, y, bar_w, bar_h, left, fill);
+        y -= 90.0f * ui;   // Se um dia os dois puderem estar caídos ao mesmo tempo, uma barra fica acima da outra
+    }
+}
+
 static void draw_hud(Camera2D camera)
 {
     SvPlayer *p = &sv_run.player;
@@ -1120,6 +1174,7 @@ static void draw_hud(Camera2D camera)
     {
         draw_duo_panel(0);
         draw_duo_panel(1);
+        draw_down_timer();
     }
     else
     {
