@@ -251,6 +251,12 @@ Uma branch e um PR para a `develop` por passo, rodando só os testes do sobreviv
 
 Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e o 2, desde que não mexam nos mesmos trechos de `sv_game.c` ao mesmo tempo.
 
+### Pendências anotadas nos passos
+
+- **Passo 1 → passo 4:** a chance de cair Marmita (`sv_heal_drop_chance`) ainda sobe pelo tempo total e chega ao teto aos 600 s, no começo do ato V. Passar a usar a curva do ato junto com a revisão da cura.
+- **Passo 1 → passo 6:** o bônus de tempo no Banco de Horas (`tempo / 10`) rende mais com partidas mais longas. Rever junto com as moedas por ato.
+- **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados".
+
 ### Fluxo de cada passo
 
 Cada passo passa por três papéis, nesta ordem:
@@ -260,6 +266,26 @@ Cada passo passa por três papéis, nesta ordem:
 3. **Auditoria:** confere o passo contra o plano, revisa o código e os testes, e dá o veredito **aprovado** ou **reprovado**.
 
 Se o teste falhar ou a auditoria reprovar, o passo volta para o desenvolvimento com a lista do que corrigir, e o ciclo se repete. Só depois da aprovação o passo vai para commit e PR.
+
+### Compatibilidade com a nova interface (09/12/2026)
+
+Outra branch, `feature/interface-sobrevivencia`, refaz o HUD, a tela de novo nível ("Ficha do funcionário") e o fim da partida ("Relatório do expediente"). O plano dela está em `docs/fds/plano-interface-sobrevivencia.md`. As duas mexem nos mesmos arquivos, então cada passo daqui segue estes acordos:
+
+| Ponto | O que muda aqui | Como a interface deve tratar |
+|---|---|---|
+| HUD (`draw_hud`, `draw_duo_panel`) | Passo 1 só troca o texto do relógio para tempo total + ato | A interface desenha o layout; lê o ato e o tempo por funções (`sv_act_*`), sem calcular por conta própria |
+| Vagas da build | Passo 4: 5 poderes e 5 passivas, nível até 10 | Linha de poderes com 5 + 5 espaços e etiqueta de nível com dois dígitos ("10") |
+| Armadura e tetos | Passo 4: armadura em %, redução de dano até 50%, cura até 2% da vida por segundo | A ficha mostra a armadura em % e o valor já com o teto aplicado; os números vêm das mesmas funções que o jogo usa, nunca de conta repetida na tela |
+| Cartas do nível máximo | Passo 4: Banco de Horas, pontos de ranking e Marmita (só abaixo de 50% de vida) | A ficha não acende linha para essas cartas; a Marmita pode acender a Vida |
+| Chefes | Passo 5: janela de vulnerabilidade, resistência fora dela e fúria após 3 min | A barra do chefe precisa de espaço para mostrar a janela aberta e a fúria |
+| Eventos, Eco e Auditor | Passo 2: aviso de 2 s antes de cada evento, 1 s antes do puxão do Eco, Auditor carregando XP | Os avisos (`banner`) não podem ficar atrás da barra de XP nova |
+| Dano por arma | Passo 5 aplica a resistência dentro de `sv_damage_boss()` | `weapon_damage` soma o dano depois da resistência, igual ao `damage_dealt`. Quem fizer a mudança de assinatura (`int weapon`) por último ajusta as chamadas da outra branch |
+| Quem demitiu o jogador | O passo 0 já grava a causa da morte (`sv_medicao_causa`, `sv_medicao_golpe_inicio` no começo de `sv_hurt_player`) | A interface usa uma só origem do golpe; `sv_hit_source` e a medição devem ler a mesma variável, sem duas contas paralelas |
+| Banco de Horas por jogador | Passo 6: moedas por ato concluído | Moeda de ato não é pega no chão: na dupla, vai metade para cada jogador em `stats.coins`, e o total continua em `sv_run.coins` |
+| Pontos no relatório | Passo 7: pontos por segundo, por inimigo e por ato, regras da Hora Extra | O relatório lê os pontos de uma função única do ranking, sem refazer a conta |
+| Vitória e Hora Extra | Passo 1: vitória = IARA derrotada; o "tudo em dobro" sai; a escolha continuar/encerrar fica | O texto da vitória não fala em dobro; o relatório mostra "Ato N" com N podendo passar de V |
+
+Ordem de entrada na `develop`: a branch que entrar depois faz o rebase e resolve os conflitos seguindo esta tabela.
 
 ## Parte 6. Site do ranking e `/iara-admin` (depois do jogo)
 
