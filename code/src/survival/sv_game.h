@@ -262,7 +262,7 @@ typedef struct
 
 #define SV_DUO_PLAYERS 2
 
-typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita, 5 banco de horas
+typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita, 5 banco de horas, 6 chip de XP, 7 socorro (dupla: levanta o parceiro caído; id = índice dele)
 
 typedef struct
 {
