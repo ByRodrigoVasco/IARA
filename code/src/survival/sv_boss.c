@@ -9,7 +9,12 @@
 
 /*
  * Chefes e perigos. Todo golpe de chefe passa por sv_boss_hit_damage(), que o limita a 30% da vida base,
- * e cada um tem um aviso antes de causar dano (a área aparece e vai enchendo).
+ * e cada um tem um aviso antes de causar dano (a área aparece e vai enchendo). O número do golpe é percentual da
+ * vida MÁXIMA de quem apanha (sv_boss_hit_on_max_hp), aplicado antes da armadura.
+ *
+ * Impressora, Modelo e Diego têm resistência (só 50% ou 25% do dano fora da janela), uma janela de vulnerabilidade
+ * aberta pela mecânica de cada um (150% do dano), fúria depois de 3 min de luta e, na Hora Extra, golpes combinados.
+ * Renê e IARA seguem como antes: o rework deles está pendente.
  */
 
 typedef struct
@@ -29,12 +34,39 @@ static const BossStats boss_stats[BOSS_COUNT] = {
 
 // Recarga de cada golpe, em ordem de prioridade.
 static const float pattern_cooldown[BOSS_COUNT][4] = {
-    {14.0f, 9.0f, 4.0f, 0.0f},    // justa causa, papelada, leque
+    {14.0f, 9.0f, 9.0f, 0.0f},    // justa causa, papelada, leque (o leque atola o papel e abre a janela: é raro)
     {15.0f, 11.0f, 8.0f, 0.0f},   // sobreajuste, olhar, rastro
-    {18.0f, 13.0f, 10.0f, 6.0f},  // crachás, porta, acesso, garras
+    {18.0f, 13.0f, 10.0f, 10.0f}, // crachás, porta, acesso, garras (as garras expõem o Diego e abrem a janela)
     {8.0f, 10.0f, 7.0f, 5.0f},    // martelo, sombra, corrente, contrato
     {16.0f, 12.0f, 9.0f, 7.0f},   // resposta confiante, canto, onda, mãos
 };
+
+// Recarga do golpe agora: na fúria alguns golpes saem bem mais rápido (a fúria muda o jeito de lutar)
+static float cooldown_of(const SvBoss *b, int k)
+{
+    float base = pattern_cooldown[b->id][k];
+
+    if (!b->rage) return base;
+    if (b->id == BOSS_IMPRESSORA)
+    {
+        if (k == 1) return 6.0f;   // Papelada cobre metade da arena
+        if (k == 2) return 2.2f;   // Leque sem pausa
+    }
+    else if (b->id == BOSS_MODELO)
+    {
+        if (k == 0) return 11.0f;  // Dois Sobreajustes seguidos (o segundo sai logo atrás do primeiro)
+        if (k == 2) return 6.0f;
+    }
+    else if (b->id == BOSS_DIEGO)
+    {
+        if (k == 1) return 11.0f;  // Duas portas por vez
+        if (k == 3) return 4.5f;   // Pelas Costas a cada poucos segundos
+    }
+    return base;
+}
+
+// Os golpes combinados da Hora Extra saem destes dois, por chefe (nenhum deles usa a ação marcada nem abre janela)
+static const int combo_list[BOSS_COUNT][2] = {{0, 1}, {1, 2}, {2, 0}, {-1, -1}, {-1, -1}};
 
 static SvHazard *new_hazard(void)
 {
@@ -145,6 +177,34 @@ static Vector2 clamp_world(Vector2 p)
     return p;
 }
 
+// Golpe do chefe em quem apanha: o número do golpe é percentual da vida máxima do alvo (antes da armadura)
+static void hurt_target_boss(int index, float hit, int effect, float effect_time)
+{
+    sv_hurt_target(index, sv_boss_hit_on_max_hp(hit, sv_target_max_hp(index)), effect, effect_time);
+}
+
+// A mecânica do chefe foi bem jogada: abre a janela de vulnerabilidade (renova se já estava aberta). Nada acontece com Renê e IARA
+static void open_window(SvBoss *b, const char *text)
+{
+    float seconds;
+
+    if (!sv_boss_has_window((SvBossId)b->id)) return;
+    seconds = sv_boss_window_seconds(b->cycle);
+    if (seconds > b->window) b->window = seconds;
+    b->window_total = b->window;
+    b->combo_left = 0;   // Um golpe combinado pendente cai: o chefe está parado
+    if (text) sv_banner(text, 1.2f);
+}
+
+static void enter_rage(SvBoss *b)
+{
+    static const char *names[3] = {"FILA DE IMPRESSÃO", "OVERFITTING TOTAL", "PLANTÃO DAS 03:12"};
+
+    b->rage = true;
+    sv_banner(names[b->id], 3.0f);
+    sv_sfx(SND_chefeSurge);
+}
+
 // -----------------------------------------------------------------------------
 // Chefe
 // -----------------------------------------------------------------------------
@@ -161,6 +221,7 @@ void sv_boss_spawn(int id)
     b->max_hp = sv_boss_hp(id) * sv_cycle_mult(sv_act_cycle(sv_run.act_number));
     b->hp = b->max_hp;
     b->radius = boss_stats[id].radius;
+    b->cycle = sv_act_cycle(sv_run.act_number);
     b->shields = id == BOSS_RENE ? 3 : 0;
     b->pos = clamp_world(Vector2Add(sv_player_pos(), (Vector2){cosf(angle) * 320.0f, sinf(angle) * 320.0f}));
     for (int k = 0; k < 4; k++) b->cooldown[k] = 2.0f + 1.5f * (float)k;
@@ -192,6 +253,8 @@ bool sv_damage_boss(float amount)
 
     if (!b->active || b->invulnerable > 0.0f) return false;
 
+    // Resistência fora da janela, 150% dentro dela; o damage_dealt conta só o que sobrou depois dela
+    amount *= sv_boss_damage_mult((SvBossId)b->id, b->window > 0.0f);
     if (sv_run.cheats[CHEAT_ONE_HIT]) amount *= 1000.0f;
     sv_run.player.stats.damage_dealt += fminf(amount, fmaxf(b->hp, 0.0f));   // Dupla: quem está em cena é o dono do golpe
     b->hp -= amount;
@@ -239,7 +302,77 @@ bool sv_damage_boss(float amount)
     return false;
 }
 
-static void cast_pattern(SvBoss *b, int pattern)
+bool sv_boss_window_open(void)
+{
+    return sv_run.boss.active && sv_run.boss.window > 0.0f;
+}
+
+float sv_boss_window_left(void)
+{
+    return sv_run.boss.active && sv_run.boss.window > 0.0f ? sv_run.boss.window : 0.0f;
+}
+
+float sv_boss_window_total(void)
+{
+    return sv_run.boss.active ? sv_run.boss.window_total : 0.0f;
+}
+
+bool sv_boss_in_rage(void)
+{
+    return sv_run.boss.active && sv_run.boss.rage;
+}
+
+float sv_boss_rage_left(void)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    if (!b->active || b->rage || !sv_boss_has_window((SvBossId)b->id)) return 0.0f;
+    return b->fight >= SV_BOSS_RAGE_SECONDS ? 0.0f : SV_BOSS_RAGE_SECONDS - b->fight;
+}
+
+float sv_boss_damage_mult_now(void)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    if (!b->active) return 1.0f;
+    return sv_boss_damage_mult((SvBossId)b->id, b->window > 0.0f);
+}
+
+// Sobreajuste: a Modelo mira onde o jogador vai estar quando o tiro chegar. Se ele mudar de rumo no último instante, ela erra
+static void cast_overfit(SvBoss *b)
+{
+    int k = sv_run.duo ? sv_run.active : 0;
+    Vector2 player = sv_player_pos();
+    float distance = Vector2Distance(b->pos, player);
+    float lead = Clamp(distance / 200.0f, 0.6f, 2.0f);   // Tempo de voo do tiro
+    Vector2 shift = Vector2Scale(b->pvel[k], lead);
+    float shift_length = Vector2Length(shift);
+    Vector2 target;
+    Vector2 aim;
+    float aim_degrees, speed;
+
+    if (shift_length > 240.0f) shift = Vector2Scale(shift, 240.0f / shift_length);
+    target = clamp_world(Vector2Add(player, shift));
+    aim = unit_toward(b->pos, target);
+    aim_degrees = atan2f(aim.y, aim.x) * RAD2DEG;
+    speed = Vector2Distance(b->pos, target) / lead;
+
+    for (int i = -1; i <= 1; i++)
+    {
+        float a = (aim_degrees + 9.0f * (float)i) * DEG2RAD;
+
+        add_projectile(b->pos, (Vector2){cosf(a) * speed, sinf(a) * speed}, 9.0f, lead + 0.8f, 6.0f, SPR_bp_sobreajuste);
+    }
+    add_circle(target, 30.0f, lead, 0.05f, 0.0f, EFF_NONE, 0.0f, SPR_bp_sobreajuste);   // Marca onde ela previu que o jogador estaria
+
+    b->pred_pos = target;
+    b->pred_target = k;
+    b->scheduled = lead;
+    b->scheduled_id = 4;
+    sv_sfx(SND_modeloClones);
+}
+
+static void cast_pattern(SvBoss *b, int pattern, bool combo)
 {
     Vector2 player = sv_player_pos();
     Vector2 aim = unit_toward(b->pos, player);
@@ -255,7 +388,15 @@ static void cast_pattern(SvBoss *b, int pattern)
         }
         else if (pattern == 1) // Papelada
         {
-            for (int i = 0; i < 4; i++) add_circle(around_player(60.0f, 150.0f), 40.0f, 0.7f, 5.0f, 0.0f, EFF_SLOW, 0.5f, SPR_bp_papelada);
+            if (b->rage)
+            {
+                // Fila de impressão: a papelada cobre metade da arena
+                for (int i = 0; i < 10; i++) add_circle(around_player(40.0f, 280.0f), 55.0f, 0.7f, 8.0f, 0.0f, EFF_SLOW, 0.5f, SPR_bp_papelada);
+            }
+            else
+            {
+                for (int i = 0; i < 4; i++) add_circle(around_player(60.0f, 150.0f), 40.0f, 0.7f, 5.0f, 0.0f, EFF_SLOW, 0.5f, SPR_bp_papelada);
+            }
             sv_sfx(SND_impressoraPapelada);
         }
         else // Leque de Rescisões
@@ -267,20 +408,16 @@ static void cast_pattern(SvBoss *b, int pattern)
                 add_projectile(b->pos, (Vector2){cosf(a) * 150.0f, sinf(a) * 150.0f}, 8.0f, 4.0f, 8.0f, -1);
             }
             sv_sfx(SND_impressoraLeque);
+
+            // Depois do Leque o papel atola e a Impressora fica parada: é a janela. Na fúria o Leque sai sem pausa e só atola a cada três
+            if (!combo && (!b->rage || ++b->rage_count % 3 == 0)) open_window(b, "PAPEL ATOLADO");
         }
         break;
 
     case BOSS_MODELO:
-        if (pattern == 0) // Sobreajuste
+        if (pattern == 0) // Sobreajuste: mira prevendo o movimento do jogador
         {
-            for (int i = 0; i < 3; i++)
-            {
-                float a = (aim_degrees + 120.0f * (float)i) * DEG2RAD;
-                SvHazard *h = add_projectile(b->pos, (Vector2){cosf(a) * 70.0f, sinf(a) * 70.0f}, 9.0f, 7.0f, 5.0f, SPR_bp_sobreajuste);
-
-                if (h) h->homing = true;
-            }
-            sv_sfx(SND_modeloClones);
+            cast_overfit(b);
         }
         else if (pattern == 1) // Olhar Treinado
         {
@@ -289,7 +426,8 @@ static void cast_pattern(SvBoss *b, int pattern)
         }
         else // Viés: marca o caminho percorrido
         {
-            for (int i = 1; i < SV_TRAIL; i += 3) add_circle(sv_run.trail[i], 26.0f, 1.5f, 0.3f, 12.0f, EFF_NONE, 0.0f, SPR_bp_rastro);
+            // Overfitting total (fúria): o rastro do Viés não some mais
+            for (int i = 1; i < SV_TRAIL; i += 3) add_circle(sv_run.trail[i], 26.0f, 1.5f, b->rage ? 8.0f : 0.3f, 12.0f, EFF_NONE, 0.0f, SPR_bp_rastro);
             sv_sfx(SND_modeloMarca);
         }
         break;
@@ -305,6 +443,8 @@ static void cast_pattern(SvBoss *b, int pattern)
             SvHazard *h = add_circle(clamp_world(around_player(90.0f, 130.0f)), 64.0f, 1.6f, 0.4f, 22.0f, EFF_NONE, 0.0f, SPR_bp_porta);
 
             if (h) h->teleport_boss = true;
+            // Plantão das 03:12 (fúria): uma segunda porta aberta ao mesmo tempo; só uma delas leva o Diego
+            if (b->rage) add_circle(clamp_world(around_player(90.0f, 190.0f)), 64.0f, 1.6f, 0.4f, 22.0f, EFF_NONE, 0.0f, SPR_bp_porta);
             sv_sfx(SND_diegoPorta);
         }
         else if (pattern == 2) // Acesso Negado
@@ -403,6 +543,24 @@ static void run_scheduled(SvBoss *b)
             add_projectile(b->pos, (Vector2){cosf(a) * 280.0f, sinf(a) * 280.0f}, 10.0f, 1.2f, 10.0f, SPR_bp_garras);
         }
         sv_spawn_fx(FX_FLASH, b->pos, 0.25f, 1.0f);
+        open_window(b, "DIEGO EXPOSTO");   // Atrás do jogador, depois do teleporte, ele fica exposto
+    }
+    else if (b->id == BOSS_MODELO && b->scheduled_id == 4)
+    {
+        // O tiro do Sobreajuste chegou: se o jogador não está onde ela previu, ela errou e fica recalibrando
+        int k = b->pred_target < sv_target_count() ? b->pred_target : 0;
+
+        if (sv_boss_prediction_missed(Vector2Distance(sv_target_pos(k), b->pred_pos))) open_window(b, "RECALIBRANDO");
+        if (b->rage && !b->prediction_chain && b->window <= 0.0f)
+        {
+            // Overfitting total: o segundo Sobreajuste sai logo atrás do primeiro
+            b->prediction_chain = true;
+            cast_pattern(b, 0, false);
+        }
+        else
+        {
+            b->prediction_chain = false;
+        }
     }
     else if (b->id == BOSS_IARA && b->scheduled_id == 2)
     {
@@ -453,6 +611,29 @@ void sv_boss_update(float dt)
     stats = &boss_stats[b->id];
 
     b->timer += dt;
+    b->fight += dt;
+    if (b->window > 0.0f)
+    {
+        b->window -= dt;
+        if (b->window < 0.0f) b->window = 0.0f;
+    }
+    if (!b->rage && sv_boss_has_window((SvBossId)b->id) && sv_boss_rage_due(b->fight)) enter_rage(b);
+
+    // Velocidade estimada de cada jogador: o Sobreajuste da Modelo mira onde ele vai estar
+    for (int k = 0; k < sv_target_count() && k < 2; k++)
+    {
+        Vector2 now = sv_target_pos(k);
+
+        if (b->tracking && dt > 0.0f)
+        {
+            Vector2 v = Vector2Scale(Vector2Subtract(now, b->last_pos[k]), 1.0f / dt);
+
+            b->pvel[k] = Vector2Lerp(b->pvel[k], v, fminf(1.0f, 10.0f * dt));
+        }
+        b->last_pos[k] = now;
+    }
+    b->tracking = true;
+
     if (b->hurt_flash > 0.0f) b->hurt_flash -= dt;
     if (b->invulnerable > 0.0f) b->invulnerable -= dt;
     if (b->attack_anim > 0.0f) b->attack_anim -= dt;
@@ -461,7 +642,7 @@ void sv_boss_update(float dt)
     distance = Vector2Distance(b->pos, player);
 
     // Movimento: aproxima até a distância preferida, e recua se o jogador chegar perto demais
-    if (stats->speed > 0.0f && b->attack_anim <= 0.0f)
+    if (stats->speed > 0.0f && b->attack_anim <= 0.0f && b->window <= 0.0f)   // Na janela ele fica parado (atolado, recalibrando, exposto)
     {
         if (distance > stats->hold_distance + 12.0f)
         {
@@ -497,7 +678,7 @@ void sv_boss_update(float dt)
     {
         if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), b->pos) >= b->radius + 8.0f) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_CONTATO, b->id);
-        sv_hurt_target(k, sv_boss_hit_damage(10.0f), EFF_NONE, 0.0f);
+        hurt_target_boss(k, sv_boss_hit_damage(10.0f), EFF_NONE, 0.0f);
     }
 
     // Ação marcada
@@ -506,8 +687,8 @@ void sv_boss_update(float dt)
         b->scheduled -= dt;
         if (b->scheduled <= 0.0f)
         {
+            b->scheduled = 0.0f;   // Antes de rodar: a ação pode marcar outra logo atrás (o segundo Sobreajuste da fúria)
             run_scheduled(b);
-            b->scheduled = 0.0f;
         }
     }
 
@@ -517,7 +698,26 @@ void sv_boss_update(float dt)
         if (b->cooldown[k] > 0.0f) b->cooldown[k] -= dt;
     }
 
-    if (b->attack_anim <= 0.0f && b->scheduled <= 0.0f)
+    // Golpes combinados (Hora Extra): saem logo atrás do golpe principal, a menos que a janela abra e o chefe pare
+    if (b->combo_left > 0 && b->window <= 0.0f && b->attack_anim <= 0.0f && b->scheduled <= 0.0f)
+    {
+        b->combo_timer -= dt;
+        if (b->combo_timer <= 0.0f)
+        {
+            int n = sv_boss_combo_count(b->cycle) - b->combo_left;
+            int pattern = combo_list[b->id][(n + (b->combo_from == combo_list[b->id][0] ? 1 : 0)) % 2];
+
+            b->combo_left--;
+            b->combo_timer = 1.1f;
+            if (pattern >= 0)
+            {
+                cast_pattern(b, pattern, true);
+                b->attack_anim = 0.6f;
+            }
+        }
+    }
+
+    if (b->attack_anim <= 0.0f && b->scheduled <= 0.0f && b->window <= 0.0f && b->combo_left <= 0)
     {
         for (int k = 0; k < 4; k++)
         {
@@ -532,9 +732,15 @@ void sv_boss_update(float dt)
 
             if (!available) continue;
 
-            cast_pattern(b, k);
-            b->cooldown[k] = pattern_cooldown[b->id][k];
+            cast_pattern(b, k, false);
+            b->cooldown[k] = cooldown_of(b, k);
             b->attack_anim = 0.8f;
+            if (sv_boss_has_window((SvBossId)b->id) && b->window <= 0.0f)
+            {
+                b->combo_left = sv_boss_combo_count(b->cycle);   // Hora Extra: mais um golpe, ou dois, logo em seguida
+                b->combo_timer = 1.1f;
+                b->combo_from = k;
+            }
             break;
         }
     }
@@ -599,7 +805,7 @@ static void hurt_targets_in_circle(Vector2 pos, float radius, float damage, int 
     {
         if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), pos) >= radius) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
-        sv_hurt_target(k, damage, effect, effect_time);
+        hurt_target_boss(k, damage, effect, effect_time);
     }
 }
 
@@ -628,7 +834,7 @@ static void hurt_targets_in_beam(const SvHazard *h)
     {
         if (!sv_target_alive(k) || distance_to_segment(sv_target_pos(k), h->pos, h->angle, h->length) >= h->radius + 6.0f) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
-        sv_hurt_target(k, h->damage, EFF_NONE, 0.0f);
+        hurt_target_boss(k, h->damage, EFF_NONE, 0.0f);
     }
 }
 
@@ -662,7 +868,7 @@ void sv_hazards_update(float dt)
             if (hit >= 0)
             {
                 sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
-                sv_hurt_target(hit, h->damage, h->effect, h->effect_time);
+                hurt_target_boss(hit, h->damage, h->effect, h->effect_time);
                 h->alive = false;
             }
             else if (h->life <= 0.0f || sv_map_point_blocked(h->pos, h->radius * 0.5f) || h->pos.x < -50 || h->pos.y < -50 || h->pos.x > SV_WORLD_W + 50 || h->pos.y > SV_WORLD_H + 50)
@@ -682,6 +888,8 @@ void sv_hazards_update(float dt)
             {
                 sv_run.boss.pos = h->pos;
                 sv_spawn_fx(FX_FLASH, h->pos, 0.25f, 1.0f);
+                // Porta das 03:12: se o jogador não ficou na porta (desviou do golpe), o Diego atravessa e fica exposto
+                if (!any_target_in_circle(h->pos, h->radius + 6.0f)) open_window(&sv_run.boss, "DIEGO EXPOSTO");
             }
         }
 

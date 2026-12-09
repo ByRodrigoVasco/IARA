@@ -1274,6 +1274,11 @@ Vector2 sv_target_pos(int index)
     return sv_duo_player(index)->pos;
 }
 
+float sv_target_max_hp(int index)
+{
+    return sv_duo_player(index)->max_hp;
+}
+
 void sv_hurt_target(int index, float amount, int effect, float effect_time)
 {
     int was = sv_run.active;
@@ -4414,7 +4419,7 @@ void sv_cheat_kill_boss(void)
     if (!sv_run.boss.active) return;
     sv_run.cheated = true;
     sv_run.boss.invulnerable = 0.0f;
-    sv_damage_boss(sv_run.boss.max_hp * 2.0f);
+    sv_damage_boss(sv_run.boss.max_hp * 8.0f);   // Folga para a resistência (25% no pior caso)
 }
 
 void sv_cheat_spawn_enemies(int type, int count)

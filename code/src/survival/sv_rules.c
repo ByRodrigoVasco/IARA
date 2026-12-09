@@ -133,6 +133,62 @@ float sv_boss_hit_damage(float percent_of_base_hp)
     return fraction * SV_BASE_HP;
 }
 
+float sv_boss_hit_on_max_hp(float hit, float max_hp)
+{
+    float result;
+
+    if (max_hp <= 0.0f) max_hp = SV_BASE_HP;
+    if (hit < 0.0f) hit = 0.0f;
+    result = hit / SV_BASE_HP * max_hp;
+    if (result > SV_BOSS_HIT_CAP * max_hp) result = SV_BOSS_HIT_CAP * max_hp;
+    return result;
+}
+
+bool sv_boss_has_window(SvBossId boss)
+{
+    return boss == BOSS_IMPRESSORA || boss == BOSS_MODELO || boss == BOSS_DIEGO;
+}
+
+float sv_boss_resist(SvBossId boss)
+{
+    if (boss == BOSS_IMPRESSORA || boss == BOSS_MODELO) return SV_BOSS_RESIST_LIGHT;
+    if (boss == BOSS_DIEGO) return SV_BOSS_RESIST_FULL;
+    return 1.0f;
+}
+
+float sv_boss_damage_mult(SvBossId boss, bool window_open)
+{
+    if (!sv_boss_has_window(boss)) return 1.0f;
+    return window_open ? SV_BOSS_WINDOW_MULT : sv_boss_resist(boss);
+}
+
+float sv_boss_window_seconds(int cycle)
+{
+    float seconds;
+
+    if (cycle < 1) cycle = 1;
+    seconds = SV_BOSS_WINDOW_SECONDS * (1.0f - SV_BOSS_WINDOW_CUT * (float)(cycle - 1));
+    return seconds < SV_BOSS_WINDOW_MIN ? SV_BOSS_WINDOW_MIN : seconds;
+}
+
+bool sv_boss_rage_due(float fight_seconds)
+{
+    return fight_seconds >= SV_BOSS_RAGE_SECONDS;
+}
+
+bool sv_boss_prediction_missed(float distance_to_prediction)
+{
+    return distance_to_prediction > SV_SOBREAJUSTE_TOLERANCE;
+}
+
+int sv_boss_combo_count(int cycle)
+{
+    int count = cycle - 1;
+
+    if (count < 0) count = 0;
+    return count > SV_BOSS_COMBO_MAX ? SV_BOSS_COMBO_MAX : count;
+}
+
 // Ordem dos poderes iniciais (11 Prompt, do Prof. Lucas; 14 Mapa de Calor, do Prof. Baudel): 0 Grampeador, 1 Aviso Prévio, 2 Caneca, 3 Post-its, 4 Não Perturbe, 5 Deploy, 6 Nota Fiscal, 7 Modus, 12 Vera Fischer
 #define W_VERA_ID 12
 #define W_CALOR_ID 14

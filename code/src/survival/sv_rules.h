@@ -85,6 +85,48 @@ int sv_upgrade_cost(SvUpgradeId id, int current_level);
 // Dano de cada golpe de chefe em pontos de vida: percentual da vida base, nunca acima do teto.
 float sv_boss_hit_damage(float percent_of_base_hp);
 
+// O mesmo golpe aplicado a um jogador com a vida máxima informada: o golpe é percentual da vida MÁXIMA dele
+// (hit é o dano numa vida de referência de SV_BASE_HP, ou seja, hit = % da vida máxima), nunca acima do teto de SV_BOSS_HIT_CAP.
+// Aplicado antes da armadura, que já é em % com teto de 50%.
+float sv_boss_hit_on_max_hp(float hit, float max_hp);
+
+/*
+ * Resistência e janela de vulnerabilidade dos chefes (passo 5 do rebalanceamento, Parte 1 do plano).
+ * Fora da janela o chefe toma só uma fração do dano; dentro dela, 150%. A janela é aberta jogando a mecânica do chefe.
+ * Valem para Impressora, Modelo e Diego. Renê e IARA (rework pendente) ficam sem resistência nem janela por enquanto.
+ */
+#define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela
+#define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
+#define SV_BOSS_RESIST_LIGHT 0.50f      // Dano fora da janela da Impressora e da Modelo (o começo do jogo já está bom)
+#define SV_BOSS_WINDOW_SECONDS 3.0f     // Duração da janela no primeiro ciclo
+#define SV_BOSS_WINDOW_CUT 0.15f        // A cada ciclo da Hora Extra a janela encurta 15% da duração base
+#define SV_BOSS_WINDOW_MIN 1.5f         // Piso da duração da janela
+#define SV_BOSS_RAGE_SECONDS 180.0f     // Depois de 3 min de luta o chefe entra em fúria (uma vez só)
+#define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
+
+// O chefe usa resistência, janela, fúria e golpes extras? (Impressora, Modelo e Diego; Renê e IARA aguardam o rework.)
+bool sv_boss_has_window(SvBossId boss);
+
+// Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego), 1,0 (Renê e IARA, sem resistência).
+float sv_boss_resist(SvBossId boss);
+
+// Multiplicador de dano do chefe agora: 1,5 com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
+float sv_boss_damage_mult(SvBossId boss, bool window_open);
+
+// Duração de cada janela no ciclo: 3 s no ciclo 1, -15% da base por ciclo (2,55; 2,1; 1,65), com piso de 1,5 s.
+float sv_boss_window_seconds(int cycle);
+
+// A luta passou dos 180 s? (gatilho da fúria)
+bool sv_boss_rage_due(float fight_seconds);
+
+// Sobreajuste da Modelo: ela mira onde o jogador estará. Se ele chega ao alvo previsto a mais de SV_SOBREAJUSTE_TOLERANCE px
+// de distância (mudou de direção no último instante), ela errou e fica recalibrando (abre a janela).
+#define SV_SOBREAJUSTE_TOLERANCE 48.0f
+bool sv_boss_prediction_missed(float distance_to_prediction);
+
+// Golpes combinados extras do chefe repetido: 0 no ciclo 1, 1 no ciclo 2, 2 do ciclo 3 em diante.
+int sv_boss_combo_count(int cycle);
+
 // Personagens jogáveis. O primeiro está sempre liberado; os outros abrem com o progresso permanente.
 typedef enum
 {
