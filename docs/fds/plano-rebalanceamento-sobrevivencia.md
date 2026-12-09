@@ -255,6 +255,8 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
 
 - **Passo 1 → passo 4:** a chance de cair Marmita (`sv_heal_drop_chance`) ainda sobe pelo tempo total e chega ao teto aos 600 s, no começo do ato V. Passar a usar a curva do ato junto com a revisão da cura.
 - **Passo 1 → passo 6:** o bônus de tempo no Banco de Horas (`tempo / 10`) rende mais com partidas mais longas. Rever junto com as moedas por ato.
+- **Passo 4 → passo 5:** o golpe de chefe passa a tirar uma porcentagem da vida máxima (item 4 da revisão da Parte 7).
+- **Passo 4 (registro):** o teto de 2% de cura por segundo vale para as curas contínuas (regeneração, enfermeira do Colega, cura por abate da Nicollas). A Marmita do chão, a carta de Marmita e o Ctrl+Z ficam fora do teto, porque são curas pontuais. A redução de dano máxima possível hoje é 43%, então o teto de 50% é só uma rede de segurança.
 - **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados".
 
 ### Fluxo de cada passo

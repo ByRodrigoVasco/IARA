@@ -148,9 +148,9 @@ static const SvCharacter characters[CH_COUNT] = {
                   "Derrote o primeiro chefe.",
                   3, -10.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.15f, 1.0f, 0, false},
     [CH_ANDERSON] = {"Anderson", "Anderson", "Infraestrutura", "Servidor Estável",
-                     "Vida máxima +60 e -2 de dano em cada golpe. Velocidade -5%.",
+                     "Vida máxima +60 e 8% menos dano em cada golpe. Velocidade -5%.",
                      "Elimine 1000 inimigos no total.",
-                     W_VERA_ID, 60.0f, 2.0f, 0.95f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
+                     W_VERA_ID, 60.0f, 0.08f, 0.95f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_JULIO] = {"Julio", "Julio", "Desenvolvedor back-end", "Deploy Contínuo",
                   "Velocidade +18% e, enquanto anda, os poderes recarregam 12% mais rápido. Vida máxima -10.",
                   "Jogue 5 partidas.",
@@ -180,9 +180,9 @@ static const SvCharacter characters[CH_COUNT] = {
                    "Sobreviva 11:00 em uma partida.",
                    W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.12f},
     [CH_GUILHERME] = {"Guilherme", "Prof. Guilherme", "Lógica para Computação", "Tautologia",
-                      "Sempre verdadeiro: vida máxima +20 e armadura +1.",
+                      "Sempre verdadeiro: vida máxima +20 e 4% menos dano em cada golpe.",
                       "Jogue 10 partidas.",
-                      W_NEGACAO_ID, 20.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
+                      W_NEGACAO_ID, 20.0f, 0.04f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_DANILO] = {"Danilo", "Prof. Danilo", "Programação Imperativa e Funcional", "Função Pura",
                    "Sem efeitos colaterais: a cada 20 s, o próximo golpe que você levar é anulado.",
                    "Elimine 3000 inimigos no total.",
@@ -254,14 +254,81 @@ int sv_weapon_weight(int weapon)
     return weapon >= 0 && weapon < (int)(sizeof(weights) / sizeof(weights[0])) ? weights[weapon] : 10;
 }
 
-// De 0,4% no começo a 0,9% aos 10 minutos de partida (e fica nisso depois), mais 0,2% por nível de Sorte
+// De 0,4% no começo a 0,9% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes)
 int sv_heal_drop_chance(float seconds, int luck)
 {
     float progress = seconds / SV_CURVA_SECONDS;
 
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
-    return 4 + (int)(5.0f * progress + 0.5f) + 2 * (luck > 0 ? luck : 0);
+    return 4 + (int)(5.0f * progress + 0.5f) + (luck > 0 ? luck : 0);
+}
+
+float sv_damage_reduction(float armor)
+{
+    if (!(armor > 0.0f)) return 0.0f;   // Inclui NaN
+    return armor > SV_DAMAGE_REDUCTION_CAP ? SV_DAMAGE_REDUCTION_CAP : armor;
+}
+
+float sv_damage_after_armor(float amount, float armor)
+{
+    float damage = amount * (1.0f - sv_damage_reduction(armor));
+
+    return damage < 1.0f ? 1.0f : damage;
+}
+
+float sv_heal_cap_per_second(float max_hp)
+{
+    return max_hp > 0.0f ? max_hp * SV_HEAL_CAP_PERCENT : 0.0f;
+}
+
+float sv_heal_bucket_refill(float bucket, float max_hp, float dt)
+{
+    float size = sv_heal_cap_per_second(max_hp) * SV_HEAL_BUCKET_SECONDS;
+
+    if (dt < 0.0f) dt = 0.0f;
+    bucket += sv_heal_cap_per_second(max_hp) * dt;
+    if (bucket > size) bucket = size;
+    return bucket < 0.0f ? 0.0f : bucket;
+}
+
+float sv_heal_bucket_take(float *bucket, float amount)
+{
+    float given = amount;
+
+    if (!(amount > 0.0f)) return 0.0f;
+    if (given > *bucket) given = *bucket > 0.0f ? *bucket : 0.0f;
+    *bucket -= given;
+    return given;
+}
+
+float sv_vera_cooldown(float cooldown)
+{
+    return cooldown < SV_VERA_MIN_COOLDOWN ? SV_VERA_MIN_COOLDOWN : cooldown;
+}
+
+float sv_vera_immunity(float immunity, float cooldown)
+{
+    float limit = cooldown - SV_VERA_MIN_VULNERABLE;
+
+    if (limit < 0.0f) limit = 0.0f;
+    if (immunity > limit) immunity = limit;
+    return immunity > 0.0f ? immunity : 0.0f;
+}
+
+bool sv_marmita_card_available(float hp, float max_hp)
+{
+    return max_hp > 0.0f && hp < max_hp * SV_MARMITA_CARD_BELOW;
+}
+
+float sv_marmita_card_heal(float max_hp)
+{
+    return max_hp > 0.0f ? max_hp * SV_MARMITA_CARD_HEAL : 0.0f;
+}
+
+int sv_bonus_card_points(int cycle)
+{
+    return 100 * (cycle > 1 ? cycle : 1);
 }
 
 bool sv_character_unlocked(int id, SvProgress progress)
@@ -288,13 +355,13 @@ bool sv_character_unlocked(int id, SvProgress progress)
 // Bancada do modo debug
 // -----------------------------------------------------------------------------
 
-// Fraca: só o poder inicial no nível 1 (o começo de uma partida). Média: 3 poderes e 3 passivas no nível 3,
-// mais ou menos o que um jogador tem no meio da partida. Forte: 6 poderes e 6 passivas no nível 5, tudo no
-// máximo que o jogo de hoje permite (a build completa, que o plano chama de imortal).
+// Fraca: só o poder inicial no nível 1 (o começo de uma partida). Média: 3 poderes e 3 passivas no nível 5,
+// mais ou menos o que um jogador tem no meio da partida (30 escolhas, perto do nível 30 do plano). Forte: as 5 vagas
+// de poderes e de passivas no nível 10, a build completa (100 escolhas) que o plano chama de imortal.
 static const SvBancadaBuild bancada_builds[SV_BANCADA_BUILDS] = {
     {"fraca", 1, 0, 1},
-    {"media", 3, 3, 3},
-    {"forte", 6, 6, 5},
+    {"media", 3, 3, 5},
+    {"forte", 5, 5, 10},
 };
 
 const SvBancadaBuild *sv_bancada_build(int build)

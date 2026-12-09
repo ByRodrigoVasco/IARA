@@ -1101,7 +1101,7 @@ static void draw_duo_panel(int index)
             DrawRectangle((int)x - 2, (int)y - 2, (int)icon + 4, (int)icon + 4, (Color){0, 0, 0, 180});
             sv_draw(sv_weapon_icon(wp->id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 2.0f * ui, 0.0f, false, WHITE);
             snprintf(text, sizeof(text), "%d", wp->level);
-            sv_text(text, x + icon - 14.0f * ui, y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});
+            sv_text(text, x + icon - 2.0f * ui - sv_text_width(text, 20.0f * ui), y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});   // Alinhada à direita: o nível chega a 10
             x += right ? -step : step;
         }
 
@@ -1114,7 +1114,7 @@ static void draw_duo_panel(int index)
             DrawRectangle((int)x - 2, (int)y - 2, (int)small + 4, (int)small + 4, (Color){0, 0, 0, 180});
             sv_draw(sv_passive_icon(ps->id), 0, (Vector2){x + small / 2.0f, y + small / 2.0f}, 1.5f * ui, 0.0f, false, WHITE);
             snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, x + small - 12.0f * ui, y + small - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
+            sv_text(text, x + small - 2.0f * ui - sv_text_width(text, 18.0f * ui), y + small - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
             x += right ? -(small + 8.0f * ui) : small + 8.0f * ui;
         }
     }
@@ -1198,7 +1198,7 @@ static void draw_hud(Camera2D camera)
             DrawRectangle((int)x - 2, (int)y - 2, (int)icon + 4, (int)icon + 4, (Color){0, 0, 0, 180});
             sv_draw(sv_weapon_icon(wp->id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 2.0f * ui, 0.0f, false, WHITE);
             snprintf(text, sizeof(text), "%d", wp->level);
-            sv_text(text, x + icon - 14.0f * ui, y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});
+            sv_text(text, x + icon - 2.0f * ui - sv_text_width(text, 20.0f * ui), y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});   // Alinhada à direita: o nível chega a 10
             x += icon + 8.0f * ui;
         }
 
@@ -1211,7 +1211,7 @@ static void draw_hud(Camera2D camera)
             DrawRectangle((int)x - 2, (int)y - 2, (int)(icon * 0.75f) + 4, (int)(icon * 0.75f) + 4, (Color){0, 0, 0, 180});
             sv_draw(sv_passive_icon(ps->id), 0, (Vector2){x + icon * 0.375f, y + icon * 0.375f}, 1.5f * ui, 0.0f, false, WHITE);
             snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, x + icon * 0.75f - 12.0f * ui, y + icon * 0.75f - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
+            sv_text(text, x + icon * 0.75f - 2.0f * ui - sv_text_width(text, 18.0f * ui), y + icon * 0.75f - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
             x += icon * 0.75f + 8.0f * ui;
         }
     }

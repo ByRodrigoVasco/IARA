@@ -93,7 +93,7 @@ static const char *upgrade_names[UPG_COUNT] = {
     "Network Ativo", "Mentoria", "Crachá Reforçado", "Ctrl+Z"};
 static const char *upgrade_descriptions[UPG_COUNT] = {
     "+10 de vida máxima por nível", "+5% de dano por nível", "+4% de velocidade por nível", "-4% de recarga por nível", "+5% de área por nível",
-    "+15% de alcance de coleta por nível", "+5% de XP por nível", "-1 de dano em cada golpe por nível", "Ao morrer, volta uma vez com 50% da vida"};
+    "+15% de alcance de coleta por nível", "+5% de XP por nível", "-3% de dano em cada golpe por nível", "Ao morrer, volta uma vez com 50% da vida"};
 
 #define HUB_OPTIONS 6
 static const char *hub_labels[HUB_OPTIONS] = {"JOGAR", "PERSONAGEM", "PLANO DE CARREIRA", "COMO JOGAR", "TROCAR JOGADOR", "VOLTAR"};

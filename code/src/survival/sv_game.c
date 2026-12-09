@@ -156,12 +156,13 @@ static const char *boss_names[BOSS_COUNT] = {"Impressora de Rescisões", "Modelo
 
 
 // -----------------------------------------------------------------------------
-// Poderes: cada nível muda atributos próprios (os valores abaixo são os do nível 1 a 5)
+// Poderes: cada nível muda atributos próprios (os valores abaixo são os do nível 1 a 10). O nível 10 tem os valores
+// que o antigo nível 5 tinha; os degraus do caminho são mais finos (inteiros, como contagens, arredondados).
 // -----------------------------------------------------------------------------
 
 typedef struct
 {
-    float dmg[5], cd[5], n[5], area[5], extra[5];
+    float dmg[10], cd[10], n[10], area[10], extra[10];
 } WeaponDef;
 
 typedef struct
@@ -171,26 +172,26 @@ typedef struct
 } WeaponInfo;
 
 static const WeaponDef weapon_defs[W_COUNT] = {
-    [W_GRAMPEADOR]   = {{10, 10, 14, 14, 20}, {0.70f, 0.60f, 0.60f, 0.50f, 0.45f}, {1, 1, 2, 2, 3}, {0, 0, 0, 0, 0}, {1, 2, 2, 3, 3}},
+    [W_GRAMPEADOR]   = {{10, 10.9f, 11.8f, 12.7f, 13.6f, 14.7f, 16, 17.3f, 18.7f, 20}, {0.7f, 0.67f, 0.63f, 0.6f, 0.57f, 0.53f, 0.5f, 0.48f, 0.47f, 0.45f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}},
     // Aviso Prévio: dano, recarga, quantos aviões, raio do carimbo e alcance
-    [W_AVISO]        = {{18, 18, 24, 24, 34}, {2.00f, 1.85f, 1.85f, 1.65f, 1.45f}, {1, 1, 2, 2, 3}, {36, 42, 42, 50, 58}, {480, 520, 520, 580, 640}},
-    [W_CANECA]       = {{20, 20, 26, 26, 36}, {2.20f, 2.00f, 2.00f, 1.80f, 1.60f}, {1, 1, 2, 2, 3}, {40, 46, 46, 52, 58}, {0, 0, 0, 0, 0}},
-    [W_POSTITS]      = {{6, 6, 8, 8, 12}, {0.50f, 0.45f, 0.45f, 0.40f, 0.35f}, {0, 0, 0, 0, 0}, {48, 53, 53, 60, 67}, {0, 0, 0, 0, 0}},
-    [W_NAOPERTURBE]  = {{4, 4, 6, 6, 10}, {0.55f, 0.50f, 0.50f, 0.45f, 0.40f}, {0, 0, 0, 0, 0}, {64, 72, 72, 84, 96}, {0, 0, 0, 0, 0}},
-    [W_DEPLOY]       = {{28, 28, 36, 36, 48}, {2.60f, 2.40f, 2.40f, 2.10f, 1.80f}, {1, 1, 2, 2, 3}, {38, 42, 42, 46, 50}, {0, 0, 0, 0, 0}},
-    [W_NOTA]         = {{11, 11, 15, 15, 21}, {2.60f, 2.40f, 2.40f, 2.10f, 1.80f}, {1, 1, 2, 2, 3}, {210, 230, 230, 260, 290}, {0, 0, 0, 0, 0}},
-    [W_MODUS]        = {{14, 14, 18, 18, 24}, {1.80f, 1.65f, 1.65f, 1.45f, 1.30f}, {3, 3, 4, 4, 5}, {170, 185, 185, 200, 220}, {0, 0, 0, 0, 0}},
-    [W_TABELA]       = {{6, 6, 9, 9, 13}, {0.60f, 0.55f, 0.55f, 0.50f, 0.45f}, {0, 0, 0, 0, 0}, {50, 56, 56, 64, 72}, {0, 0, 0, 0, 0}},
-    [W_COLEGA]       = {{13, 13, 18, 18, 26}, {0.75f, 0.65f, 0.65f, 0.55f, 0.50f}, {1, 1, 2, 2, 3}, {28, 30, 30, 34, 38}, {2, 2, 2, 3, 4}},
-    [W_NOVACONVERSA] = {{8, 8, 12, 12, 18}, {15.0f, 13.5f, 13.5f, 12.0f, 10.0f}, {0, 0, 0, 0, 0}, {240, 270, 270, 300, 330}, {0, 0, 0, 0, 0}},
-    [W_PROMPT]       = {{60, 60, 80, 80, 115}, {3.0f, 2.7f, 2.7f, 2.4f, 2.0f}, {1, 1, 1, 2, 2}, {72, 78, 78, 88, 98}, {0, 0, 0, 0, 0}},
-    [W_FIBRA]        = {{34, 34, 48, 48, 70}, {2.9f, 2.6f, 2.6f, 2.3f, 2.0f}, {0, 0, 0, 0, 0}, {300, 320, 320, 350, 380}, {14, 16, 16, 18, 22}},
-    [W_VERA]         = {{22, 22, 30, 30, 50}, {2.6f, 2.4f, 2.4f, 2.1f, 1.9f}, {1, 1, 2, 2, 2}, {84, 90, 90, 98, 108}, {0.6f, 0.7f, 0.9f, 1.1f, 1.3f}},
+    [W_AVISO]        = {{18, 19.3f, 20.7f, 22, 23.3f, 25.1f, 27.3f, 29.6f, 31.8f, 34}, {2.0f, 1.95f, 1.9f, 1.85f, 1.78f, 1.72f, 1.65f, 1.58f, 1.52f, 1.45f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {36, 38, 40, 42, 45, 47, 50, 53, 55, 58}, {480, 493, 507, 520, 540, 560, 580, 600, 620, 640}},
+    [W_CANECA]       = {{20, 21.3f, 22.7f, 24, 25.3f, 27.1f, 29.3f, 31.6f, 33.8f, 36}, {2.2f, 2.13f, 2.07f, 2.0f, 1.93f, 1.87f, 1.8f, 1.73f, 1.67f, 1.6f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {40, 42, 44, 46, 48, 50, 52, 54, 56, 58}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_POSTITS]      = {{6, 6.4f, 6.9f, 7.3f, 7.8f, 8.4f, 9.3f, 10.2f, 11.1f, 12}, {0.5f, 0.48f, 0.47f, 0.45f, 0.43f, 0.42f, 0.4f, 0.38f, 0.37f, 0.35f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {48, 50, 51, 53, 55, 58, 60, 62, 65, 67}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_NAOPERTURBE]  = {{4, 4.4f, 4.9f, 5.3f, 5.8f, 6.4f, 7.3f, 8.2f, 9.1f, 10}, {0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f, 0.43f, 0.42f, 0.4f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {64, 67, 69, 72, 76, 80, 84, 88, 92, 96}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_DEPLOY]       = {{28, 29.8f, 31.6f, 33.3f, 35.1f, 37.3f, 40, 42.7f, 45.3f, 48}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {38, 39, 41, 42, 43, 45, 46, 47, 49, 50}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_NOTA]         = {{11, 11.9f, 12.8f, 13.7f, 14.6f, 15.7f, 17, 18.3f, 19.7f, 21}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {210, 217, 223, 230, 240, 250, 260, 270, 280, 290}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_MODUS]        = {{14, 14.9f, 15.8f, 16.7f, 17.6f, 18.7f, 20, 21.3f, 22.7f, 24}, {1.8f, 1.75f, 1.7f, 1.65f, 1.58f, 1.52f, 1.45f, 1.4f, 1.35f, 1.3f}, {3, 3, 3, 4, 4, 4, 4, 5, 5, 5}, {170, 175, 180, 185, 190, 195, 200, 207, 213, 220}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_TABELA]       = {{6, 6.7f, 7.3f, 8, 8.7f, 9.4f, 10.3f, 11.2f, 12.1f, 13}, {0.6f, 0.58f, 0.57f, 0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {50, 52, 54, 56, 59, 61, 64, 67, 69, 72}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_COLEGA]       = {{13, 14.1f, 15.2f, 16.3f, 17.4f, 18.9f, 20.7f, 22.4f, 24.2f, 26}, {0.75f, 0.72f, 0.68f, 0.65f, 0.62f, 0.58f, 0.55f, 0.53f, 0.52f, 0.5f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {28, 29, 29, 30, 31, 33, 34, 35, 37, 38}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
+    [W_NOVACONVERSA] = {{8, 8.9f, 9.8f, 10.7f, 11.6f, 12.7f, 14, 15.3f, 16.7f, 18}, {15.0f, 14.5f, 14.0f, 13.5f, 13.0f, 12.5f, 12.0f, 11.33f, 10.67f, 10.0f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {240, 250, 260, 270, 280, 290, 300, 310, 320, 330}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_PROMPT]       = {{60, 64.4f, 68.9f, 73.3f, 77.8f, 83.9f, 91.7f, 99.4f, 107.2f, 115}, {3.0f, 2.9f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.27f, 2.13f, 2.0f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {72, 74, 76, 78, 81, 85, 88, 91, 95, 98}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_FIBRA]        = {{34, 37.1f, 40.2f, 43.3f, 46.4f, 50.4f, 55.3f, 60.2f, 65.1f, 70}, {2.9f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {300, 307, 313, 320, 330, 340, 350, 360, 370, 380}, {14, 15, 15, 16, 17, 17, 18, 19, 21, 22}},
+    [W_VERA]         = {{22, 23.8f, 25.6f, 27.3f, 29.1f, 32.2f, 36.7f, 41.1f, 45.6f, 50}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.03f, 1.97f, 1.9f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {84, 86, 88, 90, 93, 95, 98, 101, 105, 108}, {0.6f, 0.64f, 0.69f, 0.77f, 0.86f, 0.94f, 1.03f, 1.12f, 1.21f, 1.3f}},
     // Mapa de Calor: dano por queimadura (a cada CALOR_TICK s), recarga, quantos mapas, raio e quanto tempo o mapa fica
-    [W_CALOR]        = {{6, 6, 8, 8, 12}, {3.4f, 3.1f, 3.1f, 2.8f, 2.4f}, {1, 1, 2, 2, 3}, {58, 64, 64, 72, 82}, {3.0f, 3.4f, 3.4f, 4.0f, 4.6f}},
+    [W_CALOR]        = {{6, 6.4f, 6.9f, 7.3f, 7.8f, 8.4f, 9.3f, 10.2f, 11.1f, 12}, {3.4f, 3.3f, 3.2f, 3.1f, 3.0f, 2.9f, 2.8f, 2.67f, 2.53f, 2.4f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {58, 60, 62, 64, 67, 69, 72, 75, 79, 82}, {3.0f, 3.13f, 3.27f, 3.4f, 3.6f, 3.8f, 4.0f, 4.2f, 4.4f, 4.6f}},
     // Negação: dano no impacto, recarga, quantos ¬ caem, raio e quantos segundos os inimigos ficam negados (confusos)
-    [W_NEGACAO]      = {{14, 14, 18, 18, 26}, {3.0f, 2.8f, 2.8f, 2.5f, 2.2f}, {1, 1, 1, 2, 2}, {58, 64, 64, 72, 82}, {1.6f, 1.9f, 1.9f, 2.3f, 2.8f}},
-    [W_RECURSAO]     = {{11, 11, 14, 14, 18}, {1.7f, 1.55f, 1.55f, 1.4f, 1.2f}, {1, 1, 1, 2, 2}, {300, 320, 320, 340, 360}, {2, 2, 3, 3, 4}},
+    [W_NEGACAO]      = {{14, 14.9f, 15.8f, 16.7f, 17.6f, 18.9f, 20.7f, 22.4f, 24.2f, 26}, {3.0f, 2.93f, 2.87f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.3f, 2.2f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {58, 60, 62, 64, 67, 69, 72, 75, 79, 82}, {1.6f, 1.7f, 1.8f, 1.9f, 2.03f, 2.17f, 2.3f, 2.47f, 2.63f, 2.8f}},
+    [W_RECURSAO]     = {{11, 11.7f, 12.3f, 13, 13.7f, 14.4f, 15.3f, 16.2f, 17.1f, 18}, {1.7f, 1.65f, 1.6f, 1.55f, 1.5f, 1.45f, 1.4f, 1.33f, 1.27f, 1.2f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {300, 307, 313, 320, 327, 333, 340, 347, 353, 360}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
 };
 
 static const WeaponInfo weapon_infos[W_COUNT] = {
@@ -369,19 +370,19 @@ static void recompute_stats(void)
     float old_max = p->max_hp;
     const int *u = sv_meta.upgrades;
 
-    p->max_hp = SV_BASE_HP + 10.0f * u[UPG_VIDA] + 12.0f * passive_level(P_SAUDE);
+    p->max_hp = SV_BASE_HP + 10.0f * u[UPG_VIDA] + 6.0f * passive_level(P_SAUDE);
     p->dmg_mult = SV_BASE_DAMAGE + 0.05f * u[UPG_DANO];
-    p->speed_mult = 1.0f + 0.04f * u[UPG_VELOCIDADE] + 0.06f * passive_level(P_ERGONOMIA);
-    p->cooldown_mult = (1.0f - 0.04f * u[UPG_RECARGA]) * (1.0f - 0.06f * passive_level(P_CAFE));
+    p->speed_mult = 1.0f + 0.04f * u[UPG_VELOCIDADE] + 0.03f * passive_level(P_ERGONOMIA);
+    p->cooldown_mult = (1.0f - 0.04f * u[UPG_RECARGA]) * (1.0f - 0.03f * passive_level(P_CAFE));
     if (p->cooldown_mult < 0.4f) p->cooldown_mult = 0.4f;
-    p->area_mult = 1.0f + 0.05f * u[UPG_AREA] + 0.08f * passive_level(P_MANUAL);
-    p->magnet_range = 45.0f * (1.0f + 0.15f * u[UPG_IMA] + 0.2f * passive_level(P_NETWORK));
-    p->xp_mult = SV_BASE_XP + 0.05f * u[UPG_XP] + 0.10f * passive_level(P_COLINHA);
-    p->armor = (float)u[UPG_ARMADURA] + (float)passive_level(P_CRACHA);
-    p->duration_mult = 1.0f + 0.10f * passive_level(P_HORAEXTRA);
-    p->dmg_mult += 0.06f * passive_level(P_FOCO);
-    p->regen = 0.4f * passive_level(P_REGEN);
-    p->vision_mult = 1.0f + 0.15f * passive_level(P_LANTERNA);
+    p->area_mult = 1.0f + 0.05f * u[UPG_AREA] + 0.04f * passive_level(P_MANUAL);
+    p->magnet_range = 45.0f * (1.0f + 0.15f * u[UPG_IMA] + 0.1f * passive_level(P_NETWORK));
+    p->xp_mult = SV_BASE_XP + 0.05f * u[UPG_XP] + 0.05f * passive_level(P_COLINHA);
+    p->armor = SV_UPG_ARMADURA_STEP * (float)u[UPG_ARMADURA] + SV_CRACHA_STEP * (float)passive_level(P_CRACHA);   // Fração do golpe (veja sv_damage_reduction)
+    p->duration_mult = 1.0f + 0.05f * passive_level(P_HORAEXTRA);
+    p->dmg_mult += 0.03f * passive_level(P_FOCO);
+    p->regen = 0.2f * passive_level(P_REGEN);
+    p->vision_mult = 1.0f + 0.075f * passive_level(P_LANTERNA);
 
     // Habilidade do personagem escolhido
     {
@@ -1090,9 +1091,22 @@ static void credit_xp(Vector2 near, float value)
     }
 }
 
+// Cura contínua (regeneração, enfermeira do Colega de Plantão e abates): tira do balde, que enche pelo teto de
+// 2% da vida máxima por segundo. Devolve a vida que de fato voltou. Marmita do chão e cartas não passam por aqui.
+static float heal_continuous(SvPlayer *p, float amount)
+{
+    float missing = p->max_hp - p->hp;
+    float given;
+
+    if (missing <= 0.0f) return 0.0f;
+    given = sv_heal_bucket_take(&p->heal_bucket, amount < missing ? amount : missing);
+    p->hp += given;
+    return given;
+}
+
 static void kill_enemy(SvEnemy *e)
 {
-    int coin_chance = 4 + sv_run.act + 2 * passive_level(P_SORTE) + sv_run.player.coin_luck;
+    int coin_chance = 4 + sv_run.act + passive_level(P_SORTE) + sv_run.player.coin_luck;
 
     e->alive = false;
     sv_run.enemy_count--;
@@ -1103,7 +1117,7 @@ static void kill_enemy(SvEnemy *e)
     if (!e->fake && sv_run.player.kill_heal_every > 0 && ++sv_run.player.kills_since_heal >= sv_run.player.kill_heal_every)
     {
         sv_run.player.kills_since_heal = 0;
-        sv_run.player.hp = fminf(sv_run.player.max_hp, sv_run.player.hp + sv_run.player.kill_heal);
+        heal_continuous(&sv_run.player, sv_run.player.kill_heal);
     }
 
     sv_spawn_fx(FX_DEATH, e->pos, 0.35f, 1.0f);
@@ -1144,7 +1158,7 @@ static void kill_enemy(SvEnemy *e)
     {
         sv_add_gem(Vector2Add(e->pos, (Vector2){8, 4}), 1, 1.0f);
     }
-    else if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY && (int)(sv_rand() * 1000.0f) < sv_heal_drop_chance(sv_run.time, passive_level(P_SORTE)))
+    else if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY && (int)(sv_rand() * 1000.0f) < sv_heal_drop_chance(sv_curve_seconds(sv_run.act_number, sv_act_elapsed()), passive_level(P_SORTE)))
     {
         sv_add_gem(Vector2Add(e->pos, (Vector2){-8, 4}), 2, 25.0f);
     }
@@ -1221,9 +1235,7 @@ void sv_hurt_player(float amount, int effect, float effect_time)
         return;
     }
 
-    damage = amount - p->armor;
-    if (damage < amount * 0.4f) damage = amount * 0.4f;
-    if (damage < 1.0f) damage = 1.0f;
+    damage = sv_damage_after_armor(amount, p->armor);   // Armadura em %, com teto de 50% de redução
 
     p->hp -= damage;
     sv_medicao_dano(damage);
@@ -1502,6 +1514,7 @@ static void vera_release(SvWeapon *w)
     SvPlayer *p = &sv_run.player;
     int level = w->level;
     int pulses = (int)WS(W_VERA, WSTAT_COUNT, level);
+    float immunity, pace_max;
 
     for (int i = 0; i < pulses; i++)
     {
@@ -1517,8 +1530,12 @@ static void vera_release(SvWeapon *w)
         z->life = z->max_life = z->delay + 0.3f;
     }
 
-    w->cooldown = WS(W_VERA, WSTAT_COOLDOWN, level) * p->cooldown_mult;
-    if (p->invulnerable < WS(W_VERA, WSTAT_EXTRA, level)) p->invulnerable = WS(W_VERA, WSTAT_EXTRA, level);
+    // A imunidade nunca passa da recarga: sobra sempre uma janela vulnerável, e a recarga tem um piso
+    // O ritmo de recarga (Julio e Baudel andando) encurta a recarga real: o piso e a janela valem em tempo real
+    pace_max = 1.0f + p->move_recharge;
+    w->cooldown = fmaxf(WS(W_VERA, WSTAT_COOLDOWN, level) * p->cooldown_mult, sv_vera_cooldown(0.0f) * pace_max);
+    immunity = sv_vera_immunity(WS(W_VERA, WSTAT_EXTRA, level), w->cooldown / pace_max);
+    if (p->invulnerable < immunity) p->invulnerable = immunity;
     p->negate_flash = 0.9f;
     sv_spawn_fx(FX_FLASH, p->pos, 0.3f, 1.2f);
     sv_sfx(SND_novaconversa);
@@ -1935,6 +1952,40 @@ static float recharge_pace(void);
 // Funções dos colegas, na ordem em que entram: Segurança, Suporte de TI, Enfermeira do RH e Entregador
 enum { COLEGA_SEGURANCA, COLEGA_SUPORTE, COLEGA_ENFERMEIRA, COLEGA_ENTREGADOR };
 #define COLEGA_CURA_A_CADA 6.0f
+
+// Valores efetivos da build, para a ficha e o HUD lerem (veja sv_game.h)
+float sv_player_armor(const SvPlayer *p)
+{
+    return p->armor;
+}
+
+float sv_player_damage_reduction(const SvPlayer *p)
+{
+    return sv_damage_reduction(p->armor);
+}
+
+float sv_player_heal_cap(const SvPlayer *p)
+{
+    return sv_heal_cap_per_second(p->max_hp);
+}
+
+float sv_player_heal_per_second(const SvPlayer *p)
+{
+    float per_second = p->regen;
+
+    // A enfermeira só chega com o terceiro colega e cura de COLEGA_CURA_A_CADA em COLEGA_CURA_A_CADA segundos
+    for (int i = 0; i < p->weapon_count; i++)
+    {
+        if (p->weapons[i].id == W_COLEGA && (int)WS(W_COLEGA, WSTAT_COUNT, p->weapons[i].level) + p->extra_colleagues > COLEGA_ENFERMEIRA)
+            per_second += WS(W_COLEGA, WSTAT_EXTRA, p->weapons[i].level) / COLEGA_CURA_A_CADA;
+    }
+    return fminf(per_second, sv_heal_cap_per_second(p->max_hp));
+}
+
+int sv_run_bonus_points(void)
+{
+    return sv_run.bonus_points;
+}
 #define COLEGA_RESPOSTA 10.0f     // quão depressa a velocidade chega na desejada: maior é mais brusco
 #define COLEGA_APROXIMA 5.0f      // quanto da distância até o posto vira velocidade
 #define COLEGA_PASSADA 9.0f       // pixels andados a cada quadro da caminhada
@@ -2073,9 +2124,10 @@ static void update_colegas(SvWeapon *w, float dt)
         {
             // A cada 6 s, se você estiver ferido, ela cura um pouco
             if (sv_run.colega_heal > 0.0f) sv_run.colega_heal -= dt;
-            else if (p->hp < p->max_hp)
+            else if (p->hp < p->max_hp && p->heal_bucket >= fminf(WS(W_COLEGA, WSTAT_EXTRA, level), p->max_hp - p->hp) &&
+                     heal_continuous(p, WS(W_COLEGA, WSTAT_EXTRA, level)) > 0.0f)
             {
-                p->hp = fminf(p->max_hp, p->hp + WS(W_COLEGA, WSTAT_EXTRA, level));
+                // Só cura com o balde tendo a cura inteira (ou o que falta de vida); senão espera sem gastar os 6 s
                 sv_run.colega_heal = COLEGA_CURA_A_CADA;
                 sv_run.colega_heal_flash = 0.7f;
                 sv_sfx(SND_marmita);
@@ -3176,7 +3228,7 @@ static void update_enemies(float dt)
             if (passive_level(P_ESPINHOS) > 0 && e->wcd[W_GRAMPEADOR] <= 0.0f)
             {
                 e->wcd[W_GRAMPEADOR] = 0.5f;
-                damage_enemy(e, 8.0f * (float)passive_level(P_ESPINHOS), p->pos, 80.0f);
+                damage_enemy(e, 4.0f * (float)passive_level(P_ESPINHOS), p->pos, 80.0f);
             }
         }
 
@@ -3445,7 +3497,9 @@ static void build_choices(void)
         sv_run.choices[sv_run.choice_count++] = pool[pick];
         pool[pick] = pool[--count];
     }
-    if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){4, 0};
+    // Nível máximo (nada mais para subir): Marmita só com a vida abaixo de 50%, Banco de Horas e pontos de ranking.
+    // Nenhuma dessas cartas deixa o jogador mais difícil de matar; sem a Marmita podem sobrar só duas cartas.
+    if (sv_run.choice_count < 3 && sv_marmita_card_available(p->hp, p->max_hp)) sv_run.choices[sv_run.choice_count++] = (SvChoice){4, 0};
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){5, 0};
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){6, 0};
 }
@@ -3462,19 +3516,19 @@ typedef struct
 } PassiveDef;
 
 static const PassiveDef passive_defs[P_COUNT] = {
-    [P_CAFE] = {"Recarga", 6.0f, 3},
-    [P_MANUAL] = {"Área dos poderes", 8.0f, 0},
-    [P_COLINHA] = {"XP ganho", 10.0f, 0},
-    [P_ERGONOMIA] = {"Velocidade", 6.0f, 0},
-    [P_CRACHA] = {"Dano a menos por golpe", 1.0f, 1},
-    [P_SAUDE] = {"Vida máxima", 12.0f, 1},
-    [P_NETWORK] = {"Alcance de coleta", 20.0f, 0},
-    [P_HORAEXTRA] = {"Duração dos poderes", 10.0f, 0},
-    [P_REGEN] = {"Vida por segundo", 0.4f, 2},
-    [P_SORTE] = {"Chance de Banco de Horas", 2.0f, 0},
-    [P_ESPINHOS] = {"Dano a quem encosta", 8.0f, 1},
-    [P_FOCO] = {"Dano", 6.0f, 0},
-    [P_LANTERNA] = {"Campo de visão", 15.0f, 0},
+    [P_CAFE] = {"Recarga", 3.0f, 3},
+    [P_MANUAL] = {"Área dos poderes", 4.0f, 0},
+    [P_COLINHA] = {"XP ganho", 5.0f, 0},
+    [P_ERGONOMIA] = {"Velocidade", 3.0f, 0},
+    [P_CRACHA] = {"Dano recebido a menos", 2.0f, 3},
+    [P_SAUDE] = {"Vida máxima", 6.0f, 1},
+    [P_NETWORK] = {"Alcance de coleta", 10.0f, 0},
+    [P_HORAEXTRA] = {"Duração dos poderes", 5.0f, 0},
+    [P_REGEN] = {"Vida por segundo", 0.2f, 2},
+    [P_SORTE] = {"Chance de Banco de Horas", 1.0f, 0},
+    [P_ESPINHOS] = {"Dano a quem encosta", 4.0f, 1},
+    [P_FOCO] = {"Dano", 3.0f, 0},
+    [P_LANTERNA] = {"Campo de visão", 7.5f, 0},
 };
 
 // Escreve um número com vírgula, sem zeros sobrando
@@ -3517,9 +3571,12 @@ static float weapon_effective(int weapon, int stat, int level)
     switch (stat)
     {
     case WSTAT_DAMAGE: return value * p->dmg_mult;
-    case WSTAT_COOLDOWN: return value * p->cooldown_mult;
+    case WSTAT_COOLDOWN: return weapon == W_VERA ? fmaxf(value * p->cooldown_mult, sv_vera_cooldown(0.0f) * (1.0f + p->move_recharge)) : value * p->cooldown_mult;
     case WSTAT_AREA: return info->area_scaled ? value * p->area_mult : value;
-    case WSTAT_EXTRA: return info->extra_scaled ? value * p->area_mult : value;
+    case WSTAT_EXTRA:
+        // A imunidade da Vera nunca passa da recarga dela (menos a janela vulnerável)
+        if (weapon == W_VERA) return sv_vera_immunity(value, fmaxf(sv_weapon_stat(weapon, WSTAT_COOLDOWN, level) * p->cooldown_mult / (1.0f + p->move_recharge), sv_vera_cooldown(0.0f)));
+        return info->extra_scaled ? value * p->area_mult : value;
     default: return value;
     }
 }
@@ -3602,7 +3659,7 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
     if (c->kind == 4)
     {
         SvPlayer *p = &sv_run.player;
-        float after = fminf(p->max_hp, p->hp + p->max_hp * 0.4f);
+        float after = fminf(p->max_hp, p->hp + sv_marmita_card_heal(p->max_hp));
 
         format_number(a, sizeof(a), ceilf(p->hp));
         format_number(b, sizeof(b), ceilf(after));
@@ -3611,16 +3668,14 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
     else if (c->kind == 5)
     {
         format_number(a, sizeof(a), (float)sv_run.coins);
-        format_number(b, sizeof(b), (float)(sv_run.coins + 15));
+        format_number(b, sizeof(b), (float)(sv_run.coins + SV_BANCO_CARD_COINS));
         snprintf(lines[count++], 96, "Banco de Horas: %s -> %s", a, b);
     }
     else
     {
-        SvPlayer *p = &sv_run.player;
-
-        format_number(a, sizeof(a), floorf(p->xp));
-        format_number(b, sizeof(b), floorf(p->xp + p->xp_needed * 0.5f));
-        snprintf(lines[count++], 96, "XP: %s -> %s", a, b);
+        format_number(a, sizeof(a), (float)sv_run.bonus_points);
+        format_number(b, sizeof(b), (float)(sv_run.bonus_points + sv_bonus_card_points(sv_act_cycle(sv_run.act_number))));
+        snprintf(lines[count++], 96, "Pontos: %s -> %s", a, b);
     }
     return count;
 }
@@ -3632,7 +3687,7 @@ const char *sv_choice_title(const SvChoice *c)
     case 0: case 1: return weapon_names[c->id];
     case 2: case 3: return passive_names[c->id];
     case 4: return "Marmita";
-    case 6: return "Chip de XP";
+    case 6: return "Pontos";
     default: return "Banco de Horas";
     }
 }
@@ -3643,8 +3698,8 @@ const char *sv_choice_text(const SvChoice *c)
     {
     case 0: case 1: return weapon_descriptions[c->id];
     case 2: case 3: return passive_descriptions[c->id];
-    case 4: return "Recupera 40% da vida.";
-    case 6: return "Ganha metade do XP do próximo nível.";
+    case 4: return "Recupera 20% da vida. Só aparece com menos da metade.";
+    case 6: return "Soma pontos direto no ranking, mais a cada ciclo da Hora Extra.";
     default: return "Ganha 15 de Banco de Horas.";
     }
 }
@@ -3656,7 +3711,7 @@ SvSpriteId sv_choice_icon(const SvChoice *c)
     case 0: case 1: return weapon_icons[c->id];
     case 2: case 3: return passive_icons[c->id];
     case 4: return SPR_it_marmita;
-    case 6: return SPR_it_xp;
+    case 6: return SPR_it_bau;
     default: return SPR_it_moeda;
     }
 }
@@ -3742,16 +3797,16 @@ void sv_game_choose(int index)
         }
         break;
     case 4:
-        p->hp += p->max_hp * 0.4f;
+        p->hp += sv_marmita_card_heal(p->max_hp);
         if (p->hp > p->max_hp) p->hp = p->max_hp;
         sv_sfx(SND_marmita);
         break;
     case 6:
-        p->xp += (float)p->xp_needed * 0.5f;
-        sv_sfx(SND_coletaXp);
+        sv_run.bonus_points += sv_bonus_card_points(sv_act_cycle(sv_run.act_number));
+        sv_sfx(SND_coletaMoeda);
         break;
     default:
-        sv_run.coins += 15;
+        sv_run.coins += SV_BANCO_CARD_COINS;
         sv_sfx(SND_coletaMoeda);
         break;
     }
@@ -3815,6 +3870,7 @@ static void setup_player(Vector2 pos, int character)
     p->max_hp = 0.0f;
     recompute_stats();
     p->hp = p->max_hp;
+    p->heal_bucket = sv_heal_cap_per_second(p->max_hp) * SV_HEAL_BUCKET_SECONDS;   // Começa cheio: a primeira cura não espera
     p->revive_ready = sv_meta.upgrades[UPG_RECOMECO] > 0 || sv_character(p->character)->free_revive;
 }
 
@@ -3911,7 +3967,8 @@ static void update_player(float dt, Vector2 move)
     if (p->negate_flash > 0.0f) p->negate_flash -= dt;
     if (p->pure_flash > 0.0f) p->pure_flash -= dt;
     if (p->pure_timer > 0.0f) p->pure_timer -= dt;
-    if (p->regen > 0.0f && p->hp < p->max_hp) p->hp = fminf(p->max_hp, p->hp + p->regen * dt);
+    p->heal_bucket = sv_heal_bucket_refill(p->heal_bucket, p->max_hp, dt);
+    if (p->regen > 0.0f && p->hp < p->max_hp) heal_continuous(p, p->regen * dt);
     if (p->hurt_flash > 0.0f) p->hurt_flash -= dt;
 
     p->moving = length > 0.05f && p->root <= 0.0f;

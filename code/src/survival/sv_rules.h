@@ -101,7 +101,7 @@ typedef struct
     const char *unlock_text;   // Como liberar
     int start_weapon;          // Índice do poder inicial (mesma ordem de SvWeaponId)
     float hp_bonus;            // Soma na vida máxima
-    float armor_bonus;         // Soma na armadura
+    float armor_bonus;         // Soma na armadura, em fração do golpe (0,08 = 8% menos dano)
     float speed_mult;          // Multiplicadores (1,0 = sem mudança)
     float cooldown_mult;
     float duration_mult;
@@ -149,8 +149,53 @@ const char *sv_weapon_unlock_text(int weapon);
 // Peso do poder novo no sorteio das cartas: quanto mais alto o tier, menor (veja sv_rules.c).
 int sv_weapon_weight(int weapon);
 
-// Chance, em partes por mil, de um inimigo forte soltar uma marmita no instante t. luck é o nível de Sorte.
+// Chance, em partes por mil, de um inimigo forte soltar uma marmita. seconds é o tempo da curva de dificuldade do ato
+// (sv_curve_seconds), não o tempo total da partida. luck é o nível de Sorte.
 int sv_heal_drop_chance(float seconds, int luck);
+
+// -----------------------------------------------------------------------------
+// Build (passo 4 do plano de rebalanceamento): armadura em percentual e tetos de sobrevivência
+// -----------------------------------------------------------------------------
+
+#define SV_DAMAGE_REDUCTION_CAP 0.50f   // Redução de dano somada (Banco de Horas, Crachá e personagem): no máximo 50%
+#define SV_UPG_ARMADURA_STEP 0.03f      // Cada nível de armadura do Banco de Horas reduz 3% do golpe (5 níveis = 15%)
+#define SV_CRACHA_STEP 0.02f            // Cada nível do Crachá reduz 2% do golpe (10 níveis = 20%)
+#define SV_HEAL_CAP_PERCENT 0.02f       // Cura contínua somada: no máximo 2% da vida máxima por segundo
+#define SV_HEAL_BUCKET_SECONDS 4.0f     // A cura que sobra pode se acumular por até este tempo (a enfermeira cura de uma vez)
+
+// Redução de dano de fato (0 a SV_DAMAGE_REDUCTION_CAP) para a armadura somada, em fração (0,15 = 15%).
+float sv_damage_reduction(float armor);
+
+// Dano que sobra de um golpe depois da redução, nunca menos que 1.
+float sv_damage_after_armor(float amount, float armor);
+
+// Teto de cura por segundo de uma vida máxima, somando regeneração, Colega de Plantão e abates.
+float sv_heal_cap_per_second(float max_hp);
+
+// Cura contínua: o balde de cura enche pelo teto por segundo (limitado ao seu tamanho) e cada cura tira dele.
+// refill devolve o balde depois de dt segundos; take tira até amount do balde e devolve o quanto de fato pode curar.
+float sv_heal_bucket_refill(float bucket, float max_hp, float dt);
+float sv_heal_bucket_take(float *bucket, float amount);
+
+// Vera Fischer: recarga mínima e janela vulnerável mínima. A imunidade nunca passa da recarga menos a janela.
+#define SV_VERA_MIN_COOLDOWN 1.6f
+#define SV_VERA_MIN_VULNERABLE 0.8f
+
+// Recarga da Vera já com o piso, e a imunidade que ela realmente dá para essa recarga.
+float sv_vera_cooldown(float cooldown);
+float sv_vera_immunity(float immunity, float cooldown);
+
+// Cartas do nível máximo (quando não há mais nada para subir).
+#define SV_MARMITA_CARD_BELOW 0.50f     // A Marmita só aparece com a vida abaixo de 50%
+#define SV_MARMITA_CARD_HEAL 0.20f      // e cura 20% da vida máxima (era 40%)
+#define SV_BANCO_CARD_COINS 15          // Moedas da carta de Banco de Horas
+
+bool sv_marmita_card_available(float hp, float max_hp);
+float sv_marmita_card_heal(float max_hp);
+
+// Pontos da carta de pontos de ranking, maior a cada ciclo da Hora Extra (ciclo 1 = primeira volta).
+// Valor provisório: o passo 7 (ranking) decide como soma na pontuação.
+int sv_bonus_card_points(int cycle);
 
 // O personagem que começa com o poder, ou -1 se o poder não é de ninguém.
 int sv_weapon_owner(int weapon);
