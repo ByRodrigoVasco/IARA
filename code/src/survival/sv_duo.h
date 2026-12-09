@@ -87,4 +87,7 @@ float sv_duo_down_left(int index);
 /** @brief O jogador index caiu e o tempo dele acabou: está fora da partida. */
 bool sv_duo_out(int index);
 
+/** @brief Levanta o jogador index na hora (mesmo fora), com a vida e a invencibilidade de quem é levantado; helper é quem ajudou. */
+void sv_duo_raise(int index, int helper);
+
 #endif // SV_DUO_H

@@ -202,19 +202,31 @@ static void update_revive(float dt)
             }
         }
 
-        if (fallen->revive >= SV_DUO_REVIVE_TIME)
-        {
-            fallen->down = false;
-            fallen->revive = 0.0f;
-            fallen->hp = fallen->max_hp * SV_DUO_REVIVE_HP;
-            fallen->invulnerable = SV_DUO_REVIVE_INVULNERABLE;
-            fallen->stats.revived++;
-            partner->stats.revives_given++;
-            sv_spawn_fx(FX_WAVE, fallen->pos, 0.5f, 2.0f);
-            sv_banner(revive_banner[i], 2.0f);
-            sv_sfx(SND_evolucao);
-        }
+        if (fallen->revive >= SV_DUO_REVIVE_TIME) sv_duo_raise(i, 1 - i);
     }
+}
+
+// Levantar ao lado (update_revive) e a carta Socorro (sv_game_choose) terminam do mesmo jeito
+void sv_duo_raise(int index, int helper)
+{
+    SvPlayer *fallen, *partner;
+
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS || helper < 0 || helper >= SV_DUO_PLAYERS) return;
+    fallen = sv_duo_player(index);
+    partner = sv_duo_player(helper);
+    if (!fallen->down) return;
+
+    fallen->down = false;
+    fallen->out = false;
+    fallen->revive = 0.0f;
+    fallen->down_time = 0.0f;
+    fallen->hp = fallen->max_hp * SV_DUO_REVIVE_HP;
+    fallen->invulnerable = SV_DUO_REVIVE_INVULNERABLE;
+    fallen->stats.revived++;
+    if (partner != fallen) partner->stats.revives_given++;
+    sv_spawn_fx(FX_WAVE, fallen->pos, 0.5f, 2.0f);
+    sv_banner(revive_banner[index], 2.0f);
+    sv_sfx(SND_evolucao);
 }
 
 // -----------------------------------------------------------------------------

@@ -2447,6 +2447,15 @@ static void build_choices(void)
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){4, 0};
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){5, 0};
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){6, 0};
+
+    // Dupla: com o parceiro caído (esperando ou já fora), a carta Socorro entra na primeira posição.
+    // Só aparece nesse caso; as outras duas continuam sorteadas
+    if (sv_run.duo && sv_duo_player(1 - sv_run.chooser)->down)
+    {
+        for (int i = 2; i > 0; i--) sv_run.choices[i] = sv_run.choices[i - 1];
+        sv_run.choices[0] = (SvChoice){7, 1 - sv_run.chooser};
+        if (sv_run.choice_count < 3) sv_run.choice_count++;
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -2607,6 +2616,15 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
         format_number(b, sizeof(b), ceilf(after));
         snprintf(lines[count++], 96, "Vida: %s -> %s", a, b);
     }
+    else if (c->kind == 7)
+    {
+        SvPlayer *partner = sv_duo_player(c->id);
+
+        format_number(b, sizeof(b), ceilf(partner->max_hp * SV_DUO_REVIVE_HP));
+        snprintf(lines[count++], 96, "Vida do J%d: 0 -> %s", c->id + 1, b);
+        format_number(b, sizeof(b), SV_DUO_REVIVE_INVULNERABLE);
+        snprintf(lines[count++], 96, "Invencível: %s s", b);
+    }
     else if (c->kind == 5)
     {
         format_number(a, sizeof(a), (float)sv_run.coins);
@@ -2632,6 +2650,7 @@ const char *sv_choice_title(const SvChoice *c)
     case 2: case 3: return passive_names[c->id];
     case 4: return "Marmita";
     case 6: return "Chip de XP";
+    case 7: return c->id == 0 ? "Socorro ao J1" : "Socorro ao J2";
     default: return "Banco de Horas";
     }
 }
@@ -2644,6 +2663,7 @@ const char *sv_choice_text(const SvChoice *c)
     case 2: case 3: return passive_descriptions[c->id];
     case 4: return "Recupera 40% da vida.";
     case 6: return "Ganha metade do XP do próximo nível.";
+    case 7: return "Levanta o parceiro na hora, ao seu lado, mesmo que ele já esteja fora.";
     default: return "Ganha 15 de Banco de Horas.";
     }
 }
@@ -2656,6 +2676,7 @@ SvSpriteId sv_choice_icon(const SvChoice *c)
     case 2: case 3: return passive_icons[c->id];
     case 4: return SPR_it_marmita;
     case 6: return SPR_it_xp;
+    case 7: return SPR_ps_saude;
     default: return SPR_it_moeda;
     }
 }
@@ -2749,6 +2770,17 @@ void sv_game_choose(int index)
         p->xp += (float)p->xp_needed * 0.5f;
         sv_sfx(SND_coletaXp);
         break;
+    case 7:
+    {
+        // O parceiro volta ao lado de quem escolheu: se voltasse onde caiu, longe, a dupla seria
+        // puxada de uma vez para o meio (veja keep_together em sv_duo.c)
+        SvPlayer *partner = sv_duo_player(c.id);
+
+        partner->pos = Vector2Add(p->pos, (Vector2){24.0f, 0.0f});
+        sv_map_collide(&partner->pos, 7.0f, 10.0f);
+        sv_duo_raise(c.id, sv_run.chooser);
+        break;
+    }
     default:
         sv_run.coins += 15;
         sv_sfx(SND_coletaMoeda);

@@ -1524,12 +1524,15 @@ void sv_render_levelup(int selected)
         sv_levelup_layout(c, &layout);
 
         DrawRectangleRec(card, is_selected ? (Color){60, 14, 24, 245} : (Color){24, 12, 28, 235});
-        DrawRectangleLinesEx(card, is_selected ? 5.0f * ui : 2.0f * ui, is_selected ? (Color){240, 50, 60, 255} : (Color){110, 70, 90, 255});
+        // A carta Socorro tem a borda na cor de quem ela levanta, para não passar despercebida
+        DrawRectangleLinesEx(card, is_selected ? 5.0f * ui : (c->kind == 7 ? 4.0f : 2.0f) * ui,
+                             is_selected ? (Color){240, 50, 60, 255} : c->kind == 7 ? duo_colors[c->id] : (Color){110, 70, 90, 255});
 
         sv_draw(sv_choice_icon(c), anim_frame(GetTime(), 4.0f) % 4, (Vector2){center, card.y + SV_CARD_ICON_Y * ui}, 4.0f * ui, 0.0f, false, WHITE);
         sv_text_centered(sv_choice_title(c), center, card.y + SV_CARD_TITLE_Y * ui, layout.title_size * ui, WHITE);
 
-        if (c->kind == 0 || c->kind == 2) snprintf(text, sizeof(text), "NOVO");
+        if (c->kind == 7) snprintf(text, sizeof(text), "PARCEIRO CAÍDO");
+        else if (c->kind == 0 || c->kind == 2) snprintf(text, sizeof(text), "NOVO");
         else if (level > 0) snprintf(text, sizeof(text), "NÍVEL %d", level);
         else snprintf(text, sizeof(text), "BÔNUS");
         sv_text_centered(text, center, card.y + SV_CARD_TAG_Y * ui, SV_CARD_TAG_SIZE * ui, (Color){255, 214, 80, 255});

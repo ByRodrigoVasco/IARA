@@ -1419,6 +1419,73 @@ static void test_duo(void)
         check("SV-196", "com um jogador fora, a partida acaba quando o outro cai", sv_run.phase == SV_DEAD);
     }
 
+    // Carta Socorro: só aparece na dupla com o parceiro caído, e levanta ele ao lado de quem escolheu
+    start_duo(31);
+    clear_enemies();
+    {
+        bool never_without_fallen = true;
+
+        for (int round = 0; round < 12; round++)
+        {
+            sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+            step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+            if (sv_run.phase != SV_LEVELUP) continue;
+            for (int c = 0; c < sv_run.choice_count; c++)
+            {
+                if (sv_run.choices[c].kind == 7) never_without_fallen = false;
+            }
+            while (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+        }
+        check("SV-197", "sem ninguém caído, a carta Socorro nunca aparece", never_without_fallen);
+    }
+
+    start_duo(32);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_duo_player(1)->pos = Vector2Add(sv_duo_player(0)->pos, (Vector2){300.0f, 0.0f});
+    sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        bool offered = sv_run.phase == SV_LEVELUP && sv_run.chooser == 0 && sv_run.choice_count == 3 &&
+                       sv_run.choices[0].kind == 7 && sv_run.choices[0].id == 1 && sv_run.choices[1].kind != 7 && sv_run.choices[2].kind != 7;
+        SvPlayer *p2;
+
+        check("SV-198", "com o parceiro caído, a carta Socorro aparece em primeiro, ao lado de outras duas", offered);
+
+        sv_game_choose(0);
+        p2 = sv_duo_player(1);
+        check("SV-199", "a carta levanta o parceiro ao lado de quem escolheu, com metade da vida e 3 s invencível",
+              !p2->down && !p2->out && fabsf(p2->hp - p2->max_hp * SV_DUO_REVIVE_HP) < 0.01f && p2->invulnerable >= SV_DUO_REVIVE_INVULNERABLE - 0.01f &&
+              Vector2Distance(p2->pos, sv_duo_player(0)->pos) < 40.0f && p2->stats.revived == 1 && sv_duo_player(0)->stats.revives_given == 1 &&
+              sv_run.phase == SV_PLAYING);
+    }
+
+    // Vale também para quem já está fora
+    start_duo(33);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_duo_player(1)->pos = Vector2Add(sv_duo_player(0)->pos, (Vector2){300.0f, 0.0f});
+    for (int s = 0; s <= (int)SV_DUO_DOWN_TIME && !sv_duo_out(1); s++)
+    {
+        clear_enemies();
+        step_duo(60, (Vector2){0, 0}, (Vector2){0, 0});
+    }
+    {
+        bool was_out = sv_duo_out(1);
+        bool offered;
+
+        sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        offered = sv_run.phase == SV_LEVELUP && sv_run.choices[0].kind == 7;
+        sv_game_choose(0);
+        check("SV-200", "a carta Socorro também levanta quem já está fora",
+              was_out && offered && !sv_duo_player(1)->down && !sv_duo_out(1) && sv_run.phase == SV_PLAYING);
+    }
+
     // Os inimigos vão atrás de quem está de pé
     start_duo(18);
     clear_enemies();
