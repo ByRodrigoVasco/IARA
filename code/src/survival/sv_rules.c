@@ -27,6 +27,14 @@ int sv_act_at(float seconds)
     return 4;
 }
 
+float sv_act_start(int act)
+{
+    // O ato seguinte começa quando o chefe do anterior surge (veja sv_act_at)
+    if (act <= 0) return 0.0f;
+    if (act >= SV_ACT_COUNT) act = SV_ACT_COUNT - 1;
+    return boss_time[act - 1];
+}
+
 float sv_spawn_rate(float seconds)
 {
     float minutes = seconds / 60.0f;
@@ -227,4 +235,30 @@ bool sv_character_unlocked(int id, SvProgress progress)
     case CH_DANILO: return progress.kills >= 3000;
     default: return false;
     }
+}
+
+// -----------------------------------------------------------------------------
+// Bancada do modo debug
+// -----------------------------------------------------------------------------
+
+// Fraca: só o poder inicial no nível 1 (o começo de uma partida). Média: 3 poderes e 3 passivas no nível 3,
+// mais ou menos o que um jogador tem no meio da partida. Forte: 6 poderes e 6 passivas no nível 5, tudo no
+// máximo que o jogo de hoje permite (a build completa, que o plano chama de imortal).
+static const SvBancadaBuild bancada_builds[SV_BANCADA_BUILDS] = {
+    {"fraca", 1, 0, 1},
+    {"media", 3, 3, 3},
+    {"forte", 6, 6, 5},
+};
+
+const SvBancadaBuild *sv_bancada_build(int build)
+{
+    if (build < 0 || build >= SV_BANCADA_BUILDS) return &bancada_builds[0];
+    return &bancada_builds[build];
+}
+
+int sv_bancada_player_level(int build)
+{
+    const SvBancadaBuild *b = sv_bancada_build(build);
+
+    return (b->weapons + b->passives) * b->level;
 }

@@ -11,8 +11,11 @@
  *       tempo de cada quadro. Também libera todos os personagens.
  *   F2  (só com o debug ligado, durante a partida) abre o menu de cheats e para a partida: dar
  *       poderes e passivos, chamar chefes e inimigos, ficar invulnerável, pular o tempo e mais.
+ *       A página BANCADA começa a partida em qualquer ato (I a V) com uma build pronta (fraca, média
+ *       ou forte, definidas em sv_rules.c), para testar cada chefe sem jogar a partida inteira.
  *
- * Uma partida em que algum cheat foi usado não conta para o progresso do save.
+ * Uma partida em que algum cheat foi usado não conta para o progresso do save, nem para o ranking e as
+ * conquistas. A da bancada fica marcada no sv-medicao.csv (veja sv_medicao.h).
  */
 
 #define SV_CHEAT_PASSWORD "1324"
