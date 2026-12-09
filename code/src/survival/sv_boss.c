@@ -280,6 +280,7 @@ bool sv_damage_boss(float amount)
         b->active = false;
         sv_medicao_chefe_caiu(b->id);
         sv_run.bosses_defeated++;
+        sv_run.coins += sv_act_coin_reward(sv_run.act_number);   // Ato concluído: o Banco de Horas do ato (na dupla o total fica num só lugar, a partida)
         sv_sfx(SND_chefeMorre);
         spawn_defeat_rewards(b);
         sv_boss_clear_hazards();

@@ -255,11 +255,12 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
 ### Pendências anotadas nos passos
 
 - **Passo 1 → passo 4:** a chance de cair Marmita (`sv_heal_drop_chance`) ainda sobe pelo tempo total e chega ao teto aos 600 s, no começo do ato V. Passar a usar a curva do ato junto com a revisão da cura.
-- **Passo 1 → passo 6:** o bônus de tempo no Banco de Horas (`tempo / 10`) rende mais com partidas mais longas. Rever junto com as moedas por ato.
+- **Passo 1 → passo 6:** o bônus de tempo no Banco de Horas (`tempo / 10`) rende mais com partidas mais longas. Rever junto com as moedas por ato. **Feito no passo 6:** o tempo não rende mais moeda.
 - **Passo 4 → passo 5:** o golpe de chefe passa a tirar uma porcentagem da vida máxima (item 4 da revisão da Parte 7).
 - **Passo 4 (registro):** o teto de 2% de cura por segundo vale para as curas contínuas (regeneração, enfermeira do Colega, cura por abate da Nicollas). A Marmita do chão, a carta de Marmita e o Ctrl+Z ficam fora do teto, porque são curas pontuais. A redução de dano máxima possível hoje é 43%, então o teto de 50% é só uma rede de segurança.
 - **Passo 5 (registro):** para a janela não ficar aberta metade da luta, o Leque da Impressora passou de 4 para 9 s de recarga e as Garras do Diego de 6 para 10 s. O Diego abre a janela sempre que usa o Pelas Costas ou atravessa a porta sem o jogador dentro; se a medição mostrar a luta fácil demais, é o primeiro ponto a revisar. Na fúria, as duas portas do Diego são iguais, e a nova interface pode dar uma pista de qual é a verdadeira. O golpe em porcentagem da vida máxima também vale para o Renê e a IARA, porque o caminho do dano é comum.
-- **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados".
+- **Passo 6 (risco conhecido):** se o save novo for aberto no exe antigo (v1.1.0), ele regrava sem `versao` e sem `best_act`. Na volta ao exe novo, a migração reembolsa os upgrades novos pelo preço antigo (ganho máximo de cerca de 1.156 moedas por volta) e os personagens liberados só por ato podem voltar a ficar bloqueados. Exige trocar de executável de propósito; se virar problema, renomear as chaves dos upgrades no formato novo.
+- **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados". **Feito no passo 6:** `best_act`.
 
 ### Fluxo de cada passo
 
@@ -440,6 +441,43 @@ Medir em vez de chutar:
   - Cura somada de todas as fontes: **no máximo 2% da vida máxima por segundo**.
   - **Vera Fischer:** a imunidade nunca dura mais que a recarga dela.
 - **Os valores novos do Banco de Horas** saem da medição do passo 0.
+
+### Passo 6: registro da curva, do Banco de Horas, das moedas e do reembolso (09/12/2026)
+
+**Curva de XP.** `sv_xp_to_next(n) = 8 + 10 n + n²/4` (antes `4 + 5 n + n²/4`). A conta foi feita com as ondas atuais, sem janela (modelo do passo 6, a conferir com o registro do passo 0): taxa de nascimento por ato (`2 + 0,4 m + 0,04 m²`, com `m` o tempo da curva em minutos), mistura da tabela do ato, grupos de 1 a 4 Chamados, XP do chip = 2 x XP do inimigo (80% de chance nos de nível 1 e 2), 85% de abates, XP base 1,0, eventos (2 por ato, sorteados da máscara do ato), especiais (Afogado, Eco, Auditor só com o bônus de 50% sobre o que recolheu), fluxo a 25% durante 90 s de luta e o chip do chefe (40, 80, 120, 160, 200).
+
+| Ato | XP que entra | XP acumulado | Nível (curva nova) | Nível (curva antiga) |
+|---|---|---|---|---|
+| I | 690 | 690 | 10 | 13 |
+| II | 1.430 | 2.120 | 18 | 22 |
+| III | 4.843 | 6.962 | 30 | 36 |
+| IV | 7.301 | 14.263 | 41 | 47 |
+| V | 9.255 | 23.518 | 50 | 57 |
+
+O ato II fica 2 níveis abaixo do alvo porque a mistura do ato (Chamados e Notificações) rende pouco XP; a curva é lisa de propósito (o jogador sente cada nível igual). Os ritmos dos atos III a V dão de 17 a 27 s por nível. O XP acumulado por nível é `sv_xp_total_for_level` (10: 592, 20: 2.667, 30: 6.717, 40: 13.242, 50: 22.742). Quem tem a Colinha (até +50% no nível 10) ou o upgrade de XP chega antes; o Auditor não dá mais nível. Na dupla cada jogador recebe 0,8x o ritmo do solo (sem mudança). O nível 15 (Nova Conversa) chega no meio do ato II e continua sendo o desbloqueio mais fácil.
+
+**Banco de Horas.** O efeito de cada nível vem de uma tabela (`sv_upgrade_effect`), com ganhos que diminuem; o custo é `base x (1 + 0,9 n)^1,5` (antes `base x (1 + 0,55 n)^1,25`).
+
+| Upgrade | Antes: níveis / efeito máximo / custo total | Depois: níveis / efeitos por nível / efeito máximo / custo total |
+|---|---|---|
+| Vida | 8 / +80 / 1.258 | 6 / +14, +26, +36, +43, +48, +50 / +50 / 761 |
+| Dano | 10 / 0,92 para 1,42 (+54%) / 2.937 | 7 / +0,06, 0,11, 0,155, 0,195, 0,23, 0,26, 0,28 / +30% / 1.356 |
+| Velocidade | 6 / +24% / 904 | 5 / +5, 9, 12, 14, 16% / +16% / 504 |
+| Recarga | 8 / -32% / 2.203 | 6 / -5, 9, 12, 15, 18, 20% / -20% / 952 |
+| Área | 6 / +30% / 904 | 5 / +6, 11, 15, 18, 20% / +20% / 504 |
+| Ímã | 5 / +75% / 385 | 4 / +20, 35, 45, 50% / +50% / 230 |
+| XP | 8 / +40% / 1.887 | 5 / +6, 11, 15, 18, 20% / +20% / 630 |
+| Armadura | 5 / -5 (hoje 3% por nível, 15%) / 1.032 | 4 / 4, 7, 10, 12% do golpe / 12% / 461 |
+| Recomeço | 1 / 400 | 1 / 300 |
+| **Total** | **11.910** | **5.698** |
+
+O primeiro nível custa de 15 a 30 moedas (Recomeço, 300). A armadura do Banco (12%) soma com o Crachá (20%) e o personagem (até 8%) dentro do teto de 50%. Valores conservadores: a medição do passo 0 ajusta. O custo total caiu para menos da metade, mas a renda por partida também mudou (veja abaixo).
+
+**Moedas.** O tempo de partida e os "30 por chefe" saem. Quando o chefe do ato cai, a partida recebe (`sv_act_coin_reward`): ato I 20, II 30, III 45, IV 60, V 80 (235 no ciclo); na Hora Extra a tabela se repete vezes o multiplicador do ciclo (ato VI = 30, VII = 45...). Isso vai direto para `sv_run.coins` junto com as moedas do chão, uma única vez (na dupla o total fica em `sv_run.coins`; ainda não existe campo de moeda por jogador). A vitória sobre a IARA soma `SV_WIN_COINS` (300) no fim, e o multiplicador de moeda do personagem (Zito) vale sobre tudo.
+
+**Reembolso total.** O save ganha a chave `versao=2`. Sem a chave o arquivo é o antigo: ao carregar, `sv_meta_load` soma ao saldo o que cada upgrade custou nos preços antigos (`sv_upgrade_legacy_spent`), zera os upgrades e marca `sv_meta.refunded`; `survival.c` regrava o arquivo na hora (já com `versao=2`) e mostra o aviso uma vez ao entrar no modo. A nuvem guarda o mesmo texto do arquivo, então não muda nada nela (nem no `supabase.sql`): um save antigo que volte da nuvem é migrado uma única vez ao ser carregado, e o resultado vale exatamente o que aquele texto tinha (saldo mais o que gastou), sem somar com o local. A riqueza (moedas mais o custo dos upgrades) é conservada em qualquer ordem, então não há reembolso duplo. A cópia `.bak` também é migrada. O saldo é cortado em 2 bilhões. O melhor tempo antigo vira ato alcançado (450, 570 e 660 s viram os atos IV, V e VI) para ninguém perder personagem já liberado.
+
+**Desbloqueios.** `SvProgress` e o save ganham `best_act` (maior ato alcançado em uma partida, de 1 a 6). Nicollas (era 450 s): ato IV, ou seja, derrotar o Diego. Prof. Lucas (era 570 s): ato V, derrotar o Renê. Prof. Baudel (era 660 s, depois da IARA): ato VI, continuar na Hora Extra. A conta do ato é `act_number + 1`: o ato novo abre quando o chefe do anterior cai. Os desbloqueios dos poderes (nível 15, 900 abates, 4 chefes) não mudam.
 
 ## Parte 8. Rework do Renê e da IARA (proposta, em discussão)
 

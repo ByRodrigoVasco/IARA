@@ -370,15 +370,16 @@ static void recompute_stats(void)
     float old_max = p->max_hp;
     const int *u = sv_meta.upgrades;
 
-    p->max_hp = SV_BASE_HP + 10.0f * u[UPG_VIDA] + 6.0f * passive_level(P_SAUDE);
-    p->dmg_mult = SV_BASE_DAMAGE + 0.05f * u[UPG_DANO];
-    p->speed_mult = 1.0f + 0.04f * u[UPG_VELOCIDADE] + 0.03f * passive_level(P_ERGONOMIA);
-    p->cooldown_mult = (1.0f - 0.04f * u[UPG_RECARGA]) * (1.0f - 0.03f * passive_level(P_CAFE));
+    // Banco de Horas: o efeito de cada nível vem da tabela de sv_rules.c (ganhos que diminuem a cada nível)
+    p->max_hp = SV_BASE_HP + sv_upgrade_effect(UPG_VIDA, u[UPG_VIDA]) + 6.0f * passive_level(P_SAUDE);
+    p->dmg_mult = SV_BASE_DAMAGE + sv_upgrade_effect(UPG_DANO, u[UPG_DANO]);
+    p->speed_mult = 1.0f + sv_upgrade_effect(UPG_VELOCIDADE, u[UPG_VELOCIDADE]) + 0.03f * passive_level(P_ERGONOMIA);
+    p->cooldown_mult = (1.0f - sv_upgrade_effect(UPG_RECARGA, u[UPG_RECARGA])) * (1.0f - 0.03f * passive_level(P_CAFE));
     if (p->cooldown_mult < 0.4f) p->cooldown_mult = 0.4f;
-    p->area_mult = 1.0f + 0.05f * u[UPG_AREA] + 0.04f * passive_level(P_MANUAL);
-    p->magnet_range = 45.0f * (1.0f + 0.15f * u[UPG_IMA] + 0.1f * passive_level(P_NETWORK));
-    p->xp_mult = SV_BASE_XP + 0.05f * u[UPG_XP] + 0.05f * passive_level(P_COLINHA);
-    p->armor = SV_UPG_ARMADURA_STEP * (float)u[UPG_ARMADURA] + SV_CRACHA_STEP * (float)passive_level(P_CRACHA);   // Fração do golpe (veja sv_damage_reduction)
+    p->area_mult = 1.0f + sv_upgrade_effect(UPG_AREA, u[UPG_AREA]) + 0.04f * passive_level(P_MANUAL);
+    p->magnet_range = 45.0f * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + 0.1f * passive_level(P_NETWORK));
+    p->xp_mult = SV_BASE_XP + sv_upgrade_effect(UPG_XP, u[UPG_XP]) + 0.05f * passive_level(P_COLINHA);   // Colinha: +5% por nível, +50% no nível 10
+    p->armor = sv_upgrade_effect(UPG_ARMADURA, u[UPG_ARMADURA]) + SV_CRACHA_STEP * (float)passive_level(P_CRACHA);   // Fração do golpe (veja sv_damage_reduction)
     p->duration_mult = 1.0f + 0.05f * passive_level(P_HORAEXTRA);
     p->dmg_mult += 0.03f * passive_level(P_FOCO);
     p->regen = 0.2f * passive_level(P_REGEN);
@@ -3432,9 +3433,16 @@ static int run_level(void)
     return sv_run.player.level;
 }
 
+// O maior ato que a partida alcançou (1 = ato I). O ato novo começa quando o chefe do anterior cai; o ato VI (Hora Extra)
+// só abre quando o jogador escolhe continuar depois da IARA.
+static int run_act_reached(void)
+{
+    return sv_run.act_number + 1;
+}
+
 SvProgress sv_progress_saved(void)
 {
-    return (SvProgress){sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses};
+    return (SvProgress){sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses, sv_meta.best_act};
 }
 
 SvProgress sv_progress_now(void)
@@ -3450,6 +3458,7 @@ SvProgress sv_progress_now(void)
         progress.best_level = max_int(progress.best_level, run_level());
         progress.run_kills = max_int(progress.run_kills, sv_run.kills);
         progress.run_bosses = max_int(progress.run_bosses, sv_run.bosses_defeated);
+        progress.best_act = max_int(progress.best_act, run_act_reached());
     }
     return progress;
 }
@@ -4175,7 +4184,8 @@ int sv_game_finish(void)
     sv_duo_use(0);
     if (sv_run.cheated) return 0;   // Partida com trapaça não conta para o progresso do save
 
-    earned = sv_run.coins + (int)(sv_run.time / 10.0f) + sv_run.bosses_defeated * 30 + (sv_run_won() ? 300 : 0);
+    // Moedas do chão e dos atos concluídos (já somadas em sv_run.coins quando cada chefe caiu) e a vitória; o tempo não rende mais moeda
+    earned = sv_run.coins + (sv_run_won() ? SV_WIN_COINS : 0);
     if (sv_run.player.coin_mult > 0.0f) earned = (int)((float)earned * sv_run.player.coin_mult + 0.5f);
     sv_meta.coins += earned;
     sv_meta.runs++;
@@ -4185,6 +4195,7 @@ int sv_game_finish(void)
     sv_meta.best_level = max_int(sv_meta.best_level, run_level());
     sv_meta.run_kills = max_int(sv_meta.run_kills, sv_run.kills);
     sv_meta.run_bosses = max_int(sv_meta.run_bosses, sv_run.bosses_defeated);
+    sv_meta.best_act = max_int(sv_meta.best_act, run_act_reached());
     sv_meta_save(sv_meta_path());
 
     return earned;

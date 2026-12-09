@@ -22,6 +22,38 @@ static const char *upgrade_keys[UPG_COUNT] = {"vida", "dano", "velocidade", "rec
 void sv_meta_reset(void)
 {
     memset(&sv_meta, 0, sizeof(sv_meta));
+    sv_meta.version = SV_META_VERSION;   // Um save novo já nasce no formato atual: nada a reembolsar
+}
+
+#define META_COINS_LIMIT 2000000000   // Teto do saldo, para o reembolso nunca estourar o int
+
+// Maior ato que o tempo de um save antigo já provava (os personagens que pediam 7:30, 9:30 e 11:00 não podem sumir)
+static int act_from_legacy_seconds(int seconds)
+{
+    if (seconds >= 660) return 6;
+    if (seconds >= 570) return 5;
+    if (seconds >= 450) return 4;
+    return 0;
+}
+
+// Save antigo: devolve tudo o que foi gasto em upgrades e zera os níveis. Acontece uma vez só, porque o arquivo regravado já é da versão nova.
+static void migrate_legacy(void)
+{
+    long long spent = 0;
+    long long balance;
+
+    for (int i = 0; i < UPG_COUNT; i++)
+    {
+        spent += sv_upgrade_legacy_spent((SvUpgradeId)i, sv_meta.upgrades[i]);
+        sv_meta.upgrades[i] = 0;
+    }
+    balance = (long long)sv_meta.coins + spent;
+    // O teto só corta o que o reembolso somaria; um saldo que já passava dele fica como estava
+    if (balance > META_COINS_LIMIT) balance = sv_meta.coins > META_COINS_LIMIT ? sv_meta.coins : META_COINS_LIMIT;
+    sv_meta.refunded = (int)(balance - sv_meta.coins);
+    sv_meta.coins = (int)balance;
+    if (act_from_legacy_seconds(sv_meta.best_seconds) > sv_meta.best_act) sv_meta.best_act = act_from_legacy_seconds(sv_meta.best_seconds);
+    sv_meta.version = SV_META_VERSION;
 }
 
 bool sv_meta_load(const char *path)
@@ -40,6 +72,7 @@ bool sv_meta_load(const char *path)
     }
     if (!file) return false;
 
+    sv_meta.version = 1;   // Arquivo existente sem "versao" é o formato antigo
     while (fgets(line, sizeof(line), file))
     {
         char *equals = strchr(line, '=');
@@ -58,18 +91,33 @@ bool sv_meta_load(const char *path)
         else if (!strcmp(line, "best_level")) sv_meta.best_level = value;
         else if (!strcmp(line, "run_kills")) sv_meta.run_kills = value;
         else if (!strcmp(line, "run_bosses")) sv_meta.run_bosses = value;
+        else if (!strcmp(line, "versao")) sv_meta.version = value;
+        else if (!strcmp(line, "best_act")) sv_meta.best_act = value > 99 ? 99 : value;
         else if (!strcmp(line, "character")) sv_meta.character = value < CH_COUNT ? value : 0;
         else if (!strcmp(line, "character2")) sv_meta.character2 = value < CH_COUNT ? value : 0;
         else
         {
             for (int i = 0; i < UPG_COUNT; i++)
             {
-                if (!strcmp(line, upgrade_keys[i])) sv_meta.upgrades[i] = value > sv_upgrade_max(i) ? sv_upgrade_max(i) : value;
+                // O limite certo depende da versão, que pode vir depois no arquivo: aqui só o limite largo (o antigo)
+                if (!strcmp(line, upgrade_keys[i])) sv_meta.upgrades[i] = value > 99 ? 99 : value;
             }
         }
     }
 
     fclose(file);
+
+    if (sv_meta.version < SV_META_VERSION)
+    {
+        migrate_legacy();
+    }
+    else
+    {
+        for (int i = 0; i < UPG_COUNT; i++)
+        {
+            if (sv_meta.upgrades[i] > sv_upgrade_max((SvUpgradeId)i)) sv_meta.upgrades[i] = sv_upgrade_max((SvUpgradeId)i);
+        }
+    }
     return true;
 }
 
@@ -83,10 +131,10 @@ static bool write_meta_file(const char *path)
     file = fopen(temp_path, "w");
     if (!file) return false;
 
-    fprintf(file, "coins=%d\nruns=%d\nwins=%d\nbest_seconds=%d\nkills=%d\ncharacter=%d\n", sv_meta.coins, sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.character);
+    fprintf(file, "versao=%d\ncoins=%d\nruns=%d\nwins=%d\nbest_seconds=%d\nkills=%d\ncharacter=%d\n", SV_META_VERSION, sv_meta.coins, sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.character);
     if (sv_meta.character2 != 0) fprintf(file, "character2=%d\n", sv_meta.character2);   // Só o save da dupla usa
     for (int i = 0; i < UPG_COUNT; i++) fprintf(file, "%s=%d\n", upgrade_keys[i], sv_meta.upgrades[i]);
-    fprintf(file, "best_level=%d\nrun_kills=%d\nrun_bosses=%d\n", sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses);
+    fprintf(file, "best_level=%d\nrun_kills=%d\nrun_bosses=%d\nbest_act=%d\n", sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses, sv_meta.best_act);
 
     if (fclose(file) != 0) return false;
 

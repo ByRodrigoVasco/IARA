@@ -68,7 +68,12 @@ float sv_enemy_hp_scale(int act, float seconds_in_act);
 float sv_enemy_damage_scale(int act, float seconds_in_act);
 
 // XP necessário para sair do nível indicado (o primeiro nível é 1).
+// Curva do passo 6: 8 + 10 x nível + nível²/4. Mira em chegar perto do nível 10, 20, 30, 40 e 50 ao fim dos atos I a V
+// (conta no plano, Parte 7); a Colinha e o upgrade de XP aceleram, o Auditor não dá mais nível.
 int sv_xp_to_next(int level);
+
+// XP acumulado para chegar ao nível indicado (a soma de sv_xp_to_next dos níveis anteriores; o nível 1 vale 0).
+int sv_xp_total_for_level(int level);
 
 // Upgrades permanentes comprados com o Banco de Horas.
 typedef enum
@@ -79,8 +84,34 @@ typedef enum
 
 int sv_upgrade_max(SvUpgradeId id);
 
-// Preço do próximo nível, ou -1 se já está no máximo.
+// Preço do próximo nível, ou -1 se já está no máximo. Os primeiros níveis são baratos e fortes; os últimos, caros e pequenos.
 int sv_upgrade_cost(SvUpgradeId id, int current_level);
+
+// Efeito acumulado do upgrade no nível informado (0 a sv_upgrade_max; fora da faixa vale o limite). Os ganhos diminuem a cada nível.
+//   VIDA: pontos de vida somados | DANO: soma ao dano base (SV_BASE_DAMAGE) | VELOCIDADE, AREA, IMA, XP: fração somada (0,16 = +16%)
+//   RECARGA: fração da recarga que some (0,20 = -20%) | ARMADURA: fração do golpe que some (0,12 = -12%) | RECOMECO: 1 quando comprado
+float sv_upgrade_effect(SvUpgradeId id, int level);
+
+// Tudo o que custa comprar todos os níveis de um upgrade, e de todos os upgrades.
+int sv_upgrade_total_cost(SvUpgradeId id);
+int sv_upgrade_all_cost(void);
+
+// Reembolso do Banco de Horas (passo 6): os saves antigos (sem "versao" no arquivo) tinham outros preços e outros efeitos.
+// Devolve quanto custou chegar ao nível informado pelos preços ANTIGOS (nível acima do máximo antigo vale o máximo antigo).
+int sv_upgrade_legacy_spent(SvUpgradeId id, int level);
+
+/*
+ * Moedas do Banco de Horas por ato concluído (passo 6). O ato conta quando o chefe dele cai; o tempo de partida não rende mais
+ * moeda (as partidas ficaram longas). Os valores sobem com o ato (I a V) e, na Hora Extra, vezes o multiplicador do ciclo.
+ * Quem recebe é a partida (sv_run.coins), que também guarda as moedas do chão; na dupla o total continua num só lugar.
+ */
+#define SV_WIN_COINS 300   // Vitória (derrotar a IARA)
+
+// Moedas do ato de índice act (de 0: ato I = 0), pagas quando o chefe cai.
+int sv_act_coin_reward(int act);
+
+// Soma das moedas dos primeiros "acts_done" atos concluídos.
+int sv_act_coins_total(int acts_done);
 
 // Dano de cada golpe de chefe em pontos de vida: percentual da vida base, nunca acima do teto.
 float sv_boss_hit_damage(float percent_of_base_hp);
@@ -174,6 +205,7 @@ typedef struct
     int best_level;    // Maior nível alcançado em uma partida
     int run_kills;     // Mais inimigos eliminados em uma partida
     int run_bosses;    // Mais chefes derrotados em uma partida
+    int best_act;      // Maior ato alcançado em uma partida (1 = ato I ... 6 = ato VI, a Hora Extra); libera os personagens que antes pediam tempo
 } SvProgress;
 
 // Se o personagem está liberado para o progresso informado.
@@ -200,7 +232,6 @@ int sv_heal_drop_chance(float seconds, int luck);
 // -----------------------------------------------------------------------------
 
 #define SV_DAMAGE_REDUCTION_CAP 0.50f   // Redução de dano somada (Banco de Horas, Crachá e personagem): no máximo 50%
-#define SV_UPG_ARMADURA_STEP 0.03f      // Cada nível de armadura do Banco de Horas reduz 3% do golpe (5 níveis = 15%)
 #define SV_CRACHA_STEP 0.02f            // Cada nível do Crachá reduz 2% do golpe (10 níveis = 20%)
 #define SV_HEAL_CAP_PERCENT 0.02f       // Cura contínua somada: no máximo 2% da vida máxima por segundo
 #define SV_HEAL_BUCKET_SECONDS 4.0f     // A cura que sobra pode se acumular por até este tempo (a enfermeira cura de uma vez)

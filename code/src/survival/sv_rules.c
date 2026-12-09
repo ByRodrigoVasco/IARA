@@ -106,11 +106,33 @@ float sv_enemy_damage_scale(int act, float seconds_in_act)
 int sv_xp_to_next(int level)
 {
     if (level < 1) level = 1;
-    return 4 + level * 5 + (level * level) / 4;
+    return 8 + level * 10 + (level * level) / 4;
 }
 
-static const int upgrade_max_table[UPG_COUNT] = {8, 10, 6, 8, 6, 5, 8, 5, 1};
-static const int upgrade_base_cost[UPG_COUNT] = {40, 60, 50, 70, 50, 30, 60, 80, 400};
+int sv_xp_total_for_level(int level)
+{
+    int total = 0;
+
+    for (int l = 1; l < level; l++) total += sv_xp_to_next(l);
+    return total;
+}
+
+// Banco de Horas. Os níveis iniciais são baratos e fortes e os últimos caros e pequenos (o efeito é uma tabela, não uma conta linear).
+static const int upgrade_max_table[UPG_COUNT] = {6, 7, 5, 6, 5, 4, 5, 4, 1};
+static const int upgrade_base_cost[UPG_COUNT] = {20, 25, 20, 25, 20, 15, 25, 30, 300};
+
+// Efeito acumulado em cada nível (veja sv_upgrade_effect). O último valor de cada linha é o teto de poder do upgrade.
+static const float upgrade_effect_table[UPG_COUNT][8] = {
+    {14.0f, 26.0f, 36.0f, 43.0f, 48.0f, 50.0f},                    // Vida: até +50
+    {0.06f, 0.11f, 0.155f, 0.195f, 0.23f, 0.26f, 0.28f},           // Dano: até +0,28 (de 0,92 para 1,20, +30%)
+    {0.05f, 0.09f, 0.12f, 0.14f, 0.16f},                           // Velocidade: até +16%
+    {0.05f, 0.09f, 0.12f, 0.15f, 0.18f, 0.20f},                    // Recarga: até -20%
+    {0.06f, 0.11f, 0.15f, 0.18f, 0.20f},                           // Área: até +20%
+    {0.20f, 0.35f, 0.45f, 0.50f},                                  // Ímã: até +50% de alcance
+    {0.06f, 0.11f, 0.15f, 0.18f, 0.20f},                           // XP: até +20%
+    {0.04f, 0.07f, 0.10f, 0.12f},                                  // Armadura: até 12% do golpe (soma com o Crachá e o personagem, teto de 50%)
+    {1.0f},                                                        // Recomeço: uma volta por partida
+};
 
 int sv_upgrade_max(SvUpgradeId id)
 {
@@ -121,7 +143,62 @@ int sv_upgrade_max(SvUpgradeId id)
 int sv_upgrade_cost(SvUpgradeId id, int current_level)
 {
     if (id < 0 || id >= UPG_COUNT || current_level >= upgrade_max_table[id]) return -1;
-    return (int)(upgrade_base_cost[id] * powf(1.0f + 0.55f * (float)current_level, 1.25f));
+    if (current_level < 0) current_level = 0;
+    return (int)(upgrade_base_cost[id] * powf(1.0f + 0.9f * (float)current_level, 1.5f));
+}
+
+float sv_upgrade_effect(SvUpgradeId id, int level)
+{
+    if (id < 0 || id >= UPG_COUNT || level <= 0) return 0.0f;
+    if (level > upgrade_max_table[id]) level = upgrade_max_table[id];
+    return upgrade_effect_table[id][level - 1];
+}
+
+int sv_upgrade_total_cost(SvUpgradeId id)
+{
+    int total = 0;
+
+    for (int level = 0; level < sv_upgrade_max(id); level++) total += sv_upgrade_cost(id, level);
+    return total;
+}
+
+int sv_upgrade_all_cost(void)
+{
+    int total = 0;
+
+    for (int id = 0; id < UPG_COUNT; id++) total += sv_upgrade_total_cost((SvUpgradeId)id);
+    return total;
+}
+
+// Tabelas de antes do passo 6, só para o reembolso dos saves antigos (veja sv_meta_load)
+static const int legacy_max_table[UPG_COUNT] = {8, 10, 6, 8, 6, 5, 8, 5, 1};
+static const int legacy_base_cost[UPG_COUNT] = {40, 60, 50, 70, 50, 30, 60, 80, 400};
+
+int sv_upgrade_legacy_spent(SvUpgradeId id, int level)
+{
+    int total = 0;
+
+    if (id < 0 || id >= UPG_COUNT) return 0;
+    if (level > legacy_max_table[id]) level = legacy_max_table[id];
+    for (int l = 0; l < level; l++) total += (int)(legacy_base_cost[id] * powf(1.0f + 0.55f * (float)l, 1.25f));
+    return total;
+}
+
+// Moedas pagas quando o chefe do ato cai: ato I a V; na Hora Extra repete a tabela vezes o multiplicador do ciclo
+static const int act_coin_table[SV_ACT_COUNT] = {20, 30, 45, 60, 80};
+
+int sv_act_coin_reward(int act)
+{
+    if (act < 0) act = 0;
+    return (int)((float)act_coin_table[sv_act_slot(act)] * sv_cycle_mult(sv_act_cycle(act)) + 0.5f);
+}
+
+int sv_act_coins_total(int acts_done)
+{
+    int total = 0;
+
+    for (int act = 0; act < acts_done; act++) total += sv_act_coin_reward(act);
+    return total;
 }
 
 float sv_boss_hit_damage(float percent_of_base_hp)
@@ -213,7 +290,7 @@ static const SvCharacter characters[CH_COUNT] = {
                   5, -10.0f, 0.0f, 1.18f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.12f},
     [CH_NICOLLAS] = {"Nicollas", "Nicollas", "Suporte técnico", "Plantão Estendido",
                      "Poderes recarregam 12% mais rápido e, a cada 20 inimigos derrotados, ela recupera 4 de vida. Vida máxima -10.",
-                     "Sobreviva 7:30 em uma partida.",
+                     "Chegue ao ato IV em uma partida.",
                      9, -10.0f, 0.0f, 1.0f, 0.88f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.0f, 4.0f, 20},
     [CH_VASCO] = {"Vasco", "Vasco", "Líder de projeto", "Rede de Contatos",
                   "Alcance de coleta 80% maior e 15% a mais de XP. Se pegar o Colega de Plantão, ele vem com 1 colega a mais.",
@@ -229,11 +306,11 @@ static const SvCharacter characters[CH_COUNT] = {
                7, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.05f, 0.0f, 1.0f, 0, true},
     [CH_LUCAS] = {"Lucas", "Prof. Lucas", "Engenharia de Software", "Metodologia Ágil",
                   "Poderes recarregam 10% mais rápido e ganha 10% a mais de XP. Vida máxima -10.",
-                  "Sobreviva 9:30 em uma partida.",
+                  "Chegue ao ato V em uma partida.",
                   11, -10.0f, 0.0f, 1.0f, 0.90f, 1.0f, 1.0f, 1.10f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_BAUDEL] = {"Baudel", "Prof. Baudel", "Interface Humano-Computador", "Feedback Imediato",
                    "Enquanto anda, os poderes recarregam 12% mais rápido.",
-                   "Sobreviva 11:00 em uma partida.",
+                   "Chegue à Hora Extra (ato VI) em uma partida.",
                    W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.12f},
     [CH_GUILHERME] = {"Guilherme", "Prof. Guilherme", "Lógica para Computação", "Tautologia",
                       "Sempre verdadeiro: vida máxima +20 e 4% menos dano em cada golpe.",
@@ -395,12 +472,12 @@ bool sv_character_unlocked(int id, SvProgress progress)
     case CH_LAURA: return progress.run_bosses >= 1;
     case CH_ANDERSON: return progress.kills >= 1000;
     case CH_JULIO: return progress.runs >= 5;
-    case CH_NICOLLAS: return progress.best_seconds >= 450;
+    case CH_NICOLLAS: return progress.best_act >= 4;
     case CH_VASCO: return progress.kills >= 6000;
     case CH_ZITO: return progress.runs >= 15;
     case CH_JV: return progress.wins >= 1;
-    case CH_LUCAS: return progress.best_seconds >= 570;
-    case CH_BAUDEL: return progress.best_seconds >= 660;
+    case CH_LUCAS: return progress.best_act >= 5;
+    case CH_BAUDEL: return progress.best_act >= 6;
     case CH_GUILHERME: return progress.runs >= 10;
     case CH_DANILO: return progress.kills >= 3000;
     default: return false;
