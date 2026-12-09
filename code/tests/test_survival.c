@@ -2044,6 +2044,49 @@ static void test_correcoes_do_bug_tracker(void)
     sv_debug_mode = false;
 }
 
+// Nova interface (docs/fds/plano-interface-sobrevivencia.md). Os ids SVI-* ficam à parte dos SV-*
+// para não colidir com os testes que o rebalanceamento está criando em outra branch.
+static void test_interface(void)
+{
+    printf("\nNova interface\n");
+
+    // Solo: a moeda conta no total da partida e no contador do jogador
+    sv_meta_reset();
+    sv_game_start(31);
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    clear_enemies();
+    sv_add_gem(sv_run.player.pos, 1, 1.0f);
+    sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+    check("SVI-01", "no solo a moeda pega soma no Banco de Horas da partida e no do jogador",
+          sv_run.coins == 1 && sv_run.player.stats.coins == 1);
+
+    // Dupla: cada moeda fica com quem a pegou
+    start_duo(32);
+    clear_enemies();
+    sv_duo_player(0)->pos = (Vector2){1200.0f, 1300.0f};
+    sv_duo_player(1)->pos = (Vector2){1500.0f, 1300.0f};
+    sv_add_gem(sv_duo_player(1)->pos, 1, 1.0f);
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_add_gem(sv_duo_player(1)->pos, 1, 1.0f);
+    sv_add_gem(sv_duo_player(0)->pos, 1, 1.0f);
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    check("SVI-02", "na dupla a moeda conta para quem a pegou, e os dois contadores somam o total",
+          sv_duo_player(1)->stats.coins == 2 && sv_duo_player(0)->stats.coins == 1 && sv_run.coins == 3);
+
+    // Dupla: a carta de Banco de Horas vai para quem escolheu
+    sv_duo_use(1);
+    sv_run.phase = SV_LEVELUP;
+    sv_run.choices[0] = (SvChoice){5, 0};
+    sv_run.choice_count = 1;
+    sv_game_choose(0);
+    check("SVI-03", "a carta de Banco de Horas soma no contador de quem escolheu",
+          sv_duo_player(1)->stats.coins == 17 && sv_duo_player(0)->stats.coins == 1 && sv_run.coins == 18);
+
+    start_duo(33);
+    check("SVI-04", "uma partida nova começa com os contadores de Banco de Horas zerados",
+          sv_duo_player(0)->stats.coins == 0 && sv_duo_player(1)->stats.coins == 0 && sv_run.coins == 0);
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -2065,6 +2108,7 @@ int main(void)
     test_hora_extra();
     test_correcoes_do_bug_tracker();
     test_poderes_por_personagem();
+    test_interface();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

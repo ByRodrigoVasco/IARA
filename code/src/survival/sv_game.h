@@ -212,6 +212,7 @@ typedef struct
     int revived;           // Vezes que o parceiro o levantou
     int revives_given;     // Vezes que levantou o parceiro
     float damage_dealt;    // Dano em inimigos e chefes (só o que de fato saiu da vida deles)
+    int coins;             // Banco de Horas que este jogador pegou (o total da partida segue em sv_run.coins)
 } SvPlayerStats;
 
 typedef struct
