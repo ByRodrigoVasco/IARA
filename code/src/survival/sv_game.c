@@ -90,16 +90,38 @@ SvSpriteId sv_enemy_sprite(int type)
 #define CANECA_RANGE 260.0f
 #define CANECA_DELAY 0.5f
 
-// Pesos de nascimento por ato.
-typedef struct { int type; int weight; } SpawnWeight;
+// Fluxo base: o enxame contínuo, só com os comuns do ato (Parte 2 do plano). Os inimigos que só aparecem em evento
+// (Dado, Alucinação) e os especiais com teto (Afogado, Eco, Auditor) não entram aqui. "from" é o segundo do ato em que o
+// tipo começa a nascer (o Esvaziado só fecha o ato I).
+typedef struct { int type; int weight; float from; } SpawnWeight;
 
 static const SpawnWeight act_spawns[SV_ACT_COUNT][8] = {
-    {{EN_CHAMADO, 70}, {EN_NOTIFICACAO, 20}, {EN_ESVAZIADO, 10}, {-1, 0}},
-    {{EN_CHAMADO, 25}, {EN_NOTIFICACAO, 20}, {EN_ESVAZIADO, 15}, {EN_DADO, 20}, {EN_ALUCINACAO, 20}, {-1, 0}},
-    {{EN_ESVAZIADO, 10}, {EN_NOTIFICACAO, 15}, {EN_ALUCINACAO, 15}, {EN_AUTORESPOSTA, 25}, {EN_CRACHA, 25}, {EN_DADO, 10}, {-1, 0}},
-    {{EN_AFOGADO, 25}, {EN_AUDITOR, 4}, {EN_CRACHA, 15}, {EN_AUTORESPOSTA, 20}, {EN_ESVAZIADO, 15}, {EN_NOTIFICACAO, 10}, {EN_DADO, 10}, {-1, 0}},
-    {{EN_ECO, 20}, {EN_AUDITOR, 7}, {EN_AFOGADO, 20}, {EN_CRACHA, 15}, {EN_AUTORESPOSTA, 15}, {EN_ALUCINACAO, 12}, {EN_DADO, 10}, {-1, 0}},
+    {{EN_CHAMADO, 70, 0.0f}, {EN_NOTIFICACAO, 22, 0.0f}, {EN_ESVAZIADO, 10, 100.0f}, {-1, 0, 0.0f}},
+    {{EN_CHAMADO, 40, 0.0f}, {EN_NOTIFICACAO, 30, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_NOTIFICACAO, 20, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 30, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
 };
+
+// Hora Extra (ciclo 2 em diante): mistura de todos os atos
+static const SpawnWeight overtime_spawns[8] = {
+    {EN_CHAMADO, 10, 0.0f}, {EN_NOTIFICACAO, 15, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 25, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}};
+
+static const SpawnWeight *spawn_table(int act)
+{
+    return sv_act_cycle(act) > 1 ? overtime_spawns : act_spawns[sv_act_slot(act)];
+}
+
+int sv_spawn_weight(int act, int type, float seconds_in_act)
+{
+    const SpawnWeight *table = spawn_table(act);
+
+    for (int i = 0; table[i].type >= 0; i++)
+    {
+        if (table[i].type == type) return seconds_in_act >= table[i].from ? table[i].weight : 0;
+    }
+    return 0;
+}
 
 static const char *weapon_names[W_COUNT] = {"Grampeador", "Aviso Prévio", "Caneca Arremessada", "Post-its Orbitais", "Não Perturbe", "Deploy em Produção", "Nota Fiscal", "Modus Ponens", "Tabela-Verdade", "Colega de Plantão", "Nova Conversa", "Prompt da IARA", "Vera Fischer", "Fibra Óptica", "Mapa de Calor", "Negação", "Recursão"};
 static const char *weapon_descriptions[W_COUNT] = {
@@ -426,7 +448,7 @@ static void spawn_link(Vector2 a, Vector2 b)
     }
 }
 
-void sv_add_gem(Vector2 pos, int kind, float value)
+bool sv_add_gem(Vector2 pos, int kind, float value)
 {
     for (int i = 0; i < SV_MAX_GEMS; i++)
     {
@@ -438,8 +460,9 @@ void sv_add_gem(Vector2 pos, int kind, float value)
         gem->kind = kind;
         gem->value = value;
         gem->pos = pos;
-        return;
+        return true;
     }
+    return false;   // Chão cheio: a gema não coube
 }
 
 bool sv_run_won(void)
@@ -472,12 +495,15 @@ static int enemy_limit(void)
     return limit < SV_MAX_ENEMIES - 20 ? limit : SV_MAX_ENEMIES - 20;
 }
 
+static void act_spawns_reset(void);
+
 void sv_act_advance(void)
 {
     sv_run.act_number++;
     sv_run.act = sv_act_slot(sv_run.act_number);
     sv_run.act_start = sv_run.time;
     sv_run.boss_pending = true;
+    act_spawns_reset();
     sv_banner(sv_act_name(sv_run.act_number), 3.0f);
     sv_sfx(SND_novoAto);
 }
@@ -496,7 +522,7 @@ bool sv_game_continue(void)
     return true;
 }
 
-void sv_spawn_enemy_at(int type, Vector2 pos, bool fake)
+static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
 {
     float scale = sv_enemy_hp_scale(sv_run.act_number, sv_act_elapsed());
 
@@ -510,7 +536,6 @@ void sv_spawn_enemy_at(int type, Vector2 pos, bool fake)
         e->type = type;
         e->pos = clamp_to_world(pos, 20.0f);
         e->max_hp = enemy_stats[type].hp * scale;
-        if (type == EN_AUDITOR) e->max_hp *= 1.0f;
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
         else if (sv_run.duo) e->max_hp *= SV_DUO_ENEMY_HP_MULT;
@@ -518,8 +543,14 @@ void sv_spawn_enemy_at(int type, Vector2 pos, bool fake)
         e->id = ++sv_run.next_enemy_id;
         e->timer = sv_rand() * 4.0f;
         sv_run.enemy_count++;
-        return;
+        return e;
     }
+    return NULL;
+}
+
+void sv_spawn_enemy_at(int type, Vector2 pos, bool fake)
+{
+    spawn_enemy_ptr(type, pos, fake);
 }
 
 static void spawn_ring_position(float distance, Vector2 *out)
@@ -538,21 +569,25 @@ static void spawn_ring_position(float distance, Vector2 *out)
 
 static int pick_enemy_type(void)
 {
-    const SpawnWeight *table = act_spawns[sv_run.act];
+    const SpawnWeight *table = spawn_table(sv_run.act_number);
+    float elapsed = sv_act_elapsed();
     int total = 0;
     int roll;
 
-    for (int i = 0; table[i].type >= 0; i++) total += table[i].weight;
+    for (int i = 0; table[i].type >= 0; i++) total += elapsed >= table[i].from ? table[i].weight : 0;
+    if (total <= 0) return EN_CHAMADO;
     roll = (int)(sv_rand() * total);
     for (int i = 0; table[i].type >= 0; i++)
     {
-        if (roll < table[i].weight) return table[i].type;
-        roll -= table[i].weight;
+        int weight = elapsed >= table[i].from ? table[i].weight : 0;
+
+        if (roll < weight) return table[i].type;
+        roll -= weight;
     }
     return EN_CHAMADO;
 }
 
-// Faz nascer um evento de inimigos e devolve quantos entraram.
+// Fluxo base: faz nascer o próximo do enxame e devolve quantos entraram (o Chamado vem em grupos de 1 a 4).
 static int spawn_event(void)
 {
     int type = pick_enemy_type();
@@ -569,49 +604,460 @@ static int spawn_event(void)
             sv_spawn_enemy_at(type, Vector2Add(origin, (Vector2){sv_rand_range(-24, 24), sv_rand_range(-24, 24)}), false);
         }
     }
-    else if (type == EN_DADO)
-    {
-        // Parede de dados que cruza o mapa na direção do jogador
-        Vector2 toward = direction_of(origin, sv_duo_focus());
-        Vector2 side = {-toward.y, toward.x};
-        float angle = atan2f(toward.y, toward.x);
-
-        count = 7;
-        for (int i = 0; i < count; i++)
-        {
-            float offset = ((float)i - 3.0f) * 36.0f;
-            SvEnemy *last;
-
-            sv_spawn_enemy_at(type, Vector2Add(origin, Vector2Scale(side, offset)), false);
-            last = NULL;
-            for (int j = SV_MAX_ENEMIES - 1; j >= 0; j--)
-            {
-                if (sv_run.enemies[j].alive && sv_run.enemies[j].id == sv_run.next_enemy_id) { last = &sv_run.enemies[j]; break; }
-            }
-            if (last)
-            {
-                last->wall = true;
-                last->aux_angle = angle;
-            }
-        }
-    }
-    else if (type == EN_ALUCINACAO)
-    {
-        // Quatro rostos iguais, e só um é de verdade
-        int real = (int)(sv_rand() * 4.0f);
-
-        count = 4;
-        for (int i = 0; i < count; i++)
-        {
-            sv_spawn_enemy_at(type, Vector2Add(origin, (Vector2){sv_rand_range(-40, 40), sv_rand_range(-40, 40)}), i != real);
-        }
-    }
     else
     {
         sv_spawn_enemy_at(type, origin, false);
     }
 
     return count;
+}
+
+// -----------------------------------------------------------------------------
+// Eventos do ato e especiais com teto (Parte 2 do plano)
+// -----------------------------------------------------------------------------
+
+#define SPECIAL_RESERVE 16      // Quantos especiais cabem acima do limite de inimigos (o limite nunca passa de SV_MAX_ENEMIES - 20)
+#define EVENT_DISTANCE 700.0f   // De onde as formações surgem, só um pouco além da tela
+
+static const int special_types[SV_SPECIAL_COUNT] = {EN_AFOGADO, EN_ECO, EN_AUDITOR};
+
+// Há espaço para mais um da formação de um evento? Eles usam metade da reserva acima do limite, para não saírem pela metade com o mapa cheio.
+static bool has_room(void)
+{
+    return sv_run.enemy_count < enemy_limit() + SPECIAL_RESERVE / 2;
+}
+
+// Os especiais usam a reserva inteira: sobram vagas para eles mesmo depois de um evento
+static bool has_room_special(void)
+{
+    return sv_run.enemy_count < enemy_limit() + SPECIAL_RESERVE;
+}
+
+// Quantidade de um grupo: a base vezes o multiplicador do ciclo (a Hora Extra solta mais), nunca menos que 1.
+static int scaled_count(int base)
+{
+    int n = (int)((float)base * sv_cycle_mult(sv_act_cycle(sv_run.act_number)) + 0.5f);
+
+    return n < 1 ? 1 : n;
+}
+
+// Ponto ao redor de quem está em cena (na dupla, do meio dos dois), a esta distância e neste ângulo.
+static Vector2 around_focus(float angle, float distance)
+{
+    return clamp_to_world(Vector2Add(sv_duo_focus(), (Vector2){cosf(angle) * distance, sinf(angle) * distance}), 20.0f);
+}
+
+// Nasce um inimigo que anda em linha reta (como as paredes de Dados): não persegue e não bate nos objetos.
+static SvEnemy *spawn_straight(int type, Vector2 pos, float heading)
+{
+    SvEnemy *e;
+
+    if (!has_room()) return NULL;
+    e = spawn_enemy_ptr(type, pos, false);
+    if (e)
+    {
+        e->wall = true;
+        e->aux_angle = heading;
+    }
+    return e;
+}
+
+int sv_enemy_alive_count(int type)
+{
+    int count = 0;
+
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        if (sv_run.enemies[i].alive && sv_run.enemies[i].type == type) count++;
+    }
+    return count;
+}
+
+// Caixa de entrada cheia: um anel de Chamados fecha o cerco, com uma brecha virada para "gap".
+static void event_caixa(float gap)
+{
+    int count = scaled_count(24);
+    float opening = 0.95f;   // Cerca de 55 graus de brecha
+
+    for (int i = 0; i < count; i++)
+    {
+        float angle = gap + opening / 2.0f + (2.0f * PI - opening) * ((float)i / (float)(count > 1 ? count - 1 : 1));
+
+        if (!has_room()) return;
+        spawn_enemy_ptr(EN_CHAMADO, around_focus(angle, EVENT_DISTANCE - 40.0f), false);
+    }
+}
+
+// Parede de Dados: sete Dados em linha, com uma brecha de dois lugares, cruzando o mapa na direção de quem está em cena.
+static void event_parede(float angle)
+{
+    Vector2 origin = around_focus(angle, EVENT_DISTANCE);
+    Vector2 toward = direction_of(origin, sv_duo_focus());
+    Vector2 side = {-toward.y, toward.x};
+    float heading = atan2f(toward.y, toward.x);
+    static const int gap_slots[4] = {1, 2, 5, 6};
+    int gap = gap_slots[(int)(sv_rand() * 4.0f) & 3];
+
+    for (int i = 0; i < 9; i++)
+    {
+        if (i == gap || i == gap + 1) continue;
+        spawn_straight(EN_DADO, Vector2Add(origin, Vector2Scale(side, ((float)i - 4.0f) * 40.0f)), heading);
+    }
+}
+
+// Bando de Alucinações: grupos de 4 rostos, só 1 real em cada.
+static void event_alucinacoes(float angle)
+{
+    Vector2 origin = around_focus(angle, EVENT_DISTANCE - 80.0f + sv_rand() * 60.0f);
+    int real = (int)(sv_rand() * 4.0f);
+
+    for (int i = 0; i < 4; i++)
+    {
+        if (!has_room()) return;
+        spawn_enemy_ptr(EN_ALUCINACAO, Vector2Add(origin, (Vector2){sv_rand_range(-40, 40), sv_rand_range(-40, 40)}), i != real);
+    }
+}
+
+// Invasão de Crachás: uma fila de Crachás cruza o mapa em linha reta, atravessando as paredes, mirada perto de quem está em cena.
+static void event_crachas(float angle)
+{
+    Vector2 origin = around_focus(angle, EVENT_DISTANCE);
+    Vector2 aim = Vector2Add(sv_duo_focus(), (Vector2){sv_rand_range(-140, 140), sv_rand_range(-140, 140)});
+    Vector2 toward = direction_of(origin, aim);
+    float heading = atan2f(toward.y, toward.x);
+    int count = scaled_count(4);
+
+    for (int i = 0; i < count; i++)
+    {
+        spawn_straight(EN_CRACHA, Vector2Subtract(origin, Vector2Scale(toward, (float)i * 46.0f)), heading);
+    }
+}
+
+// Resposta automática em massa: um grupo de Auto-respostas junto; cada uma vira 2 Minis ao morrer.
+static void event_resposta(float angle)
+{
+    Vector2 origin = around_focus(angle, EVENT_DISTANCE);
+    int count = scaled_count(5);
+
+    for (int i = 0; i < count; i++)
+    {
+        if (!has_room()) return;
+        spawn_enemy_ptr(EN_AUTORESPOSTA, Vector2Add(origin, (Vector2){sv_rand_range(-55, 55), sv_rand_range(-55, 55)}), false);
+    }
+}
+
+// Maré: Afogados em semicírculo, que atiram juntos; só entram os que cabem no teto de Afogados vivos.
+static void event_mare(float angle)
+{
+    int room = sv_special_cap(SV_SPECIAL_AFOGADO, sv_act_cycle(sv_run.act_number)) - sv_enemy_alive_count(EN_AFOGADO);
+    int count = room < scaled_count(6) ? room : scaled_count(6);
+
+    for (int i = 0; i < count; i++)
+    {
+        SvEnemy *e;
+        float a = angle - PI / 2.0f + PI * ((float)i + 0.5f) / (float)count;
+
+        if (!has_room()) return;
+        e = spawn_enemy_ptr(EN_AFOGADO, around_focus(a, 460.0f), false);
+        if (e)
+        {
+            e->timer = 0.0f;   // O relógio do cuspe parte igual, então atiram juntos
+            sv_run.special_alive[SV_SPECIAL_AFOGADO]++;
+        }
+    }
+}
+
+// Solta o passo da formação. O lado muda a cada passo (cerca de 120 graus), para as paredes e os grupos virem de lados diferentes.
+static void event_run_step(const SvEventState *ev, int step)
+{
+    float angle = ev->angle + (float)step * 2.1f;
+    int slot = sv_act_slot(sv_run.act_number);
+    bool early = sv_act_cycle(sv_run.act_number) == 1 && slot <= 1;
+
+    switch (ev->id)
+    {
+    case EV_CAIXA: event_caixa(angle); break;
+    case EV_PAREDE:
+        if (!(early && step >= 2)) event_parede(angle);   // 2 paredes no ato II, 3 nos outros
+        break;
+    case EV_ALUCINACOES:
+        if (!(early && step >= 3)) event_alucinacoes(angle);   // 3 grupos no ato II, 4 nos outros
+        break;
+    case EV_CRACHAS: event_crachas(angle); break;
+    case EV_RESPOSTA: event_resposta(angle); break;
+    case EV_MARE: event_mare(angle); break;
+    default: break;
+    }
+}
+
+// Quantos eventos estão avisando ou em andamento.
+int sv_event_active_count(void)
+{
+    int count = 0;
+
+    for (int i = 0; i < SV_MAX_EVENTS; i++)
+    {
+        if (sv_run.events[i].alive) count++;
+    }
+    return count;
+}
+
+static const SvEventState *event_at(int index)
+{
+    if (index < 0) return NULL;
+    for (int i = 0; i < SV_MAX_EVENTS; i++)
+    {
+        if (!sv_run.events[i].alive) continue;
+        if (index-- == 0) return &sv_run.events[i];
+    }
+    return NULL;
+}
+
+const char *sv_event_name_at(int index)
+{
+    const SvEventState *ev = event_at(index);
+
+    return ev ? sv_event_title((SvEventId)ev->id) : "";
+}
+
+float sv_event_warning_left(int index)
+{
+    const SvEventState *ev = event_at(index);
+
+    return ev && ev->warn > 0.0f ? ev->warn : 0.0f;
+}
+
+float sv_event_time_left(int index)
+{
+    const SvEventState *ev = event_at(index);
+    float left;
+
+    if (!ev) return 0.0f;
+    left = sv_event_duration((SvEventId)ev->id) - ev->elapsed;
+    return left > 0.0f ? left : 0.0f;
+}
+
+Vector2 sv_event_origin(int index)
+{
+    const SvEventState *ev = event_at(index);
+
+    return ev ? around_focus(ev->angle, EVENT_DISTANCE) : sv_duo_focus();
+}
+
+float sv_eco_cooldown(void)
+{
+    return sv_run.eco_cooldown > 0.0f ? sv_run.eco_cooldown : 0.0f;
+}
+
+// O fluxo base cai para a metade enquanto algum evento solta inimigos (o aviso ainda não conta)
+static float event_flux(void)
+{
+    for (int i = 0; i < SV_MAX_EVENTS; i++)
+    {
+        if (sv_run.events[i].alive && sv_run.events[i].warn <= 0.0f) return SV_EVENT_FLUX;
+    }
+    return 1.0f;
+}
+
+// Marca o evento no primeiro lugar livre e devolve se coube. O aviso aparece no banner.
+static bool event_start(int id, float angle)
+{
+    for (int i = 0; i < SV_MAX_EVENTS; i++)
+    {
+        SvEventState *ev = &sv_run.events[i];
+
+        if (ev->alive) continue;
+        memset(ev, 0, sizeof(*ev));
+        ev->alive = true;
+        ev->id = id;
+        ev->warn = SV_EVENT_WARNING;
+        ev->angle = angle;
+        return true;
+    }
+    return false;
+}
+
+// Aviso na tela: o nome do evento, ou os dois nomes quando vêm juntos (se couberem; senão "EVENTO DUPLO")
+static void event_announce(void)
+{
+    static char text[80];
+
+    if (sv_event_active_count() >= 2)
+    {
+        snprintf(text, sizeof(text), "%s + %s", sv_event_name_at(0), sv_event_name_at(1));
+        sv_banner(strlen(text) <= 34 ? text : "EVENTO DUPLO", SV_EVENT_WARNING);
+    }
+    else
+    {
+        sv_banner(sv_event_name_at(0), SV_EVENT_WARNING);
+    }
+    sv_sfx(SND_novoAto);
+}
+
+void sv_cheat_event(int event)
+{
+    if (event < 0 || event >= EV_COUNT) return;
+    sv_run.cheated = true;
+    if (event_start(event, sv_rand() * 2.0f * PI)) event_announce();
+}
+
+// Sorteia um evento da lista do ato, fora os já escolhidos agora e o último do ato (se sobrar outro).
+static int event_pick(unsigned mask, unsigned taken)
+{
+    unsigned pool = mask & ~taken;
+    unsigned fresh;
+    int count = 0, roll;
+
+    if (sv_run.event_last >= 0 && (pool & ~(1u << sv_run.event_last)) != 0u) pool &= ~(1u << sv_run.event_last);
+    fresh = pool != 0u ? pool : mask;
+    for (int i = 0; i < EV_COUNT; i++) count += (fresh >> i) & 1u;
+    if (count == 0) return EV_CAIXA;
+    roll = (int)(sv_rand() * (float)count);
+    for (int i = 0; i < EV_COUNT; i++)
+    {
+        if (!((fresh >> i) & 1u)) continue;
+        if (roll-- == 0) return i;
+    }
+    return EV_CAIXA;
+}
+
+// Começo do ato (e da partida): marca os horários dos 2 eventos e os relógios dos especiais. Nada solto ainda.
+static void act_spawns_reset(void)
+{
+    float first_delay[SV_SPECIAL_COUNT] = {10.0f, 25.0f, 0.0f};
+
+    memset(sv_run.events, 0, sizeof(sv_run.events));
+    sv_run.event_launched = 0;
+    sv_run.event_last = -1;
+    for (int i = 0; i < SV_EVENTS_PER_ACT; i++)
+    {
+        sv_run.event_time[i] = sv_event_trigger_time(i) + sv_rand_range(-SV_EVENT_JITTER, SV_EVENT_JITTER);
+    }
+    for (int k = 0; k < SV_SPECIAL_COUNT; k++)
+    {
+        sv_run.special_timer[k] = first_delay[k] > 0.0f ? first_delay[k] : sv_rand_range(sv_special_interval_min((SvSpecialId)k), sv_special_interval_max((SvSpecialId)k));
+        sv_run.special_alive[k] = 0;
+    }
+    sv_run.special_scan = 0.0f;
+}
+
+// Dispara os eventos do ato nos horários marcados e toca os que estão em andamento.
+static void update_events(float dt)
+{
+    // Sem eventos na luta com o chefe: o que estava marcado acaba aqui (o que já nasceu fica)
+    if (sv_run.boss.active)
+    {
+        memset(sv_run.events, 0, sizeof(sv_run.events));
+        sv_run.event_launched = SV_EVENTS_PER_ACT;
+        return;
+    }
+
+    if (!sv_run.cheats[CHEAT_NO_SPAWN] && sv_run.event_launched < SV_EVENTS_PER_ACT && sv_event_active_count() == 0 &&
+        sv_act_elapsed() >= sv_run.event_time[sv_run.event_launched])
+    {
+        unsigned mask = sv_event_mask(sv_run.act_number);
+        unsigned taken = 0u;
+        int together = sv_event_simultaneous(sv_act_cycle(sv_run.act_number));
+        float angle = sv_rand() * 2.0f * PI;
+
+        for (int i = 0; i < together; i++)
+        {
+            int id = event_pick(mask, taken);
+
+            taken |= 1u << id;
+            event_start(id, angle + (float)i * PI);   // Dois juntos vêm de lados opostos
+            sv_run.event_last = id;
+        }
+        sv_run.event_launched++;
+        event_announce();
+    }
+
+    for (int i = 0; i < SV_MAX_EVENTS; i++)
+    {
+        SvEventState *ev = &sv_run.events[i];
+        int steps;
+
+        if (!ev->alive) continue;
+        if (ev->warn > 0.0f)
+        {
+            ev->warn -= dt;
+            if (ev->warn > 0.0f) continue;
+            ev->elapsed = -ev->warn;   // O resto do quadro já conta como evento
+            ev->warn = 0.0f;
+        }
+        else
+        {
+            ev->elapsed += dt;
+        }
+
+        steps = sv_event_steps((SvEventId)ev->id);
+        while (ev->step < steps && ev->elapsed >= sv_event_step_time((SvEventId)ev->id, ev->step))
+        {
+            event_run_step(ev, ev->step);
+            ev->step++;
+        }
+        if (ev->elapsed >= sv_event_duration((SvEventId)ev->id)) ev->alive = false;
+    }
+}
+
+// Especiais: cada um tem um teto de vivos e um intervalo entre um e outro, e só nasce no ato em que estreia.
+static void update_specials(float dt)
+{
+    float pace = sv_run.boss.active ? 0.25f : 1.0f;   // Como o fluxo base, na luta com o chefe vem bem menos
+
+    if (sv_run.cheats[CHEAT_NO_SPAWN]) return;
+
+    sv_run.special_scan -= dt;
+    if (sv_run.special_scan <= 0.0f)
+    {
+        sv_run.special_scan = 0.25f;
+        for (int k = 0; k < SV_SPECIAL_COUNT; k++) sv_run.special_alive[k] = 0;
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            const SvEnemy *e = &sv_run.enemies[i];
+
+            if (!e->alive) continue;
+            for (int k = 0; k < SV_SPECIAL_COUNT; k++)
+            {
+                if (e->type == special_types[k]) sv_run.special_alive[k]++;
+            }
+        }
+    }
+
+    for (int k = 0; k < SV_SPECIAL_COUNT; k++)
+    {
+        Vector2 origin;
+
+        if (!sv_special_in_act((SvSpecialId)k, sv_run.act_number)) continue;
+        if (sv_run.special_timer[k] > 0.0f) sv_run.special_timer[k] -= dt * pace;
+        if (sv_run.special_timer[k] > 0.0f) continue;
+        // Os especiais têm uma reserva acima do limite do enxame: com o mapa cheio de comuns eles ainda nascem
+        if (sv_run.special_alive[k] >= sv_special_cap((SvSpecialId)k, sv_act_cycle(sv_run.act_number)) || !has_room_special()) continue;
+
+        spawn_ring_position(800.0f + sv_rand() * 60.0f, &origin);
+        sv_spawn_enemy_at(special_types[k], origin, false);
+        sv_run.special_alive[k]++;
+        sv_run.special_timer[k] = sv_rand_range(sv_special_interval_min((SvSpecialId)k), sv_special_interval_max((SvSpecialId)k));
+        if (special_types[k] == EN_AUDITOR) sv_sfx(SND_auditorPassos);
+    }
+}
+
+// XP que não coube no chão vai direto a quem está de pé e mais perto (na dupla, os dois ganham, como num chip pego)
+static void credit_xp(Vector2 near, float value)
+{
+    int target = sv_duo_nearest(near);
+    SvPlayer *p;
+
+    if (target < 0) target = 0;
+    p = sv_duo_player(target);
+    if (sv_run.duo) value *= SV_DUO_XP_MULT;
+    p->xp += value * p->xp_mult;
+    if (sv_run.duo)
+    {
+        SvPlayer *other = sv_duo_player(1 - target);
+
+        other->xp += value * other->xp_mult;
+    }
 }
 
 static void kill_enemy(SvEnemy *e)
@@ -647,8 +1093,22 @@ static void kill_enemy(SvEnemy *e)
 
     if (e->type == EN_AUDITOR)
     {
-        sv_add_gem(Vector2Add(e->pos, (Vector2){10, 0}), 3, 1.0f);
-        sv_add_gem(Vector2Add(e->pos, (Vector2){-10, 0}), 1, 1.0f);
+        // Devolve ao chão tudo o que recolheu, com bônus, em chips espalhados, e solta moedas (não dá mais nível)
+        float refund = sv_auditor_refund(e->carried);
+        int pieces = e->chips > 0 ? 1 + (e->chips / 3 < 11 ? e->chips / 3 : 11) : 0;
+        int coins = 3 + (e->chips / 10 < 5 ? e->chips / 10 : 5);
+
+        for (int i = 0; i < pieces; i++)
+        {
+            float angle = 2.0f * PI * (float)i / (float)pieces;
+            float radius = 14.0f + sv_rand() * 26.0f;
+
+            if (!sv_add_gem(Vector2Add(e->pos, (Vector2){cosf(angle) * radius, sinf(angle) * radius}), 0, refund / (float)pieces)) credit_xp(e->pos, refund / (float)pieces);
+        }
+        for (int i = 0; i < coins; i++)
+        {
+            sv_add_gem(Vector2Add(e->pos, (Vector2){sv_rand_range(-24, 24), sv_rand_range(-24, 24)}), 1, 1.0f);
+        }
     }
     else if ((int)(sv_rand() * 100.0f) < coin_chance)
     {
@@ -669,6 +1129,13 @@ static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback
         sv_sfx(SND_alucinacaoSome);
         kill_enemy(e);
         return;
+    }
+
+    // Acertar o Eco durante o aviso cancela o puxão
+    if (e->type == EN_ECO && e->warn > 0.0f)
+    {
+        e->warn = 0.0f;
+        sv_spawn_fx(FX_FLASH, e->pos, 0.2f, 0.6f);
     }
 
     damage *= sv_run.player.dmg_mult;
@@ -2096,6 +2563,47 @@ static void update_shots(float dt)
 // Inimigos
 // -----------------------------------------------------------------------------
 
+// Auditor: anda até o chip de XP solto mais perto e foge do jogador quando ele chega perto (o medo pesa mais que o chip).
+// Sem navegação nova: o desvio dos objetos é o básico de todos os inimigos (passo 3 do plano).
+static Vector2 auditor_heading(const SvEnemy *e, Vector2 toward, float distance)
+{
+    Vector2 v = {0.0f, 0.0f};
+    float fear = (340.0f - distance) / 340.0f;
+    float best = 700.0f * 700.0f;
+    const SvGem *target = NULL;
+    float length;
+
+    if (fear < 0.0f) fear = 0.0f;
+    for (int g = 0; g < SV_MAX_GEMS; g++)
+    {
+        const SvGem *gem = &sv_run.gems[g];
+        float dx, dy, d2;
+
+        if (!gem->alive || gem->kind != 0 || gem->pulled) continue;
+        dx = gem->pos.x - e->pos.x;
+        dy = gem->pos.y - e->pos.y;
+        d2 = dx * dx + dy * dy;
+        if (d2 < best)
+        {
+            best = d2;
+            target = gem;
+        }
+    }
+
+    if (target) v = direction_of(e->pos, target->pos);
+    v = Vector2Add(v, Vector2Scale(toward, -2.2f * fear));
+
+    // Perto da borda do mapa, o medo não pode encurralá-lo: puxa para o centro
+    if (e->pos.x < 220.0f || e->pos.y < 220.0f || e->pos.x > SV_WORLD_W - 220.0f || e->pos.y > SV_WORLD_H - 220.0f)
+    {
+        v = Vector2Add(v, Vector2Scale(direction_of(e->pos, (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f}), 1.2f));
+    }
+
+    length = Vector2Length(v);
+    if (length < 0.05f) return (Vector2){cosf(e->timer * 0.7f), sinf(e->timer * 0.7f)};   // Sem chip e sem medo: vagueia
+    return Vector2Scale(v, 1.0f / length);
+}
+
 static void update_enemies(float dt)
 {
     SvPlayer *p = &sv_run.player;
@@ -2135,6 +2643,7 @@ static void update_enemies(float dt)
 
         if (e->wall) desired = (Vector2){cosf(e->aux_angle), sinf(e->aux_angle)};
         else if (e->confused > 0.0f) desired = Vector2Scale((Vector2){-toward.x + sinf(e->timer * 9.0f) * 0.8f, -toward.y + cosf(e->timer * 7.0f) * 0.8f}, 0.7f);
+        else if (e->type == EN_AUDITOR) desired = auditor_heading(e, toward, distance);
         else desired = toward;
 
         if (e->type == EN_NOTIFICACAO && !e->wall && e->confused <= 0.0f)
@@ -2216,19 +2725,58 @@ static void update_enemies(float dt)
                 sv_sfx(SND_afogadoCospe);
             }
         }
-        else if (e->type == EN_ECO && distance < 300.0f)
+        else if (e->type == EN_ECO)
         {
-            p->pos = Vector2Add(p->pos, Vector2Scale(toward, -32.0f * dt));
-            if (e->timer > 4.0f)
+            if (e->pull > 0.0f)
             {
-                e->timer = 0.0f;
+                // O puxão: um único empurrão de SV_ECO_PULL px, espalhado em SV_ECO_PULL_TIME para não parecer teletransporte
+                float step = SV_ECO_PULL / SV_ECO_PULL_TIME * (dt < e->pull ? dt : e->pull);
+
+                if (step > distance - 20.0f) step = distance - 20.0f;
+                if (step > 0.0f)
+                {
+                    p->pos = Vector2Add(p->pos, Vector2Scale(toward, -step));
+                    sv_map_collide(&p->pos, 7.0f, 10.0f);   // A mesma resolução do movimento: nunca termina dentro de um objeto
+                }
+                e->pull -= dt;
+            }
+            else if (e->warn > 0.0f)
+            {
+                e->warn -= dt;
+                if (e->warn <= 0.0f)
+                {
+                    e->warn = 0.0f;
+                    if (distance < SV_ECO_RANGE * 1.25f) e->pull = SV_ECO_PULL_TIME;   // Quem já se afastou demais não é puxado
+                }
+            }
+            else if (distance < SV_ECO_RANGE && sv_run.eco_cooldown <= 0.0f)
+            {
+                // Só um Eco puxa por vez: a espera começa no aviso e vale para todos os Ecos
+                e->warn = SV_ECO_WARNING;
+                sv_run.eco_cooldown = SV_ECO_WARNING + SV_ECO_COOLDOWN;
                 sv_sfx(SND_ecoSussurro);
             }
         }
-        else if (e->type == EN_AUDITOR && distance < 320.0f && e->timer > 1.3f)
+        else if (e->type == EN_AUDITOR)
         {
-            e->timer = 0.0f;
-            sv_sfx(SND_auditorPassos);
+            // Recolhe os chips de XP que estiverem ao alcance (os que o jogador já puxou ficam para ele)
+            for (int g = 0; g < SV_MAX_GEMS; g++)
+            {
+                SvGem *gem = &sv_run.gems[g];
+
+                if (!gem->alive || gem->kind != 0 || gem->pulled) continue;
+                if (Vector2Distance(gem->pos, e->pos) < 16.0f)
+                {
+                    gem->alive = false;
+                    e->carried += gem->value;
+                    e->chips++;
+                }
+            }
+            if (distance < 320.0f && e->timer > 1.3f)
+            {
+                e->timer = 0.0f;
+                sv_sfx(SND_auditorPassos);
+            }
         }
         else if (e->type == EN_NOTIFICACAO && e->timer > 2.5f && distance < 300.0f)
         {
@@ -2897,6 +3445,7 @@ void sv_game_start(unsigned seed)
     sv_run.act_number = 0;
     sv_run.act_start = 0.0f;
     sv_run.boss_pending = true;
+    act_spawns_reset();
     sv_banner("ATO I", 3.0f);
     sv_music_play(MUS_ATO1);
 }
@@ -3066,6 +3615,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     if (dt > 0.05f) dt = 0.05f;
 
     sv_run.time += dt;
+    if (sv_run.eco_cooldown > 0.0f) sv_run.eco_cooldown -= dt;
     if (sv_run.banner > 0.0f) sv_run.banner -= dt;
     if (sv_run.shake > 0.0f) sv_run.shake -= dt;
 
@@ -3095,13 +3645,15 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     }
 
     // Nascimentos
-    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f);
+    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * event_flux() * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f);
     budget = sv_act_cycle(sv_run.act_number) > 1 ? 12 : 6;
     while (sv_run.spawn_accumulator >= 1.0f && budget-- > 0 && sv_run.enemy_count < enemy_limit())
     {
         sv_run.spawn_accumulator -= (float)spawn_event();
     }
     if (sv_run.spawn_accumulator > 8.0f) sv_run.spawn_accumulator = 8.0f;
+    update_events(dt);
+    update_specials(dt);
 
     if (!sv_run.duo) update_weapons(dt);
     else
@@ -3372,6 +3924,8 @@ void sv_cheat_bancada(int act, int build)
     sv_run.boss_pending = true;
     sv_run.bosses_defeated = act;
     sv_run.spawn_accumulator = 0.0f;
+    sv_run.eco_cooldown = 0.0f;
+    act_spawns_reset();
 }
 
 void sv_cheat_spawn_boss(int boss)

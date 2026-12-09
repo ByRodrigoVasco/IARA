@@ -159,6 +159,67 @@ int sv_weapon_owner(int weapon);
 bool sv_weapon_unlocked(int weapon, SvProgress progress);
 
 // -----------------------------------------------------------------------------
+// Spawn por ato: eventos, especiais com teto, Eco e Auditor (Parte 2 do plano de rebalanceamento)
+// -----------------------------------------------------------------------------
+
+// Eventos do ato: formações marcadas, avisadas 2 s antes. Dois por ato, perto de 1:00 e de 2:00.
+typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_MARE, EV_COUNT } SvEventId;
+
+#define SV_EVENTS_PER_ACT 2       // Eventos de cada ato
+#define SV_EVENT_WARNING 2.0f     // Segundos de aviso antes de o evento soltar inimigos
+#define SV_EVENT_FLUX 0.5f        // Durante o evento o fluxo base cai para esta fração
+#define SV_EVENT_JITTER 5.0f      // O evento dispara até 5 s antes ou depois do horário marcado
+
+// Segundo do ato em que o evento de índice 0 ou 1 dispara (1:00 e 2:00, antes do aviso de 2 s e do jitter).
+float sv_event_trigger_time(int index);
+
+// Nome do evento, em maiúsculas, para o aviso na tela.
+const char *sv_event_title(SvEventId event);
+
+// Quanto o evento dura depois do aviso (10 a 15 s) e quantos passos tem a formação (cada passo solta um grupo).
+float sv_event_duration(SvEventId event);
+int sv_event_steps(SvEventId event);
+
+// Segundo do evento (depois do aviso) em que o passo solta o grupo.
+float sv_event_step_time(SvEventId event, int step);
+
+// Os eventos que o ato pode sortear: máscara de bits (1 << SvEventId). Na Hora Extra (ciclo 2 em diante) entram todos.
+unsigned sv_event_mask(int act);
+
+// Quantos eventos disparam juntos: 1 no ciclo 1, 2 na Hora Extra (ciclo 2 em diante).
+int sv_event_simultaneous(int cycle);
+
+// Especiais: inimigos com teto de vivos e intervalo entre um e outro.
+typedef enum { SV_SPECIAL_AFOGADO, SV_SPECIAL_ECO, SV_SPECIAL_AUDITOR, SV_SPECIAL_COUNT } SvSpecialId;
+
+// Teto de vivos ao mesmo tempo: 6 Afogados, 2 Ecos e 1 Auditor, e +1 a cada ciclo da Hora Extra.
+int sv_special_cap(SvSpecialId special, int cycle);
+
+// Intervalo entre um especial e o seguinte, em segundos (sorteado entre o mínimo e o máximo).
+float sv_special_interval_min(SvSpecialId special);
+float sv_special_interval_max(SvSpecialId special);
+
+// Se o especial já estreou no ato informado (de 0; na Hora Extra todos entram).
+bool sv_special_in_act(SvSpecialId special, int act);
+
+// Estreia do inimigo: a posição do ato (0 a 4) em que ele passa a poder aparecer.
+// Os números seguem a ordem de SvEnemyType (chamado, notificação, esvaziado, dado, alucinação, auto-resposta, crachá, afogado, auditor, eco, mini).
+int sv_enemy_debut(int type);
+
+// Eco: aviso, puxão e espera entre puxões (comum a todos os Ecos).
+#define SV_ECO_WARNING 1.0f       // Segundos de círculo de aviso antes do puxão
+#define SV_ECO_PULL 120.0f        // Distância do puxão, em pixels
+#define SV_ECO_PULL_TIME 0.25f    // O puxão dura este tempo (não é instantâneo)
+#define SV_ECO_COOLDOWN 6.0f      // Espera comum a todos os Ecos depois do aviso
+#define SV_ECO_RANGE 300.0f       // Distância em que o Eco começa a avisar
+
+// Auditor: devolve o XP recolhido com este bônus (0,5 = +50%).
+#define SV_AUDITOR_BONUS 0.5f
+
+// O que o Auditor devolve ao morrer: o XP que carregava mais o bônus.
+float sv_auditor_refund(float carried);
+
+// -----------------------------------------------------------------------------
 // Bancada do modo debug: as três builds prontas para começar a partida em qualquer ato.
 // É o único lugar onde elas são definidas. A build usa os primeiros poderes e passivas de uma lista fixa
 // (veja sv_game.c) e o personagem sempre fica com o poder inicial dele, que conta como um dos poderes.

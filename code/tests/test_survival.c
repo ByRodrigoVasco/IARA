@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "raymath.h"
 #include "sv_game.h"
@@ -2860,6 +2861,1049 @@ static void test_atos_por_chefe(void)
     sv_meta_reset();
 }
 
+// -----------------------------------------------------------------------------
+// Passo 2 do rebalanceamento: spawn por ato, eventos, Eco e Auditor
+// -----------------------------------------------------------------------------
+
+static double agora_ms(void)
+{
+    struct timespec ts;
+
+    timespec_get(&ts, TIME_UTC);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1.0e6;
+}
+
+#define SIM_MAX_LANCAMENTOS 4
+
+// O que uma simulação longa de um ato registra, quadro a quadro
+typedef struct
+{
+    int quadros;
+    int pico_inimigos;
+    int pico_tipo[EN_COUNT];
+    int estreia_violada;        // Quadros com inimigo vivo de um tipo que ainda não estreou (só ciclo 1)
+    int posicao_invalida;       // Inimigos ou jogador com posição NaN/infinita
+    int contagem_errada;        // Quadros em que enemy_count difere dos inimigos vivos de fato
+    float visto_em[EN_COUNT];   // Segundo do ato em que o tipo apareceu pela primeira vez (-1 = nunca)
+    int lancamentos;
+    float lanca_em[SIM_MAX_LANCAMENTOS];
+    float aviso_fim_em[SIM_MAX_LANCAMENTOS];
+    float fim_em[SIM_MAX_LANCAMENTOS];
+    int lanca_ids[SIM_MAX_LANCAMENTOS][SV_MAX_EVENTS];
+    int lanca_simultaneos[SIM_MAX_LANCAMENTOS];
+    float lanca_angulo_dif[SIM_MAX_LANCAMENTOS];
+    int pico_ativos;
+    unsigned ids_vistos;        // Máscara dos eventos que dispararam
+} SpawnSim;
+
+// Partida solo parada no começo do ato (ou do ciclo da Hora Extra), com vida de sobra e nenhum dano:
+// os inimigos se acumulam, que é o pior caso para os tetos. O chefe só surge se pedirem.
+static void sim_prepara(int ato, unsigned seed, bool chefe_surge)
+{
+    sv_meta_reset();
+    sv_debug_mode = false;
+    sv_game_start(seed);
+    sv_cheat_bancada(ato < SV_ACT_COUNT ? ato : 0, 0);
+    sv_run.act_number = ato;
+    sv_run.act = sv_act_slot(ato);
+    sv_run.act_start = sv_run.time;
+    sv_run.boss_pending = chefe_surge;
+    sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
+    sv_run.player.dmg_mult = 0.0f;
+    sv_run.player.invulnerable = 1.0e9f;
+}
+
+static void sim_quadro_registra(SpawnSim *sim, int *anterior_lancado)
+{
+    int slot = sv_act_slot(sv_run.act_number);
+    bool ciclo1 = sv_act_cycle(sv_run.act_number) == 1;
+    float t = sv_act_elapsed();
+    int vivos = 0;
+
+    sim->quadros++;
+    if (sv_run.enemy_count > sim->pico_inimigos) sim->pico_inimigos = sv_run.enemy_count;
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        const SvEnemy *e = &sv_run.enemies[i];
+
+        if (!e->alive) continue;
+        vivos++;
+        if (!isfinite(e->pos.x) || !isfinite(e->pos.y)) sim->posicao_invalida++;
+        if (ciclo1 && sv_enemy_debut(e->type) > slot) sim->estreia_violada++;
+        if (sim->visto_em[e->type] < 0.0f) sim->visto_em[e->type] = t;
+    }
+    if (vivos != sv_run.enemy_count) sim->contagem_errada++;
+    if (!isfinite(sv_run.player.pos.x) || !isfinite(sv_run.player.pos.y)) sim->posicao_invalida++;
+    for (int tipo = 0; tipo < EN_COUNT; tipo++)
+    {
+        int n = sv_enemy_alive_count(tipo);
+
+        if (n > sim->pico_tipo[tipo]) sim->pico_tipo[tipo] = n;
+    }
+
+    // Eventos: disparo, fim do aviso e fim do evento
+    if (sv_run.event_launched > *anterior_lancado && sim->lancamentos < SIM_MAX_LANCAMENTOS)
+    {
+        int n = 0;
+        float angulos[SV_MAX_EVENTS] = {0.0f, 0.0f};
+        int k = sim->lancamentos++;
+
+        sim->lanca_em[k] = t;
+        sim->aviso_fim_em[k] = -1.0f;
+        sim->fim_em[k] = -1.0f;
+        for (int i = 0; i < SV_MAX_EVENTS; i++)
+        {
+            if (!sv_run.events[i].alive) continue;
+            sim->lanca_ids[k][n] = sv_run.events[i].id;
+            sim->ids_vistos |= 1u << sv_run.events[i].id;
+            angulos[n] = sv_run.events[i].angle;
+            n++;
+        }
+        sim->lanca_simultaneos[k] = n;
+        sim->lanca_angulo_dif[k] = n == 2 ? fabsf(fmodf(angulos[1] - angulos[0] + 4.0f * PI, 2.0f * PI) - PI) : 0.0f;
+    }
+    *anterior_lancado = sv_run.event_launched;
+    if (sv_event_active_count() > sim->pico_ativos) sim->pico_ativos = sv_event_active_count();
+    if (sim->lancamentos > 0)
+    {
+        int k = sim->lancamentos - 1;
+
+        if (sim->aviso_fim_em[k] < 0.0f && sv_event_active_count() > 0)
+        {
+            bool avisando = false;
+
+            for (int i = 0; i < sv_event_active_count(); i++)
+            {
+                if (sv_event_warning_left(i) > 0.0f) avisando = true;
+            }
+            if (!avisando) sim->aviso_fim_em[k] = t;
+        }
+        if (sim->fim_em[k] < 0.0f && sv_event_active_count() == 0 && sim->aviso_fim_em[k] >= 0.0f) sim->fim_em[k] = t;
+    }
+}
+
+// Roda o ato por "segundos" do relógio do ato e registra tudo
+static void sim_roda(float segundos, SpawnSim *sim)
+{
+    int lancado = sv_run.event_launched;
+
+    memset(sim, 0, sizeof(*sim));
+    for (int t = 0; t < EN_COUNT; t++) sim->visto_em[t] = -1.0f;
+    while (sv_act_elapsed() < segundos && sv_run.phase != SV_DEAD && sv_run.phase != SV_WON)
+    {
+        if (sv_run.phase == SV_LEVELUP) { sv_game_choose(0); continue; }
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        sim_quadro_registra(sim, &lancado);
+    }
+}
+
+// Cria um inimigo e devolve o ponteiro dele
+static SvEnemy *colocar_inimigo(int tipo, Vector2 pos)
+{
+    sv_spawn_enemy_at(tipo, pos, false);
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) return &sv_run.enemies[i];
+    }
+    return NULL;
+}
+
+// Roda n quadros com o inimigo preso no lugar (para o jogador ser o único a se mexer)
+static void quadros_com_eco_fixo(SvEnemy *e, Vector2 onde, int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        e->pos = onde;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    }
+}
+
+// Partida solo sem nascimentos, sem armas e com o jogador no centro: só o inimigo posto no teste age
+static Vector2 cena_sem_nascimentos(unsigned seed)
+{
+    Vector2 centro = {SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+
+    partida_do_ato(seed);
+    sv_cheat_clear_enemies();
+    sv_run.player.weapon_count = 0;
+    sv_run.player.pos = centro;
+    sv_run.player.invulnerable = 1.0e9f;
+    return centro;
+}
+
+// Mata o inimigo com o Grampeador: ele fica preso perto do jogador, com 1 de vida
+static bool matar_com_grampeador(SvEnemy *e)
+{
+    SvPlayer *p = &sv_run.player;
+
+    p->weapon_count = 1;
+    p->weapons[0].id = W_GRAMPEADOR;
+    p->weapons[0].level = 1;
+    p->dmg_mult = 1.0f;
+    p->magnet_range = 0.0f;   // Os chips ficam no chão para o teste contar
+    for (int i = 0; i < 300 && e->alive; i++)
+    {
+        e->pos = Vector2Add(p->pos, (Vector2){110.0f, 0.0f});
+        e->hp = 1.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    }
+    return !e->alive;
+}
+
+// XP acumulado do jogador em cena: o da barra mais o dos níveis já passados
+static float xp_total_do_jogador(void)
+{
+    float total = sv_run.player.xp;
+
+    for (int l = 1; l < sv_run.player.level; l++) total += (float)sv_xp_to_next(l);
+    return total;
+}
+
+static float soma_chips_no_chao(void)
+{
+    float soma = 0.0f;
+
+    for (int i = 0; i < SV_MAX_GEMS; i++)
+    {
+        if (sv_run.gems[i].alive && sv_run.gems[i].kind == 0) soma += sv_run.gems[i].value;
+    }
+    return soma;
+}
+
+static int conta_gemas(int kind)
+{
+    int n = 0;
+
+    for (int i = 0; i < SV_MAX_GEMS; i++)
+    {
+        if (sv_run.gems[i].alive && sv_run.gems[i].kind == kind) n++;
+    }
+    return n;
+}
+
+static void apaga_gemas(void)
+{
+    for (int i = 0; i < SV_MAX_GEMS; i++) sv_run.gems[i].alive = false;
+}
+
+static void test_spawn_por_ato(void)
+{
+    static SpawnSim sim;
+
+    printf("\nSpawn por ato, eventos, Eco e Auditor (passo 2)\n");
+    sv_debug_mode = false;
+    system("mkdir build\\tests >nul 2>&1");
+    sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+
+    // ---- Regras puras ----
+    {
+        bool ok = true;
+
+        for (int e = 0; e < EV_COUNT; e++)
+        {
+            float d = sv_event_duration((SvEventId)e);
+            int passos = sv_event_steps((SvEventId)e);
+
+            if (d < 10.0f || d > 15.0f || passos < 2 || strlen(sv_event_title((SvEventId)e)) == 0) ok = false;
+            for (int s = 0; s < passos; s++)
+            {
+                float t = sv_event_step_time((SvEventId)e, s);
+
+                if (t < 0.0f || t >= d || (s > 0 && t <= sv_event_step_time((SvEventId)e, s - 1))) ok = false;
+            }
+            if (sv_event_step_time((SvEventId)e, passos) != -1.0f || sv_event_step_time((SvEventId)e, -1) != -1.0f) ok = false;
+        }
+        check("SV-300", "eventos: duram 10 a 15 s, cada passo cai dentro da duração em ordem crescente, e passo fora da lista devolve -1; 2 por ato, 1:00 e 2:00, aviso 2 s, fluxo x0,5, variação de 5 s",
+              ok && SV_EVENTS_PER_ACT == 2 && SV_EVENT_WARNING == 2.0f && SV_EVENT_FLUX == 0.5f && sv_event_trigger_time(0) == 60.0f && sv_event_trigger_time(1) == 120.0f && SV_EVENT_JITTER == 5.0f);
+        check("SV-301", "eventos: id fora da faixa não quebra (título vazio, duração 0, 0 passos)",
+              sv_event_duration((SvEventId)-1) == 0.0f && sv_event_duration((SvEventId)EV_COUNT) == 0.0f && sv_event_steps((SvEventId)-1) == 0 && sv_event_steps((SvEventId)99) == 0 &&
+              sv_event_title((SvEventId)-1)[0] == '\0' && sv_event_title((SvEventId)EV_COUNT)[0] == '\0' && sv_event_step_time((SvEventId)99, 0) == -1.0f);
+    }
+    {
+        unsigned all = (1u << EV_COUNT) - 1u;
+        bool ok = true;
+        static const int tipo_do_evento[EV_COUNT] = {EN_CHAMADO, EN_DADO, EN_ALUCINACAO, EN_CRACHA, EN_AUTORESPOSTA, EN_AFOGADO};
+
+        // Cada evento do ato só tem inimigos que já estrearam nele
+        for (int a = 0; a < SV_ACT_COUNT; a++)
+        {
+            for (int e = 0; e < EV_COUNT; e++)
+            {
+                if (((sv_event_mask(a) >> e) & 1u) && sv_enemy_debut(tipo_do_evento[e]) > a) ok = false;
+            }
+        }
+        check("SV-302", "máscara dos eventos: I só a Caixa; II Parede e Bando; III Parede, Crachás e Resposta; IV Parede e Bando; V todos (a Maré só no V); nenhum evento traz inimigo que ainda não estreou",
+              sv_event_mask(0) == (1u << EV_CAIXA) && sv_event_mask(1) == ((1u << EV_PAREDE) | (1u << EV_ALUCINACOES)) &&
+              sv_event_mask(2) == ((1u << EV_PAREDE) | (1u << EV_CRACHAS) | (1u << EV_RESPOSTA)) && sv_event_mask(3) == ((1u << EV_PAREDE) | (1u << EV_ALUCINACOES)) &&
+              sv_event_mask(4) == all && ok && !((sv_event_mask(3) >> EV_MARE) & 1u));
+        check("SV-303", "máscara na Hora Extra: todos os eventos, em qualquer ciclo e ato (5, 9, 10, 19, 100)",
+              sv_event_mask(5) == all && sv_event_mask(9) == all && sv_event_mask(10) == all && sv_event_mask(19) == all && sv_event_mask(100) == all);
+    }
+    check("SV-304", "eventos simultâneos: 1 no ciclo 1, 2 do ciclo 2 em diante (também em ciclos altos) e 1 no valor 0",
+          sv_event_simultaneous(1) == 1 && sv_event_simultaneous(2) == 2 && sv_event_simultaneous(3) == 2 && sv_event_simultaneous(50) == 2 && sv_event_simultaneous(0) == 1);
+    {
+        bool ok = true;
+
+        for (int c = 1; c <= 6; c++)
+        {
+            if (sv_special_cap(SV_SPECIAL_AFOGADO, c) != 6 + (c - 1) || sv_special_cap(SV_SPECIAL_ECO, c) != 2 + (c - 1) || sv_special_cap(SV_SPECIAL_AUDITOR, c) != 1 + (c - 1)) ok = false;
+        }
+        check("SV-305", "tetos dos especiais: Afogado 6, Eco 2, Auditor 1 no ciclo 1, e +1 a cada ciclo da Hora Extra; ciclo 0 e negativo valem como 1; especial inválido vale 0",
+              ok && sv_special_cap(SV_SPECIAL_AFOGADO, 0) == 6 && sv_special_cap(SV_SPECIAL_AFOGADO, -3) == 6 && sv_special_cap((SvSpecialId)-1, 1) == 0 && sv_special_cap(SV_SPECIAL_COUNT, 1) == 0);
+    }
+    check("SV-306", "intervalos: Afogado 5 a 8 s, Eco 20 a 24 s, Auditor 60 a 90 s; especial inválido devolve 0",
+          sv_special_interval_min(SV_SPECIAL_AFOGADO) == 5.0f && sv_special_interval_max(SV_SPECIAL_AFOGADO) == 8.0f && sv_special_interval_min(SV_SPECIAL_ECO) == 20.0f &&
+          sv_special_interval_max(SV_SPECIAL_ECO) == 24.0f && sv_special_interval_min(SV_SPECIAL_AUDITOR) == 60.0f && sv_special_interval_max(SV_SPECIAL_AUDITOR) == 90.0f &&
+          sv_special_interval_min((SvSpecialId)9) == 0.0f && sv_special_interval_max((SvSpecialId)-1) == 0.0f);
+    {
+        bool ok = true;
+
+        for (int a = 0; a < 20; a++)
+        {
+            int slot = sv_act_slot(a);
+            bool afogado = a >= SV_ACT_COUNT || slot >= 3, eco = a >= SV_ACT_COUNT || slot >= 4;
+
+            if (sv_special_in_act(SV_SPECIAL_AFOGADO, a) != afogado || sv_special_in_act(SV_SPECIAL_AUDITOR, a) != afogado || sv_special_in_act(SV_SPECIAL_ECO, a) != eco) ok = false;
+        }
+        check("SV-307", "especiais por ato: Afogado e Auditor a partir do IV, Eco só no V, e todos na Hora Extra", ok && !sv_special_in_act(SV_SPECIAL_ECO, 3) && sv_special_in_act(SV_SPECIAL_ECO, 4));
+    }
+    check("SV-308", "estreia dos inimigos: Chamado, Notificação e Esvaziado no I; Dado e Alucinação no II; Auto-resposta, Crachá e Mini no III; Afogado e Auditor no IV; Eco no V; tipo inválido estreia no I",
+          sv_enemy_debut(EN_CHAMADO) == 0 && sv_enemy_debut(EN_NOTIFICACAO) == 0 && sv_enemy_debut(EN_ESVAZIADO) == 0 && sv_enemy_debut(EN_DADO) == 1 && sv_enemy_debut(EN_ALUCINACAO) == 1 &&
+          sv_enemy_debut(EN_AUTORESPOSTA) == 2 && sv_enemy_debut(EN_CRACHA) == 2 && sv_enemy_debut(EN_MINI) == 2 && sv_enemy_debut(EN_AFOGADO) == 3 && sv_enemy_debut(EN_AUDITOR) == 3 &&
+          sv_enemy_debut(EN_ECO) == 4 && sv_enemy_debut(-1) == 0 && sv_enemy_debut(99) == 0);
+    {
+        bool ok = true;
+
+        for (int a = 0; a < SV_ACT_COUNT; a++)
+        {
+            if (sv_special_in_act(SV_SPECIAL_AFOGADO, a) != (sv_enemy_debut(EN_AFOGADO) <= a) || sv_special_in_act(SV_SPECIAL_AUDITOR, a) != (sv_enemy_debut(EN_AUDITOR) <= a) ||
+                sv_special_in_act(SV_SPECIAL_ECO, a) != (sv_enemy_debut(EN_ECO) <= a)) ok = false;
+        }
+        check("SV-309", "a regra de especiais por ato bate com a tabela de estreias", ok);
+    }
+    check("SV-310", "o Auditor devolve o carregado vezes 1,5: 0 vira 0, 10 vira 15, negativo e NaN viram 0, e um valor enorme continua finito",
+          sv_auditor_refund(0.0f) == 0.0f && fabsf(sv_auditor_refund(10.0f) - 15.0f) < 0.001f && sv_auditor_refund(-4.0f) == 0.0f && sv_auditor_refund(NAN) == 0.0f &&
+          isfinite(sv_auditor_refund(1.0e9f)) && fabsf(sv_auditor_refund(2.0f) - 3.0f) < 0.001f);
+    {
+        bool ok = true, sem_especial = true, sem_so_evento = true, estreia = true;
+
+        for (int a = 0; a < 20; a++)
+        {
+            int slot = sv_act_slot(a);
+
+            for (int t = 0; t < EN_COUNT; t++)
+            {
+                int w = sv_spawn_weight(a, t, 140.0f);
+
+                if ((t == EN_AFOGADO || t == EN_ECO || t == EN_AUDITOR) && w != 0) sem_especial = false;
+                if ((t == EN_DADO || t == EN_ALUCINACAO || t == EN_MINI) && w != 0) sem_so_evento = false;
+                if (a < SV_ACT_COUNT && w > 0 && sv_enemy_debut(t) > slot) estreia = false;
+                if (w < 0) ok = false;
+            }
+        }
+        check("SV-311", "fluxo base: Afogado, Eco e Auditor nunca entram (só como especial), Dado, Alucinação e Mini só em evento, e nenhum peso vale inimigo antes da estreia", ok && sem_especial && sem_so_evento && estreia);
+        check("SV-312", "fluxo base por ato: I Chamado e Notificação; II Chamado, Notificação e Esvaziado; III sem Chamado, com Auto-resposta e Crachá; IV e V Esvaziado, Auto-resposta e Crachá",
+              sv_spawn_weight(0, EN_CHAMADO, 10) > 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 10) > 0 && sv_spawn_weight(0, EN_AUTORESPOSTA, 10) == 0 && sv_spawn_weight(0, EN_CRACHA, 10) == 0 &&
+              sv_spawn_weight(1, EN_CHAMADO, 10) > 0 && sv_spawn_weight(1, EN_ESVAZIADO, 10) > 0 && sv_spawn_weight(1, EN_AUTORESPOSTA, 10) == 0 &&
+              sv_spawn_weight(2, EN_CHAMADO, 10) == 0 && sv_spawn_weight(2, EN_AUTORESPOSTA, 10) > 0 && sv_spawn_weight(2, EN_CRACHA, 10) > 0 &&
+              sv_spawn_weight(3, EN_CHAMADO, 10) == 0 && sv_spawn_weight(3, EN_NOTIFICACAO, 10) == 0 && sv_spawn_weight(3, EN_ESVAZIADO, 10) > 0 && sv_spawn_weight(3, EN_CRACHA, 10) > 0 &&
+              sv_spawn_weight(4, EN_CHAMADO, 10) == 0 && sv_spawn_weight(4, EN_ESVAZIADO, 10) > 0 && sv_spawn_weight(4, EN_AUTORESPOSTA, 10) > 0);
+        check("SV-313", "o Esvaziado só fecha o ato I (peso 0 antes dos 100 s, positivo depois) e nos outros atos nasce desde o começo",
+              sv_spawn_weight(0, EN_ESVAZIADO, 99.0f) == 0 && sv_spawn_weight(0, EN_ESVAZIADO, 100.0f) > 0 && sv_spawn_weight(0, EN_ESVAZIADO, 0.0f) == 0 && sv_spawn_weight(1, EN_ESVAZIADO, 0.0f) > 0 && sv_spawn_weight(2, EN_ESVAZIADO, 0.0f) > 0);
+        check("SV-314", "Hora Extra mistura: Chamado, Notificação, Esvaziado, Auto-resposta e Crachá nos ciclos 2 a 4; tipo inválido devolve 0 sem quebrar",
+              sv_spawn_weight(5, EN_CHAMADO, 0) > 0 && sv_spawn_weight(7, EN_NOTIFICACAO, 0) > 0 && sv_spawn_weight(10, EN_ESVAZIADO, 0) > 0 && sv_spawn_weight(14, EN_AUTORESPOSTA, 0) > 0 &&
+              sv_spawn_weight(19, EN_CRACHA, 0) > 0 && sv_spawn_weight(5, -1, 0) == 0 && sv_spawn_weight(5, 99, 0) == 0);
+    }
+
+    // ---- Simulação por ato: ninguém antes da estreia, eventos e especiais ----
+    {
+        int estreia = 0, invalida = 0, contagem = 0, dado_sem_evento = 0, aluc_sem_evento = 0, esvaz_cedo = 0;
+        int pico_afogado[5] = {0}, pico_eco[5] = {0}, pico_auditor[5] = {0};
+        int pico_geral = 0;
+
+        for (int ato = 0; ato < SV_ACT_COUNT; ato++)
+        {
+            for (unsigned seed = 0; seed < 1u; seed++)
+            {
+                sim_prepara(ato, 3000u + (unsigned)ato * 10u + seed, false);
+                sim_roda(SV_ACT_SECONDS, &sim);
+                estreia += sim.estreia_violada;
+                invalida += sim.posicao_invalida;
+                contagem += sim.contagem_errada;
+                if (sim.pico_inimigos > pico_geral) pico_geral = sim.pico_inimigos;
+                if (sim.visto_em[EN_DADO] >= 0.0f && !((sim.ids_vistos >> EV_PAREDE) & 1u)) dado_sem_evento++;
+                if (sim.visto_em[EN_ALUCINACAO] >= 0.0f && !((sim.ids_vistos >> EV_ALUCINACOES) & 1u)) aluc_sem_evento++;
+                if (ato == 0 && sim.visto_em[EN_ESVAZIADO] >= 0.0f && sim.visto_em[EN_ESVAZIADO] < 100.0f) esvaz_cedo++;
+                if (sim.pico_tipo[EN_AFOGADO] > pico_afogado[ato]) pico_afogado[ato] = sim.pico_tipo[EN_AFOGADO];
+                if (sim.pico_tipo[EN_ECO] > pico_eco[ato]) pico_eco[ato] = sim.pico_tipo[EN_ECO];
+                if (sim.pico_tipo[EN_AUDITOR] > pico_auditor[ato]) pico_auditor[ato] = sim.pico_tipo[EN_AUDITOR];
+            }
+        }
+        printf("      ciclo 1, 1 semente por ato: pico de %d inimigos; Afogado/Eco/Auditor por ato I..V: %d/%d/%d  %d/%d/%d  %d/%d/%d  %d/%d/%d  %d/%d/%d\n", pico_geral,
+               pico_afogado[0], pico_eco[0], pico_auditor[0], pico_afogado[1], pico_eco[1], pico_auditor[1], pico_afogado[2], pico_eco[2], pico_auditor[2],
+               pico_afogado[3], pico_eco[3], pico_auditor[3], pico_afogado[4], pico_eco[4], pico_auditor[4]);
+        check("SV-315", "nenhum inimigo vivo de um tipo que ainda não estreou, em nenhum quadro dos 5 atos (fluxo, eventos e especiais), em 5 partidas de 150 s", estreia == 0);
+        check("SV-316", "Dado e Alucinação só nascem em evento (nunca no fluxo base) e o Esvaziado do ato I só aparece depois dos 100 s", dado_sem_evento == 0 && aluc_sem_evento == 0 && esvaz_cedo == 0);
+        check("SV-317", "as partidas simuladas nunca têm posição inválida nem contador de inimigos diferente dos vivos", invalida == 0 && contagem == 0);
+        check("SV-318", "especiais por ato em 150 s: nada de Afogado, Eco e Auditor nos atos I a III; no IV, Afogado até 6, Auditor 1 e Eco 0; no V, Afogado até 6, Eco até 2 e Auditor até 1",
+              pico_afogado[0] + pico_afogado[1] + pico_afogado[2] + pico_eco[0] + pico_eco[1] + pico_eco[2] + pico_eco[3] + pico_auditor[0] + pico_auditor[1] + pico_auditor[2] == 0 &&
+              pico_afogado[3] >= 1 && pico_afogado[3] <= 6 && pico_auditor[3] >= 1 && pico_auditor[3] <= 1 && pico_afogado[4] >= 1 && pico_afogado[4] <= 6 && pico_eco[4] >= 1 && pico_eco[4] <= 2 && pico_auditor[4] <= 1);
+    }
+
+    // ---- Eventos: dois por ato, horários, aviso, fim ----
+    {
+        bool dois = true, horarios = true, aviso = true, termina = true, mascara = true, simples = true, diferentes = true;
+        float pior_aviso = 0.0f, menor_1 = 999.0f, maior_1 = 0.0f, menor_2 = 999.0f, maior_2 = 0.0f;
+
+        for (int ato = 0; ato < SV_ACT_COUNT; ato++)
+        {
+            for (unsigned seed = 0; seed < 1u; seed++)
+            {
+                sim_prepara(ato, 3100u + (unsigned)ato * 10u + seed, false);
+                sim_roda(SV_ACT_SECONDS, &sim);
+                if (sim.lancamentos != 2 || sv_run.event_launched != 2) { dois = false; continue; }
+                if (sim.lanca_em[0] < 55.0f - 0.05f || sim.lanca_em[0] > 65.0f + 0.05f || sim.lanca_em[1] < 115.0f - 0.05f || sim.lanca_em[1] > 125.0f + 0.05f) horarios = false;
+                menor_1 = fminf(menor_1, sim.lanca_em[0]); maior_1 = fmaxf(maior_1, sim.lanca_em[0]);
+                menor_2 = fminf(menor_2, sim.lanca_em[1]); maior_2 = fmaxf(maior_2, sim.lanca_em[1]);
+                for (int k = 0; k < 2; k++)
+                {
+                    float dur = sim.aviso_fim_em[k] - sim.lanca_em[k];
+
+                    if (fabsf(dur - SV_EVENT_WARNING) > 0.04f) aviso = false;
+                    if (fabsf(dur - SV_EVENT_WARNING) > pior_aviso) pior_aviso = fabsf(dur - SV_EVENT_WARNING);
+                    if (sim.fim_em[k] < 0.0f || sim.fim_em[k] > sim.lanca_em[k] + SV_EVENT_WARNING + 15.0f + 0.05f || sim.fim_em[k] < sim.lanca_em[k] + SV_EVENT_WARNING + 10.0f - 0.05f) termina = false;
+                    if (sim.lanca_simultaneos[k] != 1) simples = false;
+                    if (!((sv_event_mask(ato) >> sim.lanca_ids[k][0]) & 1u)) mascara = false;
+                }
+                if (sim.lanca_em[1] < sim.fim_em[0]) termina = false;   // O segundo só dispara com o primeiro acabado
+                if (ato != 0 && sim.lanca_ids[0][0] == sim.lanca_ids[1][0]) diferentes = false;
+                if (sv_event_active_count() != 0) termina = false;
+            }
+        }
+        printf("      horários observados: 1o evento %.1f a %.1f s, 2o %.1f a %.1f s; erro máximo do aviso %.3f s\n", menor_1, maior_1, menor_2, maior_2, pior_aviso);
+        check("SV-319", "cada ato dispara exatamente 2 eventos em 150 s, e ao fim dos 150 s nenhum está ativo (5 partidas)", dois && sv_run.event_launched == 2);
+        check("SV-320", "o 1o evento dispara entre 55 e 65 s do ato e o 2o entre 115 e 125 s (1:00 e 2:00 com 5 s de variação)", horarios);
+        check("SV-321", "o aviso dura 2 s (erro de no máximo um quadro) antes de o evento soltar inimigos", aviso);
+        check("SV-322", "cada evento termina entre 12 e 17 s depois de disparar (aviso + duração 10 a 15 s), o ativo volta a 0 e o 2o só começa com o 1o acabado", termina);
+        check("SV-323", "no ciclo 1 só sai evento da lista do ato (máscara), um por vez, e o 2o evento do ato difere do 1o quando a lista tem mais de um", mascara && simples && diferentes);
+    }
+
+    // ---- Eventos no ciclo 2 em diante ----
+    {
+        bool dois_juntos = true, ids_distintos = true, opostos = true, mascara_he = true;
+        unsigned ids_he = 0u;
+
+        for (int c = 0; c < 2; c++)
+        {
+            int ato = 5 + c * 6;   // 5 e 11: ciclos 2 e 3
+
+            sim_prepara(ato, 3200u + (unsigned)c, false);
+            sim_roda(SV_ACT_SECONDS, &sim);
+            if (sim.lancamentos != 2) { dois_juntos = false; continue; }
+            for (int k = 0; k < 2; k++)
+            {
+                ids_he |= 1u << sim.lanca_ids[k][0];
+                ids_he |= 1u << sim.lanca_ids[k][1];
+                if (sim.lanca_simultaneos[k] != 2) dois_juntos = false;
+                else
+                {
+                    if (sim.lanca_ids[k][0] == sim.lanca_ids[k][1]) ids_distintos = false;
+                    if (sim.lanca_angulo_dif[k] > 0.01f) opostos = false;
+                }
+            }
+            if (sim.pico_ativos != 2) dois_juntos = false;
+            if ((sim.ids_vistos & ~sv_event_mask(ato)) != 0u) mascara_he = false;
+        }
+        check("SV-324", "Hora Extra: do ciclo 2 em diante cada um dos 2 eventos do ato traz 2 ao mesmo tempo, diferentes e de lados opostos", dois_juntos && ids_distintos && opostos);
+        check("SV-325", "Hora Extra sorteia da lista completa de eventos (nenhum fora da máscara) e a mistura sorteada tem pelo menos 2 tipos nas 2 partidas", mascara_he && __builtin_popcount(ids_he) >= 2);
+    }
+
+    // ---- Fluxo base pela metade durante o evento ----
+    {
+        float cheio, no_aviso, no_evento, esperado;
+        float dt = 1.0f / 60.0f;
+
+        sim_prepara(1, 3300u, false);
+        sv_run.time = sv_run.act_start + 30.0f;
+        sv_run.event_time[0] = 500.0f;   // Nenhum evento por conta própria
+        sv_run.event_time[1] = 500.0f;
+        sv_run.spawn_accumulator = 0.0f;
+        sv_game_update(dt, (Vector2){0.0f, 0.0f});
+        cheio = sv_run.spawn_accumulator;
+        esperado = sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt;
+
+        sv_cheat_event(EV_CAIXA);
+        sv_run.spawn_accumulator = 0.0f;
+        sv_game_update(dt, (Vector2){0.0f, 0.0f});
+        no_aviso = sv_run.spawn_accumulator;
+        for (int i = 0; i < 125; i++) sv_game_update(dt, (Vector2){0.0f, 0.0f});
+        sv_run.spawn_accumulator = 0.0f;
+        sv_game_update(dt, (Vector2){0.0f, 0.0f});
+        no_evento = sv_run.spawn_accumulator;
+        printf("      fluxo por quadro: sem evento %.5f, no aviso %.5f, durante o evento %.5f (esperado %.5f)\n", cheio, no_aviso, no_evento, esperado);
+        check("SV-326", "o fluxo base cai para a metade durante o evento e fica inteiro durante o aviso de 2 s",
+              fabsf(cheio - esperado) < esperado * 0.02f && fabsf(no_aviso - esperado) < esperado * 0.02f && fabsf(no_evento - esperado * 0.5f) < esperado * 0.02f && sv_event_active_count() == 1);
+    }
+
+    // ---- Chefe: nada de evento na luta, e o que estava em curso acaba ----
+    {
+        bool sem_eventos = true;
+        int lanc_depois;
+
+        sim_prepara(2, 3400u, true);
+        sv_cheat_event(EV_CRACHAS);
+        sv_run.time = sv_run.act_start + SV_ACT_SECONDS - 0.01f;
+        sv_run.event_time[0] = 10.0f;
+        sv_run.event_time[1] = 12.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // O chefe surge
+        check("SV-327", "quando o chefe surge, o evento em curso termina no mesmo quadro e nenhum outro fica marcado", sv_run.boss.active && sv_event_active_count() == 0 && sv_run.event_launched == SV_EVENTS_PER_ACT);
+        lanc_depois = sv_run.event_launched;
+        for (int i = 0; i < 60 * 40; i++)
+        {
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_event_active_count() != 0) sem_eventos = false;
+        }
+        check("SV-328", "durante 40 s de luta com o chefe nenhum evento dispara, mesmo com os horários já passados", sem_eventos && sv_run.event_launched == lanc_depois && sv_run.boss.active);
+    }
+    {
+        sim_prepara(0, 3401u, true);
+        sv_run.event_time[0] = SV_ACT_SECONDS - 1.0f;
+        sv_run.time = sv_run.act_start + SV_ACT_SECONDS - 1.0f - 0.001f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-329", "evento marcado perto dos 150 s: dispara se o chefe ainda não surgiu", sv_event_active_count() == 1 && !sv_run.boss.active);
+        sv_run.time = sv_run.act_start + SV_ACT_SECONDS;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-330", "o corte do evento pelo chefe também vale quando o evento estava no aviso", sv_run.boss.active && sv_event_active_count() == 0);
+    }
+    {
+        sim_prepara(0, 3402u, true);
+        sv_run.time = sv_run.act_start + SV_ACT_SECONDS;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        sv_act_advance();
+        check("SV-331", "ao passar de ato os eventos voltam a zero e os horários são marcados de novo perto de 1:00 e 2:00 do ato novo",
+              sv_run.event_launched == 0 && sv_event_active_count() == 0 && sv_run.event_time[0] >= 55.0f && sv_run.event_time[0] <= 65.0f && sv_run.event_time[1] >= 115.0f && sv_run.event_time[1] <= 125.0f && sv_run.event_last == -1);
+    }
+
+    // ---- Tetos dos especiais em simulações longas ----
+    {
+        bool dentro = true, bate_afogado = true, bate_eco = true, bate_auditor = true, limpo = true;
+        int picos[6][3];
+        const int atos[5] = {3, 4, 5, 10, 15};   // IV, V, ciclo 2 (ato 5), ciclo 3 (ato 10) e ciclo 4 (ato 15)
+        const float segundos[5] = {120.0f, 120.0f, 200.0f, 300.0f, 400.0f};   // O bastante para o teto de cada um ser alcançado
+
+        for (int c = 0; c < 5; c++)
+        {
+            int ato = atos[c], ciclo = sv_act_cycle(ato);
+            int cap[3] = {sv_special_cap(SV_SPECIAL_AFOGADO, ciclo), sv_special_cap(SV_SPECIAL_ECO, ciclo), sv_special_cap(SV_SPECIAL_AUDITOR, ciclo)};
+
+            sim_prepara(ato, 3500u + (unsigned)c, false);
+            sim_roda(segundos[c], &sim);
+            picos[c][0] = sim.pico_tipo[EN_AFOGADO];
+            picos[c][1] = sim.pico_tipo[EN_ECO];
+            picos[c][2] = sim.pico_tipo[EN_AUDITOR];
+            for (int k = 0; k < 3; k++) if (picos[c][k] > cap[k]) dentro = false;
+            if (picos[c][0] < cap[0]) bate_afogado = false;
+            if (ato >= 4 && picos[c][1] < cap[1]) bate_eco = false;
+            if (ato == 3 && picos[c][1] != 0) bate_eco = false;
+            if (picos[c][2] < cap[2]) bate_auditor = false;
+            if (sim.posicao_invalida || sim.contagem_errada || sim.pico_inimigos > SV_MAX_ENEMIES) limpo = false;
+            printf("      ato %d (ciclo %d): picos Afogado %d/%d, Eco %d/%d, Auditor %d/%d, total %d inimigos\n", ato + 1, ciclo, picos[c][0], cap[0], picos[c][1], cap[1], picos[c][2], cap[2], sim.pico_inimigos);
+        }
+        check("SV-332", "tetos respeitados em partidas longas (IV, V e Hora Extra ciclos 2, 3 e 4): nunca passam de 6/2/1 (+1 por ciclo)", dentro);
+        check("SV-333", "os tetos são alcançados (Afogado, Eco, Auditor chegam ao máximo em 120 a 400 s), então o limite não é só teórico, e o ato IV não tem Eco", bate_afogado && bate_eco && bate_auditor);
+        check("SV-334", "as partidas longas não têm posição inválida, contador errado nem passam de SV_MAX_ENEMIES", limpo);
+        check("SV-335", "o teto sobe +1 por ciclo na prática: ciclo 2 chega a 7 Afogados, ciclo 3 a 4 Ecos e ciclo 4 a 4 Auditores",
+              sv_special_cap(SV_SPECIAL_AFOGADO, 2) == 7 && picos[2][0] == 7 && picos[3][1] == 4 && picos[4][2] == 4);
+    }
+
+    // ---- Maré dentro do teto ----
+    {
+        int antes, depois;
+        bool ok = true;
+
+        sim_prepara(4, 3600u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);   // Só a Maré nasce
+        sv_cheat_clear_enemies();
+        for (int i = 0; i < 4; i++) sv_spawn_enemy_at(EN_AFOGADO, (Vector2){800.0f + 40.0f * (float)i, 800.0f}, false);
+        antes = sv_enemy_alive_count(EN_AFOGADO);
+        sv_cheat_event(EV_MARE);
+        for (int i = 0; i < 60 * 20; i++)
+        {
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_enemy_alive_count(EN_AFOGADO) > sv_special_cap(SV_SPECIAL_AFOGADO, 1)) ok = false;
+        }
+        depois = sv_enemy_alive_count(EN_AFOGADO);
+        check("SV-336", "a Maré só solta Afogados até o teto de 6 vivos: com 4 já em campo, entram só 2 (e nunca mais que 6)", antes == 4 && depois == 6 && ok);
+
+        sv_cheat_clear_enemies();
+        for (int i = 0; i < 6; i++) sv_spawn_enemy_at(EN_AFOGADO, (Vector2){800.0f + 40.0f * (float)i, 900.0f}, false);
+        sv_run.events[0].alive = false;
+        sv_cheat_event(EV_MARE);
+        sv_cheat_event(EV_MARE);   // Dois ao mesmo tempo, como no ciclo 2
+        for (int i = 0; i < 60 * 20; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-337", "com o teto já cheio (6 Afogados) as Marés não soltam nenhum, nem duas juntas, e a partida segue sem erro", sv_enemy_alive_count(EN_AFOGADO) == 6);
+    }
+
+    // ---- Quantidades de cada formação (sem fluxo, só o evento) ----
+    {
+        struct { int ev; int tipo; int ato; int esperado; } casos[] = {
+            {EV_CAIXA, EN_CHAMADO, 0, 48}, {EV_PAREDE, EN_DADO, 1, 14}, {EV_PAREDE, EN_DADO, 2, 21}, {EV_ALUCINACOES, EN_ALUCINACAO, 1, 12},
+            {EV_ALUCINACOES, EN_ALUCINACAO, 3, 16}, {EV_CRACHAS, EN_CRACHA, 2, 20}, {EV_RESPOSTA, EN_AUTORESPOSTA, 2, 10}, {EV_CAIXA, EN_CHAMADO, 5, 72}, {EV_RESPOSTA, EN_AUTORESPOSTA, 5, 16},
+        };
+        bool ok = true;
+
+        for (int c = 0; c < (int)(sizeof(casos) / sizeof(casos[0])); c++)
+        {
+            int obtido;
+            unsigned id_antes;
+
+            sim_prepara(casos[c].ato, 3700u + (unsigned)c, false);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_cheat_clear_enemies();
+            id_antes = sv_run.next_enemy_id;
+            sv_cheat_event(casos[c].ev);
+            for (int i = 0; i < 60 * 20; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            obtido = (int)(sv_run.next_enemy_id - id_antes);   // Quantos nasceram (as Alucinações falsas somem ao encostar)
+            if (obtido != casos[c].esperado)
+            {
+                ok = false;
+                printf("      formação %d no ato %d: esperado %d, obtido %d\n", casos[c].ev, casos[c].ato + 1, casos[c].esperado, obtido);
+            }
+        }
+        check("SV-338", "cada formação solta o grupo do plano: Caixa 2x24, Parede 2 (ato II) ou 3 (III em diante) de 7 Dados, Bando 3 ou 4 grupos de 4, Crachás 5x4, Resposta 2x5 (x1,5 no ciclo 2)", ok);
+    }
+    {
+        int reais = 0, falsos_vivos = 0;
+
+        sim_prepara(3, 3750u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_cheat_event(EV_ALUCINACOES);
+        for (int i = 0; i < 60 * 20; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            if (sv_run.enemies[i].alive && sv_run.enemies[i].type == EN_ALUCINACAO) { if (sv_run.enemies[i].fake) falsos_vivos++; else reais++; }
+        }
+        check("SV-339", "o Bando de Alucinações do ato IV tem 4 grupos de 4 rostos: depois do evento restam os 4 reais (um por grupo); os falsos só somem ao encostar", reais == 4 && falsos_vivos <= 12);
+    }
+
+    // ---- NO_SPAWN do debug ----
+    {
+        sim_prepara(4, 3800u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sim_roda(150.0f, &sim);
+        check("SV-340", "NO_SPAWN bloqueia os eventos e os especiais: em 150 s do ato V nada dispara e nenhum inimigo nasce",
+              sim.lancamentos == 0 && sv_run.event_launched == 0 && sim.pico_tipo[EN_AFOGADO] + sim.pico_tipo[EN_ECO] + sim.pico_tipo[EN_AUDITOR] == 0 && sim.pico_inimigos == 0);
+        sv_cheat_event(EV_PAREDE);
+        for (int i = 0; i < 60 * 12; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-341", "com NO_SPAWN ligado, um evento chamado de propósito pelo debug (sv_cheat_event) ainda roda e solta os 21 Dados do ato V", sv_enemy_alive_count(EN_DADO) == 21);
+        sv_run.cheated = false;
+        sv_cheat_event(-1);
+        sv_cheat_event(EV_COUNT);
+        check("SV-342", "sv_cheat_event com id inválido (-1, EV_COUNT) não faz nada e não marca a partida como trapaceada", !sv_run.cheated);
+    }
+
+    // ---- Reinício e bancada ----
+    {
+        sim_prepara(4, 3900u, false);
+        sv_cheat_event(EV_MARE);
+        sv_run.eco_cooldown = 5.0f;
+        sv_run.special_alive[SV_SPECIAL_ECO] = 2;
+        sv_run.event_launched = 2;
+        sv_game_start(3901u);
+        check("SV-343", "partida nova zera eventos, cooldown do Eco e contagem dos especiais, e remarca os horários",
+              sv_event_active_count() == 0 && sv_run.event_launched == 0 && sv_eco_cooldown() == 0.0f && sv_run.special_alive[SV_SPECIAL_ECO] == 0 && sv_run.event_time[0] >= 55.0f && sv_run.event_time[0] <= 65.0f &&
+              sv_run.event_last == -1);
+        sv_cheat_event(EV_CAIXA);
+        sv_run.eco_cooldown = 5.0f;
+        sv_run.event_launched = 2;
+        sv_cheat_bancada(3, 1);
+        check("SV-344", "a bancada zera os eventos e o cooldown do Eco, remarca o relógio dos eventos e os especiais voltam ao começo do ato",
+              sv_event_active_count() == 0 && sv_run.event_launched == 0 && sv_eco_cooldown() == 0.0f && sv_run.event_time[1] >= 115.0f && sv_run.special_timer[SV_SPECIAL_AFOGADO] > 0.0f && sv_run.act_number == 3);
+        check("SV-345", "funções de leitura dos eventos sem evento ativo: contagem 0, nome vazio, tempos 0 e origem válida (sem erro com índice fora da faixa)",
+              sv_event_active_count() == 0 && sv_event_name_at(0)[0] == '\0' && sv_event_name_at(-1)[0] == '\0' && sv_event_name_at(5)[0] == '\0' && sv_event_warning_left(0) == 0.0f && sv_event_time_left(0) == 0.0f &&
+              sv_event_time_left(-2) == 0.0f && isfinite(sv_event_origin(0).x));
+        sv_cheat_event(EV_MARE);
+        check("SV-346", "durante o aviso: nome certo (MARÉ), aviso de 2 s, tempo restante igual à duração toda e origem a cerca de 700 px do foco",
+              sv_event_active_count() == 1 && strcmp(sv_event_name_at(0), "MARÉ") == 0 && fabsf(sv_event_warning_left(0) - 2.0f) < 0.001f &&
+              fabsf(sv_event_time_left(0) - sv_event_duration(EV_MARE)) < 0.001f && fabsf(Vector2Distance(sv_event_origin(0), sv_duo_focus()) - 700.0f) < 400.0f);
+    }
+
+    // ---- Dupla com um jogador caído, eventos e especiais ----
+    {
+        bool limpo = true;
+        float dt = 1.0f / 60.0f;
+
+        sv_meta_reset();
+        sv_meta.character2 = CH_ESTAGIARIO;
+        sv_duo_mode = true;
+        sv_game_start(4000u);
+        sv_duo_mode = false;
+        sv_cheat_bancada(4, 0);
+        sv_run.act_number = 15;   // Ciclo 4: o pior caso
+        sv_run.act = 0;
+        sv_run.boss_pending = false;
+        for (int i = 0; i < 2; i++) { sv_duo_player(i)->hp = sv_duo_player(i)->max_hp = 1.0e9f; sv_duo_player(i)->invulnerable = 1.0e9f; sv_duo_player(i)->dmg_mult = 0.0f; }
+        sv_duo_fall(1);
+        for (int i = 0; i < 60 * 170 && sv_run.phase != SV_DEAD; i++)
+        {
+            if (sv_run.phase == SV_LEVELUP) { sv_game_choose(0); continue; }
+            sv_game_update_duo(dt, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+            if (sv_run.enemy_count < 0 || sv_run.enemy_count > SV_MAX_ENEMIES) limpo = false;
+            for (int k = 0; k < SV_MAX_ENEMIES; k += 7)
+            {
+                if (sv_run.enemies[k].alive && (!isfinite(sv_run.enemies[k].pos.x) || !isfinite(sv_run.enemies[k].pos.y))) limpo = false;
+            }
+            if (!isfinite(sv_duo_player(0)->pos.x) || !isfinite(sv_duo_player(0)->pos.y) || !isfinite(sv_duo_player(1)->pos.x)) limpo = false;
+        }
+        printf("      dupla, ciclo 4, jogador 2 caído por 170 s: %d inimigos, eventos disparados %d\n", sv_run.enemy_count, sv_run.event_launched);
+        check("SV-347", "dupla com um jogador caído no ciclo 4: 170 s de eventos duplos e especiais sem erro, contador dentro do limite e sem posição inválida", limpo && sv_run.event_launched == 2);
+    }
+
+    // ---- Eco ----
+    {
+        Vector2 centro = cena_sem_nascimentos(4100u);
+        SvEnemy *eco = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){250.0f, 0.0f}));
+        Vector2 onde = eco->pos;
+        float dx;
+        int frame_pull = -1;
+        int quadros_desde_aviso1;
+
+        check("SV-348", "cooldown do Eco começa zerado", sv_eco_cooldown() == 0.0f);
+        quadros_com_eco_fixo(eco, onde, 1);
+        check("SV-349", "o Eco em alcance (250 px) avisa por 1 s no primeiro quadro, e o cooldown comum (aviso + 6 s = 7 s) começa no aviso, não no puxão",
+              fabsf(eco->warn - SV_ECO_WARNING) < 0.001f && fabsf(sv_eco_cooldown() - 7.0f) < 0.03f && eco->pull == 0.0f);
+        quadros_com_eco_fixo(eco, onde, 59);
+        check("SV-350", "durante o aviso o jogador não é puxado", fabsf(sv_run.player.pos.x - centro.x) < 0.01f);
+        quadros_desde_aviso1 = 60;
+        for (int i = 0; i < 6 && frame_pull < 0; i++)
+        {
+            quadros_com_eco_fixo(eco, onde, 1);
+            quadros_desde_aviso1++;
+            if (eco->pull > 0.0f) frame_pull = i;
+        }
+        check("SV-351", "o aviso acaba com 1,0 s e começa o puxão (pull = 0,25 s) em cima do jogador que ainda está perto", frame_pull >= 0 && eco->warn == 0.0f && eco->pull > 0.2f);
+        {
+            float meio;
+
+            quadros_com_eco_fixo(eco, onde, 7);
+            quadros_desde_aviso1 += 7;
+            meio = sv_run.player.pos.x - centro.x;   // O puxão leva o jogador para o Eco (no sentido +x aqui)
+            quadros_com_eco_fixo(eco, onde, 12);
+            quadros_desde_aviso1 += 12;
+            dx = sv_run.player.pos.x - centro.x;
+            check("SV-352", "o puxão não é um teletransporte: a meio caminho do 0,25 s o jogador andou 30 a 100 px, e no fim andou 120 px (eixo reto, sem desvio lateral)",
+                  meio > 30.0f && meio < 100.0f && fabsf(dx - SV_ECO_PULL) < 2.0f && fabsf(sv_run.player.pos.y - centro.y) < 0.5f);
+            quadros_com_eco_fixo(eco, onde, 30);
+            quadros_desde_aviso1 += 30;
+            check("SV-353", "um único puxão: depois dele o jogador, já a 130 px do Eco (ainda no alcance), não é puxado de novo e o Eco não avisa outra vez durante o cooldown",
+                  fabsf((sv_run.player.pos.x - centro.x) - SV_ECO_PULL) < 2.0f && eco->warn == 0.0f && eco->pull <= 0.0f);
+        }
+        {
+            int segundo = -1;
+
+            sv_run.player.pos = Vector2Subtract(onde, (Vector2){250.0f, 0.0f});
+            for (int i = 0; i < 60 * 9 && segundo < 0; i++)
+            {
+                quadros_com_eco_fixo(eco, onde, 1);
+                if (eco->warn > 0.0f) segundo = quadros_desde_aviso1 + i + 1;
+            }
+            printf("      segundo aviso do Eco %.2f s depois do primeiro (esperado 7,0 s)\n", (float)segundo / 60.0f);
+            check("SV-354", "o cooldown comum: o 2o aviso só vem 7 s (1 s de aviso + 6 s de espera) depois do 1o, nunca antes", segundo >= 0 && (float)segundo / 60.0f >= 6.95f && (float)segundo / 60.0f <= 7.1f);
+        }
+    }
+    {
+        // Dois Ecos juntos: um puxão só
+        Vector2 centro = cena_sem_nascimentos(4101u);
+        SvEnemy *a = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){250.0f, 0.0f}));
+        SvEnemy *b = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){-240.0f, 10.0f}));
+        Vector2 pa = a->pos, pb = b->pos;
+        int avisando_junto = 0;
+        float menor_x = centro.x, maior_x = centro.x;
+
+        for (int i = 0; i < 60 * 3; i++)
+        {
+            a->pos = pa;
+            b->pos = pb;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (a->warn > 0.0f && b->warn > 0.0f) avisando_junto++;
+            menor_x = fminf(menor_x, sv_run.player.pos.x);
+            maior_x = fmaxf(maior_x, sv_run.player.pos.x);
+        }
+        check("SV-355", "dois Ecos em alcance: só um avisa (nunca os dois juntos) e o jogador é puxado uma vez, 120 px, não 240",
+              avisando_junto == 0 && fabsf((maior_x - menor_x) - SV_ECO_PULL) < 3.0f && a->warn == 0.0f && b->warn == 0.0f);
+        check("SV-356", "o cooldown é comum: um único valor da partida (sv_eco_cooldown) com os dois Ecos, em torno de 7 - 3 = 4 s", sv_eco_cooldown() > 3.0f && sv_eco_cooldown() < 5.0f);
+    }
+    {
+        // Cancelar o puxão acertando o Eco no aviso
+        Vector2 centro = cena_sem_nascimentos(4102u);
+        SvEnemy *eco = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){110.0f, 0.0f}));
+        bool avisou = false, cancelou = false;
+        float menor_x = centro.x;
+
+        sv_run.player.weapon_count = 1;
+        sv_run.player.weapons[0].id = W_GRAMPEADOR;
+        sv_run.player.weapons[0].level = 1;
+        sv_run.player.dmg_mult = 1.0f;
+        sv_run.player.magnet_range = 0.0f;
+        eco->max_hp = eco->hp = 1.0e7f;   // Aguenta os tiros: o teste é do cancelamento, não da morte
+        for (int i = 0; i < 60 * 3; i++)
+        {
+            eco->pos = Vector2Add(centro, (Vector2){110.0f, 0.0f});
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (eco->warn > 0.0f) avisou = true;
+            if (avisou && eco->warn == 0.0f && eco->pull == 0.0f) cancelou = true;
+            menor_x = fminf(menor_x, 2.0f * centro.x - sv_run.player.pos.x);
+        }
+        check("SV-357", "acertar o Eco durante o aviso cancela o puxão: o jogador não é puxado 120 px (anda menos de 20 px) e o aviso zera", avisou && cancelou && fabsf(centro.x - menor_x) < 20.0f);
+    }
+    {
+        // Longe: o aviso começa a 290 px, mas se o jogador foge para além de 375 px não há puxão
+        Vector2 centro = cena_sem_nascimentos(4103u);
+        SvEnemy *eco = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){290.0f, 0.0f}));
+        Vector2 onde = eco->pos;
+
+        quadros_com_eco_fixo(eco, onde, 5);
+        check("SV-358", "o Eco avisa dentro dos 300 px (290 px)", eco->warn > 0.0f);
+        sv_run.player.pos = Vector2Subtract(onde, (Vector2){520.0f, 0.0f});
+        quadros_com_eco_fixo(eco, onde, 90);
+        check("SV-359", "se o jogador sai para longe (520 px) durante o aviso, não há puxão (pull 0) e ele fica onde está", eco->pull <= 0.0f && fabsf(sv_run.player.pos.x - (onde.x - 520.0f)) < 0.01f);
+    }
+    {
+        Vector2 centro = cena_sem_nascimentos(4104u);
+        SvEnemy *eco = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){310.0f, 0.0f}));
+        Vector2 onde = eco->pos;
+
+        quadros_com_eco_fixo(eco, onde, 120);
+        check("SV-360", "a 310 px (fora do alcance de 300) o Eco não avisa nem puxa", eco->warn == 0.0f && eco->pull == 0.0f && sv_eco_cooldown() == 0.0f && fabsf(sv_run.player.pos.x - centro.x) < 0.01f);
+    }
+    {
+        // Puxão com o Eco colado: não atravessa o Eco
+        Vector2 centro = cena_sem_nascimentos(4105u);
+        SvEnemy *eco = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){80.0f, 0.0f}));
+        Vector2 onde = eco->pos;
+        bool passou = false;
+
+        for (int i = 0; i < 60 * 3; i++)
+        {
+            eco->pos = onde;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_run.player.pos.x > onde.x + 0.1f) passou = true;
+            if (!isfinite(sv_run.player.pos.x) || !isfinite(sv_run.player.pos.y)) passou = true;
+        }
+        check("SV-361", "o puxão leva o jogador para o Eco sem nunca atravessá-lo, mesmo com o Eco a 80 px, e a posição segue válida", !passou);
+    }
+    {
+        // Dupla: o alvo cai no meio do aviso
+        float dt = 1.0f / 60.0f;
+        bool limpo = true;
+        Vector2 centro = {SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        SvEnemy *eco;
+        Vector2 onde;
+        float p1_antes;
+
+        sv_meta_reset();
+        sv_meta.character2 = CH_ESTAGIARIO;
+        sv_duo_mode = true;
+        sv_game_start(4106u);
+        sv_duo_mode = false;
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        for (int i = 0; i < 2; i++) { sv_duo_player(i)->hp = sv_duo_player(i)->max_hp = 1.0e9f; sv_duo_player(i)->invulnerable = 1.0e9f; sv_duo_player(i)->weapon_count = 0; }
+        sv_duo_player(0)->pos = centro;
+        sv_duo_player(1)->pos = Vector2Add(centro, (Vector2){-100.0f, 200.0f});
+        eco = colocar_inimigo(EN_ECO, Vector2Add(centro, (Vector2){250.0f, 0.0f}));
+        onde = eco->pos;
+        p1_antes = sv_duo_player(1)->pos.x;
+        for (int i = 0; i < 20; i++) { eco->pos = onde; sv_game_update_duo(dt, (Vector2){0, 0}, (Vector2){0, 0}); }
+        sv_duo_fall(0);   // O alvo cai com o aviso em curso
+        for (int i = 0; i < 90; i++)
+        {
+            eco->pos = onde;
+            sv_game_update_duo(dt, (Vector2){0, 0}, (Vector2){0, 0});
+            if (!isfinite(sv_duo_player(0)->pos.x) || !isfinite(sv_duo_player(1)->pos.x) || !isfinite(sv_duo_player(1)->pos.y)) limpo = false;
+        }
+        printf("      dupla: alvo caiu no aviso; jogador 2 (a ~470 px do Eco) andou %.1f px, jogador 1 (caído) andou %.1f px\n", fabsf(sv_duo_player(1)->pos.x - p1_antes), fabsf(sv_duo_player(0)->pos.x - centro.x));
+        check("SV-362", "dupla: o alvo do Eco cai no meio do aviso e o jogo segue sem erro nem posição inválida; o caído não é puxado e o outro, longe demais (> 375 px), também não",
+              limpo && fabsf(sv_duo_player(0)->pos.x - centro.x) < 0.01f && fabsf(sv_duo_player(1)->pos.x - p1_antes) < 0.5f);
+        // Variante: o outro jogador fica a 280 px do Eco e passa a ser o alvo
+        sv_duo_player(1)->pos = Vector2Add(onde, (Vector2){-280.0f, 0.0f});
+        sv_run.eco_cooldown = 0.0f;
+        eco->warn = eco->pull = 0.0f;
+        p1_antes = sv_duo_player(1)->pos.x;
+        for (int i = 0; i < 60 * 4; i++)
+        {
+            eco->pos = onde;
+            sv_game_update_duo(dt, (Vector2){0, 0}, (Vector2){0, 0});
+        }
+        printf("      dupla: jogador 2 a 280 px: ele andou %.1f px\n", fabsf(sv_duo_player(1)->pos.x - p1_antes));
+        check("SV-363", "dupla: com o 1 caído, quem está de pé e dentro dos 300 px é o alvo do Eco: o aviso vale para ele e ele é puxado 120 px uma vez (o caído não)",
+              fabsf(fabsf(sv_duo_player(1)->pos.x - p1_antes) - SV_ECO_PULL) < 3.0f && fabsf(sv_duo_player(0)->pos.x - centro.x) < 0.01f);
+    }
+
+    // ---- Auditor ----
+    {
+        Vector2 centro = cena_sem_nascimentos(4200u);
+        SvEnemy *aud = colocar_inimigo(EN_AUDITOR, Vector2Add(centro, (Vector2){900.0f, 0.0f}));
+        Vector2 onde = aud->pos;
+        int chips_antes;
+        int idx_puxado;
+
+        apaga_gemas();
+        sv_add_gem(Vector2Add(onde, (Vector2){5.0f, 0.0f}), 0, 10.0f);
+        sv_add_gem(Vector2Add(onde, (Vector2){-5.0f, 3.0f}), 0, 6.0f);
+        sv_add_gem(Vector2Add(onde, (Vector2){0.0f, 8.0f}), 1, 1.0f);
+        sv_add_gem(Vector2Add(onde, (Vector2){0.0f, -8.0f}), 2, 25.0f);
+        sv_add_gem(Vector2Add(onde, (Vector2){8.0f, 8.0f}), 0, 99.0f);
+        idx_puxado = 4;
+        sv_run.gems[idx_puxado].pulled = true;
+        chips_antes = conta_gemas(0);
+        aud->pos = onde;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-364", "o Auditor recolhe os chips de XP ao alcance: 2 chips (10 e 6) viram 16 de XP guardado e 2 chips contados", fabsf(aud->carried - 16.0f) < 0.001f && aud->chips == 2 && conta_gemas(0) == chips_antes - 2);
+        check("SV-365", "o Auditor não recolhe chip que o jogador já puxou, nem moeda nem marmita", sv_run.gems[idx_puxado].alive && sv_run.gems[idx_puxado].pulled && conta_gemas(1) == 1 && conta_gemas(2) == 1);
+        sv_add_gem(Vector2Add(aud->pos, (Vector2){40.0f, 0.0f}), 0, 3.0f);
+        aud->pos = onde;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-366", "chip fora dos 16 px de alcance (40 px) não é recolhido naquele quadro", aud->chips == 2 && fabsf(aud->carried - 16.0f) < 0.001f);
+    }
+    {
+        struct { int chips; float carregado; int pecas; int moedas; } casos[] = {
+            {0, 0.0f, 0, 3}, {1, 10.0f, 1, 3}, {3, 30.0f, 2, 3}, {10, 100.0f, 4, 4}, {36, 360.0f, 12, 6}, {60, 600.0f, 12, 8}, {500, 5000.0f, 12, 8},
+        };
+        bool tudo = true, sem_nivel = true, valor_ok = true;
+
+        for (int c = 0; c < (int)(sizeof(casos) / sizeof(casos[0])); c++)
+        {
+            Vector2 centro = cena_sem_nascimentos(4210u + (unsigned)c);
+            SvEnemy *aud = colocar_inimigo(EN_AUDITOR, Vector2Add(centro, (Vector2){110.0f, 0.0f}));
+            float base_xp, depois_xp;
+            int pecas_base, moedas_base, niveis_antes = sv_run.player.pending_levels;
+            bool morreu;
+
+            // Referência: o que qualquer Auditor solta ao morrer, sem nada carregado
+            apaga_gemas();
+            aud->carried = 0.0f;
+            aud->chips = 0;
+            morreu = matar_com_grampeador(aud);
+            base_xp = soma_chips_no_chao();
+            pecas_base = conta_gemas(0);
+            moedas_base = conta_gemas(1);
+            apaga_gemas();
+            aud = colocar_inimigo(EN_AUDITOR, Vector2Add(sv_run.player.pos, (Vector2){110.0f, 0.0f}));
+            aud->carried = casos[c].carregado;
+            aud->chips = casos[c].chips;
+            morreu = morreu && matar_com_grampeador(aud);
+            depois_xp = soma_chips_no_chao();
+            if (!morreu) tudo = false;
+            if (conta_gemas(0) - pecas_base != casos[c].pecas || conta_gemas(1) != casos[c].moedas)
+            {
+                tudo = false;
+                printf("      chips=%d: peças %d (esperado %d), moedas %d (esperado %d; base %d)\n", casos[c].chips, conta_gemas(0) - pecas_base, casos[c].pecas, conta_gemas(1), casos[c].moedas, moedas_base);
+            }
+            if (fabsf((depois_xp - base_xp) - casos[c].carregado * 1.5f) > 0.01f * (1.0f + casos[c].carregado))
+            {
+                valor_ok = false;
+                printf("      chips=%d: XP devolvido %.2f (esperado %.2f)\n", casos[c].chips, depois_xp - base_xp, casos[c].carregado * 1.5f);
+            }
+            if (conta_gemas(3) != 0 || sv_run.player.pending_levels != niveis_antes) sem_nivel = false;
+        }
+        check("SV-367", "ao morrer o Auditor devolve em chips exatamente carregado x 1,5 (0, 10, 30, 100, 360, 600 e 5000 de XP)", valor_ok);
+        check("SV-368", "ao morrer o Auditor solta 3 moedas + 1 a cada 10 chips (máximo +5) e até 12 peças de chip (0 chip = 0 peça); com 500 chips continua em 12 peças e 8 moedas", tudo);
+        check("SV-369", "o Auditor não solta mais gema de nível (Baú) nem dá nível ao morrer", sem_nivel);
+    }
+    {
+        // Gemas no limite: o que acontece com o XP devolvido
+        Vector2 centro = cena_sem_nascimentos(4220u);
+        SvEnemy *aud = colocar_inimigo(EN_AUDITOR, Vector2Add(centro, (Vector2){110.0f, 0.0f}));
+        float xp_antes, xp_depois, jogador_antes, jogador_depois;
+        int chips_antes;
+
+        for (int i = 0; i < SV_MAX_GEMS; i++)
+        {
+            sv_run.gems[i].alive = true;
+            sv_run.gems[i].kind = 0;
+            sv_run.gems[i].value = 1.0f;
+            sv_run.gems[i].pulled = false;
+            sv_run.gems[i].pos = (Vector2){100.0f + (float)(i % 30) * 40.0f, 100.0f + (float)(i / 30) * 40.0f};
+        }
+        aud->carried = 200.0f;
+        aud->chips = 40;
+        xp_antes = soma_chips_no_chao();
+        chips_antes = conta_gemas(0);
+        jogador_antes = xp_total_do_jogador();
+        matar_com_grampeador(aud);
+        xp_depois = soma_chips_no_chao();
+        jogador_depois = xp_total_do_jogador();
+        printf("      gemas cheias (%d): o Auditor carregava 200 de XP (devolveria 300); XP no chão %.0f -> %.0f; chips %d -> %d; moedas no chão %d\n", SV_MAX_GEMS, xp_antes, xp_depois, chips_antes, conta_gemas(0), conta_gemas(1));
+        check("SV-370", "com SV_MAX_GEMS cheio a morte do Auditor não estoura o vetor e a partida segue", conta_gemas(0) + conta_gemas(1) + conta_gemas(2) + conta_gemas(3) <= SV_MAX_GEMS && (sv_run.phase == SV_PLAYING || sv_run.phase == SV_LEVELUP));
+        check("SV-371", "com o chão cheio o XP devolvido pelo Auditor (300) não se perde: o que não coube no chão vai direto ao jogador",
+              (xp_depois - xp_antes) + (jogador_depois - jogador_antes) / sv_run.player.xp_mult >= 299.0f);
+    }
+    {
+        // O Auditor vai atrás de um chip
+        Vector2 centro = cena_sem_nascimentos(4230u);
+        SvEnemy *aud = colocar_inimigo(EN_AUDITOR, Vector2Add(centro, (Vector2){900.0f, 0.0f}));
+
+        apaga_gemas();
+        sv_add_gem(Vector2Add(aud->pos, (Vector2){0.0f, 300.0f}), 0, 5.0f);
+        for (int i = 0; i < 60 * 12 && aud->chips == 0; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-372", "o Auditor longe do jogador vai atrás de um chip a 300 px e o recolhe em até 12 s, sem posição inválida", aud->alive && aud->chips == 1 && fabsf(aud->carried - 5.0f) < 0.001f && isfinite(aud->pos.x) && isfinite(aud->pos.y));
+    }
+    {
+        // Auditor perto do jogador foge
+        Vector2 centro = cena_sem_nascimentos(4240u);
+        SvEnemy *aud = colocar_inimigo(EN_AUDITOR, Vector2Add(centro, (Vector2){150.0f, 0.0f}));
+        float d_inicial = Vector2Distance(aud->pos, centro), d_final;
+
+        apaga_gemas();
+        for (int i = 0; i < 60 * 3; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        d_final = Vector2Distance(aud->pos, sv_run.player.pos);
+        check("SV-373", "o Auditor sem chips por perto foge do jogador: 3 s depois está mais longe do que a 150 px", aud->alive && d_final > d_inicial);
+    }
+
+    // ---- Limites e desempenho no pior caso ----
+    {
+        bool limpo = true;
+        double soma = 0.0, maior = 0.0;
+        int quadros = 0, pico = 0;
+        float dt = 1.0f / 60.0f;
+
+        sim_prepara(15, 5000u, false);   // Hora Extra, ciclo 4
+        sv_run.time = sv_run.act_start + 55.0f;
+        sv_run.event_time[0] = 60.0f;
+        sv_run.event_time[1] = 120.0f;
+        sv_cheat_spawn_enemies(EN_CHAMADO, 900);   // Tenta passar de 660
+        if (sv_run.enemy_count > SV_MAX_ENEMIES) limpo = false;
+        sv_cheat_event(EV_CAIXA);
+        sv_cheat_event(EV_MARE);
+        for (int i = 0; i < 60 * 40; i++)
+        {
+            double t0 = agora_ms(), t1;
+
+            sv_game_update(dt, (Vector2){0.0f, 0.0f});
+            t1 = agora_ms() - t0;
+            soma += t1;
+            quadros++;
+            if (t1 > maior) maior = t1;
+            if (sv_run.enemy_count > pico) pico = sv_run.enemy_count;
+            if (sv_run.enemy_count < 0 || sv_run.enemy_count > SV_MAX_ENEMIES) limpo = false;
+        }
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            if (sv_run.enemies[i].alive && (!isfinite(sv_run.enemies[i].pos.x) || !isfinite(sv_run.enemies[i].pos.y))) limpo = false;
+        }
+        printf("      pior caso (ciclo 4, 2 eventos, mapa cheio): pico %d inimigos de %d, %.3f ms por quadro em média, %.3f ms no pior quadro (%d quadros)\n", pico, SV_MAX_ENEMIES, soma / quadros, maior, quadros);
+        check("SV-374", "pior caso: mapa já cheio (900 pedidos, ciclo 4) com dois eventos e os especiais, 40 s: o vetor nunca estoura, o contador fica entre 0 e SV_MAX_ENEMIES e nenhuma posição é inválida", limpo && pico <= SV_MAX_ENEMIES);
+        check("SV-375", "desempenho: o pior caso cabe no orçamento de um quadro a 60 fps (média abaixo de 16,6 ms por quadro)", soma / quadros < 16.6);
+    }
+
+    remove(TEST_MEDICAO_PATH);
+    sv_medicao_definir_caminho(NULL);
+    sv_meta_reset();
+    sv_debug_mode = false;
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -2883,6 +3927,7 @@ int main(void)
     test_poderes_por_personagem();
     test_medicao();
     test_atos_por_chefe();
+    test_spawn_por_ato();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

@@ -309,3 +309,112 @@ int sv_bancada_player_level(int build)
 
     return (b->weapons + b->passives) * b->level;
 }
+
+// -----------------------------------------------------------------------------
+// Spawn por ato: eventos, especiais com teto, Eco e Auditor
+// -----------------------------------------------------------------------------
+
+float sv_event_trigger_time(int index)
+{
+    return index <= 0 ? 60.0f : 120.0f;
+}
+
+static const char *const event_titles[EV_COUNT] = {
+    "CAIXA DE ENTRADA CHEIA", "PAREDE DE DADOS", "BANDO DE ALUCINAÇÕES", "INVASÃO DE CRACHÁS", "RESPOSTA AUTOMÁTICA EM MASSA", "MARÉ"};
+
+const char *sv_event_title(SvEventId event)
+{
+    return event >= 0 && event < EV_COUNT ? event_titles[event] : "";
+}
+
+// Duração depois do aviso e instantes em que cada passo solta o seu grupo (a lista termina em -1)
+static const float event_duration[EV_COUNT] = {12.0f, 15.0f, 10.0f, 12.0f, 12.0f, 14.0f};
+static const float event_steps[EV_COUNT][6] = {
+    {0.0f, 6.0f, -1.0f},                        // Caixa: dois cercos
+    {0.0f, 5.0f, 10.0f, -1.0f},                 // Parede: três paredes, uma de cada lado
+    {0.0f, 3.0f, 6.0f, 9.0f, -1.0f},            // Bando: quatro grupos
+    {0.0f, 2.5f, 5.0f, 7.5f, 10.0f, -1.0f},     // Crachás: cinco levas em linha
+    {0.0f, 6.0f, -1.0f},                        // Resposta em massa: dois grupos
+    {0.0f, 8.0f, -1.0f},                        // Maré: o semicírculo e a segunda leva
+};
+
+float sv_event_duration(SvEventId event)
+{
+    return event >= 0 && event < EV_COUNT ? event_duration[event] : 0.0f;
+}
+
+int sv_event_steps(SvEventId event)
+{
+    int count = 0;
+
+    if (event < 0 || event >= EV_COUNT) return 0;
+    while (event_steps[event][count] >= 0.0f) count++;
+    return count;
+}
+
+float sv_event_step_time(SvEventId event, int step)
+{
+    if (step < 0 || step >= sv_event_steps(event)) return -1.0f;
+    return event_steps[event][step];
+}
+
+unsigned sv_event_mask(int act)
+{
+    // Estreia por ato (Parte 2): I a caixa; II a parede e o bando; III a parede, os crachás e a resposta em massa;
+    // IV a parede e o bando (o plano não lista evento novo para o ato do Afogado); V todos, com a Maré
+    static const unsigned by_slot[SV_ACT_COUNT] = {
+        1u << EV_CAIXA,
+        (1u << EV_PAREDE) | (1u << EV_ALUCINACOES),
+        (1u << EV_PAREDE) | (1u << EV_CRACHAS) | (1u << EV_RESPOSTA),
+        (1u << EV_PAREDE) | (1u << EV_ALUCINACOES),
+        (1u << EV_COUNT) - 1u,
+    };
+
+    if (act >= SV_ACT_COUNT) return (1u << EV_COUNT) - 1u;   // Hora Extra: qualquer evento
+    return by_slot[sv_act_slot(act)];
+}
+
+int sv_event_simultaneous(int cycle)
+{
+    return cycle >= 2 ? 2 : 1;
+}
+
+static const int special_cap_base[SV_SPECIAL_COUNT] = {6, 2, 1};
+static const float special_interval[SV_SPECIAL_COUNT][2] = {{5.0f, 8.0f}, {20.0f, 24.0f}, {60.0f, 90.0f}};
+
+int sv_special_cap(SvSpecialId special, int cycle)
+{
+    if (special < 0 || special >= SV_SPECIAL_COUNT) return 0;
+    return special_cap_base[special] + (cycle > 1 ? cycle - 1 : 0);
+}
+
+float sv_special_interval_min(SvSpecialId special)
+{
+    return special >= 0 && special < SV_SPECIAL_COUNT ? special_interval[special][0] : 0.0f;
+}
+
+float sv_special_interval_max(SvSpecialId special)
+{
+    return special >= 0 && special < SV_SPECIAL_COUNT ? special_interval[special][1] : 0.0f;
+}
+
+bool sv_special_in_act(SvSpecialId special, int act)
+{
+    int slot = sv_act_slot(act);
+
+    if (act >= SV_ACT_COUNT) return special >= 0 && special < SV_SPECIAL_COUNT;   // Hora Extra: todos
+    if (special == SV_SPECIAL_ECO) return slot >= 4;
+    return (special == SV_SPECIAL_AFOGADO || special == SV_SPECIAL_AUDITOR) && slot >= 3;
+}
+
+int sv_enemy_debut(int type)
+{
+    static const int debut[11] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 2};
+
+    return type >= 0 && type < 11 ? debut[type] : 0;
+}
+
+float sv_auditor_refund(float carried)
+{
+    return carried > 0.0f ? carried * (1.0f + SV_AUDITOR_BONUS) : 0.0f;
+}

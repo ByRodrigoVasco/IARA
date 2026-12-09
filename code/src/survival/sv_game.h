@@ -70,6 +70,10 @@ typedef struct
     float wcd[W_COUNT];   // Intervalo de dano de cada arma sobre este inimigo
     float aux_angle;      // Direção fixa (Dado Enviesado)
     float detour;         // Segundos desviando de um objeto
+    float warn;           // Eco: segundos que faltam do círculo de aviso do puxão (acertá-lo cancela)
+    float pull;           // Eco: segundos que faltam do puxão em andamento
+    float carried;        // Auditor: XP dos chips que recolheu do chão (devolvido com bônus ao morrer)
+    int chips;            // Auditor: quantos chips recolheu (ele cresce a cada um)
     int detour_sign;
     int type;
     int facing;           // 0 frente, 1 lado, 2 costas
@@ -260,6 +264,18 @@ typedef struct
 
 #define SV_DUO_PLAYERS 2
 
+// Evento do ato em andamento (veja sv_rules.h): avisa por SV_EVENT_WARNING e então solta a formação em passos
+#define SV_MAX_EVENTS 2             // Na Hora Extra (ciclo 2 em diante) dois eventos ao mesmo tempo
+typedef struct
+{
+    int id;                // SvEventId
+    float warn;            // Segundos de aviso que faltam (o evento só solta inimigos depois)
+    float elapsed;         // Segundos do evento já passados, depois do aviso
+    int step;              // Próximo passo da formação
+    float angle;           // De onde o evento vem, em radianos ao redor do foco (a interface marca a borda da tela)
+    bool alive;
+} SvEventState;
+
 typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita, 5 banco de horas
 
 typedef struct
@@ -274,6 +290,14 @@ typedef struct
     int coins;             // Banco de Horas coletado na partida
     int bosses_defeated;
     float spawn_accumulator;
+    SvEventState events[SV_MAX_EVENTS];   // Eventos avisando ou em andamento
+    int event_launched;                   // Quantos eventos do ato já foram disparados (0 a SV_EVENTS_PER_ACT)
+    float event_time[SV_EVENTS_PER_ACT];  // Segundo do ato em que cada evento dispara
+    int event_last;                       // O último evento sorteado no ato (para não repetir em seguida), -1 nenhum
+    float special_timer[SV_SPECIAL_COUNT]; // Segundos até o próximo especial poder nascer
+    float special_scan;                   // Tempo até a próxima contagem dos especiais vivos
+    int special_alive[SV_SPECIAL_COUNT];  // Especiais vivos na última contagem
+    float eco_cooldown;                   // Espera comum a todos os Ecos para o próximo puxão
     unsigned next_enemy_id;
     unsigned rng;
     SvPlayer player;
@@ -364,6 +388,22 @@ int sv_overtime_kills(void);
 // Nível de força do inimigo, de 1 a 5.
 int sv_enemy_level(int type);
 
+// Eventos do ato, para a interface ler (nome, tempo e de onde vêm); index de 0 a sv_event_active_count() - 1.
+int sv_event_active_count(void);                // Eventos avisando ou em andamento agora (0 a 2)
+const char *sv_event_name_at(int index);        // Nome em maiúsculas ("MARÉ")
+float sv_event_warning_left(int index);         // Segundos de aviso que faltam (0 quando já começou)
+float sv_event_time_left(int index);            // Segundos que faltam do evento; durante o aviso é a duração toda
+Vector2 sv_event_origin(int index);             // Ponto do mundo de onde o evento vem (para marcar a borda da tela)
+
+// Eco: tempo até o próximo puxão poder começar (comum a todos os Ecos).
+float sv_eco_cooldown(void);
+
+// Quantos inimigos do tipo estão vivos agora.
+int sv_enemy_alive_count(int type);
+
+// Peso do tipo no fluxo base do ato (0 se não nasce no fluxo, só em evento ou como especial), no segundo do ato.
+int sv_spawn_weight(int act, int type, float seconds_in_act);
+
 // Modo dupla: ligado antes de sv_game_start para a próxima partida ser em dupla (veja sv_duo.h).
 extern bool sv_duo_mode;
 
@@ -390,6 +430,7 @@ void sv_cheat_bancada(int act, int build);
 void sv_cheat_spawn_boss(int boss);
 void sv_cheat_kill_boss(void);
 void sv_cheat_spawn_enemies(int type, int count);
+void sv_cheat_event(int event);                   // Dispara o evento agora, com o aviso (0 a EV_COUNT - 1)
 void sv_cheat_level_up(void);
 void sv_cheat_heal(void);
 void sv_cheat_revive(void);                // Ctrl+Z de volta
@@ -460,7 +501,7 @@ void sv_apply_status_to(int index, int effect, float effect_time);
 SvSpriteId sv_enemy_sprite(int type);
 void sv_spawn_enemy_at(int type, Vector2 pos, bool fake);
 void sv_spawn_fx(int kind, Vector2 pos, float life, float scale);
-void sv_add_gem(Vector2 pos, int kind, float value);
+bool sv_add_gem(Vector2 pos, int kind, float value);   // Falso se o chão está cheio e a gema não coube
 void sv_banner(const char *text, float seconds);
 void sv_boss_spawn(int id);
 void sv_boss_update(float dt);

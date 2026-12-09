@@ -470,14 +470,28 @@ static void draw_enemy(SvEnemy *e)
     {
         Color tint = WHITE;
         int frame;
+        float scale = e->type == EN_AUDITOR ? 1.0f + 0.02f * (float)(e->chips < 30 ? e->chips : 30) : 1.0f;   // O Auditor cresce a cada chip
 
         if (e->hurt_flash > 0.0f) tint = (Color){255, 140, 140, 255};
         else if (e->confused > 0.0f) tint = (Color){190, 150, 255, 255};
 
         frame = e->facing * 4 + anim_frame(e->anim, 6.0f) % 4;
-        draw_shadow(e->pos, 9.0f);
+        draw_shadow(e->pos, 9.0f * scale);
         if (e->type == EN_CRACHA) tint.a = 190; // atravessa objetos
-        sv_draw(sv_enemy_sprite(e->type), frame, e->pos, 1.0f, 0.0f, e->facing == 1 && e->flip, tint);
+        sv_draw(sv_enemy_sprite(e->type), frame, e->pos, scale, 0.0f, e->facing == 1 && e->flip, tint);
+
+        // Eco: o círculo fecha em volta dele durante o aviso, e a linha mostra para onde o puxão vai
+        if (e->type == EN_ECO && e->warn > 0.0f)
+        {
+            float t = 1.0f - e->warn / SV_ECO_WARNING;
+            Vector2 aim = sv_duo_player(sv_duo_nearest(e->pos) >= 0 ? sv_duo_nearest(e->pos) : 0)->pos;
+            Vector2 to = Vector2Subtract(aim, e->pos);
+            float length = Vector2Length(to);
+
+            DrawCircleLines((int)e->pos.x, (int)e->pos.y, 70.0f - 52.0f * t, (Color){230, 100, 255, (unsigned char)(120 + 120 * t)});
+            DrawCircleLines((int)e->pos.x, (int)e->pos.y, 14.0f + 8.0f * t, (Color){230, 100, 255, 230});
+            if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, SV_ECO_PULL / length))), 2.0f, (Color){230, 100, 255, (unsigned char)(80 + 120 * t)});
+        }
 
         // Negado (confuso): um ¬ pequeno em cima da cabeça
         if (e->confused > 0.0f)
@@ -738,6 +752,7 @@ static void draw_glows(Camera2D camera)
         SvEnemy *e = &sv_run.enemies[i];
 
         if (!e->alive || fabsf(e->pos.x - camera.target.x) > half_w || fabsf(e->pos.y - camera.target.y) > half_h) continue;
+        if (e->type == EN_AUDITOR && e->chips > 0) continue;   // O Auditor maior não casa com o brilho de tamanho fixo
         sv_draw_glow(sv_enemy_sprite(e->type), e->facing * 4 + anim_frame(e->anim, 6.0f) % 4, e->pos, e->facing == 1 && e->flip, (Color){255, 255, 255, e->type == EN_CRACHA ? 190 : 230});
     }
     if (sv_run.boss.active)
