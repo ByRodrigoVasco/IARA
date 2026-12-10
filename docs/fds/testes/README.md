@@ -28,6 +28,13 @@ simulando o uso real de um jogador.
 | **Atualização de 10/12/2026 (dupla, vida ao levantar)** | Branch `feature/sv-numeros-dano`: quem é levantado na dupla (pelo parceiro ao lado ou pela carta Socorro) volta com 20% da vida máxima, 20 de vida no começo da partida (`SV_DUO_REVIVE_HP` em `sv_duo.h`, antes 50%). O Ctrl+Z do solo não muda. SV-206 incluído no `test_survival`; SV-125 e SV-199 passam a dizer 20% |
 | **Atualização de 09/12/2026 (dupla, carta Socorro)** | Branch `feature/coop-tempo-caido`: nova carta de nível "Socorro ao J1/J2", que só aparece na dupla quando o parceiro de quem escolhe está caído (esperando ou já fora). Ela vem em primeiro, ao lado de outras duas sorteadas, toda na cor do parceiro (fundo, faixa "PARCEIRO CAÍDO" no alto e borda; contraste de pelo menos 4,5:1 nos textos), e levanta o parceiro na hora, ao lado de quem escolheu, com metade da vida e 3 s invencível. SV-197 a SV-200 incluídos no `test_survival`: 183 de 183 aprovados no Linux, a confirmar no Windows |
 | **Atualização de 09/12/2026 (números de dano)** | Branch `feature/sv-numeros-dano`: na Sobrevivência, cada golpe mostra o dano que saiu da vida do inimigo ou do chefe, num número que sobe e some em 0,7 s. Golpes seguidos no mesmo alvo somam num número só; crítico vem maior, dourado e com "!"; na dupla, o número tem a cor de quem acertou. Nova caixa "Números de dano" em CONFIGURAÇÕES (ligada por padrão, salva no `iara.ini`). SV-201 a SV-205 incluídos no `test_survival` (188 de 188 no Linux) e CT-108 no `test_conteudo`, a confirmar no Windows |
+| **Atualização de 10/12/2026 (nova interface)** | Branch `feature/interface-sobrevivencia` ([plano](../plano-interface-sobrevivencia.md)):
+
+- **HUD:** barra de XP no topo (na dupla, dividida entre J1 e J2), com o tempo e o ato logo abaixo, os poderes e os contadores de Banco de Horas e abates de cada jogador, e a vida embaixo do personagem.
+- **Ficha do funcionário:** mostra os atributos na escolha de nível, com o antes e o depois da carta marcada.
+- **Relatório do expediente:** é o novo fim de partida, com tabela por poder (dano, tempo e DPS) e "Demitido por". Na dupla, a tabela de estatísticas ao lado do ranking vira as abas J1 e J2 do relatório.
+- **Dano no relatório:** o dano por poder usa o mesmo valor dos números de dano.
+- **Testes:** SVI-01 a SVI-15 incluídos no `test_survival`: 204 de 204 aprovados no Windows. |
 
 ## Como executar
 
