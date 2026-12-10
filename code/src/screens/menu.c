@@ -6,6 +6,7 @@
 #include "animations.h"
 #include "accessibility.h"
 #include "confirm_dialog.h"
+#include "controle.h"
 
 // Tamanhos em 1080p, como divisores da imagem original ou da janela.
 #define ARROW_ICON_SCALE_DIVISOR 2.5f
@@ -210,22 +211,22 @@ static void confirm_menu_option(void)
 // Enter ou Espaço confirmam a opção.
 static void handle_keyboard_navigation(void)
 {
-    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S))
+    if (acao_pressionada(ACAO_BAIXO))
     {
         move_menu_selection(1);
     }
 
-    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))
+    if (acao_pressionada(ACAO_CIMA))
     {
         move_menu_selection(-1);
     }
 
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
+    if (acao_pressionada(ACAO_CONFIRMAR))
     {
         confirm_menu_option();
     }
 
-    if (IsKeyPressed(KEY_ESCAPE))
+    if (acao_pressionada(ACAO_VOLTAR))
     {
         open_exit_confirmation();
     }
@@ -285,7 +286,7 @@ void handle_mouse_action()
         selected_menu_option = hovered_option;
     }
 
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    if (controle_clique_pressionado())
     {
         selected_menu_option = hovered_option;
         confirm_menu_option();

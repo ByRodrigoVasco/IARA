@@ -25,6 +25,7 @@
 #include "help.h"
 #include "notice.h"
 #include "ui_theme.h"
+#include "controle.h"
 
 typedef enum { SCREEN_HUB, SCREEN_SHOP, SCREEN_CHARS, SCREEN_RUN, SCREEN_PAUSE, SCREEN_OVER, SCREEN_VICTORY } SvScreen;
 
@@ -223,7 +224,9 @@ static bool pressed_up(void) { return IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W
 static bool pressed_down(void) { return IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S); }
 static bool pressed_left(void) { return IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A); }
 static bool pressed_right(void) { return IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D); }
-static bool pressed_confirm(void) { return IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_KP_ENTER); }
+static bool pressed_confirm(void) { return acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER); }
+
+static Vector2 add_gamepad(Vector2 move, int gamepad);
 
 static Vector2 read_movement(void)
 {
@@ -233,7 +236,8 @@ static Vector2 read_movement(void)
     if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) move.x += 1.0f;
     if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) move.y += 1.0f;
-    return move;
+    // No solo o controle soma ao teclado, igual à dupla: quem joga escolhe qual usar.
+    return add_gamepad(move, 0);
 }
 
 // Dupla: o analógico esquerdo do controle soma ao teclado (zona morta pequena para o boneco não andar sozinho)
@@ -510,7 +514,7 @@ static void render_hub(void)
             else leave_to_menu = true;
         }
 
-        if (IsKeyPressed(KEY_ESCAPE)) leave_to_menu = true;
+        if (acao_pressionada(ACAO_VOLTAR)) leave_to_menu = true;
     }
 
     begin_game_drawing();
@@ -677,7 +681,7 @@ static void render_characters(void)
         char_message_timer = 2.0f;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         // Quem sai sem escolher continua com o personagem salvo (já carregado)
         char_editing = 0;
@@ -809,7 +813,7 @@ static void render_shop(void)
         shop_message_timer = 2.0f;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         screen = SCREEN_HUB;
         sv_music_play(MUS_MENU);
@@ -897,7 +901,7 @@ static void render_run(void)
     }
     else if (!debug_pause)
     {
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P))
+        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR))
         {
             screen = SCREEN_PAUSE;
             pause_selected = 0;
@@ -992,7 +996,7 @@ static void render_pause(void)
         hovered = mouse_pick(PAUSE_OPTIONS, h * 0.45f / ui, 90.0f, 620.0f, &clicked);
         if (hovered >= 0 && hovered != pause_selected) { pause_selected = hovered; sv_sfx(SND_escolha); }
 
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P)) { screen = SCREEN_RUN; sv_sfx(SND_confirma); }
+        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR)) { screen = SCREEN_RUN; sv_sfx(SND_confirma); }
         else if (pressed_confirm() || clicked) choose_pause_option(pause_selected);
     }
 
@@ -1472,7 +1476,7 @@ static void render_over(void)
             }
         }
 
-        if (IsKeyPressed(KEY_ESCAPE)) choose_over_option(OVER_SURVIVAL_MENU);   // Como antes: ESC volta ao início do modo
+        if (acao_pressionada(ACAO_VOLTAR)) choose_over_option(OVER_SURVIVAL_MENU);   // Como antes: ESC volta ao início do modo
         else if (pressed_confirm()) choose_over_option(over_selected);
         else if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { over_selected = hovered; choose_over_option(hovered); }
     }
@@ -1588,7 +1592,7 @@ static void render_cheat_prompt(void)
             length = 0;
         }
     }
-    if (IsKeyPressed(KEY_ESCAPE)) cheat_prompt = false;
+    if (acao_pressionada(ACAO_VOLTAR)) cheat_prompt = false;
 
     for (size_t i = 0; i < length; i++) strcat(hidden, i > 0 ? " *" : "*");
 

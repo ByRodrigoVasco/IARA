@@ -26,6 +26,30 @@ A ideia é ensinar ética em IA e lógica clássica enquanto se joga.
 
 ## Como se joga
 
+O jogo aceita **teclado e mouse** ou **controle**. O DualSense do PS5 funciona por cabo ou Bluetooth, e também os controles de Xbox e genéricos reconhecidos pelo sistema.
+
+<details>
+<summary><b>Controles</b></summary>
+
+| O que fazer | Teclado | Controle |
+|---|---|---|
+| Andar e navegar | WASD ou setas | analógico esquerdo ou direcional |
+| Confirmar | ENTER ou ESPAÇO | **X** |
+| Voltar | ESC | **círculo** |
+| Interagir no escritório | ESPAÇO | **triângulo** |
+| Pausar | P | **Options** |
+| Mover o cursor | mouse | analógico direito |
+| Clicar | botão esquerdo | **X** |
+
+O analógico direito move o cursor da tela, então as telas que dependem de clicar, como a mesa de triagem dos chamados, funcionam no controle sem mudar de jeito.
+
+**Parear o DualSense no Windows:** com o controle desligado, segure **PS + Create** até a barra de luz piscar rápido, e procure "Wireless Controller" em *Bluetooth e dispositivos*.
+
+**F3** abre o diagnóstico do controle: mostra como o sistema reconheceu o aparelho, os analógicos ao vivo e qual botão está pressionado. Serve para conferir o mapeamento quando o controle não é um dos conhecidos.
+
+</details>
+
+
 <table>
 <tr>
 <td width="50%" valign="top">

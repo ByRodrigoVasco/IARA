@@ -7,6 +7,7 @@
 #include "helper.h"
 #include "accessibility.h"
 #include "macros.h"
+#include "controle.h"
 
 #define HELP_MAX_LINES 10
 
@@ -76,14 +77,14 @@ static bool update_and_draw_panel(void)
 
     if (pages > 1)
     {
-        if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) help_current_page = (help_current_page + 1) % pages;
-        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) help_current_page = (help_current_page + pages - 1) % pages;
+        if (acao_pressionada(ACAO_DIREITA)) help_current_page = (help_current_page + 1) % pages;
+        if (acao_pressionada(ACAO_ESQUERDA)) help_current_page = (help_current_page + pages - 1) % pages;
     }
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE) || IsKeyPressed(KEY_ENTER)) closed = true;
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE) || IsKeyPressed(KEY_ENTER)) closed = true;
     if (ui_mouse_over(back_button))
     {
         SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) closed = true;
+        if (controle_clique_pressionado()) closed = true;
     }
     else
     {

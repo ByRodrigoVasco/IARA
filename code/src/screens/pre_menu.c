@@ -10,6 +10,7 @@
 #include "accessibility.h"
 #include "screen_style.h"
 #include "fonts.h"
+#include "controle.h"
 
 // Largura do nome IARA em 1080p, como fração da imagem original.
 #define IARA_NAME_SCALE_AT_REFERENCE 0.5f
@@ -84,7 +85,7 @@ void render_pre_menu(void)
     {
         if (key != KEY_F11) skip_requested = true;
     }
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) skip_requested = true;
+    if (controle_clique_pressionado() || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) skip_requested = true;
     if (skip_requested) fade_in_animation_finished = true;
 
     if (fade_in_animation_finished)

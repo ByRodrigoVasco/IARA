@@ -9,6 +9,7 @@
 #include "sv_render.h"
 #include "sv_map.h"
 #include "sv_rules.h"
+#include "controle.h"
 
 // -----------------------------------------------------------------------------
 // Estado
@@ -609,7 +610,7 @@ bool sv_debug_update(void)
 
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_KP_ENTER)) apply_row();
     if (IsKeyPressed(KEY_DELETE)) remove_row();
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         if (page == PAGE_MAIN) menu_open = false;
         else

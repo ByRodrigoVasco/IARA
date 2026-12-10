@@ -9,6 +9,7 @@
 #include "helper.h"
 #include "accessibility.h"
 #include "macros.h"
+#include "controle.h"
 
 #define PAUSE_OPTION_COUNT 3
 #define PAUSE_RESUME_OPTION 0
@@ -113,17 +114,17 @@ pause_action pause_menu_update_and_draw(void)
     }
     else
     {
-        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) pause_selected = (pause_selected + 1) % PAUSE_OPTION_COUNT;
-        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) pause_selected = (pause_selected + PAUSE_OPTION_COUNT - 1) % PAUSE_OPTION_COUNT;
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P)) action = PAUSE_RESUME;
-        else if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) action = choose(pause_selected);
+        if (acao_pressionada(ACAO_BAIXO)) pause_selected = (pause_selected + 1) % PAUSE_OPTION_COUNT;
+        if (acao_pressionada(ACAO_CIMA)) pause_selected = (pause_selected + PAUSE_OPTION_COUNT - 1) % PAUSE_OPTION_COUNT;
+        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR)) action = PAUSE_RESUME;
+        else if (acao_pressionada(ACAO_CONFIRMAR)) action = choose(pause_selected);
 
         if (hovered >= 0)
         {
             Vector2 delta = GetMouseDelta();
 
             if (delta.x != 0.0f || delta.y != 0.0f) pause_selected = hovered;
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            if (controle_clique_pressionado())
             {
                 pause_selected = hovered;
                 action = choose(hovered);
