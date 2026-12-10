@@ -248,6 +248,7 @@ Uma branch e um PR para a `develop` por passo, rodando só os testes do sobreviv
 | 6 | **Curva e Banco de Horas:** curva de XP pelo nível alvo, upgrades recalibrados, moedas por ato, reembolso total nos saves locais e na nuvem | 7 | 0 a 5 |
 | 7 | **Ranking novo e nuvem:** pontuação por segundo, inimigo e ato, regras da Hora Extra. Depois, regenerar o manual do modo | 4 | 1, 6 |
 | 9 | **Chip de XP dos inimigos fracos:** Chamado, Mini, Notificação e Alucinação (níveis 1 e 2) soltam o chip em 50% das mortes, não mais em 80% (`SV_WEAK_CHIP_PERCENT`). Pedido em 10/12/2026; na fila, depois do teste do Renê e da IARA | 2, 7 | 6 |
+| 10 | **Seta do chefe fora da tela:** maior e com mais destaque (`draw_offscreen_boss_arrow` em `sv_render.c`). Pedido em 10/12/2026; na fila, depois do teste do Renê e da IARA | 1 | — |
 | — | **Renê e IARA:** só depois do rework deles | 1 | rework |
 | — | **Site e `/iara-admin`** | 6 | depois do jogo |
 
@@ -263,6 +264,7 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
 - **Passo 6 (risco conhecido):** se o save novo for aberto no exe antigo (v1.1.0), ele regrava sem `versao` e sem `best_act`. Na volta ao exe novo, a migração reembolsa os upgrades novos pelo preço antigo (ganho máximo de cerca de 1.156 moedas por volta) e os personagens liberados só por ato podem voltar a ficar bloqueados. Exige trocar de executável de propósito; se virar problema, renomear as chaves dos upgrades no formato novo.
 - **Passo 4 → passo 7:** os pontos de ranking das cartas do nível máximo somam na pontuação (`sv_run.bonus_points`). **Feito no passo 7.**
 - **Passo 9 (na fila):** os inimigos de nível 3 para cima continuam soltando sempre. Com 50%, o XP dos inimigos fracos cai 37,5%, e eles são quase todo o XP dos atos I e II. Por isso a curva do passo 6 (nível alvo por ato) precisa ser medida de novo na bancada. Se o jogador chegar ao chefe do ato I ou II abaixo do nível alvo, compensar no XP do chip ou na curva, não na chance. Os testes que contam chips dos inimigos fracos (80%) mudam junto.
+- **Passo 10 (na fila):** hoje a seta é um triângulo vermelho de 16 px (na escala da interface), sem borda, colado a 30 px da beira da tela, e some contra fundos escuros. Proposta: subir para uns 28 px, contorno escuro com borda clara, pulso suave (tamanho e brilho) e um rótulo curto com o nome do chefe ou "CHEFE"; afastar um pouco da beira para o rótulo caber. A branch da interface (`feature/interface-sobrevivencia`) não mexe nessa função, então não há conflito. A seta do parceiro na dupla fica como está.
 - **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados". **Feito no passo 6:** `best_act`.
 
 ### Fluxo de cada passo
