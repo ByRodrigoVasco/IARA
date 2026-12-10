@@ -209,6 +209,8 @@ A branch `feature/rebalanceamento-sobrevivencia` segue `docs/fds/plano-rebalance
 | Pontos | Passo 7: pontuação nova | O relatório lê de uma função única do ranking |
 | Vitória e Hora Extra | Passo 1: vitória = IARA derrotada, sem "tudo em dobro" | Texto da vitória sem dobro; "Ato N" pode passar de V |
 
+**Números de dano (PR #156, já na `develop`):** o golpe soma no relatório por `sv_credit_damage(dealt)` e mostra o número com `sv_spawn_damage_text(..., dealt, ...)`. Os dois usam o mesmo valor, já limitado à vida do alvo, então a soma dos números da partida bate com o "Dano total" e com a tabela por poder. As cores de J1 e J2 dos números são as mesmas da barra de XP e das abas do relatório. Quem é levantado na dupla volta com 20% da vida (`SV_DUO_REVIVE_HP`), e a barra embaixo do personagem mostra isso sem mudança.
+
 **Conflito já previsto:** o bloco "Tempo e ato" de `draw_hud()` foi alterado nas duas branches. Aqui ele ganhou a posição (`top`, abaixo da barra de XP); lá, o texto novo. Na resolução ficam os dois: o texto do rebalanceamento na posição desta branch.
 
 **Ordem:** a branch que entrar depois na `develop` faz o rebase e resolve os conflitos seguindo esta tabela. As etapas 1 a 3 não dependem do rebalanceamento. A etapa 4 espera o passo 0 na `develop`.
