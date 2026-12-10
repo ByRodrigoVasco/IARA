@@ -27,6 +27,9 @@
 #define SV_MAX_HAZARDS 140
 #define SV_MAX_GEMS 700
 #define SV_MAX_FX 160
+#define SV_MAX_DAMAGE_TEXT 80       // Números de dano em tela ao mesmo tempo; o mais velho dá lugar ao novo
+#define SV_DAMAGE_TEXT_LIFE 0.7f    // Segundos que um número fica subindo até sumir
+#define SV_DAMAGE_TEXT_MERGE 0.25f  // Golpes no mesmo alvo dentro desse tempo somam no mesmo número
 #define SV_MAX_WEAPONS 6
 #define SV_MAX_PASSIVES 6
 #define SV_WEAPON_MAX_LEVEL 5
@@ -163,6 +166,19 @@ typedef struct
     bool alive;
 } SvFx;
 
+// Número de dano que sobe do alvo e some. Golpes seguidos no mesmo alvo, do mesmo jogador, somam no
+// mesmo número (assim o dano contínuo das áreas não vira uma chuva de números)
+typedef struct
+{
+    Vector2 pos;
+    float value;           // Dano que de fato saiu da vida do alvo
+    float t;               // Tempo de vida, de 0 a SV_DAMAGE_TEXT_LIFE
+    int target;            // Índice do inimigo, ou -1 para o chefe
+    int owner;             // Dupla: índice de quem acertou (0 no solo)
+    bool crit;             // Algum dos golpes somados foi crítico
+    bool alive;
+} SvDamageText;
+
 typedef struct { int id; int level; float cooldown; float angle; } SvWeapon;
 typedef struct { int id; int level; } SvPassive;
 
@@ -284,6 +300,7 @@ typedef struct
     SvHazard hazards[SV_MAX_HAZARDS];
     SvGem gems[SV_MAX_GEMS];
     SvFx fx[SV_MAX_FX];
+    SvDamageText damage_text[SV_MAX_DAMAGE_TEXT];
     Vector2 trail[SV_TRAIL];
     Vector2 colega_pos[SV_MAX_COLEGAS];   // Colegas de Plantão
     Vector2 colega_dir[SV_MAX_COLEGAS];   // Para onde cada um olha
@@ -441,6 +458,8 @@ void sv_hurt_target(int index, float amount, int effect, float effect_time);
 void sv_apply_status_to(int index, int effect, float effect_time);
 SvSpriteId sv_enemy_sprite(int type);
 void sv_spawn_enemy_at(int type, Vector2 pos, bool fake);
+/** @brief Mostra o dano amount subindo de pos (target: índice do inimigo, ou -1 para o chefe). Golpes seguidos no mesmo alvo somam. */
+void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit);
 void sv_spawn_fx(int kind, Vector2 pos, float life, float scale);
 void sv_add_gem(Vector2 pos, int kind, float value);
 void sv_banner(const char *text, float seconds);

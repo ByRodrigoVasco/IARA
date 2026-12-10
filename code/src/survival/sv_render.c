@@ -13,6 +13,7 @@
 #include "sv_map.h"
 #include "sv_debug.h"
 #include "sv_duo.h"
+#include "accessibility.h"
 
 static const SvSpriteId boss_sprites[BOSS_COUNT] = {SPR_bo_impressora, SPR_bo_modelo, SPR_bo_diego, SPR_bo_rene, SPR_bo_iara};
 
@@ -735,6 +736,50 @@ static void draw_world_objects(Camera2D camera)
 }
 
 // Depois da escuridão: os olhos e o sangue dos monstros voltam com a cor cheia, como se brilhassem
+// Números de dano: sobem do alvo, desaceleram e somem. Desenhados depois da luz, para não sumirem no
+// escuro, com contorno escuro para ler sobre qualquer chão. Crítico vem maior, dourado e com "!" (não só
+// pela cor); na dupla, cada número tem a cor de quem acertou, como na tabela do fim da partida.
+// Desligáveis em CONFIGURAÇÕES ("Números de dano").
+static void draw_damage_texts(Camera2D camera)
+{
+    if (!is_damage_numbers_enabled()) return;
+
+    BeginMode2D(camera);
+    for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+    {
+        const SvDamageText *d = &sv_run.damage_text[i];
+        int value;
+        float k, rise, pop, size;
+        unsigned char alpha;
+        Color color;
+        char text[16];
+
+        if (!d->alive) continue;
+        value = (int)(d->value + 0.5f);
+        if (value <= 0) continue;
+
+        k = d->t / SV_DAMAGE_TEXT_LIFE;
+        rise = 22.0f * (1.0f - (1.0f - k) * (1.0f - k));
+        pop = d->t < 0.08f ? 1.0f + (0.08f - d->t) * 4.0f : 1.0f;
+        size = (d->crit ? 14.0f : 10.0f) * (d->target < 0 ? 1.25f : 1.0f) * pop;
+        alpha = k < 0.6f ? 255 : (unsigned char)(255.0f * (1.0f - (k - 0.6f) / 0.4f));
+        color = d->crit ? (Color){255, 214, 80, 255} : sv_run.duo ? duo_colors[d->owner == 1 ? 1 : 0] : (Color){255, 255, 255, 255};
+        color.a = alpha;
+        snprintf(text, sizeof(text), d->crit ? "%d!" : "%d", value);
+
+        // Contorno em 4 direções: basta para ler, e mantém leve com muitos números na tela
+        for (int o = 0; o < 4; o++)
+        {
+            float dx = (o == 0) ? -1.0f : (o == 1) ? 1.0f : 0.0f;
+            float dy = (o == 2) ? -1.0f : (o == 3) ? 1.0f : 0.0f;
+
+            sv_text_centered(text, d->pos.x + dx, d->pos.y - rise + dy, size, (Color){12, 6, 14, alpha});
+        }
+        sv_text_centered(text, d->pos.x, d->pos.y - rise, size, color);
+    }
+    EndMode2D();
+}
+
 static void draw_glows(Camera2D camera)
 {
     float half_w = GetScreenWidth() / 2.0f / camera.zoom + 40.0f, half_h = GetScreenHeight() / 2.0f / camera.zoom + 40.0f;
@@ -1412,6 +1457,7 @@ void sv_render_game(void)
 
     sv_light_draw(camera);
     draw_glows(camera);
+    draw_damage_texts(camera);
     draw_hud(camera);
     if (sv_debug_mode) sv_debug_draw_hud();
 }

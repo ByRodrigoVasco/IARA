@@ -1318,7 +1318,7 @@ static void test_duo(void)
         float half = sv_duo_revive_progress(1);
 
         step_duo((int)(60 * SV_DUO_REVIVE_TIME * 0.5f) + 5, (Vector2){0, 0}, (Vector2){0, 0});
-        check("SV-125", "o parceiro levanta quem caiu ficando ao lado, e ele volta com metade da vida",
+        check("SV-125", "o parceiro levanta quem caiu ficando ao lado, e ele volta com 20% da vida",
               half > 0.4f && half < 0.6f && !sv_duo_player(1)->down && fabsf(sv_duo_player(1)->hp - sv_duo_player(1)->max_hp * SV_DUO_REVIVE_HP) < 1.0f);
     }
 
@@ -1419,6 +1419,29 @@ static void test_duo(void)
         check("SV-196", "com um jogador fora, a partida acaba quando o outro cai", sv_run.phase == SV_DEAD);
     }
 
+    // Quem é levantado volta com 20 de vida (com a vida máxima do começo, 100): pelo parceiro ao lado ou pela carta
+    start_duo(46);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+    step_duo((int)(60 * SV_DUO_REVIVE_TIME) + 5, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        bool beside = !sv_duo_player(1)->down && sv_duo_player(1)->max_hp == SV_BASE_HP && fabsf(sv_duo_player(1)->hp - 20.0f) < 0.01f;
+        bool by_card;
+
+        sv_duo_player(1)->revive_ready = false;
+        sv_duo_player(1)->invulnerable = 0.0f;
+        sv_duo_player(1)->hp = 0.0f;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        if (sv_run.phase == SV_LEVELUP && sv_run.choices[0].kind == 7) sv_game_choose(0);
+        by_card = !sv_duo_player(1)->down && fabsf(sv_duo_player(1)->hp - 20.0f) < 0.01f;
+        check("SV-206", "quem é levantado volta com 20 de vida, ao lado do parceiro ou pela carta Socorro", beside && by_card);
+    }
+
     // Carta Socorro: só aparece na dupla com o parceiro caído, e levanta ele ao lado de quem escolheu
     start_duo(31);
     clear_enemies();
@@ -1456,7 +1479,7 @@ static void test_duo(void)
 
         sv_game_choose(0);
         p2 = sv_duo_player(1);
-        check("SV-199", "a carta levanta o parceiro ao lado de quem escolheu, com metade da vida e 3 s invencível",
+        check("SV-199", "a carta levanta o parceiro ao lado de quem escolheu, com 20% da vida e 3 s invencível",
               !p2->down && !p2->out && fabsf(p2->hp - p2->max_hp * SV_DUO_REVIVE_HP) < 0.01f && p2->invulnerable >= SV_DUO_REVIVE_INVULNERABLE - 0.01f &&
               Vector2Distance(p2->pos, sv_duo_player(0)->pos) < 40.0f && p2->stats.revived == 1 && sv_duo_player(0)->stats.revives_given == 1 &&
               sv_run.phase == SV_PLAYING);
@@ -1484,6 +1507,131 @@ static void test_duo(void)
         sv_game_choose(0);
         check("SV-200", "a carta Socorro também levanta quem já está fora",
               was_out && offered && !sv_duo_player(1)->down && !sv_duo_out(1) && sv_run.phase == SV_PLAYING);
+    }
+
+    // Números de dano: cada golpe mostra o dano que de fato saiu da vida do alvo
+    sv_meta_reset();
+    sv_game_start(41);
+    sv_run.cheats[CHEAT_NO_SPAWN] = true;
+    sv_run.player.hp = sv_run.player.max_hp = 100000.0f;
+    sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 40.0f, sv_run.player.pos.y}, false);
+    {
+        int target = -1;
+        float start_hp, shown = 0.0f;
+        bool any = false;
+
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            if (sv_run.enemies[i].alive) target = i;
+        }
+        if (target >= 0)
+        {
+            sv_run.enemies[target].hp = sv_run.enemies[target].max_hp = 100000.0f;
+            for (int w = 0; w < SV_MAX_WEAPONS; w++) sv_run.player.weapons[w].cooldown = 0.0f;
+        }
+        start_hp = target >= 0 ? sv_run.enemies[target].hp : 0.0f;
+        for (int frame = 0; frame < 36; frame++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            if (sv_run.damage_text[i].alive && sv_run.damage_text[i].target == target)
+            {
+                shown += sv_run.damage_text[i].value;
+                any = true;
+            }
+        }
+        check("SV-201", "o golpe no inimigo mostra um número igual ao dano que saiu da vida dele",
+              target >= 0 && any && fabsf(shown - (start_hp - sv_run.enemies[target].hp)) < 0.01f);
+    }
+
+    // Golpes seguidos no mesmo alvo somam; depois da janela, ou de outro jogador, vira outro número
+    sv_game_start(42);
+    sv_run.cheats[CHEAT_NO_SPAWN] = true;
+    sv_spawn_damage_text((Vector2){100.0f, 100.0f}, 5.0f, 7, false);
+    sv_spawn_damage_text((Vector2){100.0f, 100.0f}, 3.0f, 7, true);
+    {
+        int count = 0;
+        float value = 0.0f;
+        bool crit = false;
+
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            if (!sv_run.damage_text[i].alive) continue;
+            count++;
+            value = sv_run.damage_text[i].value;
+            crit = sv_run.damage_text[i].crit;
+        }
+        for (int frame = 0; frame < (int)(SV_DAMAGE_TEXT_MERGE * 60.0f) + 3; frame++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        sv_spawn_damage_text((Vector2){100.0f, 100.0f}, 2.0f, 7, false);
+        {
+            int after = 0;
+
+            for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++) after += sv_run.damage_text[i].alive ? 1 : 0;
+            check("SV-202", "golpes seguidos no mesmo alvo somam num número só (e ele marca o crítico); depois da janela vem outro",
+                  count == 1 && fabsf(value - 8.0f) < 0.001f && crit && after == 2);
+        }
+    }
+
+    // Somem com o tempo; com a tela cheia, o mais velho dá lugar ao novo; nada passa para a partida seguinte
+    {
+        int alive = 0;
+        bool newest = false;
+        bool clean_start = true;
+
+        for (int frame = 0; frame < (int)(SV_DAMAGE_TEXT_LIFE * 60.0f) + 5; frame++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++) alive += sv_run.damage_text[i].alive ? 1 : 0;
+        {
+            bool expired = alive == 0;
+
+            for (int t = 0; t < SV_MAX_DAMAGE_TEXT + 10; t++) sv_spawn_damage_text((Vector2){0.0f, 0.0f}, 1.0f, 1000 + t, false);
+            alive = 0;
+            for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+            {
+                if (!sv_run.damage_text[i].alive) continue;
+                alive++;
+                if (sv_run.damage_text[i].target == 1000 + SV_MAX_DAMAGE_TEXT + 9) newest = true;
+            }
+            sv_game_start(43);
+            for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++) clean_start = clean_start && !sv_run.damage_text[i].alive;
+            check("SV-203", "os números somem depois de SV_DAMAGE_TEXT_LIFE, o limite segura a tela cheia e uma partida nova começa sem nenhum",
+                  expired && alive == SV_MAX_DAMAGE_TEXT && newest && clean_start);
+        }
+    }
+
+    // Chefe também mostra o dano (até o que restava de vida)
+    sv_game_start(44);
+    sv_run.cheats[CHEAT_NO_SPAWN] = true;
+    sv_run.player.hp = sv_run.player.max_hp = 100000.0f;
+    sv_boss_spawn(BOSS_IMPRESSORA);
+    {
+        float boss_hp = sv_run.boss.hp;
+        bool found = false;
+
+        sv_damage_boss(boss_hp * 3.0f);
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            if (sv_run.damage_text[i].alive && sv_run.damage_text[i].target == -1 && fabsf(sv_run.damage_text[i].value - boss_hp) < 0.01f) found = true;
+        }
+        check("SV-204", "o golpe no chefe mostra o dano, nunca mais do que a vida que ele tinha", found);
+    }
+
+    // Dupla: o número é de quem acertou
+    start_duo(45);
+    sv_duo_use(1);
+    sv_spawn_damage_text((Vector2){0.0f, 0.0f}, 4.0f, 3, false);
+    sv_duo_use(0);
+    sv_spawn_damage_text((Vector2){0.0f, 0.0f}, 6.0f, 3, false);
+    {
+        bool p1 = false, p2 = false;
+
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            const SvDamageText *d = &sv_run.damage_text[i];
+
+            if (!d->alive || d->target != 3) continue;
+            if (d->owner == 0 && fabsf(d->value - 6.0f) < 0.001f) p1 = true;
+            if (d->owner == 1 && fabsf(d->value - 4.0f) < 0.001f) p2 = true;
+        }
+        check("SV-205", "na dupla, cada número é de quem acertou e não se soma com o do parceiro", p1 && p2);
     }
 
     // Os inimigos vão atrás de quem está de pé

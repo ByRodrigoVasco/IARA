@@ -21,6 +21,18 @@ void toggle_high_contrast(void);
 bool is_high_contrast_enabled(void);
 
 /**
+ * @brief Liga ou desliga os números de dano que sobem dos inimigos na Sobrevivência.
+ */
+void toggle_damage_numbers(void);
+
+/**
+ * @brief Informa se os números de dano estão ligados (começam ligados).
+ *
+ * @return true com os números ligados.
+ */
+bool is_damage_numbers_enabled(void);
+
+/**
  * @brief Informa se o filtro de alto contraste foi compilado pela placa de vídeo.
  *
  * @return true se o filtro já foi carregado e é válido.

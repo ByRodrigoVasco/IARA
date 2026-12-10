@@ -190,6 +190,7 @@ bool sv_damage_boss(float amount)
 
     if (sv_run.cheats[CHEAT_ONE_HIT]) amount *= 1000.0f;
     sv_run.player.stats.damage_dealt += fminf(amount, fmaxf(b->hp, 0.0f));   // Dupla: quem está em cena é o dono do golpe
+    sv_spawn_damage_text(b->pos, fminf(amount, fmaxf(b->hp, 0.0f)), -1, false);
     b->hp -= amount;
     b->hurt_flash = 0.08f;
     sv_sfx(SND_acertaInimigo);
