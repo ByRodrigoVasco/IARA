@@ -24,7 +24,6 @@ static const char *HIGH_CONTRAST_FRAGMENT_SHADER =
     "}\n";
 
 static bool high_contrast_enabled = false;
-static bool damage_numbers_enabled = true;   // Com muito inimigo na tela os números podem poluir: dá para desligar
 static bool filter_loaded = false;
 static bool filter_active = false;
 static Shader high_contrast_shader;
@@ -45,16 +44,6 @@ void toggle_high_contrast(void)
 bool is_high_contrast_enabled(void)
 {
     return high_contrast_enabled;
-}
-
-void toggle_damage_numbers(void)
-{
-    damage_numbers_enabled = !damage_numbers_enabled;
-}
-
-bool is_damage_numbers_enabled(void)
-{
-    return damage_numbers_enabled;
 }
 
 bool is_high_contrast_filter_ready(void)

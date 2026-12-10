@@ -1250,22 +1250,6 @@ static void testar_menu(void)
     checar("CT-81", "Volume da trilha e dos efeitos sao independentes, ficam entre 0 e 1 e o arquivo antigo continua valendo",
            musica_sozinha && efeitos_sozinhos && limites && arquivo_antigo);
 
-    /* Numeros de dano da Sobrevivencia: comecam ligados, a caixa da tela de configuracoes desliga e o
-       iara.ini guarda a escolha. Arquivo sem a linha (de antes da opcao) mantem o valor atual. */
-    bool numeros_padrao = is_damage_numbers_enabled();
-    bool numeros_caixa_desliga = !activate_settings_option(SETTINGS_DAMAGE_NUMBERS) && !is_damage_numbers_enabled();
-    bool numeros_gravou = save_preferences(arquivo);
-    toggle_damage_numbers();
-    bool numeros_voltou = load_preferences(arquivo) && !is_damage_numbers_enabled();
-    SaveFileText(arquivo, "brilho=1.0\n");
-    load_preferences(arquivo);
-    bool numeros_arquivo_antigo = !is_damage_numbers_enabled();
-    remove(arquivo);
-    if (!is_damage_numbers_enabled()) toggle_damage_numbers();
-
-    checar("CT-108", "Numeros de dano comecam ligados, a caixa das configuracoes desliga e o iara.ini guarda a escolha",
-           numeros_padrao && numeros_caixa_desliga && numeros_gravou && numeros_voltou && numeros_arquivo_antigo && is_damage_numbers_enabled());
-
     /* Trilha por momento do jogo (US15): cada contexto tem a sua mistura, e a soma da trilha do escritorio
      * nao muda com a tensao (o crossfade nao fica mais alto nem mais baixo no meio). */
     float alvo[AUDIO_LAYER_COUNT];

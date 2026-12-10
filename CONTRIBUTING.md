@@ -39,19 +39,11 @@ O jogo é em C com [raylib](https://www.raylib.com/) e roda no Windows. O caminh
 
 ### Testes
 
-A suíte tem 14 conjuntos, e parte deles abre uma janela de verdade. Rode no PowerShell, na raiz do projeto, antes de abrir qualquer PR:
+A suíte tem 11 conjuntos, que abrem uma janela de verdade. Rode no PowerShell, na raiz do projeto, antes de abrir qualquer PR:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/tests/run_tests.ps1
 ```
-
-Sem parâmetro ela roda tudo. Escolha pelo que mudou:
-
-| Mudança | Comando |
-|---|---|
-| Só no modo história | `tools/tests/run_tests.ps1 -Modo historia` |
-| Só no modo sobrevivência | `tools/tests/run_tests.ps1 -Modo sobrevivencia` |
-| PR para a `main`, ou código usado pelos dois modos | `tools/tests/run_tests.ps1` |
 
 Ela regrava as imagens em `docs/fds/testes/evidencias/`. Essas imagens **não vão no commit**: depois da suíte, rode `git checkout -- docs/fds/testes/evidencias`. O catálogo dos casos e os bugs conhecidos estão em [docs/fds/testes/](docs/fds/testes/README.md).
 
