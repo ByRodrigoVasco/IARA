@@ -8426,6 +8426,8 @@ static void test_prova_golpes(void)
 
         boss_passos(150);   // Passam duas inversões (a cada 2 s), então a fase volta ou muda conforme o instante
         check("SV-926", "a grade inverte a cada 2 s (em 2,5 s passou uma inversão)", b->truth_phase != antes_fase);
+        // O chefe lançaria a Tabela-Verdade de novo quando o recarregamento acabasse; trava os golpes para ver só o fim da primeira
+        for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
         boss_passos(60 * 12);
         check("SV-927", "a Tabela-Verdade termina sozinha", !b->truth_on);
     }
@@ -8597,9 +8599,10 @@ static void test_prova_furia_dupla_hora_extra(void)
     sv_boss_hit_plates_circle((Vector2){620.0f, 620.0f}, 80.0f);
     check("SV-944b", "dupla: uma área sobre a placa 0, a gêmea e a placa 1 acende as três na ordem, sem falácia", b->chain_next == 2 && b->prova_pause <= 0.0f && hazards_com_raio(62.0f) == 0 && b->plates[1].twin);
 
-    // Hora Extra
-    b = boss_pronto(BOSS_RENE, 8, -1);
+    // Respawn da placa: o ato 3 comum (a premissa do SV-944c usa o próprio chefe)
     check("SV-944c", "respawn: placa recém-nascida ignora golpes por 0,5 s (um tiro em voo não dá falácia)", (b = boss_pronto(BOSS_RENE, 3, -1), prova_fecha_cadeia(), boss_passos(135), b->plate_count == 3 && b->prova_pause <= 0.0f && !prova_acerta(0) && b->plates[0].state == PLATE_OFF && b->chain_next == 0));
+    // Hora Extra, ciclo 2 (o SV-944c trocou de chefe)
+    b = boss_pronto(BOSS_RENE, 8, -1);
     check("SV-945", "Hora Extra, ciclo 2: silogismo de 4 placas (P, P -> Q, Q -> R, R)", b->plate_count == 4 && b->chain_len == 4 && prova_placas_validas(b));
     prova_fecha_cadeia();
     check("SV-946", "ciclo 2: as quatro na ordem dão Q.E.D. com janela de 4,25 s (5 s menos 15%)", sv_boss_window_open() && fabsf(sv_boss_window_total() - 4.25f) < 0.001f && b->shields == 2);
@@ -8933,10 +8936,11 @@ static void test_iara_terminais(void)
         check("SV-969", "a consulta do terminal devolve posição, progresso de 0 a 1 e estado", sv_boss_terminal_info(0, NULL, &progresso, &ligado, NULL) && ligado && progresso > 0.85f && progresso < 1.0f && !sv_boss_terminal_info(3, NULL, NULL, NULL, NULL));
     }
     {
-        Vector2 onde = b->pos;
+        Vector2 onde;
 
         boss_passos(20);
         check("SV-970", "aos 2 s o terminal desconecta e abre a janela de 3 s (IARA trava: 150% de dano)", !b->terminals[0].on && sv_boss_window_open() && sv_boss_window_left() > 2.7f && fabsf(sv_boss_window_total() - 3.0f) < 0.001f && sv_boss_damage_mult_now() == 1.5f && sv_boss_terminals_down() == 1);
+        onde = b->pos;   // A posição vale a partir do instante em que a janela abre (antes disso ela ainda andava)
         b->cooldown[1] = 0.0f;
         boss_passos(60);
         check("SV-971", "na janela a IARA não anda nem lança golpe novo", Vector2Distance(onde, b->pos) < 0.5f && iara_hz(HZ_CIRCLE, SPR_bp_canto) == 0 && b->scheduled <= 0.0f);
@@ -8968,7 +8972,7 @@ static void test_iara_terminais(void)
     sv_run.player.hp = sv_run.player.max_hp;
     boss_passos(70);
     check("SV-977", "mais 1,1 s parado não basta (começa do zero)", b->terminals[2].on && !sv_boss_window_open());
-    boss_passos(40);
+    boss_passos(55);
     check("SV-978", "só 2 s seguidos desde o golpe desconectam", !b->terminals[2].on && sv_boss_window_open());
 
     // Golpe anulado (jogador invulnerável) não interrompe
@@ -9161,7 +9165,11 @@ static void test_iara_fases_e_golpes(void)
         sv_run.player.hp = sv_run.player.max_hp;
         boss_passos(5);
         check("SV-1003", "na água o jogador fica lento (50%)", sv_run.player.slow > 0.0f);
-        boss_passos(325);   // 5,5 s na água
+        for (int q = 0; q < 325; q++)   // 5,5 s na água; o tempo de invulnerabilidade do jogador não corre nestes passos, então zera a cada quadro
+        {
+            sv_run.player.invulnerable = 0.0f;
+            boss_passos(1);
+        }
         hp = sv_run.player.max_hp - sv_run.player.hp;
         check("SV-1004", "na água machuca de leve a cada 2 s: em 5,5 s foram 2 golpes de cerca de 3%", hp > 5.0f && hp < 8.5f);
         sv_run.player.pos = seco;
@@ -9222,7 +9230,7 @@ static void test_iara_fases_e_golpes(void)
 
         for (int tentativa = 0; tentativa < 12; tentativa++)
         {
-            b = boss_pronto(BOSS_IARA, 4, 2);
+            b = boss_pronto(BOSS_IARA, 4, -1);
             b->hp = b->max_hp * 0.2f;
             boss_passos(2);
             sv_run.boss.cooldown[2] = 0.0f;
