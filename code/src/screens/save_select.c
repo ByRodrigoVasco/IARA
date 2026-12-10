@@ -44,7 +44,13 @@ static save_entry *save_list = NULL;     // Cresce conforme a lista: na nuvem n�
 static int save_capacity = 0;
 static int save_count = 0;
 
-// Linhas da lista: 0 é NOVO SAVE, de 1 a save_count são os saves, e a última é VOLTAR
+// Busca (modos sobrevivência): a lista mostra só os saves cujo nome tem o texto digitado
+static char search_text[SAVE_NAME_MAX + 1];
+static int *shown = NULL;                // Posição em save_list de cada save que aparece na lista
+static int shown_capacity = 0;
+static int shown_count = 0;
+
+// Linhas da lista: 0 é NOVO SAVE, de 1 a shown_count são os saves que aparecem, e a última é VOLTAR
 static int save_selected_row = 0;
 static int save_first_visible = 0;
 
@@ -138,6 +144,67 @@ static void format_date(long long modified, char *out, size_t size)
     if (local != NULL) strftime(out, size, "%d/%m/%Y %H:%M", local);
 }
 
+// -----------------------------------------------------------------------------
+// Busca
+// -----------------------------------------------------------------------------
+
+// Nos modos sobrevivência a lista ganha um campo de busca: cada jogador (ou dupla) digita o nome e acha o save
+static bool uses_search(void)
+{
+    return save_mode_is_survival(save_select_mode);
+}
+
+static char lower_char(char c)
+{
+    return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+}
+
+// O nome tem o texto buscado em qualquer parte, sem diferenciar maiúsculas
+static bool name_matches(const char *name, const char *query)
+{
+    if (query[0] == '\0') return true;
+    for (; *name != '\0'; name++)
+    {
+        int i = 0;
+
+        while (query[i] != '\0' && lower_char(name[i]) == lower_char(query[i])) i++;
+        if (query[i] == '\0') return true;
+    }
+    return false;
+}
+
+// Refaz a lista do que aparece na tela a partir de save_list e do texto buscado
+static void apply_search(void)
+{
+    shown_count = 0;
+    if (save_count > shown_capacity)
+    {
+        int *grown = realloc(shown, sizeof(*grown) * (size_t)save_count);
+
+        if (grown == NULL) return;
+        shown = grown;
+        shown_capacity = save_count;
+    }
+    for (int i = 0; i < save_count; i++)
+    {
+        if (!uses_search() || name_matches(save_list[i].info.name, search_text)) shown[shown_count++] = i;
+    }
+}
+
+// O save de uma linha da lista, ou NULL se a linha for NOVO SAVE ou VOLTAR
+static save_entry *row_entry(int row)
+{
+    return (row >= 1 && row <= shown_count) ? &save_list[shown[row - 1]] : NULL;
+}
+
+// O texto da busca mudou: a lista recomeça do topo, já com o primeiro resultado escolhido
+static void search_changed(void)
+{
+    apply_search();
+    save_selected_row = shown_count > 0 ? 1 : 0;
+    save_first_visible = 0;
+}
+
 static void reload_local_slots(void)
 {
     save_slot_info slots[SAVE_SLOTS_MAX];
@@ -152,6 +219,7 @@ static void reload_local_slots(void)
         save_slot_summary(save_select_mode, slots[i].name, save_list[i].summary, sizeof(save_list[i].summary));
         format_date(slots[i].modified, save_list[i].date, sizeof(save_list[i].date));
     }
+    apply_search();
 }
 
 static void request_cloud_list(void)
@@ -169,19 +237,21 @@ static void reload_slots(void)
 
 static void remember_choice(char *chosen, size_t size, bool *on_back)
 {
+    save_entry *entry = row_entry(save_selected_row);
+
     chosen[0] = '\0';
-    *on_back = save_count > 0 && save_selected_row == save_count + 1;
-    if (save_selected_row >= 1 && save_selected_row <= save_count) snprintf(chosen, size, "%s", save_list[save_selected_row - 1].info.name);
+    *on_back = shown_count > 0 && save_selected_row == shown_count + 1;
+    if (entry != NULL) snprintf(chosen, size, "%s", entry->info.name);
 }
 
 static void restore_choice(const char *chosen, bool on_back)
 {
-    if (on_back) save_selected_row = save_count + 1;
-    for (int i = 0; chosen[0] != '\0' && i < save_count; i++)
+    if (on_back) save_selected_row = shown_count + 1;
+    for (int row = 1; chosen[0] != '\0' && row <= shown_count; row++)
     {
-        if (names_equal(chosen, save_list[i].info.name)) save_selected_row = i + 1;
+        if (names_equal(chosen, row_entry(row)->info.name)) save_selected_row = row;
     }
-    if (save_selected_row > save_count + 1) save_selected_row = save_count + 1;
+    if (save_selected_row > shown_count + 1) save_selected_row = shown_count + 1;
 }
 
 // Põe na tela os saves da nuvem e, depois deles, os que só existem neste dispositivo
@@ -196,6 +266,7 @@ static void apply_cloud_list(const cloud_result *result)
     remember_choice(chosen, sizeof(chosen), &on_back);
 
     save_count = 0;
+    shown_count = 0;
     if (!reserve_entries(result->save_count + local_count)) return;
     for (int i = 0; i < result->save_count; i++)
     {
@@ -226,9 +297,10 @@ static void apply_cloud_list(const cloud_result *result)
         format_date(local[i].modified, to->date, sizeof(to->date));
     }
     list_offline = false;
+    apply_search();
 
     // Quem já tem um save entra com ele escolhido: é o caso mais comum
-    if (nothing_chosen && save_count > 0) save_selected_row = 1;
+    if (nothing_chosen && shown_count > 0) save_selected_row = 1;
     restore_choice(chosen, on_back);
 }
 
@@ -255,19 +327,22 @@ void initialize_save_select(save_mode mode)
     save_notice[0] = '\0';
     save_notice_until = 0.0;
     save_count = 0;
+    shown_count = 0;
     list_ticket = 0;      // Uma resposta de antes, de outro modo, é ignorada
     list_offline = false;
     busy_ticket = 0;
     memset(save_password, 0, sizeof(save_password));
+    search_text[0] = '\0';
+    if (uses_search()) while (GetCharPressed() > 0) { }    // Letras digitadas na tela anterior não entram na busca
     reload_slots();
 
     // Quem já tem um save entra com ele escolhido: é o caso mais comum
-    if (save_count > 0) save_selected_row = 1;
+    if (shown_count > 0) save_selected_row = 1;
 }
 
 static int row_total(void)
 {
-    return save_count + 2;
+    return shown_count + 2;
 }
 
 static void choose_slot(const char *name)
@@ -423,6 +498,13 @@ static void open_name_input(void)
     save_name_status = SAVE_NAME_EMPTY;
     // Descarta as teclas que o jogador digitou antes de abrir o campo
     while (GetCharPressed() > 0) { }
+
+    // Quem buscou o nome e não achou já começa o save novo com o que digitou
+    if (uses_search() && search_text[0] != '\0')
+    {
+        snprintf(name_input, sizeof(name_input), "%s", search_text);
+        refresh_name_status();
+    }
 }
 
 static void start_busy(int ticket, int kind, const char *name, const char *label)
@@ -515,6 +597,74 @@ static void handle_name_input(Rectangle create_button, Rectangle cancel_button)
     {
         if (style_mouse_over(create_button)) try_create_from_input();
         else if (style_mouse_over(cancel_button)) save_view = VIEW_LIST;
+    }
+}
+
+// Digitação na busca: as mesmas letras aceitas num nome de save
+static void handle_search_input(void)
+{
+    int codepoint = GetCharPressed();
+    bool changed = false;
+
+    while (codepoint > 0)
+    {
+        char character = simplify_character(codepoint);
+        size_t length = strlen(search_text);
+
+        if (length < SAVE_NAME_MAX && ((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == ' ' || character == '-' || character == '_'))
+        {
+            search_text[length] = character;
+            search_text[length + 1] = '\0';
+            changed = true;
+        }
+        codepoint = GetCharPressed();
+    }
+    if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && search_text[0] != '\0')
+    {
+        search_text[strlen(search_text) - 1] = '\0';
+        changed = true;
+    }
+    if (changed) search_changed();
+}
+
+static void clear_search(void)
+{
+    search_text[0] = '\0';
+    search_changed();
+}
+
+// Campo de busca em cima da lista
+static void draw_search_box(Rectangle box, Rectangle *clear_area)
+{
+    float scale = get_ui_scale();
+    float size = style_font_size(0.42f);
+    float small = DEFAULT_TEXT_FONT_SIZE * 0.8f * scale;
+    float padding = 22.0f * scale;
+    bool blink = ((int)(GetTime() * 2.0) % 2) == 0;
+    bool empty = search_text[0] == '\0';
+    const char *placeholder = save_select_mode == SAVE_MODE_DUO ? "Digite o nome da dupla para buscar..." : "Digite seu nome para buscar...";
+    Vector2 measure = MeasureTextEx(default_game_font, search_text, size, size * 0.06f);
+    float text_y = box.y + (box.height - size) / 2.0f;
+
+    DrawRectangleRec(box, (Color){10, 6, 12, 255});
+    DrawRectangleLinesEx(box, 2.0f * scale, empty ? (Color){120, 90, 140, 255} : STYLE_TEXT_COLOR);
+    DrawTextEx(default_game_font, "BUSCAR:", (Vector2){box.x + padding, box.y + (box.height - small) / 2.0f}, small, 2.0f * scale, STYLE_DIM_COLOR);
+    padding += MeasureTextEx(default_game_font, "BUSCAR:", small, 2.0f * scale).x + 18.0f * scale;
+
+    if (empty) DrawTextEx(default_game_font, placeholder, (Vector2){box.x + padding, text_y}, size, size * 0.06f, (Color){100, 86, 110, 255});
+    else DrawTextEx(default_game_font, search_text, (Vector2){box.x + padding, text_y}, size, size * 0.06f, STYLE_TEXT_COLOR);
+    if (blink && save_view == VIEW_LIST) DrawRectangle((int)(box.x + padding + (empty ? 0.0f : measure.x + 4.0f * scale)), (int)(box.y + box.height * 0.22f), (int)(3.0f * scale), (int)(box.height * 0.56f), STYLE_TEXT_COLOR);
+
+    *clear_area = (Rectangle){0};
+    if (!empty)
+    {
+        const char *text = "ESC: LIMPAR";
+        Vector2 clear_measure = MeasureTextEx(default_game_font, text, small, 2.0f * scale);
+        bool over = style_mouse_over((Rectangle){box.x + box.width - clear_measure.x - 40.0f * scale, box.y, clear_measure.x + 40.0f * scale, box.height});
+
+        *clear_area = (Rectangle){box.x + box.width - clear_measure.x - 40.0f * scale, box.y + (box.height - clear_measure.y - 12.0f * scale) / 2.0f, clear_measure.x + 20.0f * scale, clear_measure.y + 12.0f * scale};
+        DrawRectangleLinesEx(*clear_area, 2.0f * scale, over ? STYLE_TEXT_COLOR : (Color){120, 90, 140, 255});
+        DrawTextEx(default_game_font, text, (Vector2){clear_area->x + 10.0f * scale, clear_area->y + 6.0f * scale}, small, 2.0f * scale, over ? STYLE_TEXT_COLOR : STYLE_DIM_COLOR);
     }
 }
 
@@ -671,12 +821,14 @@ static void confirm_delete(void)
 
 static void confirm_row(int row)
 {
+    save_entry *entry = row_entry(row);
+
     if (row == 0) open_name_input();
-    else if (row <= save_count)
+    else if (entry != NULL)
     {
-        if (!cloud_enabled()) choose_slot(save_list[row - 1].info.name);
-        else if (cloud_up()) start_open(save_list[row - 1].info.name);
-        else play_local(save_list[row - 1].info.name);
+        if (!cloud_enabled()) choose_slot(entry->info.name);
+        else if (cloud_up()) start_open(entry->info.name);
+        else play_local(entry->info.name);
     }
     else
     {
@@ -687,10 +839,12 @@ static void confirm_row(int row)
 
 static void open_delete(int row)
 {
-    if (row < 1 || row > save_count) return;
-    snprintf(save_delete_name, sizeof(save_delete_name), "%s", save_list[row - 1].info.name);
+    save_entry *entry = row_entry(row);
+
+    if (entry == NULL) return;
+    snprintf(save_delete_name, sizeof(save_delete_name), "%s", entry->info.name);
     save_delete_choice = 0;
-    delete_in_cloud = save_list[row - 1].in_cloud && cloud_up();
+    delete_in_cloud = entry->in_cloud && cloud_up();
     memset(save_password, 0, sizeof(save_password));
     password_error = NULL;
     // A tecla X que abriu o painel não pode virar a primeira letra da senha
@@ -891,16 +1045,25 @@ int render_save_select(void)
     Rectangle create_button = {0}, cancel_button = {0}, delete_button = {0};
     Rectangle row_areas[VISIBLE_MAX] = {0};      // Pela posição na tela
     Rectangle remove_area = {0};
+    Rectangle search_box = {0};
+    Rectangle clear_area = {0};
     int hovered = -1;
     bool hovered_remove = false;
 
     if (column_width > 1040.0f * scale) column_width = 1040.0f * scale;
     update_cloud();
-    card_total = save_count + 1;            // NOVO SAVE e os saves; o VOLTAR é o botão de baixo
-    back_row = save_count + 1;
+    card_total = shown_count + 1;           // NOVO SAVE e os saves; o VOLTAR é o botão de baixo
+    back_row = shown_count + 1;
     active_view = save_view;
 
     column_x = (screen_w - column_width) / 2.0f;
+
+    // A busca fica em cima da lista e empurra os cartões para baixo
+    if (uses_search())
+    {
+        search_box = (Rectangle){column_x, top, column_width, 64.0f * scale};
+        top += search_box.height + 20.0f * scale;
+    }
     back_button = (Rectangle){(screen_w - 260.0f * scale) / 2.0f, screen_h - 135.0f * scale, 260.0f * scale, 62.0f * scale};
     bottom = back_button.y - 56.0f * scale;
     visible = (int)((bottom - top + card_gap) / (card_height + card_gap));
@@ -917,7 +1080,23 @@ int render_save_select(void)
     if (save_first_visible < 0) save_first_visible = 0;
 
     // -------- entrada
-    if (save_view == VIEW_LIST)
+    if (save_view == VIEW_LIST && uses_search())
+    {
+        // Com a busca, as letras, o espaço e o BACKSPACE são do texto: só setas, ENTER, DEL e ESC comandam a lista
+        float wheel = GetMouseWheelMove();
+
+        handle_search_input();
+        if (IsKeyPressed(KEY_DOWN) || wheel < 0.0f) save_selected_row = (save_selected_row + 1) % row_total();
+        if (IsKeyPressed(KEY_UP) || wheel > 0.0f) save_selected_row = (save_selected_row + row_total() - 1) % row_total();
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) confirm_row(save_selected_row);
+        if (IsKeyPressed(KEY_DELETE)) open_delete(save_selected_row);
+        if (IsKeyPressed(KEY_ESCAPE))
+        {
+            if (search_text[0] != '\0') clear_search();
+            else confirm_row(row_total() - 1);
+        }
+    }
+    else if (save_view == VIEW_LIST)
     {
         float wheel = GetMouseWheelMove();
 
@@ -948,10 +1127,18 @@ int render_save_select(void)
         if (IsKeyPressed(KEY_ESCAPE)) cancel_choose();
     }
 
+    // A busca (ou um save apagado) pode ter mudado a lista neste quadro
+    card_total = shown_count + 1;
+    back_row = shown_count + 1;
+    if (save_selected_row > back_row) save_selected_row = back_row;
+    if (save_first_visible > card_total - visible) save_first_visible = card_total - visible;
+    if (save_first_visible < 0) save_first_visible = 0;
+
     // -------- desenho
     begin_game_drawing();
     style_backdrop();
     style_title_centered(save_mode_title(save_select_mode), save_select_mode == SAVE_MODE_DUO ? "QUAL DUPLA VAI JOGAR?" : is_player_mode() ? "QUEM VAI JOGAR?" : "ESCOLHA O SAVE");
+    if (uses_search()) draw_search_box(search_box, &clear_area);
 
     for (int row = save_first_visible; row < card_total && row < save_first_visible + visible; row++)
     {
@@ -959,8 +1146,19 @@ int render_save_select(void)
         bool selected = (row == save_selected_row && save_view == VIEW_LIST);
         Rectangle card = {column_x, y, column_width, card_height};
         float padding = 26.0f * scale;
-        const char *label = row == 0 ? (MODE_TEXT("+  NOVO SAVE", "+  NOVO JOGADOR", "+  NOVA DUPLA")) : save_list[row - 1].info.name;
+        save_entry *entry = row_entry(row);
+        const char *label = row == 0 ? (MODE_TEXT("+  NOVO SAVE", "+  NOVO JOGADOR", "+  NOVA DUPLA")) : entry != NULL ? entry->info.name : "";
         const char *first_detail = MODE_TEXT("Começar do zero com um nome novo", "Digite seu nome para entrar no ranking", "Digite o nome da dupla para entrar no ranking");
+        char create_detail[64];
+
+        if (row != 0 && entry == NULL) break;
+
+        // Com algo buscado, o cartão de criar já mostra o nome que vai usar
+        if (uses_search() && search_text[0] != '\0')
+        {
+            snprintf(create_detail, sizeof(create_detail), "Criar com o nome \"%s\"", search_text);
+            first_detail = create_detail;
+        }
 
         row_areas[row - save_first_visible] = card;
         style_card_frame(card, selected, row == 0);
@@ -972,10 +1170,10 @@ int render_save_select(void)
         }
         else
         {
-            const char *date = save_list[row - 1].date;
+            const char *date = entry->date;
             Vector2 date_measure = MeasureTextEx(default_game_font, date, detail_size, detail_size * 0.06f);
 
-            DrawTextEx(default_game_font, save_list[row - 1].summary, (Vector2){card.x + padding, card.y + 20.0f * scale + name_size}, detail_size, detail_size * 0.06f, save_list[row - 1].in_use ? STYLE_WARNING_COLOR : STYLE_DIM_COLOR);
+            DrawTextEx(default_game_font, entry->summary, (Vector2){card.x + padding, card.y + 20.0f * scale + name_size}, detail_size, detail_size * 0.06f, entry->in_use ? STYLE_WARNING_COLOR : STYLE_DIM_COLOR);
             DrawTextEx(default_game_font, date, (Vector2){card.x + card.width - padding - date_measure.x, card.y + 16.0f * scale}, detail_size, detail_size * 0.06f, STYLE_DIM_COLOR);
 
             // O botão de apagar aparece no save escolhido, no canto de baixo à direita
@@ -1004,6 +1202,18 @@ int render_save_select(void)
         DrawRectangle((int)track_x, (int)thumb_y, (int)(6.0f * scale), (int)thumb_height, (Color){120, 90, 140, 255});
     }
 
+    // Busca sem resultado: avisa embaixo do cartão de criar
+    if (uses_search() && search_text[0] != '\0' && shown_count == 0 && save_count > 0)
+    {
+        float size = DEFAULT_TEXT_FONT_SIZE * scale;
+        char message[96];
+        Vector2 measure;
+
+        snprintf(message, sizeof(message), "Nenhum nome com \"%s\". Confira o que digitou ou crie um novo acima.", search_text);
+        measure = MeasureTextEx(default_game_font, message, size, 2.0f * scale);
+        DrawTextEx(default_game_font, message, (Vector2){(screen_w - measure.x) / 2.0f, top + card_height + 40.0f * scale}, size, 2.0f * scale, STYLE_DIM_COLOR);
+    }
+
     style_button(back_button, "VOLTAR", save_selected_row == back_row && save_view == VIEW_LIST, false);
 
     if (save_view == VIEW_LIST && GetTime() < save_notice_until)
@@ -1027,7 +1237,15 @@ int render_save_select(void)
 
     if (save_view == VIEW_LIST)
     {
-        const char *hint = save_selected_row >= 1 && save_selected_row <= save_count ? "SETAS: escolher    ENTER: jogar    DEL: apagar    ESC: voltar" : "SETAS: escolher    ENTER: confirmar    ESC: voltar";
+        const char *hint = save_selected_row >= 1 && save_selected_row <= shown_count ? "SETAS: escolher    ENTER: jogar    DEL: apagar    ESC: voltar" : "SETAS: escolher    ENTER: confirmar    ESC: voltar";
+
+        if (uses_search())
+        {
+            bool on_save = save_selected_row >= 1 && save_selected_row <= shown_count;
+
+            if (search_text[0] != '\0') hint = on_save ? "DIGITE: buscar    SETAS: escolher    ENTER: jogar    DEL: apagar    ESC: limpar" : "DIGITE: buscar    SETAS: escolher    ENTER: confirmar    ESC: limpar";
+            else hint = on_save ? "DIGITE: buscar    SETAS: escolher    ENTER: jogar    DEL: apagar    ESC: voltar" : "DIGITE: buscar    SETAS: escolher    ENTER: confirmar    ESC: voltar";
+        }
 
         style_hint(hint);
     }
@@ -1066,7 +1284,13 @@ int render_save_select(void)
         if (style_mouse_over(back_button)) hovered = back_row;
         hovered_remove = remove_area.width > 0.0f && style_mouse_over(remove_area);
 
-        if (hovered >= 0 || hovered_remove) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+        // O botão de limpar a busca
+        if (clear_area.width > 0.0f && style_mouse_over(clear_area))
+        {
+            SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) clear_search();
+        }
+        else if (hovered >= 0 || hovered_remove) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
         else SetMouseCursor(MOUSE_CURSOR_ARROW);
 
         if (hovered >= 0 && (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f)) save_selected_row = hovered;

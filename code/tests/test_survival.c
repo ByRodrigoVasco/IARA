@@ -1318,8 +1318,37 @@ static void test_duo(void)
         float half = sv_duo_revive_progress(1);
 
         step_duo((int)(60 * SV_DUO_REVIVE_TIME * 0.5f) + 5, (Vector2){0, 0}, (Vector2){0, 0});
-        check("SV-125", "o parceiro levanta quem caiu ficando ao lado, e ele volta com metade da vida",
+        check("SV-125", "o parceiro levanta quem caiu ficando ao lado, e ele volta com 20% da vida",
               half > 0.4f && half < 0.6f && !sv_duo_player(1)->down && fabsf(sv_duo_player(1)->hp - sv_duo_player(1)->max_hp * SV_DUO_REVIVE_HP) < 1.0f);
+    }
+
+    // A queda e a levantada entram na tabela do fim da partida
+    check("SV-189", "a tabela da dupla conta a queda de um e a levantada que o outro deu",
+          sv_duo_player(1)->stats.falls == 1 && sv_duo_player(1)->stats.revived == 1 && sv_duo_player(1)->stats.revives_given == 0 &&
+          sv_duo_player(0)->stats.falls == 0 && sv_duo_player(0)->stats.revived == 0 && sv_duo_player(0)->stats.revives_given == 1);
+
+    // Quem levanta fica invencível por SV_DUO_REVIVE_INVULNERABLE segundos (o sprite pisca enquanto isso)
+    {
+        bool protected_at_start = sv_duo_player(1)->invulnerable > SV_DUO_REVIVE_INVULNERABLE - 0.2f;
+        bool ignored_hit, took_hit;
+        float hp_before;
+
+        step_duo((int)(60 * (SV_DUO_REVIVE_INVULNERABLE - 0.5f)), (Vector2){0, 0}, (Vector2){0, 0});
+        hp_before = sv_duo_player(1)->hp;
+        sv_duo_use(1);
+        sv_hurt_player(10.0f, EFF_NONE, 0.0f);
+        sv_duo_use(0);
+        ignored_hit = fabsf(sv_duo_player(1)->hp - hp_before) < 0.001f;
+
+        step_duo(60, (Vector2){0, 0}, (Vector2){0, 0});
+        hp_before = sv_duo_player(1)->hp;
+        sv_duo_use(1);
+        sv_hurt_player(10.0f, EFF_NONE, 0.0f);
+        sv_duo_use(0);
+        took_hit = sv_duo_player(1)->hp < hp_before - 0.5f;
+
+        check("SV-190", "quem foi levantado fica invencível pelos primeiros segundos e volta a levar dano depois",
+              SV_DUO_REVIVE_INVULNERABLE >= 3.0f && protected_at_start && ignored_hit && took_hit);
     }
 
     // Ctrl+Z vale para cada um antes de cair
@@ -1340,6 +1369,270 @@ static void test_duo(void)
     }
     step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
     check("SV-127", "a partida acaba quando os dois caem", sv_run.phase == SV_DEAD && sv_run.active == 0);
+
+    // Quem caiu espera no máximo SV_DUO_DOWN_TIME: com o parceiro ao lado o relógio para; sem ele, quem
+    // caiu fica fora e a partida segue com um só
+    start_duo(22);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        Vector2 fallen = sv_duo_player(1)->pos;
+        float at_start = sv_duo_down_left(1);
+        float after_ten;
+        float before_help;
+        bool out_at_end;
+
+        sv_duo_player(0)->pos = Vector2Add(fallen, (Vector2){300.0f, 0.0f});
+        step_duo(600, (Vector2){0, 0}, (Vector2){0, 0});
+        after_ten = sv_duo_down_left(1);
+        check("SV-193", "quem cai tem SV_DUO_DOWN_TIME para ser levantado, e o tempo corre longe do parceiro",
+              SV_DUO_DOWN_TIME >= 30.0f && at_start > 0.99f && fabsf(after_ten - (1.0f - 10.0f / SV_DUO_DOWN_TIME)) < 0.02f && !sv_duo_out(1));
+
+        // O parceiro fica ao lado por menos que o tempo de levantar: o relógio fica parado
+        before_help = sv_duo_player(1)->down_time;
+        sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+        step_duo((int)(60 * SV_DUO_REVIVE_TIME * 0.5f), (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-194", "com o parceiro ao lado, o tempo de quem caiu fica parado",
+              sv_duo_player(1)->down && fabsf(sv_duo_player(1)->down_time - before_help) < 0.001f);
+
+        // O parceiro vai embora e não volta: o tempo acaba
+        sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){300.0f, 0.0f});
+        for (int s = 0; s < (int)SV_DUO_DOWN_TIME && sv_run.phase == SV_PLAYING; s++)
+        {
+            clear_enemies();
+            step_duo(60, (Vector2){0, 0}, (Vector2){0, 0});
+        }
+        out_at_end = sv_duo_out(1);
+
+        // Agora nem ficando ao lado ele levanta
+        sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+        step_duo((int)(60 * SV_DUO_REVIVE_TIME) + 30, (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-195", "quando o tempo acaba, quem caiu fica fora: a partida segue e ele não pode mais ser levantado",
+              out_at_end && sv_duo_player(1)->down && sv_duo_out(1) && sv_duo_down_left(1) == 0.0f && sv_run.phase == SV_PLAYING);
+
+        // Com um fora, a partida acaba quando o outro cai
+        sv_duo_player(0)->revive_ready = false;
+        sv_duo_player(0)->hp = 0.0f;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-196", "com um jogador fora, a partida acaba quando o outro cai", sv_run.phase == SV_DEAD);
+    }
+
+    // Quem é levantado volta com 20 de vida (com a vida máxima do começo, 100): pelo parceiro ao lado ou pela carta
+    start_duo(46);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+    step_duo((int)(60 * SV_DUO_REVIVE_TIME) + 5, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        bool beside = !sv_duo_player(1)->down && sv_duo_player(1)->max_hp == SV_BASE_HP && fabsf(sv_duo_player(1)->hp - 20.0f) < 0.01f;
+        bool by_card;
+
+        sv_duo_player(1)->revive_ready = false;
+        sv_duo_player(1)->invulnerable = 0.0f;
+        sv_duo_player(1)->hp = 0.0f;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        if (sv_run.phase == SV_LEVELUP && sv_run.choices[0].kind == 7) sv_game_choose(0);
+        by_card = !sv_duo_player(1)->down && fabsf(sv_duo_player(1)->hp - 20.0f) < 0.01f;
+        check("SV-206", "quem é levantado volta com 20 de vida, ao lado do parceiro ou pela carta Socorro", beside && by_card);
+    }
+
+    // Carta Socorro: só aparece na dupla com o parceiro caído, e levanta ele ao lado de quem escolheu
+    start_duo(31);
+    clear_enemies();
+    {
+        bool never_without_fallen = true;
+
+        for (int round = 0; round < 12; round++)
+        {
+            sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+            step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+            if (sv_run.phase != SV_LEVELUP) continue;
+            for (int c = 0; c < sv_run.choice_count; c++)
+            {
+                if (sv_run.choices[c].kind == 7) never_without_fallen = false;
+            }
+            while (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+        }
+        check("SV-197", "sem ninguém caído, a carta Socorro nunca aparece", never_without_fallen);
+    }
+
+    start_duo(32);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_duo_player(1)->pos = Vector2Add(sv_duo_player(0)->pos, (Vector2){300.0f, 0.0f});
+    sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        bool offered = sv_run.phase == SV_LEVELUP && sv_run.chooser == 0 && sv_run.choice_count == 3 &&
+                       sv_run.choices[0].kind == 7 && sv_run.choices[0].id == 1 && sv_run.choices[1].kind != 7 && sv_run.choices[2].kind != 7;
+        SvPlayer *p2;
+
+        check("SV-198", "com o parceiro caído, a carta Socorro aparece em primeiro, ao lado de outras duas", offered);
+
+        sv_game_choose(0);
+        p2 = sv_duo_player(1);
+        check("SV-199", "a carta levanta o parceiro ao lado de quem escolheu, com 20% da vida e 3 s invencível",
+              !p2->down && !p2->out && fabsf(p2->hp - p2->max_hp * SV_DUO_REVIVE_HP) < 0.01f && p2->invulnerable >= SV_DUO_REVIVE_INVULNERABLE - 0.01f &&
+              Vector2Distance(p2->pos, sv_duo_player(0)->pos) < 40.0f && p2->stats.revived == 1 && sv_duo_player(0)->stats.revives_given == 1 &&
+              sv_run.phase == SV_PLAYING);
+    }
+
+    // Vale também para quem já está fora
+    start_duo(33);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_duo_player(1)->pos = Vector2Add(sv_duo_player(0)->pos, (Vector2){300.0f, 0.0f});
+    for (int s = 0; s <= (int)SV_DUO_DOWN_TIME && !sv_duo_out(1); s++)
+    {
+        clear_enemies();
+        step_duo(60, (Vector2){0, 0}, (Vector2){0, 0});
+    }
+    {
+        bool was_out = sv_duo_out(1);
+        bool offered;
+
+        sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        offered = sv_run.phase == SV_LEVELUP && sv_run.choices[0].kind == 7;
+        sv_game_choose(0);
+        check("SV-200", "a carta Socorro também levanta quem já está fora",
+              was_out && offered && !sv_duo_player(1)->down && !sv_duo_out(1) && sv_run.phase == SV_PLAYING);
+    }
+
+    // Números de dano: cada golpe mostra o dano que de fato saiu da vida do alvo
+    sv_meta_reset();
+    sv_game_start(41);
+    sv_run.cheats[CHEAT_NO_SPAWN] = true;
+    sv_run.player.hp = sv_run.player.max_hp = 100000.0f;
+    sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 40.0f, sv_run.player.pos.y}, false);
+    {
+        int target = -1;
+        float start_hp, shown = 0.0f;
+        bool any = false;
+
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            if (sv_run.enemies[i].alive) target = i;
+        }
+        if (target >= 0)
+        {
+            sv_run.enemies[target].hp = sv_run.enemies[target].max_hp = 100000.0f;
+            for (int w = 0; w < SV_MAX_WEAPONS; w++) sv_run.player.weapons[w].cooldown = 0.0f;
+        }
+        start_hp = target >= 0 ? sv_run.enemies[target].hp : 0.0f;
+        for (int frame = 0; frame < 36; frame++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            if (sv_run.damage_text[i].alive && sv_run.damage_text[i].target == target)
+            {
+                shown += sv_run.damage_text[i].value;
+                any = true;
+            }
+        }
+        check("SV-201", "o golpe no inimigo mostra um número igual ao dano que saiu da vida dele",
+              target >= 0 && any && fabsf(shown - (start_hp - sv_run.enemies[target].hp)) < 0.01f);
+    }
+
+    // Golpes seguidos no mesmo alvo somam; depois da janela, ou de outro jogador, vira outro número
+    sv_game_start(42);
+    sv_run.cheats[CHEAT_NO_SPAWN] = true;
+    sv_spawn_damage_text((Vector2){100.0f, 100.0f}, 5.0f, 7, false);
+    sv_spawn_damage_text((Vector2){100.0f, 100.0f}, 3.0f, 7, true);
+    {
+        int count = 0;
+        float value = 0.0f;
+        bool crit = false;
+
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            if (!sv_run.damage_text[i].alive) continue;
+            count++;
+            value = sv_run.damage_text[i].value;
+            crit = sv_run.damage_text[i].crit;
+        }
+        for (int frame = 0; frame < (int)(SV_DAMAGE_TEXT_MERGE * 60.0f) + 3; frame++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        sv_spawn_damage_text((Vector2){100.0f, 100.0f}, 2.0f, 7, false);
+        {
+            int after = 0;
+
+            for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++) after += sv_run.damage_text[i].alive ? 1 : 0;
+            check("SV-202", "golpes seguidos no mesmo alvo somam num número só (e ele marca o crítico); depois da janela vem outro",
+                  count == 1 && fabsf(value - 8.0f) < 0.001f && crit && after == 2);
+        }
+    }
+
+    // Somem com o tempo; com a tela cheia, o mais velho dá lugar ao novo; nada passa para a partida seguinte
+    {
+        int alive = 0;
+        bool newest = false;
+        bool clean_start = true;
+
+        for (int frame = 0; frame < (int)(SV_DAMAGE_TEXT_LIFE * 60.0f) + 5; frame++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++) alive += sv_run.damage_text[i].alive ? 1 : 0;
+        {
+            bool expired = alive == 0;
+
+            for (int t = 0; t < SV_MAX_DAMAGE_TEXT + 10; t++) sv_spawn_damage_text((Vector2){0.0f, 0.0f}, 1.0f, 1000 + t, false);
+            alive = 0;
+            for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+            {
+                if (!sv_run.damage_text[i].alive) continue;
+                alive++;
+                if (sv_run.damage_text[i].target == 1000 + SV_MAX_DAMAGE_TEXT + 9) newest = true;
+            }
+            sv_game_start(43);
+            for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++) clean_start = clean_start && !sv_run.damage_text[i].alive;
+            check("SV-203", "os números somem depois de SV_DAMAGE_TEXT_LIFE, o limite segura a tela cheia e uma partida nova começa sem nenhum",
+                  expired && alive == SV_MAX_DAMAGE_TEXT && newest && clean_start);
+        }
+    }
+
+    // Chefe também mostra o dano (até o que restava de vida)
+    sv_game_start(44);
+    sv_run.cheats[CHEAT_NO_SPAWN] = true;
+    sv_run.player.hp = sv_run.player.max_hp = 100000.0f;
+    sv_boss_spawn(BOSS_IMPRESSORA);
+    {
+        float boss_hp = sv_run.boss.hp;
+        bool found = false;
+
+        sv_damage_boss(boss_hp * 3.0f);
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            if (sv_run.damage_text[i].alive && sv_run.damage_text[i].target == -1 && fabsf(sv_run.damage_text[i].value - boss_hp) < 0.01f) found = true;
+        }
+        check("SV-204", "o golpe no chefe mostra o dano, nunca mais do que a vida que ele tinha", found);
+    }
+
+    // Dupla: o número é de quem acertou
+    start_duo(45);
+    sv_duo_use(1);
+    sv_spawn_damage_text((Vector2){0.0f, 0.0f}, 4.0f, 3, false);
+    sv_duo_use(0);
+    sv_spawn_damage_text((Vector2){0.0f, 0.0f}, 6.0f, 3, false);
+    {
+        bool p1 = false, p2 = false;
+
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+        {
+            const SvDamageText *d = &sv_run.damage_text[i];
+
+            if (!d->alive || d->target != 3) continue;
+            if (d->owner == 0 && fabsf(d->value - 6.0f) < 0.001f) p1 = true;
+            if (d->owner == 1 && fabsf(d->value - 4.0f) < 0.001f) p2 = true;
+        }
+        check("SV-205", "na dupla, cada número é de quem acertou e não se soma com o do parceiro", p1 && p2);
+    }
 
     // Os inimigos vão atrás de quem está de pé
     start_duo(18);
@@ -1422,6 +1715,16 @@ static void test_duo(void)
 
         printf("      dupla: %.0f s, nível %d, %d abates, %d chefes, pico de %d inimigos\n", r.seconds, r.level, r.kills, r.bosses, r.peak_enemies);
         check("SV-133", "uma partida inteira em dupla roda sem travar e sem ninguém sair do mapa", r.seconds > 60.0f && r.kills > 0);
+
+        // Cada abate da partida fica com um dos dois: a soma da tabela bate com o total
+        check("SV-191", "os abates de cada jogador somam o total da partida, e os dois aparecem na tabela com dano causado",
+              sv_duo_player(0)->stats.kills + sv_duo_player(1)->stats.kills == sv_run.kills &&
+              sv_duo_player(0)->stats.kills > 0 && sv_duo_player(1)->stats.kills > 0 &&
+              sv_duo_player(0)->stats.damage_dealt > 0.0f && sv_duo_player(1)->stats.damage_dealt > 0.0f);
+
+        start_duo(78);
+        check("SV-192", "uma partida nova começa com a tabela zerada",
+              sv_duo_player(0)->stats.kills == 0 && sv_duo_player(1)->stats.falls == 0 && sv_duo_player(0)->stats.damage_dealt == 0.0f);
     }
 
     // Save e ranking da dupla
@@ -1741,6 +2044,193 @@ static void test_correcoes_do_bug_tracker(void)
     sv_debug_mode = false;
 }
 
+// Nova interface (docs/fds/plano-interface-sobrevivencia.md). Os ids SVI-* ficam à parte dos SV-*
+// para não colidir com os testes que o rebalanceamento está criando em outra branch.
+static void test_interface(void)
+{
+    printf("\nNova interface\n");
+
+    // Solo: a moeda conta no total da partida e no contador do jogador
+    sv_meta_reset();
+    sv_game_start(31);
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    clear_enemies();
+    sv_add_gem(sv_run.player.pos, 1, 1.0f);
+    sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+    check("SVI-01", "no solo a moeda pega soma no Banco de Horas da partida e no do jogador",
+          sv_run.coins == 1 && sv_run.player.stats.coins == 1);
+
+    // Dupla: cada moeda fica com quem a pegou
+    start_duo(32);
+    clear_enemies();
+    sv_duo_player(0)->pos = (Vector2){1200.0f, 1300.0f};
+    sv_duo_player(1)->pos = (Vector2){1500.0f, 1300.0f};
+    sv_add_gem(sv_duo_player(1)->pos, 1, 1.0f);
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_add_gem(sv_duo_player(1)->pos, 1, 1.0f);
+    sv_add_gem(sv_duo_player(0)->pos, 1, 1.0f);
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    check("SVI-02", "na dupla a moeda conta para quem a pegou, e os dois contadores somam o total",
+          sv_duo_player(1)->stats.coins == 2 && sv_duo_player(0)->stats.coins == 1 && sv_run.coins == 3);
+
+    // Dupla: a carta de Banco de Horas vai para quem escolheu
+    sv_duo_use(1);
+    sv_run.phase = SV_LEVELUP;
+    sv_run.choices[0] = (SvChoice){5, 0};
+    sv_run.choice_count = 1;
+    sv_game_choose(0);
+    check("SVI-03", "a carta de Banco de Horas soma no contador de quem escolheu",
+          sv_duo_player(1)->stats.coins == 17 && sv_duo_player(0)->stats.coins == 1 && sv_run.coins == 18);
+
+    start_duo(33);
+    check("SVI-04", "uma partida nova começa com os contadores de Banco de Horas zerados",
+          sv_duo_player(0)->stats.coins == 0 && sv_duo_player(1)->stats.coins == 0 && sv_run.coins == 0);
+
+    // Ficha do funcionário: cada passivo acende a sua linha, e a prévia não mexe no jogador
+    {
+        bool all_mapped = true, all_change = true, untouched = true;
+
+        sv_meta_reset();
+        sv_game_start(34);
+        for (int id = 0; id < P_COUNT; id++)
+        {
+            SvChoice card = {2, id};
+            int stat = sv_choice_stat(&card);
+            char now[32], after[32];
+            SvPlayer before = sv_run.player;
+
+            if (id == P_ESPINHOS)
+            {
+                if (stat != -1) all_mapped = false;   // Os Espinhos não têm linha: só o ícone acende
+                continue;
+            }
+            if (stat < 0 || stat >= SV_STAT_COUNT) { all_mapped = false; continue; }
+            sv_stat_value((SvStat)stat, now, sizeof(now));
+            if (!sv_stat_preview(&card, (SvStat)stat, after, sizeof(after)) || strcmp(now, after) == 0) all_change = false;
+            if (memcmp(&before, &sv_run.player, sizeof(before)) != 0) untouched = false;
+        }
+        check("SVI-05", "todo passivo (menos os Espinhos) acende uma linha da ficha", all_mapped);
+        check("SVI-06", "a prévia de todo passivo novo muda o valor da linha que ele acende", all_change);
+        check("SVI-07", "calcular a prévia não muda nada no jogador", untouched);
+    }
+
+    {
+        SvChoice marmita = {4, 0}, horas = {5, 0}, chip = {6, 0}, arma = {0, W_CANECA};
+        char text[32];
+
+        check("SVI-08", "a Marmita acende a Vida; Banco de Horas, Chip de XP e poderes não acendem linha",
+              sv_choice_stat(&marmita) == SV_STAT_VIDA && sv_choice_stat(&horas) == -1 && sv_choice_stat(&chip) == -1 &&
+              sv_choice_stat(&arma) == -1 && !sv_stat_preview(&horas, SV_STAT_VIDA, text, sizeof(text)));
+    }
+
+    // A prévia mostra o mesmo valor que a ficha mostra depois de escolher a carta
+    {
+        SvChoice cafe = {2, P_CAFE};
+        char preview[32], after[32];
+
+        sv_meta_reset();
+        sv_game_start(35);
+        sv_stat_preview(&cafe, SV_STAT_RECARGA, preview, sizeof(preview));
+        sv_run.phase = SV_LEVELUP;
+        sv_run.choices[0] = cafe;
+        sv_run.choice_count = 1;
+        sv_game_choose(0);
+        sv_stat_value(SV_STAT_RECARGA, after, sizeof(after));
+        check("SVI-09", "a prévia da carta bate com o valor da ficha depois de escolhê-la", strcmp(preview, after) == 0);
+    }
+
+    // Relatório: o dano de cada poder fica com ele, e a soma bate com o dano total
+    {
+        float sum = 0.0f;
+        bool unowned_zero = true, owned_some = false;
+
+        sv_meta_reset();
+        simulate(36, 120.0f);
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            bool owned = false;
+
+            for (int i = 0; i < sv_run.player.weapon_count; i++) if (sv_run.player.weapons[i].id == w) owned = true;
+            sum += sv_run.player.stats.weapon_damage[w];
+            if (!owned && sv_run.player.stats.weapon_damage[w] != 0.0f) unowned_zero = false;
+            if (owned && sv_run.player.stats.weapon_damage[w] > 0.0f) owned_some = true;
+        }
+        sum += sv_run.player.stats.other_damage;
+        check("SVI-10", "o dano dos poderes mais os Outros bate com o dano total, e poder que o jogador não tem não soma nada",
+              sv_run.player.stats.damage_dealt > 0.0f && fabsf(sum - sv_run.player.stats.damage_dealt) <= sv_run.player.stats.damage_dealt * 0.001f + 0.5f &&
+              unowned_zero && owned_some);
+    }
+
+    // Relatório: o poder novo guarda o segundo em que entrou
+    {
+        sv_meta_reset();
+        sv_game_start(37);
+        sv_run.time = 83.0f;
+        sv_run.phase = SV_LEVELUP;
+        sv_run.choices[0] = (SvChoice){0, W_CANECA};
+        sv_run.choice_count = 1;
+        sv_game_choose(0);
+        check("SVI-11", "o poder novo guarda o segundo da partida em que entrou", sv_run.player.stats.weapon_since[W_CANECA] == 83.0f);
+    }
+
+    // Relatório: o encostão que zera a vida grava quem demitiu
+    {
+        sv_meta_reset();
+        sv_game_start(38);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        clear_enemies();
+        sv_run.player.hp = 1.0f;
+        sv_run.player.invulnerable = 0.0f;
+        sv_spawn_enemy_at(EN_ESVAZIADO, sv_run.player.pos, false);
+        for (int i = 0; i < 120 && sv_run.player.stats.killed_by_kind == SV_HIT_NONE; i++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        check("SVI-12", "o inimigo que zera a vida fica gravado como quem demitiu",
+              sv_run.player.stats.killed_by_kind == SV_HIT_ENEMY && sv_run.player.stats.killed_by_id == EN_ESVAZIADO &&
+              sv_killer_name(&sv_run.player.stats) != NULL);
+    }
+
+    {
+        sv_meta_reset();
+        sv_game_start(39);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        clear_enemies();
+        sv_boss_spawn(0);
+        sv_run.boss.pos = sv_run.player.pos;
+        sv_run.player.hp = 1.0f;
+        sv_run.player.invulnerable = 0.0f;
+        for (int i = 0; i < 300 && sv_run.player.stats.killed_by_kind == SV_HIT_NONE; i++)
+        {
+            sv_run.boss.pos = sv_run.player.pos;
+            sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        }
+        check("SVI-13", "o chefe que zera a vida fica gravado como quem demitiu",
+              sv_run.player.stats.killed_by_kind == SV_HIT_BOSS && sv_run.player.stats.killed_by_id == 0);
+    }
+
+    // Relatório: a origem vale só para o golpe dela, mesmo quando ele é anulado
+    {
+        sv_meta_reset();
+        sv_game_start(40);
+        sv_run.player.invulnerable = 1.0f;
+        sv_hit_cause(SV_HIT_ENEMY, EN_DADO);
+        sv_hurt_player(999.0f, EFF_NONE, 0.0f);   // Anulado pela imunidade
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.hp = 1.0f;
+        sv_hurt_player(999.0f, EFF_NONE, 0.0f);   // Sem origem declarada
+        check("SVI-14", "um golpe anulado não deixa a origem dele para o golpe seguinte", sv_run.player.stats.killed_by_kind == SV_HIT_NONE);
+    }
+
+    // Dupla: cada jogador guarda o próprio dano
+    {
+        start_duo(41);
+        sv_duo_use(1);
+        sv_credit_damage(50.0f);
+        sv_duo_use(0);
+        check("SVI-15", "na dupla o dano fica com quem está em cena e não passa para o parceiro",
+              sv_duo_player(1)->stats.other_damage == 50.0f && sv_duo_player(0)->stats.other_damage == 0.0f &&
+              sv_duo_player(1)->stats.damage_dealt == 50.0f);
+    }
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -1762,6 +2252,7 @@ int main(void)
     test_hora_extra();
     test_correcoes_do_bug_tracker();
     test_poderes_por_personagem();
+    test_interface();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
