@@ -1318,7 +1318,7 @@ static void test_duo(void)
         float half = sv_duo_revive_progress(1);
 
         step_duo((int)(60 * SV_DUO_REVIVE_TIME * 0.5f) + 5, (Vector2){0, 0}, (Vector2){0, 0});
-        check("SV-125", "o parceiro levanta quem caiu ficando ao lado, e ele volta com metade da vida",
+        check("SV-125", "o parceiro levanta quem caiu ficando ao lado, e ele volta com 20% da vida",
               half > 0.4f && half < 0.6f && !sv_duo_player(1)->down && fabsf(sv_duo_player(1)->hp - sv_duo_player(1)->max_hp * SV_DUO_REVIVE_HP) < 1.0f);
     }
 
@@ -1419,6 +1419,29 @@ static void test_duo(void)
         check("SV-196", "com um jogador fora, a partida acaba quando o outro cai", sv_run.phase == SV_DEAD);
     }
 
+    // Quem é levantado volta com 20 de vida (com a vida máxima do começo, 100): pelo parceiro ao lado ou pela carta
+    start_duo(46);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+    step_duo((int)(60 * SV_DUO_REVIVE_TIME) + 5, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        bool beside = !sv_duo_player(1)->down && sv_duo_player(1)->max_hp == SV_BASE_HP && fabsf(sv_duo_player(1)->hp - 20.0f) < 0.01f;
+        bool by_card;
+
+        sv_duo_player(1)->revive_ready = false;
+        sv_duo_player(1)->invulnerable = 0.0f;
+        sv_duo_player(1)->hp = 0.0f;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        sv_duo_player(0)->xp = (float)sv_duo_player(0)->xp_needed;
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        if (sv_run.phase == SV_LEVELUP && sv_run.choices[0].kind == 7) sv_game_choose(0);
+        by_card = !sv_duo_player(1)->down && fabsf(sv_duo_player(1)->hp - 20.0f) < 0.01f;
+        check("SV-206", "quem é levantado volta com 20 de vida, ao lado do parceiro ou pela carta Socorro", beside && by_card);
+    }
+
     // Carta Socorro: só aparece na dupla com o parceiro caído, e levanta ele ao lado de quem escolheu
     start_duo(31);
     clear_enemies();
@@ -1456,7 +1479,7 @@ static void test_duo(void)
 
         sv_game_choose(0);
         p2 = sv_duo_player(1);
-        check("SV-199", "a carta levanta o parceiro ao lado de quem escolheu, com metade da vida e 3 s invencível",
+        check("SV-199", "a carta levanta o parceiro ao lado de quem escolheu, com 20% da vida e 3 s invencível",
               !p2->down && !p2->out && fabsf(p2->hp - p2->max_hp * SV_DUO_REVIVE_HP) < 0.01f && p2->invulnerable >= SV_DUO_REVIVE_INVULNERABLE - 0.01f &&
               Vector2Distance(p2->pos, sv_duo_player(0)->pos) < 40.0f && p2->stats.revived == 1 && sv_duo_player(0)->stats.revives_given == 1 &&
               sv_run.phase == SV_PLAYING);
