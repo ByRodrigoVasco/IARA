@@ -247,6 +247,7 @@ Uma branch e um PR para a `develop` por passo, rodando só os testes do sobreviv
 | 5 | **Chefes:** resistência e janela, mecânicas e fúrias da Impressora, da Modelo e do Diego | 1 | 1 |
 | 6 | **Curva e Banco de Horas:** curva de XP pelo nível alvo, upgrades recalibrados, moedas por ato, reembolso total nos saves locais e na nuvem | 7 | 0 a 5 |
 | 7 | **Ranking novo e nuvem:** pontuação por segundo, inimigo e ato, regras da Hora Extra. Depois, regenerar o manual do modo | 4 | 1, 6 |
+| 9 | **Chip de XP dos inimigos fracos:** Chamado, Mini, Notificação e Alucinação (níveis 1 e 2) soltam o chip em 50% das mortes, não mais em 80% (`SV_WEAK_CHIP_PERCENT`). Pedido em 10/12/2026; na fila, depois do teste do Renê e da IARA | 2, 7 | 6 |
 | — | **Renê e IARA:** só depois do rework deles | 1 | rework |
 | — | **Site e `/iara-admin`** | 6 | depois do jogo |
 
@@ -261,6 +262,7 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
 - **Passo 5 (registro):** para a janela não ficar aberta metade da luta, o Leque da Impressora passou de 4 para 9 s de recarga e as Garras do Diego de 6 para 10 s. O Diego abre a janela sempre que usa o Pelas Costas ou atravessa a porta sem o jogador dentro; se a medição mostrar a luta fácil demais, é o primeiro ponto a revisar. Na fúria, as duas portas do Diego são iguais, e a nova interface pode dar uma pista de qual é a verdadeira. O golpe em porcentagem da vida máxima também vale para o Renê e a IARA, porque o caminho do dano é comum.
 - **Passo 6 (risco conhecido):** se o save novo for aberto no exe antigo (v1.1.0), ele regrava sem `versao` e sem `best_act`. Na volta ao exe novo, a migração reembolsa os upgrades novos pelo preço antigo (ganho máximo de cerca de 1.156 moedas por volta) e os personagens liberados só por ato podem voltar a ficar bloqueados. Exige trocar de executável de propósito; se virar problema, renomear as chaves dos upgrades no formato novo.
 - **Passo 4 → passo 7:** os pontos de ranking das cartas do nível máximo somam na pontuação (`sv_run.bonus_points`). **Feito no passo 7.**
+- **Passo 9 (na fila):** os inimigos de nível 3 para cima continuam soltando sempre. Com 50%, o XP dos inimigos fracos cai 37,5%, e eles são quase todo o XP dos atos I e II. Por isso a curva do passo 6 (nível alvo por ato) precisa ser medida de novo na bancada. Se o jogador chegar ao chefe do ato I ou II abaixo do nível alvo, compensar no XP do chip ou na curva, não na chance. Os testes que contam chips dos inimigos fracos (80%) mudam junto.
 - **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados". **Feito no passo 6:** `best_act`.
 
 ### Fluxo de cada passo
