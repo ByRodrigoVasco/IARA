@@ -381,6 +381,43 @@ static void recompute_stats(void)
 // Efeitos, itens e inimigos
 // -----------------------------------------------------------------------------
 
+void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit)
+{
+    int owner = sv_run.duo ? sv_run.active : 0;
+    int free_slot = -1, oldest_slot = 0, slot;
+    float oldest_t = -1.0f;
+
+    if (amount <= 0.0f) return;
+
+    for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+    {
+        SvDamageText *d = &sv_run.damage_text[i];
+
+        if (!d->alive)
+        {
+            if (free_slot < 0) free_slot = i;
+            continue;
+        }
+        if (d->target == target && d->owner == owner && d->t < SV_DAMAGE_TEXT_MERGE)
+        {
+            d->value += amount;
+            d->crit = d->crit || crit;
+            return;
+        }
+        if (d->t > oldest_t)
+        {
+            oldest_t = d->t;
+            oldest_slot = i;
+        }
+    }
+    slot = (free_slot >= 0) ? free_slot : oldest_slot;
+
+    // Um leve desvio para o lado, tirado da vaga (não do sorteio do jogo), para números seguidos não se taparem
+    sv_run.damage_text[slot] = (SvDamageText){
+        .pos = Vector2Add(pos, (Vector2){(float)((slot * 37) % 17 - 8), -14.0f}),
+        .value = amount, .t = 0.0f, .target = target, .owner = owner, .crit = crit, .alive = true};
+}
+
 void sv_spawn_fx(int kind, Vector2 pos, float life, float scale)
 {
     for (int i = 0; i < SV_MAX_FX; i++)
@@ -635,10 +672,19 @@ static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback
         return;
     }
 
+    bool crit = false;
+    float dealt;
+
     damage *= sv_run.player.dmg_mult;
-    if (sv_run.player.crit_chance > 0.0f && sv_rand() < sv_run.player.crit_chance) damage *= 2.0f;
+    if (sv_run.player.crit_chance > 0.0f && sv_rand() < sv_run.player.crit_chance)
+    {
+        damage *= 2.0f;
+        crit = true;
+    }
     if (sv_run.cheats[CHEAT_ONE_HIT]) damage *= 1000.0f;
-    sv_run.player.stats.damage_dealt += fminf(damage, fmaxf(e->hp, 0.0f));   // Dupla: quem está em cena é o dono do golpe
+    dealt = fminf(damage, fmaxf(e->hp, 0.0f));
+    sv_run.player.stats.damage_dealt += dealt;   // Dupla: quem está em cena é o dono do golpe
+    sv_spawn_damage_text(e->pos, dealt, (int)(e - sv_run.enemies), crit);
     e->hp -= damage;
     e->hurt_flash = 0.1f;
     sv_sfx(SND_acertaInimigo);
@@ -2983,6 +3029,14 @@ static void update_fx(float dt)
         if (!fx->alive) continue;
         fx->t += dt;
         if (fx->t >= fx->life) fx->alive = false;
+    }
+    for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+    {
+        SvDamageText *d = &sv_run.damage_text[i];
+
+        if (!d->alive) continue;
+        d->t += dt;
+        if (d->t >= SV_DAMAGE_TEXT_LIFE) d->alive = false;
     }
 }
 
