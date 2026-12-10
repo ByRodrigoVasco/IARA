@@ -2366,13 +2366,16 @@ static void update_enemies(float dt)
 // Itens
 // -----------------------------------------------------------------------------
 
-// Dupla: um chip de XP pego por um sobe a barra dos dois (cada um com o seu bônus de XP)
+// Dupla: um chip de XP pego por um sobe a barra dos dois (cada um com o seu bônus de XP).
+// Quem está caído (esperando ou já fora) não ganha nada: nem XP nem o nível do baú. Senão, ao
+// levantar, subiria vários níveis de uma vez com o que o parceiro juntou sozinho
 static void share_with_partner(int kind, float value)
 {
     SvPlayer *partner;
 
     if (!sv_run.duo) return;
     partner = sv_duo_player(1 - sv_run.active);
+    if (partner->down) return;
     if (kind == 0) partner->xp += value * partner->xp_mult;
     else if (kind == 3) partner->pending_levels++;
 }

@@ -1256,6 +1256,39 @@ static void test_duo(void)
               fabsf(sv_duo_player(1)->xp / sv_duo_player(1)->xp_mult - SV_DUO_XP_MULT) < 0.001f);
     }
 
+    // Quem está caído não ganha XP nem o nível do baú: ao levantar, não sobe de nível com o que o parceiro juntou
+    start_duo(47);
+    clear_enemies();
+    sv_duo_player(1)->revive_ready = false;
+    sv_duo_player(1)->hp = 0.0f;
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    {
+        float fallen_xp = sv_duo_player(1)->xp;
+        int fallen_level = sv_duo_player(1)->level;
+        int fallen_pending = sv_duo_player(1)->pending_levels;
+        float standing_xp = sv_duo_player(0)->xp;
+        bool kept;
+
+        for (int g = 0; g < 40; g++)
+        {
+            sv_add_gem(sv_duo_player(0)->pos, 0, 1.0f);
+            step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+            while (sv_run.phase == SV_LEVELUP) sv_game_choose(1);
+        }
+        sv_add_gem(sv_duo_player(0)->pos, 3, 0.0f);
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        while (sv_run.phase == SV_LEVELUP) sv_game_choose(1);
+        kept = sv_duo_player(1)->down && sv_duo_player(1)->xp == fallen_xp && sv_duo_player(1)->level == fallen_level &&
+               sv_duo_player(1)->pending_levels == fallen_pending;
+
+        // O parceiro levanta: quem caiu volta sem nível guardado para escolher
+        sv_duo_player(0)->pos = Vector2Add(sv_duo_player(1)->pos, (Vector2){20.0f, 0.0f});
+        step_duo((int)(60 * SV_DUO_REVIVE_TIME) + 5, (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-207", "quem está caído não ganha XP nem o nível do baú, e ao levantar não sobe de nível com o que o parceiro juntou",
+              kept && (sv_duo_player(0)->xp != standing_xp || sv_duo_player(0)->level > 1) && !sv_duo_player(1)->down &&
+              sv_duo_player(1)->level == fallen_level && sv_run.phase == SV_PLAYING);
+    }
+
     // Os dois sobem de nível juntos: volta ao estado do SV-120
     start_duo(14);
     clear_enemies();

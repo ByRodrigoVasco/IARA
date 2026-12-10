@@ -17,6 +17,7 @@
  * Regras da dupla:
  *  - Cada jogador tem os seus poderes, a sua vida e o seu personagem. A XP é dividida: um chip pego
  *    por qualquer um sobe a barra dos dois, e cada um escolhe a sua carta (primeiro o 1, depois o 2).
+ *    Quem está caído não ganha XP nem o nível do baú enquanto não levantar.
  *  - Quem fica sem vida cai. O parceiro levanta quem caiu ficando parado ao lado por SV_DUO_REVIVE_TIME.
  *    A partida só acaba quando os dois caem.
  *  - Quem caiu espera no máximo SV_DUO_DOWN_TIME. O relógio para enquanto o parceiro está ao lado; se
