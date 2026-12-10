@@ -6402,6 +6402,7 @@ static int passo4_subir_nivel_cheio(float hp_fraction)
 {
     sv_run.phase = SV_PLAYING;
     sv_run.player.hp = sv_run.player.max_hp * hp_fraction;
+    sv_run.player.heal_bucket = 0.0f;   // O balde cheio do começo deixaria a regeneração e a enfermeira curarem no quadro do nível e mudariam a faixa de vida da conta
     sv_run.player.xp = (float)sv_run.player.xp_needed;
     sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
     return sv_run.phase == SV_LEVELUP ? sv_run.choice_count : -1;
@@ -6656,6 +6657,9 @@ static void test_build_cura(void)
         {
             float low = 1.0f, ganho;
 
+            // Os abates dão XP: se subiu de nível, escolhe a primeira carta antes de medir (a escolha não entra no ganho do quadro)
+            if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+
             // Cai pouca vida e muitos inimigos fracos morrem ao lado do jogador
             if (frame % 6 == 0) for (int i = 0; i < 4; i++) sv_spawn_enemy_at(EN_CHAMADO, Vector2Add(sv_run.player.pos, (Vector2){(float)(i * 12 - 18), 14.0f}), false);
             sv_run.player.hp = low;
@@ -6768,7 +6772,7 @@ static void passo4_partida_vera(unsigned seed)
 }
 
 // Fração do tempo com o jogador imune, cercado de inimigos que não acabam nunca
-static float passo4_fracao_imune(unsigned seed, bool andando, float *golpes_por_s)
+static float passo4_fracao_imune(unsigned seed, bool andando, bool sem_vera, float *golpes_por_s)
 {
     int imune = 0, quadros = 0, golpes = 0;
     float dt = 1.0f / 60.0f, ultimo = 0.0f;
@@ -6779,10 +6783,13 @@ static float passo4_fracao_imune(unsigned seed, bool andando, float *golpes_por_
     // Só a Vera: os outros poderes matariam o enxame e o teste mediria outra coisa
     vera = passo4_vera();
     sv_run.player.weapons[0] = *vera;
-    sv_run.player.weapon_count = 1;
+    sv_run.player.weapon_count = sem_vera ? 0 : 1;
     for (int frame = 0; frame < 60 * 60; frame++)
     {
         float antes;
+
+        // Os abates dão XP: se subiu de nível, escolhe a primeira carta para o relógio do jogo continuar andando
+        if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
 
         while (sv_run.enemy_count < 14) sv_spawn_enemy_at(EN_ESVAZIADO, Vector2Add(sv_run.player.pos, (Vector2){(float)(sv_run.enemy_count % 7 - 3) * 6.0f, 14.0f}), false);
         antes = sv_run.player.hp;
@@ -6851,13 +6858,20 @@ static void test_build_vera(void)
 
     // ---- Fração do tempo imune ----
     {
-        float golpes_parado, golpes_andando;
-        float parado = passo4_fracao_imune(733, false, &golpes_parado);
-        float andando = passo4_fracao_imune(734, true, &golpes_andando);
+        float golpes_parado, golpes_andando, golpes_base, golpes_base_andando;
+        float parado = passo4_fracao_imune(733, false, false, &golpes_parado);
+        float andando = passo4_fracao_imune(734, true, false, &golpes_andando);
+        float base = passo4_fracao_imune(735, false, true, &golpes_base);
+        float base_andando = passo4_fracao_imune(736, true, true, &golpes_base_andando);
 
-        printf("      Vera no piso, cercada por 14 inimigos 57 s: imune %.0f%% do tempo parada (%.2f golpes por s), %.0f%% andando com +12%% de recarga (%.2f golpes por s)\n",
+        // A imunidade de 0,45 s depois de cada golpe vale para todos: cercado, o jogador já passa quase o tempo todo "imune" sem a Vera.
+        // Por isso a medida é a comparação com o mesmo cerco sem a Vera, e a taxa de golpes que passam.
+        printf("      Vera no piso, cercada por 14 inimigos 57 s: imune %.0f%% parada (%.2f golpes por s), %.0f%% andando com +12%% de recarga (%.2f golpes por s)\n",
                parado * 100.0f, golpes_parado, andando * 100.0f, golpes_andando);
-        check("SV-530", "Vera no piso, cercada: o jogador fica imune bem menos que 100% do tempo (parada e andando) e ainda toma golpes", parado < 0.95f && andando < 0.97f && golpes_parado > 0.2f && golpes_andando > 0.2f);
+        printf("      mesmo cerco sem a Vera: imune %.0f%% parado (%.2f golpes por s), %.0f%% andando (%.2f golpes por s)\n",
+               base * 100.0f, golpes_base, base_andando * 100.0f, golpes_base_andando);
+        check("SV-530", "Vera no piso, cercada: ainda toma golpes (mais de 0,2 por s, parada e andando) e a imunidade dela não deixa o jogador mais imune que o próprio cerco sem a Vera mais 5 pontos",
+              golpes_parado > 0.2f && golpes_andando > 0.2f && parado <= base + 0.05f && andando <= base_andando + 0.05f);
     }
 }
 
@@ -6968,6 +6982,13 @@ static void test_build_cartas(void)
         p2 = sv_duo_player(1);
         passo4_build_cheia(p1, 0, 0);
         passo4_build_cheia(p2, 1, 1);
+        // A build entra sem recalcular: a vida máxima só sobe (e a vida junto) no recálculo, que senão aconteceria dentro da escolha da Marmita
+        sv_cheat_set_passive(P_CRACHA, SV_PASSIVE_MAX_LEVEL);
+        sv_duo_use(1);
+        sv_cheat_set_passive(P_CRACHA, SV_PASSIVE_MAX_LEVEL);
+        sv_duo_use(0);
+        p1 = sv_duo_player(0);
+        p2 = sv_duo_player(1);
         p1->hp = p1->max_hp;
         p2->hp = p2->max_hp;
         p2->xp = (float)p2->xp_needed;
@@ -6989,6 +7010,8 @@ static void test_build_cartas(void)
         step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
         check("SV-546", "dupla com o parceiro caído: quem está de pé sobe, vê a Marmita (vida baixa) e o nível guardado do caído não é gasto",
               sv_run.phase == SV_LEVELUP && sv_run.chooser == 0 && passo4_tem_carta(4) && p2->pending_levels == 1);
+        hp1_antes = sv_duo_player(0)->hp;   // A vida de depois do quadro do nível (a regeneração e a enfermeira já agiram), logo antes da escolha
+        p1 = sv_duo_player(0);
         sv_game_choose(passo4_indice_da_carta(4));
         check("SV-547", "dupla: a Marmita cura 20% só de quem escolheu, e o caído continua caído com vida 0",
               fabsf(p1->hp - (hp1_antes + 0.2f * p1->max_hp)) < 0.01f && p2->down && p2->hp == 0.0f);
@@ -7479,7 +7502,7 @@ static void test_chefes_impressora(void)
     boss_passos(1);
     check("SV-625", "Hora Extra, ciclo 2: depois da Papelada fica um golpe combinado marcado", b->combo_left == 1 && b->combo_from == 1);
     sv_boss_clear_hazards();
-    boss_passos(100);
+    boss_passos(130);   // A animação do golpe dura 0,8 s e o combo espera mais 1,1 s depois dela: cerca de 115 quadros
     check("SV-626", "e ele sai logo atrás: a Justa Causa (círculo de 55 px) aparece e o combo se esgota", hazards_com_raio(55.0f) >= 1 && b->combo_left == 0);
     b = boss_pronto(BOSS_IMPRESSORA, 10, 1);
     boss_passos(1);
@@ -7719,7 +7742,7 @@ static void test_chefes_diego(void)
         int antes = 0;
 
         for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive) antes++;
-        boss_passos(100);
+        boss_passos(130);   // Animação de 0,8 s mais 1,1 s de espera do combo
         for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive) antes--;
         check("SV-670", "e ele sai logo atrás: três Crachás Fantasmas aparecem", antes <= -3 && b->combo_left == 0);
     }
