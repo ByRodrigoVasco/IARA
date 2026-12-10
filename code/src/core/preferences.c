@@ -47,10 +47,6 @@ bool load_preferences(const char *path)
         {
             if ((enabled != 0) != is_high_contrast_enabled()) toggle_high_contrast();
         }
-        else if (sscanf(line, "numeros_dano=%d", &enabled) == 1)
-        {
-            if ((enabled != 0) != is_damage_numbers_enabled()) toggle_damage_numbers();
-        }
         else if (sscanf(line, "janela_maximizada=%d", &enabled) == 1)
         {
             if (enabled != 0) set_window_mode(WINDOW_MODE_MAXIMIZED);
@@ -77,7 +73,6 @@ bool save_preferences(const char *path)
     fprintf(file, "volume_musica=%.2f\n", audio_get_music_volume());
     fprintf(file, "volume_efeitos=%.2f\n", audio_get_effects_volume());
     fprintf(file, "alto_contraste=%d\n", is_high_contrast_enabled() ? 1 : 0);
-    fprintf(file, "numeros_dano=%d\n", is_damage_numbers_enabled() ? 1 : 0);
     // Na tela cheia vale a janela a que ela volta: o arquivo guarda as duas escolhas
     fprintf(file, "janela_maximizada=%d\n", get_windowed_mode() == WINDOW_MODE_MAXIMIZED ? 1 : 0);
     fprintf(file, "tela_cheia=%d\n", is_fullscreen_enabled() ? 1 : 0);

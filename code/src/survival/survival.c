@@ -51,7 +51,6 @@ static int earned_coins = 0;
 #define OVER_INPUT_DELAY 0.6f          // Segundos sem ler teclas: quem estava apertando algo ao morrer não escolhe sem querer
 static int over_selected = OVER_SURVIVAL_MENU;
 static float over_wait = 0.0f;
-static int over_tab = 0;   // Dupla: aba do relatório (0 = J1, 1 = J2)
 static float shop_message_timer = 0.0f;
 static const char *shop_message = "";
 
@@ -86,7 +85,6 @@ static void enter_over_screen(void)
     screen = SCREEN_OVER;
     over_selected = OVER_SURVIVAL_MENU;
     over_wait = 0.0f;
-    over_tab = 0;
 }
 
 static const char *upgrade_names[UPG_COUNT] = {
@@ -1032,328 +1030,6 @@ static void render_pause(void)
 }
 
 // -----------------------------------------------------------------------------
-// Relatório do expediente: o fim de cada partida
-// -----------------------------------------------------------------------------
-
-#define REPORT_LEFT_W 760.0f    // Resumo da partida
-#define REPORT_RIGHT_W 900.0f   // Poderes (e, na dupla, os números de cada jogador)
-#define REPORT_GAP 60.0f
-#define REPORT_TOP 240.0f
-#define REPORT_H 660.0f
-
-// 37715 vira "37.715"
-static void format_thousands(char *out, size_t size, int value)
-{
-    char digits[24];
-    int len, j = 0;
-
-    snprintf(digits, sizeof(digits), "%d", value < 0 ? 0 : value);
-    len = (int)strlen(digits);
-    for (int i = 0; i < len && j + 2 < (int)size; i++)
-    {
-        if (i > 0 && (len - i) % 3 == 0) out[j++] = '.';
-        out[j++] = digits[i];
-    }
-    out[j] = '\0';
-}
-
-// Nível no solo; na dupla, o de cada um ("6 · 5")
-static void report_levels(char *out, size_t size)
-{
-    if (sv_run.duo) snprintf(out, size, "%d · %d", sv_duo_player(0)->level, sv_duo_player(1)->level);
-    else snprintf(out, size, "%d", sv_run.player.level);
-}
-
-// Um número do resumo: rótulo pequeno em cima, valor grande embaixo
-static void draw_report_cell(float x, float y, float width, const char *label, const char *value, Color color)
-{
-    float ui = sv_ui();
-    float size = 50.0f * ui;
-
-    sv_text(label, x, y, 21.0f * ui, (Color){160, 150, 165, 255});
-    while (size > 24.0f * ui && sv_text_width(value, size) > width - 16.0f * ui) size -= 2.0f * ui;
-    sv_text(value, x, y + 26.0f * ui, size, color);
-}
-
-static float report_fit(const char *text, float size, float width)
-{
-    float ui = sv_ui();
-
-    while (size > 14.0f * ui && sv_text_width(text, size) > width) size -= 1.0f * ui;
-    return size;
-}
-
-// Retrato do personagem de um jogador (na dupla, o conjunto de sprites dele)
-static void draw_report_portrait(int index, float x, float y, float box, Color frame)
-{
-    float ui = sv_ui();
-
-    DrawRectangleRec((Rectangle){x, y, box, box}, (Color){6, 3, 10, 255});
-    DrawRectangleLinesEx((Rectangle){x, y, box, box}, 2.0f * ui, frame);
-    if (sv_run.duo) sv_use_player_slot(index);
-    sv_draw_player(SOUTH, 0, (Vector2){x + box / 2.0f, y + box / 2.0f}, box * 0.9f / (float)CHARACTER_BASE_SIZE, WHITE);
-    if (sv_run.duo) sv_use_player_slot(0);
-}
-
-static Rectangle report_tab(int index)
-{
-    float ui = sv_ui();
-    float x0 = GetScreenWidth() / 2.0f - (REPORT_LEFT_W + REPORT_GAP + REPORT_RIGHT_W) * ui / 2.0f;
-    float right = x0 + (REPORT_LEFT_W + REPORT_GAP) * ui;
-
-    return (Rectangle){right + (float)index * 190.0f * ui, REPORT_TOP * ui, 180.0f * ui, 50.0f * ui};
-}
-
-// Coluna da esquerda: quem jogou, os números da partida, os pontos e o Banco de Horas
-static void draw_report_summary(float x, float y, float width, bool won)
-{
-    float ui = sv_ui();
-    float box = 84.0f * ui;
-    float cell = width / 2.0f;
-    const char *labels6[6] = {"SOBREVIVEU", "NÍVEL", "INIMIGOS", "CHEFES", "DANO TOTAL", "PONTOS"};
-    char values[6][32];
-    char text[160];
-    float damage = 0.0f;
-    SvRankEntry run = {0};
-
-    // Quem jogou
-    if (sv_run.duo)
-    {
-        for (int k = 0; k < SV_DUO_PLAYERS; k++)
-        {
-            float px = x + (float)k * (box + 12.0f * ui);
-
-            draw_report_portrait(k, px, y, box, sv_duo_color(k));
-        }
-        snprintf(text, sizeof(text), "%s e %s", sv_character(sv_duo_player(0)->character)->name, sv_character(sv_duo_player(1)->character)->name);
-        sv_text(text, x + box * 2.0f + 36.0f * ui, y + 6.0f * ui, report_fit(text, 36.0f * ui, width - box * 2.0f - 36.0f * ui), WHITE);
-        snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act));
-        sv_text(text, x + box * 2.0f + 36.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
-    }
-    else
-    {
-        draw_report_portrait(0, x, y, box, won ? (Color){120, 230, 160, 255} : (Color){230, 40, 50, 255});
-        sv_text(sv_character(sv_run.player.character)->name, x + box + 20.0f * ui, y + 6.0f * ui, 36.0f * ui, WHITE);
-        snprintf(text, sizeof(text), "Solo · %s", sv_act_name(sv_run.act));
-        sv_text(text, x + box + 20.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
-    }
-    y += box + 26.0f * ui;
-
-    // Os números
-    for (int k = 0; k < sv_duo_count(); k++) damage += sv_duo_player(k)->stats.damage_dealt;
-    run.seconds = (int)sv_run.time;
-    run.kills = sv_run.kills;
-    run.bosses = sv_run.bosses_defeated;
-    run.won = won;
-    run.extra_kills = sv_overtime_kills();
-
-    snprintf(values[0], sizeof(values[0]), "%d:%02d", (int)sv_run.time / 60, (int)sv_run.time % 60);
-    report_levels(values[1], sizeof(values[1]));
-    format_thousands(values[2], sizeof(values[2]), sv_run.kills);
-    snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
-    format_thousands(values[4], sizeof(values[4]), (int)(damage + 0.5f));
-    format_thousands(values[5], sizeof(values[5]), sv_ranking_score(&run));   // A mesma conta do ranking
-
-    for (int i = 0; i < 6; i++)
-    {
-        draw_report_cell(x + cell * (float)(i % 2), y + (float)(i / 2) * 92.0f * ui, cell, labels6[i], values[i], i == 5 ? (Color){255, 214, 80, 255} : WHITE);
-    }
-    y += 3.0f * 92.0f * ui;
-
-    snprintf(text, sizeof(text), "Pontos: abate %d · segundo %d · chefe %d · vitória %d%s", SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS,
-             sv_run.time > SV_RUN_SECONDS ? " · hora extra em dobro" : "");
-    sv_text(text, x, y, report_fit(text, 21.0f * ui, width), (Color){160, 150, 165, 255});
-    y += 36.0f * ui;
-
-    // Quem demitiu: na dupla, o último golpe de cada um que caiu
-    if (!won)
-    {
-        char who[160] = "";
-
-        for (int k = 0; k < sv_duo_count(); k++)
-        {
-            const char *name = sv_killer_name(&sv_duo_player(k)->stats);
-            size_t used = strlen(who);
-
-            if (!name) continue;
-            if (sv_run.duo) snprintf(who + used, sizeof(who) - used, "%sJ%d: %s", used ? "   " : "", k + 1, name);
-            else snprintf(who + used, sizeof(who) - used, "%s", name);
-        }
-        if (who[0])
-        {
-            snprintf(text, sizeof(text), "Demitido por %s", who);
-            sv_text(text, x, y, report_fit(text, 30.0f * ui, width), (Color){255, 120, 110, 255});
-        }
-    }
-    y += 44.0f * ui;
-
-    // Banco de Horas
-    DrawRectangle((int)x, (int)y, (int)width, (int)(2.0f * ui + 0.5f), (Color){110, 70, 90, 255});
-    y += 18.0f * ui;
-    if (sv_run.cheated)
-    {
-        sv_text("Partida de teste: não conta para o progresso nem para o ranking.", x, y + 10.0f * ui, report_fit("Partida de teste: não conta para o progresso nem para o ranking.", 26.0f * ui, width), (Color){255, 140, 120, 255});
-    }
-    else
-    {
-        snprintf(text, sizeof(text), "+%d BANCO DE HORAS", earned_coins);
-        sv_text(text, x, y, 54.0f * ui, (Color){255, 214, 80, 255});
-        snprintf(text, sizeof(text), "Saldo %d", sv_meta.coins);
-        sv_text(text, x, y + 62.0f * ui, 30.0f * ui, (Color){255, 214, 80, 255});
-    }
-}
-
-// Tabela por poder: nível, dano, tempo com o poder e DPS, do maior dano para o menor. O maior dano
-// e o maior DPS ficam em dourado. Embaixo, "Outros" (Espinhos e o resto) e a linha das passivas.
-static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
-{
-    static const char *heads[5] = {"PODER", "NV.", "DANO", "TEMPO", "DPS"};
-    float ui = sv_ui();
-    float icon = 36.0f * ui;
-    float row = 44.0f * ui;
-    float head = 21.0f * ui, size = 26.0f * ui;
-    // Bordas direitas das colunas numéricas
-    float right[5] = {0.0f, x + width * 0.50f, x + width * 0.68f, x + width * 0.84f, x + width};
-    const SvPlayerStats *st = &p->stats;
-    int order[SV_MAX_WEAPONS];
-    float dps[SV_MAX_WEAPONS];
-    float best_damage = 0.0f, best_dps = 0.0f;
-    char text[32];
-
-    for (int i = 0; i < 5; i++)
-    {
-        float hx = i == 0 ? x : right[i] - sv_text_width(heads[i], head);
-
-        sv_text(heads[i], hx, y, head, (Color){160, 150, 165, 255});
-    }
-    y += 30.0f * ui;
-    DrawRectangle((int)x, (int)y, (int)width, (int)(2.0f * ui + 0.5f), (Color){110, 70, 90, 255});
-    y += 10.0f * ui;
-
-    for (int i = 0; i < p->weapon_count; i++)
-    {
-        int id = p->weapons[i].id;
-        float held = fmaxf(sv_run.time - st->weapon_since[id], 1.0f);
-
-        order[i] = i;
-        dps[i] = st->weapon_damage[id] / held;
-        if (st->weapon_damage[id] > best_damage) best_damage = st->weapon_damage[id];
-        if (dps[i] > best_dps) best_dps = dps[i];
-    }
-    // Do maior dano para o menor (são no máximo SV_MAX_WEAPONS linhas)
-    for (int i = 1; i < p->weapon_count; i++)
-    {
-        for (int j = i; j > 0 && st->weapon_damage[p->weapons[order[j]].id] > st->weapon_damage[p->weapons[order[j - 1]].id]; j--)
-        {
-            int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t;
-        }
-    }
-
-    for (int r = 0; r < p->weapon_count; r++)
-    {
-        const SvWeapon *wp = &p->weapons[order[r]];
-        float damage = st->weapon_damage[wp->id];
-        float held = fmaxf(sv_run.time - st->weapon_since[wp->id], 0.0f);
-        Color gold = (Color){255, 214, 80, 255};
-        float ty = y + (icon - size) / 2.0f;
-
-        DrawRectangle((int)x, (int)y, (int)icon, (int)icon, (Color){0, 0, 0, 185});
-        sv_draw(sv_weapon_icon(wp->id), 0, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 1.4f * ui, 0.0f, false, WHITE);
-        sv_text(sv_weapon_name(wp->id), x + icon + 14.0f * ui, ty, fminf(size, report_fit(sv_weapon_name(wp->id), size, right[1] - x - icon - 70.0f * ui)), WHITE);
-
-        snprintf(text, sizeof(text), "%d", wp->level);
-        sv_text(text, right[1] - sv_text_width(text, size), ty, size, (Color){255, 220, 120, 255});
-        format_thousands(text, sizeof(text), (int)(damage + 0.5f));
-        sv_text(text, right[2] - sv_text_width(text, size), ty, size, damage > 0.0f && damage >= best_damage ? gold : WHITE);
-        snprintf(text, sizeof(text), "%d:%02d", (int)held / 60, (int)held % 60);
-        sv_text(text, right[3] - sv_text_width(text, size), ty, size, (Color){220, 205, 215, 255});
-        format_thousands(text, sizeof(text), (int)(dps[order[r]] + 0.5f));
-        sv_text(text, right[4] - sv_text_width(text, size), ty, size, dps[order[r]] > 0.0f && dps[order[r]] >= best_dps ? gold : WHITE);
-        y += row;
-    }
-
-    if (st->other_damage >= 0.5f)
-    {
-        float ty = y + (icon - size) / 2.0f;
-
-        sv_text("Outros (Espinhos e afins)", x + icon + 14.0f * ui, ty, size * 0.9f, (Color){160, 150, 165, 255});
-        format_thousands(text, sizeof(text), (int)(st->other_damage + 0.5f));
-        sv_text(text, right[2] - sv_text_width(text, size), ty, size, (Color){160, 150, 165, 255});
-        y += row;
-    }
-    sv_text("DPS: dano dividido pelo tempo com o poder.", x, y + 4.0f * ui, 20.0f * ui, (Color){140, 130, 145, 255});
-    y += 34.0f * ui;
-
-    if (p->passive_count > 0)
-    {
-        float small = 32.0f * ui;
-        float px = x;
-
-        sv_text("PASSIVAS", x, y, head, (Color){160, 150, 165, 255});
-        y += 28.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
-        {
-            const SvPassive *ps = &p->passives[i];
-
-            DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
-            px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
-        }
-    }
-}
-
-// Coluna da direita: no solo, os poderes; na dupla, abas J1 e J2 com os números e os poderes de cada um
-static void draw_report_players(float x, float y, float width)
-{
-    float ui = sv_ui();
-
-    if (!sv_run.duo)
-    {
-        sv_text("PODERES DO EXPEDIENTE", x, y, 30.0f * ui, (Color){255, 214, 80, 255});
-        draw_report_powers(&sv_run.player, x, y + 50.0f * ui, width);
-        return;
-    }
-
-    for (int k = 0; k < SV_DUO_PLAYERS; k++)
-    {
-        Rectangle tab = report_tab(k);
-        Color color = sv_duo_color(k);
-        bool active = k == over_tab;
-        char label[8];
-
-        DrawRectangleRec(tab, active ? (Color){(unsigned char)(color.r / 4), (unsigned char)(color.g / 4), (unsigned char)(color.b / 4), 240} : (Color){10, 4, 16, 200});
-        DrawRectangleLinesEx(tab, (active ? 3.0f : 2.0f) * ui, active ? color : (Color){90, 70, 90, 255});
-        snprintf(label, sizeof(label), "J%d", k + 1);
-        sv_text_centered(label, tab.x + tab.width / 2.0f, tab.y + 8.0f * ui, 34.0f * ui, active ? color : (Color){160, 150, 165, 255});
-    }
-    sv_text("Q / E: trocar", x + width - sv_text_width("Q / E: trocar", 22.0f * ui), y + 14.0f * ui, 22.0f * ui, (Color){160, 150, 165, 255});
-    y += 70.0f * ui;
-
-    {
-        const SvPlayer *p = sv_duo_player(over_tab);
-        const SvPlayerStats *st = &p->stats;
-        const char *labels[6] = {"ABATES", "BANCO DE HORAS", "DANO CAUSADO", "QUEDAS", "FOI LEVANTADO", "LEVANTOU O PARCEIRO"};
-        int values[6] = {st->kills, st->coins, (int)(st->damage_dealt + 0.5f), st->falls, st->revived, st->revives_given};
-        float half = width / 2.0f;
-        char text[32];
-
-        for (int i = 0; i < 6; i++)
-        {
-            float cx = x + half * (float)(i % 2);
-            float cy = y + (float)(i / 2) * 34.0f * ui;
-
-            sv_text(labels[i], cx, cy, 22.0f * ui, (Color){200, 190, 205, 255});
-            format_thousands(text, sizeof(text), values[i]);
-            sv_text(text, cx + half - 24.0f * ui - sv_text_width(text, 26.0f * ui), cy - 2.0f * ui, 26.0f * ui, sv_duo_color(over_tab));
-        }
-        y += 3.0f * 34.0f * ui + 24.0f * ui;
-        draw_report_powers(p, x, y, width);
-    }
-}
-
-// -----------------------------------------------------------------------------
 // IARA desligada: continuar na hora extra ou encerrar
 // -----------------------------------------------------------------------------
 
@@ -1366,6 +1042,7 @@ static void render_victory(void)
     float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
     bool clicked = false;
     int hovered = -1, choice = -1;
+    char text[160];
 
     sv_audio_update(GetFrameTime());
     victory_wait += GetFrameTime();
@@ -1396,20 +1073,9 @@ static void render_victory(void)
     DrawRectangle(0, 0, (int)w, (int)h, (Color){4, 0, 8, 215});
     if (screen == SCREEN_VICTORY)
     {
-        sv_text_centered("A IARA FOI DESLIGADA", w / 2.0f, h * 0.12f, 100.0f * ui, (Color){120, 230, 160, 255});
-        // O mesmo resumo do relatório, em uma linha de quatro números
-        {
-            const char *labels4[4] = {"SOBREVIVEU", "NÍVEL", "INIMIGOS", "CHEFES"};
-            char values[4][24];
-            float cell = 300.0f * ui;
-            float x0 = w / 2.0f - cell * 2.0f;
-
-            snprintf(values[0], sizeof(values[0]), "%d:%02d", (int)sv_run.time / 60, (int)sv_run.time % 60);
-            report_levels(values[1], sizeof(values[1]));
-            format_thousands(values[2], sizeof(values[2]), sv_run.kills);
-            snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
-            for (int i = 0; i < 4; i++) draw_report_cell(x0 + cell * (float)i, h * 0.25f, cell, labels4[i], values[i], WHITE);
-        }
+        sv_text_centered("A IARA FOI DESLIGADA", w / 2.0f, h * 0.14f, 100.0f * ui, (Color){120, 230, 160, 255});
+        snprintf(text, sizeof(text), "Tempo %d:%02d   Abates %d   Chefes %d", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_run.kills, sv_run.bosses_defeated);
+        sv_text_centered(text, w / 2.0f, h * 0.30f, 40.0f * ui, (Color){220, 205, 215, 255});
         sv_text_centered("Fazer hora extra? Inimigos, XP e Banco de Horas em dobro,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
         sv_text_centered("10% mais fortes a cada minuto, e pontos valendo o dobro.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
         for (int i = 0; i < VICTORY_OPTIONS; i++)
@@ -1473,16 +1139,6 @@ static void render_over(void)
         if (pressed_left() || pressed_up()) { over_selected = (over_selected + OVER_OPTIONS - 1) % OVER_OPTIONS; sv_sfx(SND_escolha); }
         if (hovered >= 0 && hovered != over_selected && (delta.x != 0.0f || delta.y != 0.0f)) { over_selected = hovered; sv_sfx(SND_escolha); }
 
-        // Dupla: Q e E trocam a aba do relatório; um clique na aba também
-        if (sv_run.duo)
-        {
-            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_E)) { over_tab = 1 - over_tab; sv_sfx(SND_escolha); }
-            for (int k = 0; k < SV_DUO_PLAYERS; k++)
-            {
-                if (k != over_tab && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), report_tab(k))) { over_tab = k; sv_sfx(SND_escolha); }
-            }
-        }
-
         if (IsKeyPressed(KEY_ESCAPE)) choose_over_option(OVER_SURVIVAL_MENU);   // Como antes: ESC volta ao início do modo
         else if (pressed_confirm()) choose_over_option(over_selected);
         else if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { over_selected = hovered; choose_over_option(hovered); }
@@ -1500,42 +1156,49 @@ static void render_over(void)
     begin_game_drawing();
     draw_backdrop();
 
-    sv_text_centered(won ? "A IARA FOI DESLIGADA" : (sv_run.duo ? "VOCÊS FORAM DEMITIDOS" : "VOCÊ FOI DEMITIDO"), w / 2.0f, 50.0f * ui, 100.0f * ui, won ? (Color){120, 230, 160, 255} : (Color){230, 40, 50, 255});
-    sv_text_centered("RELATÓRIO DO EXPEDIENTE", w / 2.0f, 150.0f * ui, 26.0f * ui, (Color){160, 150, 165, 255});
+    sv_text_centered(won ? "A IARA FOI DESLIGADA" : (duo ? "VOCÊS FORAM DEMITIDOS" : "VOCÊ FOI DEMITIDO"), w / 2.0f, 110.0f * ui, 110.0f * ui, won ? (Color){120, 230, 160, 255} : (Color){230, 40, 50, 255});
 
-    // Posição no ranking: só a linha, o top 5 completo fica no menu da Sobrevivência
+    snprintf(text, sizeof(text), "Tempo %d:%02d   Nível %d   Abates %d   Chefes %d", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_run.player.level, sv_run.kills, sv_run.bosses_defeated);
+    if (duo && sv_run.duo) snprintf(text, sizeof(text), "Tempo %d:%02d   Nível J1 %d · J2 %d   Abates %d   Chefes %d", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_duo_player(0)->level, sv_duo_player(1)->level, sv_run.kills, sv_run.bosses_defeated);
+    sv_text_centered(text, w / 2.0f, 290.0f * ui, 34.0f * ui, (Color){220, 205, 215, 255});
+
     {
-        float y = 186.0f * ui;
+        // A mesma conta do ranking, para o jogador entender a posição dele
+        SvRankEntry run = {0};
 
-        if (sv_run.cheated) { }
-        else if (sv_ranking_cloud_send_state() == SV_SEND_DONE)
-        {
-            snprintf(text, sizeof(text), "%s está em %dº no ranking geral!", player_name(), sv_ranking_cloud_position());
-            sv_text_centered(text, w / 2.0f, y, 34.0f * ui, sv_ranking_cloud_position() <= 5 ? (Color){255, 214, 80, 255} : (Color){230, 220, 230, 255});
-        }
-        else if (sv_ranking_cloud_send_state() == SV_SEND_WAITING) sv_text_centered("Enviando a partida ao ranking...", w / 2.0f, y, 30.0f * ui, (Color){230, 220, 230, 255});
-        else if (sv_ranking_cloud_send_state() == SV_SEND_OFFLINE) sv_text_centered("Sem conexão: a partida vai para o ranking geral quando a rede voltar.", w / 2.0f, y, 30.0f * ui, (Color){255, 140, 120, 255});
-        else if (sv_ranking_cloud_send_state() == SV_SEND_REFUSED) sv_text_centered("O servidor não aceitou esta partida no ranking geral.", w / 2.0f, y, 30.0f * ui, (Color){255, 140, 120, 255});
-        else if (last_rank_position > 0)
-        {
-            if (last_run_record) snprintf(text, sizeof(text), "NOVO RECORDE! %s agora está em %dº de %d no ranking!", player_name(), last_rank_position, sv_ranking_count());
-            else snprintf(text, sizeof(text), "%s, seu recorde continua em %dº de %d no ranking.", player_name(), last_rank_position, sv_ranking_count());
-            sv_text_centered(text, w / 2.0f, y, 34.0f * ui, last_rank_position <= 5 ? (Color){255, 214, 80, 255} : (Color){230, 220, 230, 255});
-        }
+        run.seconds = (int)sv_run.time;
+        run.kills = sv_run.kills;
+        run.bosses = sv_run.bosses_defeated;
+        run.won = won;
+        run.extra_kills = sv_overtime_kills();
+        snprintf(text, sizeof(text), "%d PONTOS   (abate %d · segundo %d · chefe %d · vitória %d%s)", sv_ranking_score(&run), SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS,
+                 sv_run.time > SV_RUN_SECONDS ? " · hora extra em dobro" : "");
+        sv_text_centered(text, w / 2.0f, 335.0f * ui, 28.0f * ui, (Color){255, 214, 80, 255});
     }
 
-    // O painel: resumo à esquerda, poderes (e cada jogador, na dupla) à direita
-    {
-        float total = (REPORT_LEFT_W + REPORT_GAP + REPORT_RIGHT_W) * ui;
-        float x0 = w / 2.0f - total / 2.0f;
-        Rectangle panel = {x0 - 30.0f * ui, (REPORT_TOP - 24.0f) * ui, total + 60.0f * ui, REPORT_H * ui};
+    snprintf(text, sizeof(text), "+%d BANCO DE HORAS", earned_coins);
+    sv_text_centered(text, w / 2.0f, 380.0f * ui, 64.0f * ui, (Color){255, 214, 80, 255});
 
-        DrawRectangleRec(panel, (Color){10, 4, 16, 215});
-        DrawRectangleLinesEx(panel, 2.0f * ui, (Color){120, 30, 44, 255});
-        DrawRectangle((int)(x0 + (REPORT_LEFT_W + REPORT_GAP / 2.0f) * ui), (int)panel.y + (int)(24.0f * ui), (int)(2.0f * ui + 0.5f), (int)(panel.height - 48.0f * ui), (Color){70, 40, 60, 255});
-        draw_report_summary(x0, REPORT_TOP * ui, REPORT_LEFT_W * ui, won);
-        draw_report_players(x0 + (REPORT_LEFT_W + REPORT_GAP) * ui, REPORT_TOP * ui, REPORT_RIGHT_W * ui);
+    snprintf(text, sizeof(text), "Saldo %d", sv_meta.coins);
+    sv_text_centered(text, w / 2.0f, 470.0f * ui, 36.0f * ui, (Color){255, 214, 80, 255});
+
+    if (sv_run.cheated) sv_text_centered("Cheats usados: esta partida não conta para o progresso nem para o ranking.", w / 2.0f, 530.0f * ui, 28.0f * ui, (Color){255, 140, 120, 255});
+    else if (sv_ranking_cloud_send_state() == SV_SEND_DONE)
+    {
+        snprintf(text, sizeof(text), "%s está em %dº no ranking geral!", player_name(), sv_ranking_cloud_position());
+        sv_text_centered(text, w / 2.0f, 530.0f * ui, 40.0f * ui, sv_ranking_cloud_position() <= 5 ? (Color){255, 214, 80, 255} : (Color){230, 220, 230, 255});
     }
+    else if (sv_ranking_cloud_send_state() == SV_SEND_WAITING) sv_text_centered("Enviando a partida ao ranking...", w / 2.0f, 530.0f * ui, 32.0f * ui, (Color){230, 220, 230, 255});
+    else if (sv_ranking_cloud_send_state() == SV_SEND_OFFLINE) sv_text_centered("Sem conexão: a partida vai para o ranking geral quando a rede voltar.", w / 2.0f, 530.0f * ui, 30.0f * ui, (Color){255, 140, 120, 255});
+    else if (sv_ranking_cloud_send_state() == SV_SEND_REFUSED) sv_text_centered("O servidor não aceitou esta partida no ranking geral.", w / 2.0f, 530.0f * ui, 30.0f * ui, (Color){255, 140, 120, 255});
+    else if (last_rank_position > 0)
+    {
+        if (last_run_record) snprintf(text, sizeof(text), "NOVO RECORDE! %s agora está em %dº de %d no ranking!", player_name(), last_rank_position, sv_ranking_count());
+        else snprintf(text, sizeof(text), "%s, seu recorde continua em %dº de %d no ranking.", player_name(), last_rank_position, sv_ranking_count());
+        sv_text_centered(text, w / 2.0f, 530.0f * ui, 40.0f * ui, last_rank_position <= 5 ? (Color){255, 214, 80, 255} : (Color){230, 220, 230, 255});
+    }
+
+    draw_ranking(w / 2.0f - 420.0f * ui, 600.0f * ui, 840.0f * ui, 5, 34.0f * ui);
 
     for (int i = 0; i < OVER_OPTIONS; i++)
     {
@@ -1548,7 +1211,7 @@ static void render_over(void)
     }
     SetMouseCursor(hovered >= 0 ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_ARROW);
 
-    ui_draw_hint(sv_run.duo ? "SETAS: escolher    ENTER: confirmar    Q / E: trocar jogador    ESC: menu da Sobrevivência" : "SETAS: escolher    ENTER: confirmar    ESC: menu da Sobrevivência");
+    ui_draw_hint("SETAS: escolher    ENTER: confirmar    ESC: menu da Sobrevivência");
 
     end_frame();
 }

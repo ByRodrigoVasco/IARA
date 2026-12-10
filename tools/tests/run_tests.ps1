@@ -4,11 +4,6 @@
     Uso, a partir de qualquer pasta do repositorio:
         powershell -ExecutionPolicy Bypass -File tools/tests/run_tests.ps1
 
-    Sem -Modo roda tudo. Para testar so o modo que mudou:
-        ... run_tests.ps1 -Modo historia
-        ... run_tests.ps1 -Modo sobrevivencia
-    PR para a main, ou mudanca em codigo comum aos dois modos, pede tudo.
-
     Para gravar o screencast, o modo pausado espera uma tecla entre um conjunto
     e o outro, para dar tempo de narrar:
         powershell -ExecutionPolicy Bypass -File tools/tests/run_tests.ps1 -Pausado
@@ -18,10 +13,6 @@
 #>
 
 param(
-    # Quais testes rodar.
-    [ValidateSet("tudo", "historia", "sobrevivencia")]
-    [string]$Modo = "tudo",
-
     # Espera uma tecla entre os conjuntos, para narrar com calma na gravacao.
     [switch]$Pausado
 )
@@ -85,19 +76,16 @@ $raylib = @(
 $suite = @(
     @{
         Nome  = "test_collisions"
-        Modos = @("historia")
         Nota  = "Unidade: colisoes e movimento por eixo"
         Fonte = @("code/tests/test_collisions.c", "code/src/core/assets_fs.c", "code/src/game/collisions.c")
     },
     @{
         Nome  = "test_characters"
-        Modos = @("historia", "sobrevivencia")
         Nota  = "Unidade: frames do andar"
         Fonte = @("code/tests/test_characters.c", "code/src/core/assets_fs.c", "code/src/game/characters.c")
     },
     @{
         Nome  = "test_npcs"
-        Modos = @("historia")
         Nota  = "Unidade: dialogos e dicas dos NPCs"
         Fonte = @("code/tests/test_npcs.c", "code/src/core/assets_fs.c", "code/src/game/npcs.c",
                   "code/src/game/characters.c", "code/src/game/collisions.c",
@@ -105,7 +93,6 @@ $suite = @(
     },
     @{
         Nome  = "test_ux"
-        Modos = @("historia")
         Nota  = "Usabilidade: avisos, confirmacao, ajuda e pausa"
         Fonte = @(
             "code/tests/test_ux.c", "code/src/core/assets_fs.c",
@@ -117,31 +104,26 @@ $suite = @(
     },
     @{
         Nome  = "test_symptoms"
-        Modos = @("historia")
         Nota  = "Unidade: limiares dos sintomas visuais (US10)"
         Fonte = @("code/tests/test_symptoms.c", "code/src/core/assets_fs.c", "code/src/game/symptoms.c", "code/src/core/game_state.c", "code/src/game/calendar.c")
     },
     @{
         Nome  = "test_save"
-        Modos = @("historia")
         Nota  = "Unidade: save e carregamento da partida"
         Fonte = @("code/tests/test_save.c", "code/src/core/assets_fs.c", "code/src/core/save.c", "code/src/core/game_state.c", "code/src/game/calendar.c")
     },
     @{
         Nome  = "test_save_slots"
-        Modos = @("historia", "sobrevivencia")
         Nota  = "Unidade: saves em pastas, nomes unicos e apagar"
         Fonte = @("code/tests/test_save_slots.c", "code/src/core/assets_fs.c", "code/src/core/save_slots.c")
     },
     @{
         Nome  = "test_cloud"
-        Modos = @("historia", "sobrevivencia")
         Nota  = "Unidade: nuvem sem rede, fila offline e respostas"
         Fonte = @("code/tests/test_cloud.c", "code/src/core/cloud.c", "code/src/core/cloud_json.c")
     },
     @{
         Nome  = "test_hints"
-        Modos = @("historia")
         Nota  = "Unidade: dica no mural e pontuacao"
         Fonte = @(
             "code/tests/test_hints.c", "code/src/core/assets_fs.c", "code/src/game/hints.c", "code/src/game/collisions.c",
@@ -150,7 +132,6 @@ $suite = @(
     },
     @{
         Nome  = "test_sistema"
-        Modos = @("historia")
         Nota  = "Sistema bloco 1: partida, movimento e colisoes"
         Fonte = @(
             "code/tests/test_sistema.c", "code/src/core/assets_fs.c",
@@ -167,7 +148,6 @@ $suite = @(
     },
     @{
         Nome  = "test_conteudo"
-        Modos = @("historia")
         Nota  = "Sistema bloco 2: quiz do computador e menu"
         Fonte = @(
             "code/tests/test_conteudo.c", "code/src/core/assets_fs.c",
@@ -180,7 +160,6 @@ $suite = @(
     },
     @{
         Nome  = "test_fluxo"
-        Modos = @("historia", "sobrevivencia")
         Nota  = "Sistema bloco 3: o jogo do inicio ao fim"
         # menu.c, game_loop.c, computer_loop.c e credits.c nao entram aqui: o teste os
         # inclui direto, para alcancar o estado interno de cada tela e conduzir
@@ -205,7 +184,6 @@ $suite = @(
     },
     @{
         Nome  = "test_sprint03"
-        Modos = @("historia")
         Nota  = "Sistema bloco 4: historias restantes da Sprint 03"
         # Inclui o test_fluxo.c e o audio.c direto, para trocar o teclado e registrar os
         # sons tocados; por isso o audio.c nao entra na lista.
@@ -228,7 +206,6 @@ $suite = @(
     },
     @{
         Nome  = "test_survival"
-        Modos = @("sobrevivencia")
         Nota  = "Modo Sobrevivencia: regras, progresso e uma partida simulada"
         Fonte = @(
             "code/tests/test_survival.c", "code/src/core/assets_fs.c",
@@ -238,13 +215,9 @@ $suite = @(
     }
 )
 
-if ($Modo -ne "tudo") {
-    $suite = @($suite | Where-Object { $_.Modos -contains $Modo })
-}
-
 Write-Host ""
 Write-Host "========================================================================"
-Write-Host " IARA - SUITE DE TESTES (modo: $Modo)"
+Write-Host " IARA - SUITE DE TESTES"
 Write-Host " $(Get-Date -Format 'dd/MM/yyyy HH:mm')"
 Write-Host "========================================================================"
 
@@ -274,9 +247,7 @@ $reprovados = @()
 foreach ($teste in $suite) {
     $exe = Join-Path $saida ($teste.Nome + ".exe")
 
-    # No modo sobrevivencia, o test_fluxo roda so os casos do Sobrevivencia
-    if ($Modo -eq "sobrevivencia" -and $teste.Nome -eq "test_fluxo") { & $exe sobrevivencia }
-    else { & $exe }
+    & $exe
 
     if ($LASTEXITCODE -ne 0) {
         $reprovados += $teste
