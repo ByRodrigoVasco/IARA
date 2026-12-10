@@ -1202,6 +1202,19 @@ static void kill_enemy(SvEnemy *e)
     }
 }
 
+// Dano por poder: o poder que está causando dano agora (-1 = Outros). Quem dispara (ou cria a área) o guarda no tiro e na área.
+static int damage_source = -1;
+
+void sv_credit_damage(float amount)
+{
+    SvPlayerStats *st = &sv_run.player.stats;   // Dupla: quem está em cena é o dono do golpe
+
+    if (amount <= 0.0f) return;
+    st->damage_dealt += amount;
+    if (damage_source >= 0 && damage_source < W_COUNT) st->weapon_damage[damage_source] += amount;
+    else st->other_damage += amount;
+}
+
 static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback)
 {
     if (!e->alive) return;
@@ -1223,7 +1236,7 @@ static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback
     damage *= sv_run.player.dmg_mult;
     if (sv_run.player.crit_chance > 0.0f && sv_rand() < sv_run.player.crit_chance) damage *= 2.0f;
     if (sv_run.cheats[CHEAT_ONE_HIT]) damage *= 1000.0f;
-    sv_run.player.stats.damage_dealt += fminf(damage, fmaxf(e->hp, 0.0f));   // Dupla: quem está em cena é o dono do golpe
+    sv_credit_damage(fminf(damage, fmaxf(e->hp, 0.0f)));   // Dupla: quem está em cena é o dono do golpe
     e->hp -= damage;
     e->hurt_flash = 0.1f;
     sv_sfx(SND_acertaInimigo);
@@ -1276,6 +1289,7 @@ void sv_hurt_player(float amount, int effect, float effect_time)
     damage = sv_damage_after_armor(amount, p->armor);   // Armadura em %, com teto de 50% de redução
 
     p->hp -= damage;
+    sv_boss_player_hit(sv_run.active);   // Levar um golpe interrompe o terminal da IARA
     sv_medicao_dano(damage);
     p->invulnerable = 0.45f;
     p->hurt_flash = 0.25f;
@@ -1295,6 +1309,21 @@ void sv_apply_status(int effect, float effect_time)
     if (effect == EFF_SLOW && effect_time > p->slow) p->slow = effect_time;
     if (effect == EFF_ROOT && effect_time > p->root) p->root = effect_time;
     if (effect == EFF_INVERT && effect_time > p->invert) p->invert = effect_time;
+}
+
+bool sv_target_still(int index)
+{
+    return !sv_duo_player(index)->moving;
+}
+
+float sv_target_root(int index)
+{
+    return sv_duo_player(index)->root;
+}
+
+void sv_target_release(int index)
+{
+    sv_duo_player(index)->root = 0.0f;
 }
 
 int sv_target_count(void)
@@ -1562,6 +1591,7 @@ static SvShot *new_shot(void)
             memset(&sv_run.shots[i], 0, sizeof(SvShot));
             sv_run.shots[i].alive = true;
             sv_run.shots[i].owner = sv_run.active;
+            sv_run.shots[i].weapon = damage_source;
             return &sv_run.shots[i];
         }
     }
@@ -1577,6 +1607,7 @@ static SvZone *new_zone(void)
             memset(&sv_run.zones[i], 0, sizeof(SvZone));
             sv_run.zones[i].alive = true;
             sv_run.zones[i].owner = sv_run.active;
+            sv_run.zones[i].weapon = damage_source;
             return &sv_run.zones[i];
         }
     }
@@ -1589,8 +1620,10 @@ static void vera_release(SvWeapon *w)
     SvPlayer *p = &sv_run.player;
     int level = w->level;
     int pulses = (int)WS(W_VERA, WSTAT_COUNT, level);
+    int was = damage_source;
     float immunity, pace_max;
 
+    damage_source = W_VERA;   // Também é chamada de dentro de sv_hurt_player, fora do laço dos poderes
     for (int i = 0; i < pulses; i++)
     {
         SvZone *z = new_zone();
@@ -1604,6 +1637,7 @@ static void vera_release(SvWeapon *w)
         z->delay = 0.3f * (float)i;
         z->life = z->max_life = z->delay + 0.3f;
     }
+    damage_source = was;
 
     // A imunidade nunca passa da recarga: sobra sempre uma janela vulnerável, e a recarga tem um piso
     // O ritmo de recarga (Julio e Baudel andando) encurta a recarga real: o piso e a janela valem em tempo real
@@ -2392,6 +2426,7 @@ static void update_weapons(float dt)
     {
         SvWeapon *w = &p->weapons[i];
 
+        damage_source = w->id;
         if (w->id == W_POSTITS || w->id == W_NAOPERTURBE || w->id == W_TABELA || w->id == W_COLEGA)
         {
             update_continuous_weapon(w, dt);
@@ -2401,6 +2436,7 @@ static void update_weapons(float dt)
         w->cooldown -= dt * recharge_pace();
         if (w->cooldown <= 0.0f) fire_weapon(w);
     }
+    damage_source = -1;
 }
 
 static void apply_zone(SvZone *z)
@@ -2468,6 +2504,7 @@ static void update_zones(float dt)
 
         if (!z->alive) continue;
         sv_duo_use(z->owner);   // Dupla: a área usa os bônus de quem a criou
+        damage_source = z->weapon;
 
         // A janela do Prompt acompanha o alvo enquanto o comando é digitado
         if (z->kind == ZK_PROMPT && z->delay > 0.0f)
@@ -2669,6 +2706,7 @@ static void update_shots(float dt)
 
         if (!s->alive) continue;
         sv_duo_use(s->owner);   // Dupla: o tiro usa os bônus de quem atirou, e a nota volta para ele
+        damage_source = s->weapon;
 
         if (s->kind == 2 && !update_nota_flight(s, dt)) continue;
         if (s->kind == 4 && !update_aviso_flight(s, dt)) continue;
@@ -3318,6 +3356,7 @@ static void update_enemies(float dt)
             if (passive_level(P_ESPINHOS) > 0 && e->wcd[W_GRAMPEADOR] <= 0.0f)
             {
                 e->wcd[W_GRAMPEADOR] = 0.5f;
+                damage_source = -1;   // Espinhos é passivo: conta em "Outros"
                 damage_enemy(e, 4.0f * (float)passive_level(P_ESPINHOS), p->pos, 80.0f);
             }
         }
@@ -4237,6 +4276,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     }
     update_shots(dt);
     update_zones(dt);
+    damage_source = -1;   // Daqui em diante, o dano não vem de um poder
     nav_prepare(dt);
     update_enemies(dt);
 
@@ -4515,6 +4555,7 @@ void sv_cheat_kill_boss(void)
     if (!sv_run.boss.active) return;
     sv_run.cheated = true;
     sv_run.boss.invulnerable = 0.0f;
+    sv_run.boss.shields = 0;   // O cheat também derruba os escudos do Renê (sem eles não há piso de vida)
     sv_damage_boss(sv_run.boss.max_hp * 8.0f);   // Folga para a resistência (25% no pior caso)
 }
 

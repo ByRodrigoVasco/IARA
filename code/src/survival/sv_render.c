@@ -667,7 +667,7 @@ static void draw_prop(const SvMapProp *p)
 
 // Tudo o que tem altura (objetos, inimigos, chefe, jogador e colegas) é desenhado de cima para baixo pela base
 typedef struct { float y; int kind; int index; } Drawable;
-enum { DR_PROP, DR_ENEMY, DR_BOSS, DR_PLAYER, DR_COLEGA };
+enum { DR_PROP, DR_ENEMY, DR_BOSS, DR_PLAYER, DR_COLEGA, DR_CLONE };
 
 static int compare_drawables(const void *a, const void *b)
 {
@@ -700,6 +700,12 @@ static void draw_world_objects(Camera2D camera)
     }
 
     if (sv_run.boss.active) list[count++] = (Drawable){sv_run.boss.pos.y + 18.0f, DR_BOSS, 0};
+    for (int i = 0; i < sv_boss_copy_count() && i < SV_IARA_COPIES; i++)
+    {
+        Vector2 cp;
+
+        if (sv_boss_copy_info(i, &cp)) list[count++] = (Drawable){cp.y + 18.0f, DR_CLONE, i};
+    }
 
     // Na dupla, cada jogador entra na lista com os seus colegas (index = jogador * SV_MAX_COLEGAS + colega)
     for (int k = 0; k < sv_duo_count(); k++)
@@ -729,6 +735,7 @@ static void draw_world_objects(Camera2D camera)
         case DR_PROP: draw_prop(sv_map_prop(list[i].index)); break;
         case DR_ENEMY: draw_enemy(&sv_run.enemies[list[i].index]); break;
         case DR_BOSS: draw_boss(); break;
+        case DR_CLONE: sv_draw_iara_clone(list[i].index); break;
         case DR_PLAYER: sv_duo_use(list[i].index); draw_player(); break;
         default: sv_duo_use(list[i].index / SV_MAX_COLEGAS); draw_colega(list[i].index % SV_MAX_COLEGAS); break;
         }
@@ -776,7 +783,9 @@ static void draw_boss(void)
 
     frame = (b->attack_anim > 0.0f ? 12 : 0) + b->facing * 4 + anim_frame(b->timer, 6.0f) % 4;
     draw_shadow(b->pos, b->radius);
+    if (b->id == BOSS_IARA) sv_draw_iara_reflection(b->pos, frame, b->facing == 1 && b->flip);
     sv_draw(boss_sprites[b->id], frame, b->pos, 1.0f, 0.0f, b->facing == 1 && b->flip, tint);
+    sv_draw_prova_boss_shield(b->pos);
 }
 
 static void draw_shots(void)
@@ -849,6 +858,22 @@ static void draw_shots(void)
     }
 }
 
+// A falha sutil da zona falsa da Resposta Confiante: a borda perde pedaços e treme (a segura tem o aro inteiro e parado)
+static void draw_broken_ring(Vector2 pos, float radius, Color color)
+{
+    float t = (float)sv_run.time;
+    unsigned char alpha = (unsigned char)(150 + 80 * sinf(t * 9.0f));
+
+    for (int i = 0; i < 12; i++)
+    {
+        float start, wobble = sinf(t * 7.0f + (float)i) * 2.0f;
+
+        if (i % 4 == 3) continue;   // Três vãos na borda
+        start = (float)i * 30.0f;
+        DrawRing(pos, radius - 1.5f + wobble, radius + 1.0f + wobble, start, start + 24.0f, 6, (Color){color.r, color.g, color.b, alpha});
+    }
+}
+
 static void draw_hazard(SvHazard *h)
 {
     float pulse = 0.5f + 0.5f * sinf(sv_run.time * 14.0f);
@@ -887,11 +912,13 @@ static void draw_hazard(SvHazard *h)
         if (h->warn > 0.0f)
         {
             float fill = 1.0f - h->warn / h->warn_total;
-            Color danger = h->damage > 0.0f ? (Color){230, 30, 40, 255} : (Color){230, 190, 60, 255};
+            bool answer = h->tag == HZT_SAFE || h->tag == HZT_FALSE;   // Resposta Confiante: as duas zonas avisam com a mesma cor
+            Color danger = answer ? (Color){230, 190, 60, 255} : h->damage > 0.0f ? (Color){230, 30, 40, 255} : (Color){230, 190, 60, 255};
 
             DrawCircleV(h->pos, h->radius, (Color){danger.r, danger.g, danger.b, (unsigned char)(30 + 25 * pulse)});
             DrawCircleV(h->pos, h->radius * fill, (Color){danger.r, danger.g, danger.b, 70});
-            DrawCircleLinesV(h->pos, h->radius, danger);
+            if (h->tag == HZT_FALSE) draw_broken_ring(h->pos, h->radius, danger);
+            else DrawCircleLinesV(h->pos, h->radius, danger);
         }
         else
         {
@@ -900,16 +927,12 @@ static void draw_hazard(SvHazard *h)
 
             int frame = anim_frame(sv_run.time, 10.0f) % sprite->frames;
 
-            if (h->sprite == SPR_bp_falsa)
-            {
-                // Resposta Confiante: parece segura até machucar pela primeira vez (1 s), depois mostra a mentira
-                float age = h->max_life - h->life;
-
-                if (age < 1.0f) frame = anim_frame(sv_run.time, 3.0f) % 2;
-                else frame = age < 1.25f ? 2 : 2 + anim_frame(sv_run.time, 3.0f) % 2;
-            }
+            // Resposta Confiante: as duas zonas usam os mesmos quadros (os dois primeiros, sem a "mentira"); só a falsa ganha a borda quebrada
+            if (h->tag == HZT_SAFE || h->tag == HZT_FALSE) frame = anim_frame(sv_run.time, 3.0f) % 2;
             if (h->tick > 0.0f || h->damage == 0.0f) DrawCircleV(h->pos, h->radius, (Color){60, 220, 120, 40});
             sv_draw((SvSpriteId)h->sprite, frame, h->pos, scale < 1.0f ? 1.0f : scale, 0.0f, false, WHITE);
+            if (h->tag == HZT_FALSE) draw_broken_ring(h->pos, h->radius, (Color){120, 235, 150, 255});
+            else if (h->tag == HZT_SAFE) DrawCircleLinesV(h->pos, h->radius, (Color){120, 235, 150, 255});
         }
         return;
     }
@@ -1224,13 +1247,15 @@ static void draw_hud(Camera2D camera)
 
         sv_text_centered(sv_boss_name(b->id), w / 2.0f, 92.0f * ui, 28.0f * ui, (Color){255, 120, 110, 255});
         draw_bar(w / 2.0f - bar_w / 2.0f, 128.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});
+        sv_draw_prova_bar_shield(w / 2.0f - bar_w / 2.0f, 128.0f * ui, bar_w, 14.0f * ui, ui);   // Renê: piso e escudo na barra
+        if (b->id == BOSS_IARA) sv_draw_iara_bar(w, ui, 148.0f * ui);
         if (b->id == BOSS_RENE)
         {
             // Indicador mínimo; a interface nova redesenha a barra com escudos, cadeia, janela e fúria (sv_boss_shields, sv_boss_chain_*)
             snprintf(text, sizeof(text), "ESCUDOS %d%s%s", b->shields, sv_boss_window_open() ? "  VULNERÁVEL" : "", sv_boss_in_rage() ? "  FÚRIA" : "");
             sv_text_centered(text, w / 2.0f, 148.0f * ui, 20.0f * ui, sv_boss_window_open() ? (Color){120, 240, 150, 255} : (Color){190, 200, 255, 255});
         }
-        else if (sv_boss_window_open() || sv_boss_in_rage())
+        else if (b->id != BOSS_IARA && (sv_boss_window_open() || sv_boss_in_rage()))
         {
             // Indicador mínimo; a interface nova redesenha a barra com a janela e a fúria (sv_boss_window_left, sv_boss_in_rage)
             if (sv_boss_window_open()) snprintf(text, sizeof(text), "VULNERÁVEL %.1fs%s", sv_boss_window_left(), sv_boss_in_rage() ? "  FÚRIA" : "");
@@ -1363,6 +1388,7 @@ void sv_render_game(void)
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
     sv_draw_prova_floor();
+    sv_draw_iara_floor();
     draw_world_objects(camera);
     if (sv_run.boss.active) sv_draw_prova_board(sv_run.boss.pos);
     draw_shots();

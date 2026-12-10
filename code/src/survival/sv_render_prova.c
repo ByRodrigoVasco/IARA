@@ -121,3 +121,59 @@ void sv_draw_prova_board(Vector2 boss_pos)
     sv_text_centered(sv_boss_chain_scrambled() ? "A PROVA EMBARALHOU" : "A PROVA", center.x, center.y - 36.0f, 13.0f, sv_boss_chain_scrambled() ? (Color){255, 150, 90, 255} : (Color){190, 200, 255, 255});
     if (qed > 0.0f) sv_text_centered("Q.E.D.", center.x, center.y - 62.0f - (1.6f - qed) * 6.0f, 30.0f, (Color){OURO_COR.r, OURO_COR.g, OURO_COR.b, (unsigned char)(255.0f * fminf(1.0f, qed * 2.0f))});
 }
+
+// Escudo de heráldica: o corpo e a ponta. Quebrado, as duas metades se afastam e uma rachadura corta o meio
+static void draw_shield(Vector2 c, float size, bool broken, unsigned char alpha)
+{
+    float half = size / 2.0f, gap = broken ? size * 0.14f : 0.0f;
+    Color edge = {10, 8, 16, alpha}, body = broken ? (Color){120, 130, 150, alpha} : (Color){110, 160, 235, alpha}, shine = {200, 225, 255, alpha};
+
+    for (int side = -1; side <= 1; side += 2)
+    {
+        float dx = (float)side * gap;
+        float l = side < 0 ? c.x - half : c.x, r = side < 0 ? c.x : c.x + half;
+        float top = c.y - half, mid = c.y + half * 0.1f, tip = c.y + half;
+
+        if (!broken && side > 0) break;   // Inteiro: desenha de uma vez, do canto ao canto
+        if (!broken) { l = c.x - half; r = c.x + half; }
+        DrawRectangle((int)(l + dx) - 2, (int)top - 2, (int)(r - l) + 4, (int)(mid - top) + 2, edge);
+        DrawRectangle((int)(l + dx), (int)top, (int)(r - l), (int)(mid - top), body);
+        DrawTriangle((Vector2){l + dx - 2.0f, mid}, (Vector2){broken ? (side < 0 ? c.x - gap : c.x + gap) : c.x, tip + 3.0f}, (Vector2){r + dx + 2.0f, mid}, edge);
+        DrawTriangle((Vector2){l + dx, mid}, (Vector2){broken ? (side < 0 ? c.x - gap : c.x + gap) : c.x, tip}, (Vector2){r + dx, mid}, body);
+        DrawRectangle((int)(l + dx) + 3, (int)top + 3, (int)((r - l) * 0.25f), (int)(mid - top) - 6, shine);
+    }
+    if (broken) DrawLineEx((Vector2){c.x - gap, c.y - half}, (Vector2){c.x + gap, c.y + half}, 2.0f, (Color){255, 200, 120, alpha});
+}
+
+// Na barra de vida: o traço do piso dos escudos, e no meio um escudo inteiro enquanto o Renê está imune (bater não adianta) ou quebrado com "ATAQUE" na janela
+void sv_draw_prova_bar_shield(float bar_x, float bar_y, float bar_w, float bar_h, float ui)
+{
+    float floor_fraction = sv_boss_hp_floor_fraction();
+    float t = (float)GetTime();
+    Vector2 center = {bar_x + bar_w / 2.0f, bar_y + bar_h / 2.0f};
+
+    if (sv_boss_chain_length() <= 0) return;
+    if (floor_fraction > 0.0f)
+    {
+        float x = bar_x + bar_w * floor_fraction;
+
+        DrawRectangle((int)x - 1, (int)bar_y - (int)(4.0f * ui), 3, (int)bar_h + (int)(8.0f * ui), (Color){190, 210, 255, 255});
+    }
+    if (sv_boss_immune())
+    {
+        draw_shield(center, 30.0f * ui, false, 255);
+        sv_text_centered("IMUNE: ACERTE A PROVA", center.x, bar_y + bar_h + 46.0f * ui, 18.0f * ui, (Color){190, 210, 255, 255});
+    }
+    else if (sv_boss_window_open())
+    {
+        draw_shield(center, 30.0f * ui, true, 255);
+        if ((int)(t * 6.0f) % 2 == 0) sv_text_centered("ATAQUE AGORA!", center.x, bar_y + bar_h + 46.0f * ui, 18.0f * ui, (Color){120, 240, 150, 255});
+    }
+}
+
+// Um escudo pequeno sobre o Renê enquanto ele está imune
+void sv_draw_prova_boss_shield(Vector2 boss_pos)
+{
+    if (!sv_boss_immune()) return;
+    draw_shield((Vector2){boss_pos.x + 30.0f, boss_pos.y - 44.0f}, 22.0f, false, 235);
+}

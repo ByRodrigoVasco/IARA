@@ -17,6 +17,17 @@ void sv_render_game(void);
 void sv_draw_prova_floor(void);
 void sv_draw_prova_board(Vector2 boss_pos);
 
+// A luta da IARA (sv_render_iara.c): chão (maré e terminais), reflexo e cópias da fúria, e o texto da barra do chefe.
+// Não desenham nada se o chefe em cena não é a IARA.
+void sv_draw_iara_floor(void);
+void sv_draw_iara_reflection(Vector2 pos, int frame, bool flip);
+void sv_draw_iara_clone(int index);
+void sv_draw_iara_bar(float w, float ui, float y);
+
+// O escudo do Renê (sv_render_prova.c): na barra de vida, com o traço do piso, e pequeno sobre ele. Só desenham com o Renê em cena.
+void sv_draw_prova_bar_shield(float bar_x, float bar_y, float bar_w, float bar_h, float ui);
+void sv_draw_prova_boss_shield(Vector2 boss_pos);
+
 // Escolha de poder ao subir de nível. selected é a carta destacada (0 a 2).
 void sv_render_levelup(int selected);
 Rectangle sv_levelup_card(int index);
