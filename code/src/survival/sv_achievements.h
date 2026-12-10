@@ -21,12 +21,6 @@ int sv_ach_check(SvProgress progress);
 
 #define SV_ACH_COUNT (CH_COUNT + SV_LOCKED_POWERS)
 
-// Conquista da notificação na tela, ou -1 se não há nenhuma.
-int sv_ach_current(void);
-
-// Quantas notificações esperam, contando a que está na tela.
-int sv_ach_pending(void);
-
 // Avança o tempo e desenha a notificação da vez. Chamar por último em cada quadro.
 void sv_ach_draw(float dt);
 

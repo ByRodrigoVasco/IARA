@@ -89,11 +89,6 @@ static bool is_small_tier(SvTier tier)
     return tier == TIER_INIMIGO || tier == TIER_FREQUENTE || tier == TIER_MICRO || tier == TIER_PASSO;
 }
 
-bool sv_audio_ready(void)
-{
-    return audio_ready;
-}
-
 void sv_audio_disable(bool disabled)
 {
     audio_disabled = disabled;
@@ -154,11 +149,6 @@ float sv_audio_init_step(void)
     return 0.03f + 0.97f * (float)audio_next / (float)SND_COUNT;
 }
 
-void sv_audio_init(void)
-{
-    while (sv_audio_init_step() < 1.0f) { }
-}
-
 static void unload_prepared(void)
 {
     if (prepared_music_id != MUS_NONE) UnloadMusicStream(prepared_music);
@@ -205,18 +195,6 @@ static void get_duck(SvTier tier, float *music_db, float *ambient_db, float *sma
     case TIER_EVENTO: *music_db = -3.0f; *ambient_db = -4.0f; *small_db = -3.0f; *hold = 0.5f; break;
     default: *music_db = *ambient_db = *small_db = 0.0f; *hold = 0.0f; break;
     }
-}
-
-int sv_audio_small_per_second(void)
-{
-    double now = GetTime();
-    int count = 0;
-
-    for (int i = 0; i < small_count; i++)
-    {
-        if (now - small_times[i] <= 1.0) count++;
-    }
-    return count;
 }
 
 void sv_sfx(SvSound sound)

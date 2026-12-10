@@ -198,17 +198,6 @@ int survival_loading_jobs(loading_job *jobs)
     return 5;
 }
 
-void initialize_survival(void)
-{
-    loading_job jobs[LOADING_MAX_JOBS];
-    int count = survival_loading_jobs(jobs);
-
-    for (int i = 0; i < count; i++)
-    {
-        while (jobs[i].step() < 1.0f) { }
-    }
-}
-
 void unload_survival(void)
 {
     if (!loaded) return;

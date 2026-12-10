@@ -436,10 +436,8 @@ float sv_weapon_stat(int weapon, int stat, int level);
 
 // Dados para os menus e o desenho.
 const char *sv_weapon_name(int weapon);
-const char *sv_weapon_description(int weapon);
 SvSpriteId sv_weapon_icon(int weapon);
 const char *sv_passive_name(int passive);
-const char *sv_passive_description(int passive);
 SvSpriteId sv_passive_icon(int passive);
 const char *sv_choice_title(const SvChoice *choice);
 const char *sv_choice_text(const SvChoice *choice);
@@ -489,7 +487,6 @@ void sv_hit_cause(int kind, int id);
 void sv_credit_damage(float amount);
 const char *sv_killer_name(const SvPlayerStats *stats);
 const char *sv_act_name(int act);
-int sv_area_ambient(int area);
 int sv_start_ambient(void);   // Ambiente da área onde a partida começa (para deixá-lo pronto no carregamento)
 int sv_area_room(int row, int col);
 

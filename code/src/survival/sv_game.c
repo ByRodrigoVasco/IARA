@@ -209,10 +209,8 @@ float sv_weapon_stat(int weapon, int stat, int level)
 #define WS(id, stat, level) sv_weapon_stat((id), (stat), (level))
 
 const char *sv_weapon_name(int weapon) { return weapon_names[weapon]; }
-const char *sv_weapon_description(int weapon) { return weapon_descriptions[weapon]; }
 SvSpriteId sv_weapon_icon(int weapon) { return weapon_icons[weapon]; }
 const char *sv_passive_name(int passive) { return passive_names[passive]; }
-const char *sv_passive_description(int passive) { return passive_descriptions[passive]; }
 SvSpriteId sv_passive_icon(int passive) { return passive_icons[passive]; }
 const char *sv_boss_name(int boss) { return boss_names[boss]; }
 const char *sv_act_name(int act) { return act_names[act]; }
@@ -232,11 +230,6 @@ static const int area_grid[SV_ROWS][SV_COLS] = {
 // Ambiente sonoro de cada área, na ordem de sv_audio.c.
 static const int area_ambient[14] = {0, 1, 2, 3, 4, 5, 0, 6, 7, 8, 9, 10, 11, 12};
 
-
-int sv_area_ambient(int area)
-{
-    return area_ambient[area];
-}
 
 int sv_area_room(int row, int col)
 {
