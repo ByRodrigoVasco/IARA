@@ -1329,6 +1329,16 @@ static void draw_hud(Camera2D camera)
         sv_text_centered(sv_run.banner_text, w / 2.0f, h * 0.28f, 90.0f * ui, (Color){230, 40, 50, (unsigned char)(255 * alpha)});
     }
 
+    // Easter egg: logo depois do "FALTA FATAL!", o alerta pisca enquanto o áudio toca (SV_EGG_ALERT_SECONDS)
+    float egg_t = sv_egg_alert_time();
+
+    // Acende junto com cada beep do áudio: 0,3 s ligado a cada 0,5 s
+    if (egg_t >= 0.0f && fmodf(egg_t, SV_EGG_BEEP_PERIOD) < SV_EGG_BEEP_ON)
+    {
+        sv_text_centered("!!! ALERTA !!!", w / 2.0f, h * 0.28f, 90.0f * ui, (Color){255, 30, 40, 255});
+        sv_text_centered("!!! HACKER !!!", w / 2.0f, h * 0.28f + 100.0f * ui, 90.0f * ui, (Color){255, 30, 40, 255});
+    }
+
     // Efeitos de estado
     if (sv_run.duo)
     {

@@ -256,6 +256,7 @@ typedef struct
     int weapon_count;
     SvPassive passives[SV_MAX_PASSIVES];
     int passive_count;
+    bool faltafatal;       // Easter egg
 } SvPlayer;
 
 // Dupla: o que é de cada jogador e fica guardado enquanto o outro está "em cena" (veja sv_duo.c)
@@ -319,6 +320,9 @@ typedef struct
     int enemy_count;
     float banner;          // Aviso grande na tela (novo ato, chefe)
     const char *banner_text;
+    bool egg_on;           // Easter egg ativo nesta partida
+    float egg_time;        // Segundos de tela da partida desde a ativação: para junto com a pausa
+    bool egg_sound_played;
     float shake;
     bool overtime;
     int kills_at_overtime;       // Abates que já havia aos 10:00: os de depois valem o dobro de pontos
@@ -414,6 +418,20 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2);
 
 /** @brief Aplica a escolha do nível (0 a 2) e retoma a partida. */
 void sv_game_choose(int index);
+
+#define SV_EGG_BANNER_SECONDS 2.5f   // Tempo do "FALTA FATAL!"
+#define SV_EGG_ALERT_SECONDS 3.3f    // Tempo do alerta piscando, logo depois: a duração do alertaHacker.wav
+#define SV_EGG_BEEP_PERIOD 0.5f      // O áudio tem um beep a cada 0,5 s...
+#define SV_EGG_BEEP_ON 0.3f          // ...e cada beep soa por 0,3 s
+
+/** @brief Easter egg "faltafatal": cada jogador da partida ganha +20% de velocidade, dano e XP, +40% de alcance de coleta e a trilha muda. Devolve false se já estava ativo. */
+bool sv_game_faltafatal(void);
+
+/** @brief Easter egg: chamar a cada quadro da tela da partida (não na pausa). Toca o alertaHacker.wav quando o alerta começa. */
+void sv_egg_update(float dt);
+
+/** @brief Easter egg: segundos desde o início do alerta, ou -1 se o alerta não está na tela. */
+float sv_egg_alert_time(void);
 
 /** @brief Coloca no Banco de Horas o que a partida rendeu e atualiza os recordes. Chamar uma vez ao fim. */
 int sv_game_finish(void);

@@ -61,6 +61,8 @@ Texture2D sv_character_frame(int character, int direction, int frame);
 
 // O jogador em cena usa os quadros do personagem: os já carregados, ou do disco se ainda não estiverem.
 void sv_load_player(int character);
+/** @brief Troca os quadros do jogador em cena pelos de uma pasta de PERSONAGENS (easter egg). O sv_load_player desfaz. */
+void sv_load_player_alt(const char *folder);
 void sv_unload_player(void);
 void sv_draw_player(int direction, int frame, Vector2 center, float scale, Color tint);
 

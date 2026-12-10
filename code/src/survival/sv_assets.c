@@ -171,10 +171,8 @@ void sv_unload_all_players(void)
 }
 
 // Lê do disco as 8 direções do andar de um personagem
-static void read_walk_set(int character, Texture2D frames[DIRECTION_COUNT][WALK_FRAME_COUNT])
+static void read_walk_folder(const char *folder, Texture2D frames[DIRECTION_COUNT][WALK_FRAME_COUNT])
 {
-    const char *folder = sv_character(character)->folder;
-
     for (int d = 0; d < DIRECTION_COUNT; d++)
     {
         if (!load_walk_frames(folder, d, frames[d]))
@@ -182,6 +180,11 @@ static void read_walk_set(int character, Texture2D frames[DIRECTION_COUNT][WALK_
             for (int f = 0; f < WALK_FRAME_COUNT; f++) frames[d][f] = (Texture2D){0};
         }
     }
+}
+
+static void read_walk_set(int character, Texture2D frames[DIRECTION_COUNT][WALK_FRAME_COUNT])
+{
+    read_walk_folder(sv_character(character)->folder, frames);
 }
 
 static void unload_walk_set(Texture2D frames[DIRECTION_COUNT][WALK_FRAME_COUNT])
@@ -244,6 +247,14 @@ void sv_load_player(int character)
         read_walk_set(character, player_slot_frames[player_slot]);
         player_slot_owned[player_slot] = true;
     }
+    player_slot_loaded[player_slot] = true;
+}
+
+void sv_load_player_alt(const char *folder)
+{
+    sv_unload_player();
+    read_walk_folder(folder, player_slot_frames[player_slot]);
+    player_slot_owned[player_slot] = true;
     player_slot_loaded[player_slot] = true;
 }
 
