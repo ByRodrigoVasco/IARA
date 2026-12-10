@@ -98,6 +98,7 @@ typedef struct
     unsigned target_id;    // Aviso prévio: o inimigo que o avião persegue (0 = nenhum, 0xB055 é o chefe)
     float blast;           // Aviso prévio: raio do carimbo na chegada
     int owner;             // Dupla: quem disparou (0 ou 1). No solo é sempre 0
+    int weapon;            // Poder que disparou (-1 = Outros), para o dano por poder do relatório
     bool alive;
 } SvShot;
 
@@ -118,6 +119,7 @@ typedef struct
     bool target_boss;
     int text;              // Prompt da IARA: qual comando é digitado
     int owner;             // Dupla: quem criou a área (0 ou 1). No solo é sempre 0
+    int weapon;            // Poder que criou a área (-1 = Outros)
     float tick;            // Mapa de Calor: tempo até a próxima queimadura
     bool fired;
     bool alive;
@@ -212,7 +214,17 @@ typedef struct
     int revived;           // Vezes que o parceiro o levantou
     int revives_given;     // Vezes que levantou o parceiro
     float damage_dealt;    // Dano em inimigos e chefes (só o que de fato saiu da vida deles)
+    int coins;             // Banco de Horas que este jogador pegou (o total da partida segue em sv_run.coins)
+    float weapon_damage[W_COUNT];  // Parte de damage_dealt que veio de cada poder
+    float other_damage;            // O resto: Espinhos e o que não vem de um poder
+    float weapon_since[W_COUNT];   // Segundo da partida em que o poder entrou (para o DPS do relatório)
+    int killed_by_kind;            // Quem derrubou da última vez: SV_HIT_* (SV_HIT_NONE = ninguém)
+    int killed_by_id;              // Tipo do inimigo ou id do chefe
 } SvPlayerStats;
+
+// Origem de um golpe no jogador, para o "Demitido por" do relatório. Quando a medição do
+// rebalanceamento (sv_medicao_causa) entrar na develop, ela passa a ser a única origem.
+enum { SV_HIT_NONE, SV_HIT_ENEMY, SV_HIT_BOSS };
 
 typedef struct
 {
@@ -437,7 +449,45 @@ const char *sv_choice_text(const SvChoice *choice);
 int sv_choice_lines(const SvChoice *choice, char lines[SV_CHOICE_LINES][96]);
 SvSpriteId sv_choice_icon(const SvChoice *choice);
 int sv_choice_level(const SvChoice *choice);
+
+// -----------------------------------------------------------------------------
+// Ficha do funcionário (tela de novo nível): os atributos do jogador em cena (sv_run.player),
+// com o valor que vale de verdade no jogo, lido das mesmas contas que o jogo usa.
+// -----------------------------------------------------------------------------
+
+typedef enum
+{
+    SV_STAT_VIDA, SV_STAT_REGEN, SV_STAT_ARMADURA, SV_STAT_VELOCIDADE,              // Sobrevivência
+    SV_STAT_DANO, SV_STAT_RECARGA, SV_STAT_AREA, SV_STAT_DURACAO, SV_STAT_CRITICO,  // Ataque
+    SV_STAT_COLETA, SV_STAT_XP, SV_STAT_SORTE, SV_STAT_VISAO,                       // Coleta
+    SV_STAT_COUNT
+} SvStat;
+
+#define SV_STAT_GROUPS 3
+const char *sv_stat_group_name(int group);
+int sv_stat_group(SvStat stat);
+const char *sv_stat_label(SvStat stat);
+
+/** @brief Valor do atributo como a ficha mostra ("120 / 150", "-12%"...).
+ *  @return false quando o atributo não está em uso (zero), para a ficha mostrar apagado. */
+bool sv_stat_value(SvStat stat, char *out, size_t size);
+
+/** @brief Linha da ficha que a carta muda, ou -1. A Marmita muda a Vida; Banco de Horas e Chip de XP, nenhuma. */
+int sv_choice_stat(const SvChoice *choice);
+
+/** @brief Valor do atributo depois da escolha, calculado aplicando a carta numa cópia do jogador.
+ *  @return false se a carta não muda esse atributo. */
+bool sv_stat_preview(const SvChoice *choice, SvStat stat, char *out, size_t size);
+
+/** @brief Chance, em %, de um inimigo soltar Banco de Horas agora (a mesma conta do abate). */
+int sv_coin_drop_chance(void);
 const char *sv_boss_name(int boss);
+
+// Relatório: de onde vem o próximo golpe no jogador e de qual poder vem o próximo dano causado.
+// O poder -1 é "Outros". sv_credit_damage soma o dano no jogador em cena e no poder atual.
+void sv_hit_cause(int kind, int id);
+void sv_credit_damage(float amount);
+const char *sv_killer_name(const SvPlayerStats *stats);
 const char *sv_act_name(int act);
 int sv_area_ambient(int area);
 int sv_start_ambient(void);   // Ambiente da área onde a partida começa (para deixá-lo pronto no carregamento)

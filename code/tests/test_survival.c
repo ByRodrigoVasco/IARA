@@ -2044,6 +2044,193 @@ static void test_correcoes_do_bug_tracker(void)
     sv_debug_mode = false;
 }
 
+// Nova interface (docs/fds/plano-interface-sobrevivencia.md). Os ids SVI-* ficam à parte dos SV-*
+// para não colidir com os testes que o rebalanceamento está criando em outra branch.
+static void test_interface(void)
+{
+    printf("\nNova interface\n");
+
+    // Solo: a moeda conta no total da partida e no contador do jogador
+    sv_meta_reset();
+    sv_game_start(31);
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    clear_enemies();
+    sv_add_gem(sv_run.player.pos, 1, 1.0f);
+    sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+    check("SVI-01", "no solo a moeda pega soma no Banco de Horas da partida e no do jogador",
+          sv_run.coins == 1 && sv_run.player.stats.coins == 1);
+
+    // Dupla: cada moeda fica com quem a pegou
+    start_duo(32);
+    clear_enemies();
+    sv_duo_player(0)->pos = (Vector2){1200.0f, 1300.0f};
+    sv_duo_player(1)->pos = (Vector2){1500.0f, 1300.0f};
+    sv_add_gem(sv_duo_player(1)->pos, 1, 1.0f);
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    sv_add_gem(sv_duo_player(1)->pos, 1, 1.0f);
+    sv_add_gem(sv_duo_player(0)->pos, 1, 1.0f);
+    step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    check("SVI-02", "na dupla a moeda conta para quem a pegou, e os dois contadores somam o total",
+          sv_duo_player(1)->stats.coins == 2 && sv_duo_player(0)->stats.coins == 1 && sv_run.coins == 3);
+
+    // Dupla: a carta de Banco de Horas vai para quem escolheu
+    sv_duo_use(1);
+    sv_run.phase = SV_LEVELUP;
+    sv_run.choices[0] = (SvChoice){5, 0};
+    sv_run.choice_count = 1;
+    sv_game_choose(0);
+    check("SVI-03", "a carta de Banco de Horas soma no contador de quem escolheu",
+          sv_duo_player(1)->stats.coins == 17 && sv_duo_player(0)->stats.coins == 1 && sv_run.coins == 18);
+
+    start_duo(33);
+    check("SVI-04", "uma partida nova começa com os contadores de Banco de Horas zerados",
+          sv_duo_player(0)->stats.coins == 0 && sv_duo_player(1)->stats.coins == 0 && sv_run.coins == 0);
+
+    // Ficha do funcionário: cada passivo acende a sua linha, e a prévia não mexe no jogador
+    {
+        bool all_mapped = true, all_change = true, untouched = true;
+
+        sv_meta_reset();
+        sv_game_start(34);
+        for (int id = 0; id < P_COUNT; id++)
+        {
+            SvChoice card = {2, id};
+            int stat = sv_choice_stat(&card);
+            char now[32], after[32];
+            SvPlayer before = sv_run.player;
+
+            if (id == P_ESPINHOS)
+            {
+                if (stat != -1) all_mapped = false;   // Os Espinhos não têm linha: só o ícone acende
+                continue;
+            }
+            if (stat < 0 || stat >= SV_STAT_COUNT) { all_mapped = false; continue; }
+            sv_stat_value((SvStat)stat, now, sizeof(now));
+            if (!sv_stat_preview(&card, (SvStat)stat, after, sizeof(after)) || strcmp(now, after) == 0) all_change = false;
+            if (memcmp(&before, &sv_run.player, sizeof(before)) != 0) untouched = false;
+        }
+        check("SVI-05", "todo passivo (menos os Espinhos) acende uma linha da ficha", all_mapped);
+        check("SVI-06", "a prévia de todo passivo novo muda o valor da linha que ele acende", all_change);
+        check("SVI-07", "calcular a prévia não muda nada no jogador", untouched);
+    }
+
+    {
+        SvChoice marmita = {4, 0}, horas = {5, 0}, chip = {6, 0}, arma = {0, W_CANECA};
+        char text[32];
+
+        check("SVI-08", "a Marmita acende a Vida; Banco de Horas, Chip de XP e poderes não acendem linha",
+              sv_choice_stat(&marmita) == SV_STAT_VIDA && sv_choice_stat(&horas) == -1 && sv_choice_stat(&chip) == -1 &&
+              sv_choice_stat(&arma) == -1 && !sv_stat_preview(&horas, SV_STAT_VIDA, text, sizeof(text)));
+    }
+
+    // A prévia mostra o mesmo valor que a ficha mostra depois de escolher a carta
+    {
+        SvChoice cafe = {2, P_CAFE};
+        char preview[32], after[32];
+
+        sv_meta_reset();
+        sv_game_start(35);
+        sv_stat_preview(&cafe, SV_STAT_RECARGA, preview, sizeof(preview));
+        sv_run.phase = SV_LEVELUP;
+        sv_run.choices[0] = cafe;
+        sv_run.choice_count = 1;
+        sv_game_choose(0);
+        sv_stat_value(SV_STAT_RECARGA, after, sizeof(after));
+        check("SVI-09", "a prévia da carta bate com o valor da ficha depois de escolhê-la", strcmp(preview, after) == 0);
+    }
+
+    // Relatório: o dano de cada poder fica com ele, e a soma bate com o dano total
+    {
+        float sum = 0.0f;
+        bool unowned_zero = true, owned_some = false;
+
+        sv_meta_reset();
+        simulate(36, 120.0f);
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            bool owned = false;
+
+            for (int i = 0; i < sv_run.player.weapon_count; i++) if (sv_run.player.weapons[i].id == w) owned = true;
+            sum += sv_run.player.stats.weapon_damage[w];
+            if (!owned && sv_run.player.stats.weapon_damage[w] != 0.0f) unowned_zero = false;
+            if (owned && sv_run.player.stats.weapon_damage[w] > 0.0f) owned_some = true;
+        }
+        sum += sv_run.player.stats.other_damage;
+        check("SVI-10", "o dano dos poderes mais os Outros bate com o dano total, e poder que o jogador não tem não soma nada",
+              sv_run.player.stats.damage_dealt > 0.0f && fabsf(sum - sv_run.player.stats.damage_dealt) <= sv_run.player.stats.damage_dealt * 0.001f + 0.5f &&
+              unowned_zero && owned_some);
+    }
+
+    // Relatório: o poder novo guarda o segundo em que entrou
+    {
+        sv_meta_reset();
+        sv_game_start(37);
+        sv_run.time = 83.0f;
+        sv_run.phase = SV_LEVELUP;
+        sv_run.choices[0] = (SvChoice){0, W_CANECA};
+        sv_run.choice_count = 1;
+        sv_game_choose(0);
+        check("SVI-11", "o poder novo guarda o segundo da partida em que entrou", sv_run.player.stats.weapon_since[W_CANECA] == 83.0f);
+    }
+
+    // Relatório: o encostão que zera a vida grava quem demitiu
+    {
+        sv_meta_reset();
+        sv_game_start(38);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        clear_enemies();
+        sv_run.player.hp = 1.0f;
+        sv_run.player.invulnerable = 0.0f;
+        sv_spawn_enemy_at(EN_ESVAZIADO, sv_run.player.pos, false);
+        for (int i = 0; i < 120 && sv_run.player.stats.killed_by_kind == SV_HIT_NONE; i++) sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        check("SVI-12", "o inimigo que zera a vida fica gravado como quem demitiu",
+              sv_run.player.stats.killed_by_kind == SV_HIT_ENEMY && sv_run.player.stats.killed_by_id == EN_ESVAZIADO &&
+              sv_killer_name(&sv_run.player.stats) != NULL);
+    }
+
+    {
+        sv_meta_reset();
+        sv_game_start(39);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        clear_enemies();
+        sv_boss_spawn(0);
+        sv_run.boss.pos = sv_run.player.pos;
+        sv_run.player.hp = 1.0f;
+        sv_run.player.invulnerable = 0.0f;
+        for (int i = 0; i < 300 && sv_run.player.stats.killed_by_kind == SV_HIT_NONE; i++)
+        {
+            sv_run.boss.pos = sv_run.player.pos;
+            sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        }
+        check("SVI-13", "o chefe que zera a vida fica gravado como quem demitiu",
+              sv_run.player.stats.killed_by_kind == SV_HIT_BOSS && sv_run.player.stats.killed_by_id == 0);
+    }
+
+    // Relatório: a origem vale só para o golpe dela, mesmo quando ele é anulado
+    {
+        sv_meta_reset();
+        sv_game_start(40);
+        sv_run.player.invulnerable = 1.0f;
+        sv_hit_cause(SV_HIT_ENEMY, EN_DADO);
+        sv_hurt_player(999.0f, EFF_NONE, 0.0f);   // Anulado pela imunidade
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.hp = 1.0f;
+        sv_hurt_player(999.0f, EFF_NONE, 0.0f);   // Sem origem declarada
+        check("SVI-14", "um golpe anulado não deixa a origem dele para o golpe seguinte", sv_run.player.stats.killed_by_kind == SV_HIT_NONE);
+    }
+
+    // Dupla: cada jogador guarda o próprio dano
+    {
+        start_duo(41);
+        sv_duo_use(1);
+        sv_credit_damage(50.0f);
+        sv_duo_use(0);
+        check("SVI-15", "na dupla o dano fica com quem está em cena e não passa para o parceiro",
+              sv_duo_player(1)->stats.other_damage == 50.0f && sv_duo_player(0)->stats.other_damage == 0.0f &&
+              sv_duo_player(1)->stats.damage_dealt == 50.0f);
+    }
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -2065,6 +2252,7 @@ int main(void)
     test_hora_extra();
     test_correcoes_do_bug_tracker();
     test_poderes_por_personagem();
+    test_interface();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
