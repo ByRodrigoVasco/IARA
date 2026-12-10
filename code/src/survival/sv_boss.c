@@ -12,9 +12,9 @@
  * e cada um tem um aviso antes de causar dano (a área aparece e vai enchendo). O número do golpe é percentual da
  * vida MÁXIMA de quem apanha (sv_boss_hit_on_max_hp), aplicado antes da armadura.
  *
- * Impressora, Modelo e Diego têm resistência (só 50% ou 25% do dano fora da janela), uma janela de vulnerabilidade
+ * Impressora, Modelo, Diego e Renê têm resistência (só 50% ou 25% do dano fora da janela), uma janela de vulnerabilidade
  * aberta pela mecânica de cada um (150% do dano), fúria depois de 3 min de luta e, na Hora Extra, golpes combinados.
- * Renê e IARA seguem como antes: o rework deles está pendente.
+ * O Renê abre a janela pela prova (placas de premissa acesas na ordem). A IARA segue como antes: o rework dela é o passo 8b.
  */
 
 typedef struct
@@ -37,7 +37,7 @@ static const float pattern_cooldown[BOSS_COUNT][4] = {
     {14.0f, 9.0f, 9.0f, 0.0f},    // justa causa, papelada, leque (o leque atola o papel e abre a janela: é raro)
     {15.0f, 11.0f, 8.0f, 0.0f},   // sobreajuste, olhar, rastro
     {18.0f, 13.0f, 10.0f, 10.0f}, // crachás, porta, acesso, garras (as garras expõem o Diego e abrem a janela)
-    {8.0f, 10.0f, 7.0f, 5.0f},    // martelo, sombra, corrente, contrato
+    {14.0f, 12.0f, 7.0f, 5.0f},   // decisão final (só sem escudo ou na fúria), tabela-verdade, corrente, contrato
     {16.0f, 12.0f, 9.0f, 7.0f},   // resposta confiante, canto, onda, mãos
 };
 
@@ -57,6 +57,13 @@ static float cooldown_of(const SvBoss *b, int k)
         if (k == 0) return 11.0f;  // Dois Sobreajustes seguidos (o segundo sai logo atrás do primeiro)
         if (k == 2) return 6.0f;
     }
+    else if (b->id == BOSS_RENE)
+    {
+        if (k == 0) return 9.0f;   // Prova Final: a decisão final volta a ser um golpe comum
+        if (k == 1) return 11.0f;
+        if (k == 2) return 5.0f;
+        if (k == 3) return 4.0f;
+    }
     else if (b->id == BOSS_DIEGO)
     {
         if (k == 1) return 11.0f;  // Duas portas por vez
@@ -66,7 +73,7 @@ static float cooldown_of(const SvBoss *b, int k)
 }
 
 // Os golpes combinados da Hora Extra saem destes dois, por chefe (nenhum deles usa a ação marcada nem abre janela)
-static const int combo_list[BOSS_COUNT][2] = {{0, 1}, {1, 2}, {2, 0}, {-1, -1}, {-1, -1}};
+static const int combo_list[BOSS_COUNT][2] = {{0, 1}, {1, 2}, {2, 0}, {2, 3}, {-1, -1}};
 
 static SvHazard *new_hazard(void)
 {
@@ -183,7 +190,7 @@ static void hurt_target_boss(int index, float hit, int effect, float effect_time
     sv_hurt_target(index, sv_boss_hit_on_max_hp(hit, sv_target_max_hp(index)), effect, effect_time);
 }
 
-// A mecânica do chefe foi bem jogada: abre a janela de vulnerabilidade (renova se já estava aberta). Nada acontece com Renê e IARA
+// A mecânica do chefe foi bem jogada: abre a janela de vulnerabilidade (renova se já estava aberta). Nada acontece com a IARA
 static void open_window(SvBoss *b, const char *text)
 {
     float seconds;
@@ -196,11 +203,482 @@ static void open_window(SvBoss *b, const char *text)
     if (text) sv_banner(text, 1.2f);
 }
 
+// -----------------------------------------------------------------------------
+// Renê, "A Prova": placas de premissa e Tabela-Verdade
+// -----------------------------------------------------------------------------
+
+#define PLATE_RADIUS 22.0f           // Raio de colisão da placa
+#define PLATE_HIT_COOLDOWN 0.25f     // O mesmo golpe não acerta a mesma placa duas vezes
+#define PLATE_PAUSE_QED 2.2f         // Depois do Q.E.D. as placas ficam acesas e apagam; só então nascem de novo
+#define PLATE_PAUSE_FALLACY 1.0f     // Depois da falácia as placas se apagam, e então nascem em outros lugares
+#define PLATE_WRONG_SECONDS 0.9f     // Quanto tempo a placa errada fica vermelha
+#define TRUTH_LIFE 9.0f              // Duração da Tabela-Verdade (fora o aviso)
+#define TRUTH_WARN 1.2f              // Aviso: a grade aparece mas ainda não vale
+#define TRUTH_TICK 0.7f              // A casa F machuca a cada 0,7 s em quem está nela
+#define TRUTH_PERCENT 8.0f           // Dano da casa F, em % da vida máxima
+#define PROVA_SLIDE_SPEED 24.0f      // Prova Final: a cadeira desliza devagar atrás do jogador
+#define PROVA_SLIDE_HOLD 150.0f
+
+static void cast_pattern(SvBoss *b, int pattern, bool combo);
+
+// As placas podem ser acertadas agora? (o chefe é o Renê, há placas em cena e a cadeia não está em pausa)
+static bool plates_live(const SvBoss *b)
+{
+    return b->active && b->id == BOSS_RENE && b->plate_count > 0 && b->prova_pause <= 0.0f;
+}
+
+// Um ponto onde uma placa pode ficar: dentro da arena, fora de objetos e de células bloqueadas do mapa de caminho
+static bool plate_spot_clear(Vector2 p)
+{
+    if (p.x < 80.0f || p.y < 80.0f || p.x > SV_WORLD_W - 80.0f || p.y > SV_WORLD_H - 80.0f) return false;
+    if (sv_map_point_blocked(p, 40.0f)) return false;
+    return !sv_nav_cell_blocked((int)(p.x / SV_NAV_CELL), (int)(p.y / SV_NAV_CELL));
+}
+
+static bool plate_spot_far(const SvBoss *b, Vector2 p, int placed, float from_players, float from_plates)
+{
+    for (int k = 0; k < sv_target_count(); k++)
+    {
+        if (sv_target_alive(k) && Vector2Distance(p, sv_target_pos(k)) < from_players) return false;
+    }
+    for (int j = 0; j < placed; j++)
+    {
+        if (Vector2Distance(p, b->plates[j].pos) < from_plates) return false;
+    }
+    return Vector2Distance(p, b->pos) >= b->radius + 70.0f;
+}
+
+// Onde nasce a próxima placa: perto do Renê (os tiros vão nele, então o jogador precisa se alinhar com a placa), mas longe o bastante
+// do jogador para ele ter que se deslocar. Sempre livre; se o sorteio falha, a exigência afrouxa e por fim varre um anel em volta do chefe.
+static Vector2 pick_plate_spot(const SvBoss *b, int placed)
+{
+    for (int attempt = 0; attempt < 120; attempt++)
+    {
+        float relax = attempt < 60 ? 1.0f : attempt < 100 ? 0.6f : 0.3f;
+        float angle = sv_rand() * 2.0f * PI;
+        float distance = sv_rand_range(130.0f, 330.0f);
+        Vector2 p = Vector2Add(b->pos, (Vector2){cosf(angle) * distance, sinf(angle) * distance});
+
+        if (plate_spot_clear(p) && plate_spot_far(b, p, placed, 150.0f * relax, 130.0f * relax)) return p;
+    }
+    for (float ring = 120.0f; ring <= 760.0f; ring += 40.0f)
+    {
+        for (int a = 0; a < 360; a += 15)
+        {
+            Vector2 p = Vector2Add(b->pos, (Vector2){cosf((float)a * DEG2RAD) * ring, sinf((float)a * DEG2RAD) * ring});
+
+            if (plate_spot_clear(p) && plate_spot_far(b, p, placed, 60.0f, 70.0f)) return p;
+        }
+    }
+    return clamp_world(Vector2Add(b->pos, (Vector2){0.0f, 150.0f}));
+}
+
+// A ordem em que o quadro mostra a cadeia: a natural, ou embaralhada na Prova Final (nunca igual à natural)
+static void scramble_board(SvBoss *b)
+{
+    for (int i = 0; i < SV_PROVA_MAX_CHAIN; i++) b->board_order[i] = i;
+    if (!b->rage || b->chain_len < 2) return;
+    for (int attempt = 0; attempt < 12; attempt++)
+    {
+        bool changed = false;
+
+        for (int i = b->chain_len - 1; i > 0; i--)
+        {
+            int j = (int)(sv_rand() * (float)(i + 1));
+            int t;
+
+            if (j > i) j = i;
+            t = b->board_order[i];
+            b->board_order[i] = b->board_order[j];
+            b->board_order[j] = t;
+        }
+        for (int i = 0; i < b->chain_len; i++) changed = changed || b->board_order[i] != i;
+        if (changed) return;
+    }
+    b->board_order[0] = 1;   // O sorteio insistiu na ordem natural: troca as duas primeiras
+    b->board_order[1] = 0;
+}
+
+// Põe as placas da cadeia em cena, apagadas, em lugares novos. Na dupla a primeira premissa vira conjunção: ganha uma placa gêmea.
+static void place_plates(SvBoss *b, bool respawn)
+{
+    int total = b->chain_len + (sv_run.duo ? 1 : 0);
+
+    memset(b->plates, 0, sizeof(b->plates));
+    b->plate_count = 0;
+    for (int i = 0; i < total; i++)
+    {
+        SvPlate *p = &b->plates[i];
+        // Na dupla a gêmea da conjunção fica logo depois da placa 0: uma área que cubra as três resolve a conjunção antes da placa 1
+        bool twin = sv_run.duo && i == 1;
+
+        p->alive = true;
+        p->twin = twin;
+        p->order = twin ? 0 : (sv_run.duo && i > 1 ? i - 1 : i);
+        p->state = PLATE_OFF;
+        p->cooldown = respawn ? 0.5f : 0.0f;   // Placa recém-nascida: um tiro em voo ou uma área ainda ativa não a acende (nem dá falácia)
+        p->pos = pick_plate_spot(b, i);
+        b->plate_count = i + 1;
+    }
+    b->chain_next = 0;
+    b->prova_pause = 0.0f;
+    b->swap_timer = SV_PROVA_SWAP_SECONDS;
+    scramble_board(b);
+}
+
+static int twin_of(const SvBoss *b, int index)
+{
+    for (int j = 0; j < b->plate_count; j++)
+    {
+        if (j != index && b->plates[j].order == 0 && b->plates[index].order == 0) return j;
+    }
+    return -1;
+}
+
+// Q.E.D.: a cadeia fechou. Um escudo cai (só a prova derruba escudo) e a janela abre; sem escudo, cada Q.E.D. reabre a janela
+static void prova_complete(SvBoss *b)
+{
+    for (int i = 0; i < b->plate_count; i++) b->plates[i].state = PLATE_LIT;
+    if (b->shields > 0)
+    {
+        b->shields--;
+        sv_sfx(SND_reneEscudoCai);
+    }
+    b->qed_flash = 1.6f;
+    b->chain_next = 0;
+    b->prova_pause = PLATE_PAUSE_QED;
+    open_window(b, "Q.E.D.");
+}
+
+// Falácia: um acerto fora de ordem. As placas se apagam, vão trocar de lugar e o Renê responde com a Decisão Final
+static void prova_fallacy(SvBoss *b, int wrong)
+{
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        b->plates[i].state = PLATE_OFF;
+        b->plates[i].half = 0.0f;
+    }
+    b->plates[wrong].state = PLATE_WRONG;
+    b->plates[wrong].flash = PLATE_WRONG_SECONDS;
+    b->chain_next = 0;
+    b->prova_pause = PLATE_PAUSE_FALLACY;
+    sv_banner("FALÁCIA", 1.2f);
+    cast_pattern(b, 0, false);
+}
+
+// Um golpe do jogador tocou a placa i
+static bool plate_hit(int i)
+{
+    SvBoss *b = &sv_run.boss;
+    SvPlate *p = &b->plates[i];
+
+    if (!plates_live(b) || !p->alive || p->cooldown > 0.0f || p->state != PLATE_OFF) return false;
+    if (p->order != b->chain_next)
+    {
+        p->cooldown = PLATE_HIT_COOLDOWN;
+        prova_fallacy(b, i);
+        return true;
+    }
+
+    // Conjunção (dupla): as duas placas da primeira premissa precisam cair com menos de 1 s de diferença
+    if (b->chain_next == 0 && twin_of(b, i) >= 0)
+    {
+        SvPlate *other = &b->plates[twin_of(b, i)];
+
+        if (p->half > 0.0f) return false;   // A mesma placa não vale duas vezes
+        p->cooldown = PLATE_HIT_COOLDOWN;
+        if (other->half > 0.0f && sv_prova_conjunction_ok(SV_PROVA_CONJ_SECONDS - other->half))
+        {
+            p->state = PLATE_LIT;
+            other->state = PLATE_LIT;
+            other->half = 0.0f;
+            b->chain_next = 1;
+        }
+        else
+        {
+            p->half = SV_PROVA_CONJ_SECONDS;
+        }
+        sv_sfx(SND_reneCarimbo);   // Sem som próprio de premissa acertada, o carimbo serve
+        return true;
+    }
+
+    p->cooldown = PLATE_HIT_COOLDOWN;
+    p->state = PLATE_LIT;
+    b->chain_next++;
+    sv_sfx(SND_reneCarimbo);
+    if (b->chain_next >= b->chain_len) prova_complete(b);
+    return true;
+}
+
+bool sv_boss_plates_active(void)
+{
+    return plates_live(&sv_run.boss);
+}
+
+bool sv_boss_aim_plate(Vector2 from, Vector2 *pos)
+{
+    SvBoss *b = &sv_run.boss;
+    float best = 1.0e9f;
+    bool found = false;
+
+    if (!plates_live(b)) return false;
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        const SvPlate *p = &b->plates[i];
+        float d;
+
+        if (!p->alive || p->state != PLATE_OFF || p->order != b->chain_next || p->half > 0.0f) continue;
+        d = Vector2Distance(from, p->pos);
+        if (d < best)
+        {
+            best = d;
+            found = true;
+            if (pos) *pos = p->pos;
+        }
+    }
+    return found;
+}
+
+bool sv_boss_hit_plates_circle(Vector2 center, float radius)
+{
+    SvBoss *b = &sv_run.boss;
+    bool hit = false;
+
+    if (!plates_live(b)) return false;
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        if (Vector2Distance(b->plates[i].pos, center) < radius + PLATE_RADIUS && plate_hit(i)) hit = true;
+    }
+    return hit;
+}
+
+bool sv_boss_hit_plates_ring(Vector2 center, float radius, float half_thickness)
+{
+    SvBoss *b = &sv_run.boss;
+    bool hit = false;
+
+    if (!plates_live(b)) return false;
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        if (fabsf(Vector2Distance(b->plates[i].pos, center) - radius) < half_thickness + PLATE_RADIUS && plate_hit(i)) hit = true;
+    }
+    return hit;
+}
+
+bool sv_boss_hit_plates_box(Vector2 center, float half_width, float half_height)
+{
+    SvBoss *b = &sv_run.boss;
+    bool hit = false;
+
+    if (!plates_live(b)) return false;
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        if (fabsf(b->plates[i].pos.x - center.x) < half_width + PLATE_RADIUS && fabsf(b->plates[i].pos.y - center.y) < half_height + PLATE_RADIUS && plate_hit(i)) hit = true;
+    }
+    return hit;
+}
+
+bool sv_boss_hit_plates_strip(Vector2 origin, float angle_degrees, float length, float half_width)
+{
+    SvBoss *b = &sv_run.boss;
+    float angle = angle_degrees * DEG2RAD;
+    Vector2 direction = {cosf(angle), sinf(angle)};
+    bool hit = false;
+
+    if (!plates_live(b)) return false;
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        Vector2 rel = Vector2Subtract(b->plates[i].pos, origin);
+        float along = Vector2DotProduct(rel, direction);
+        float across = Vector2DotProduct(rel, (Vector2){-direction.y, direction.x});
+
+        if (along >= -PLATE_RADIUS && along <= length + PLATE_RADIUS && fabsf(across) <= half_width + PLATE_RADIUS && plate_hit(i)) hit = true;
+    }
+    return hit;
+}
+
+// O Contrato encostou numa placa: se ela está fora de ordem, o contrato a apaga por um instante e se desfaz, sem punir ninguém.
+// Na placa da vez ele passa direto (o jogador é quem a acende).
+static bool contract_hits_plate(const SvHazard *h)
+{
+    SvBoss *b = &sv_run.boss;
+
+    if (!plates_live(b)) return false;
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        SvPlate *p = &b->plates[i];
+
+        if (p->state != PLATE_OFF || p->order == b->chain_next || Vector2Distance(h->pos, p->pos) >= h->radius + PLATE_RADIUS) continue;
+        p->state = PLATE_WRONG;
+        p->flash = 0.6f;
+        p->half = 0.0f;
+        sv_spawn_fx(FX_FLASH, p->pos, 0.25f, 1.0f);
+        return true;
+    }
+    return false;
+}
+
+static void plates_update(SvBoss *b, float dt)
+{
+    if (b->id != BOSS_RENE) return;
+    if (b->qed_flash > 0.0f) b->qed_flash -= dt;
+
+    for (int i = 0; i < b->plate_count; i++)
+    {
+        SvPlate *p = &b->plates[i];
+
+        if (p->cooldown > 0.0f) p->cooldown -= dt;
+        if (p->half > 0.0f) p->half -= dt;
+        if (p->state == PLATE_WRONG && b->prova_pause <= 0.0f)
+        {
+            p->flash -= dt;
+            if (p->flash <= 0.0f) p->state = PLATE_OFF;
+        }
+    }
+
+    if (b->prova_pause > 0.0f)
+    {
+        b->prova_pause -= dt;
+        if (b->prova_pause <= 0.0f) place_plates(b, true);
+        return;
+    }
+
+    // Prova Final: as placas giram de lugar (todas mudam), com um aviso antes. As acesas mudam junto e o progresso fica
+    if (b->rage && b->plate_count > 1)
+    {
+        b->swap_timer -= dt;
+        b->swap_warn = b->swap_timer < 0.8f ? b->swap_timer : 0.0f;
+        if (b->swap_timer <= 0.0f)
+        {
+            Vector2 old[SV_PROVA_MAX_PLATES];
+            int shift = 1 + (int)(sv_rand() * (float)(b->plate_count - 1));
+
+            if (shift >= b->plate_count) shift = b->plate_count - 1;
+            for (int i = 0; i < b->plate_count; i++) old[i] = b->plates[i].pos;
+            for (int i = 0; i < b->plate_count; i++)
+            {
+                b->plates[i].pos = old[(i + shift) % b->plate_count];
+                b->plates[i].cooldown = 0.4f;
+            }
+            b->swap_timer = SV_PROVA_SWAP_SECONDS;
+            b->swap_warn = 0.0f;
+            sv_sfx(SND_reneCorrente);
+        }
+    }
+}
+
+// Tabela-Verdade: o chão vira uma grade de casas V e F em xadrez, que se invertem a cada 2 s. As F machucam (depois de uma folga)
+static void cast_truth_table(SvBoss *b)
+{
+    Vector2 player = sv_player_pos();
+    float width = SV_TRUTH_COLS * SV_TRUTH_CELL, height = SV_TRUTH_ROWS * SV_TRUTH_CELL;
+
+    if (b->truth_on) return;
+    b->truth_on = true;
+    b->truth_origin.x = Clamp(player.x - width / 2.0f, 30.0f, SV_WORLD_W - 30.0f - width);
+    b->truth_origin.y = Clamp(player.y - height / 2.0f, 30.0f, SV_WORLD_H - 30.0f - height);
+    b->truth_life = TRUTH_LIFE + TRUTH_WARN;
+    b->truth_warn = TRUTH_WARN;
+    b->truth_flip = SV_TRUTH_FLIP_SECONDS;
+    b->truth_grace = SV_TRUTH_GRACE;
+    b->truth_phase = sv_rand() < 0.5f ? 0 : 1;
+    b->truth_tick[0] = b->truth_tick[1] = 0.0f;
+    sv_sfx(SND_reneSombra);
+}
+
+// A casa onde o ponto está: false se fora da grade
+static bool truth_cell_at(const SvBoss *b, Vector2 p, int *col, int *row)
+{
+    int c = (int)floorf((p.x - b->truth_origin.x) / SV_TRUTH_CELL);
+    int r = (int)floorf((p.y - b->truth_origin.y) / SV_TRUTH_CELL);
+
+    if (c < 0 || r < 0 || c >= SV_TRUTH_COLS || r >= SV_TRUTH_ROWS) return false;
+    *col = c;
+    *row = r;
+    return true;
+}
+
+static void truth_update(SvBoss *b, float dt)
+{
+    if (!b->truth_on) return;
+    b->truth_life -= dt;
+    if (b->truth_life <= 0.0f)
+    {
+        b->truth_on = false;
+        return;
+    }
+    if (b->truth_warn > 0.0f)
+    {
+        b->truth_warn -= dt;
+        return;
+    }
+
+    b->truth_flip -= dt;
+    if (b->truth_grace > 0.0f) b->truth_grace -= dt;
+    if (b->truth_flip <= 0.0f)
+    {
+        b->truth_flip += SV_TRUTH_FLIP_SECONDS;
+        b->truth_phase = 1 - b->truth_phase;
+        b->truth_grace = SV_TRUTH_GRACE;
+    }
+
+    for (int k = 0; k < sv_target_count() && k < 2; k++)
+    {
+        int col, row;
+
+        if (b->truth_tick[k] > 0.0f) b->truth_tick[k] -= dt;
+        if (b->truth_grace > 0.0f || !sv_target_alive(k) || b->truth_tick[k] > 0.0f) continue;
+        if (!truth_cell_at(b, sv_target_pos(k), &col, &row) || sv_truth_cell_true(col, row, b->truth_phase)) continue;
+        b->truth_tick[k] = TRUTH_TICK;
+        sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, b->id);
+        hurt_target_boss(k, boss_hit(TRUTH_PERCENT), EFF_NONE, 0.0f);
+    }
+}
+
+// A Corrente liga duas placas e fecha o caminho entre elas: um feixe que fere por alguns segundos
+static void cast_chain_between_plates(SvBoss *b)
+{
+    int from = -1, to = -1;
+    float best = 1.0e9f;
+
+    if (!plates_live(b) || b->plate_count < 2) return;
+    for (int i = 0; i < b->plate_count && from < 0; i++)
+    {
+        if (b->plates[i].order == b->chain_next) from = i;   // Sai da placa da vez: o caminho até ela fica fechado
+    }
+    if (from < 0) from = 0;
+    for (int j = 0; j < b->plate_count; j++)
+    {
+        float d;
+
+        if (j == from) continue;
+        d = Vector2Distance(b->plates[from].pos, b->plates[j].pos);
+        if (d < best)
+        {
+            best = d;
+            to = j;
+        }
+    }
+    if (to < 0) return;
+    {
+        Vector2 a = b->plates[from].pos, c = b->plates[to].pos;
+        float angle = atan2f(c.y - a.y, c.x - a.x) * RAD2DEG;
+
+        add_beam(a, angle, Vector2Distance(a, c), 9.0f, 0.8f, 4.0f, 6.0f, 0.6f, SPR_bp_corrente);
+    }
+}
+
 static void enter_rage(SvBoss *b)
 {
-    static const char *names[3] = {"FILA DE IMPRESSÃO", "OVERFITTING TOTAL", "PLANTÃO DAS 03:12"};
+    static const char *names[4] = {"FILA DE IMPRESSÃO", "OVERFITTING TOTAL", "PLANTÃO DAS 03:12", "PROVA FINAL"};
 
     b->rage = true;
+    if (b->id == BOSS_RENE)
+    {
+        // Prova Final: o quadro embaralha a cadeia e as placas começam a girar de lugar
+        b->swap_timer = SV_PROVA_SWAP_SECONDS;
+        scramble_board(b);
+    }
     sv_banner(names[b->id], 3.0f);
     sv_sfx(SND_chefeSurge);
 }
@@ -225,6 +703,11 @@ void sv_boss_spawn(int id)
     b->shields = id == BOSS_RENE ? 3 : 0;
     b->pos = clamp_world(Vector2Add(sv_player_pos(), (Vector2){cosf(angle) * 320.0f, sinf(angle) * 320.0f}));
     for (int k = 0; k < 4; k++) b->cooldown[k] = 2.0f + 1.5f * (float)k;
+    if (id == BOSS_RENE)
+    {
+        b->chain_len = sv_prova_chain_length(b->cycle);
+        place_plates(b, false);
+    }
 
     sv_medicao_chefe_surgiu(id);
     sv_banner(sv_boss_name(id), 3.5f);
@@ -261,19 +744,7 @@ bool sv_damage_boss(float amount)
     b->hurt_flash = 0.08f;
     sv_sfx(SND_acertaInimigo);
 
-    if (b->id == BOSS_RENE)
-    {
-        float fraction = b->hp / b->max_hp;
-        int shields = fraction > 0.75f ? 3 : fraction > 0.5f ? 2 : fraction > 0.25f ? 1 : 0;
-
-        if (shields < b->shields)
-        {
-            b->shields = shields;
-            b->invulnerable = 1.0f;
-            sv_sfx(SND_reneEscudoCai);
-            sv_banner("ESCUDO PERDIDO", 1.5f);
-        }
-    }
+    // Os escudos do Renê não caem por dano: só a prova (Q.E.D.) derruba um escudo
 
     if (b->hp <= 0.0f)
     {
@@ -337,6 +808,86 @@ float sv_boss_damage_mult_now(void)
 
     if (!b->active) return 1.0f;
     return sv_boss_damage_mult((SvBossId)b->id, b->window > 0.0f);
+}
+
+float sv_boss_swap_warn(void)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    return b->active && b->id == BOSS_RENE && b->rage && b->prova_pause <= 0.0f && b->swap_warn > 0.0f ? b->swap_warn : 0.0f;
+}
+
+int sv_boss_shields(void)
+{
+    return sv_run.boss.active && sv_run.boss.id == BOSS_RENE ? sv_run.boss.shields : 0;
+}
+
+int sv_boss_plate_count(void)
+{
+    return sv_run.boss.active && sv_run.boss.id == BOSS_RENE ? sv_run.boss.plate_count : 0;
+}
+
+bool sv_boss_plate_info(int index, Vector2 *pos, char *label, int label_size, int *state, bool *conjunction)
+{
+    const SvBoss *b = &sv_run.boss;
+    const SvPlate *p;
+
+    if (index < 0 || index >= sv_boss_plate_count() || !b->plates[index].alive) return false;
+    p = &b->plates[index];
+    if (pos) *pos = p->pos;
+    if (label && label_size > 0) sv_prova_label(p->order, b->chain_len, label, label_size);
+    if (state) *state = p->state == PLATE_OFF && p->half > 0.0f ? PLATE_LIT : p->state;   // A metade acesa da conjunção aparece acesa
+    if (conjunction) *conjunction = sv_run.duo && p->order == 0;
+    return true;
+}
+
+int sv_boss_chain_length(void)
+{
+    return sv_run.boss.active && sv_run.boss.id == BOSS_RENE ? sv_run.boss.chain_len : 0;
+}
+
+int sv_boss_chain_progress(void)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    if (!b->active || b->id != BOSS_RENE) return 0;
+    return b->qed_flash > 0.0f ? b->chain_len : b->chain_next;   // No Q.E.D. a cadeia aparece inteira acesa
+}
+
+bool sv_boss_chain_scrambled(void)
+{
+    return sv_run.boss.active && sv_run.boss.id == BOSS_RENE && sv_run.boss.rage;
+}
+
+void sv_boss_chain_slot(int slot, char *label, int label_size, bool *done)
+{
+    const SvBoss *b = &sv_run.boss;
+    int index;
+
+    if (label && label_size > 0) label[0] = '\0';
+    if (done) *done = false;
+    if (!b->active || b->id != BOSS_RENE || slot < 0 || slot >= b->chain_len) return;
+    index = b->board_order[slot];
+    if (label && label_size > 0) sv_prova_label(index, b->chain_len, label, label_size);
+    if (done) *done = index < sv_boss_chain_progress();
+}
+
+float sv_boss_qed_flash(void)
+{
+    return sv_run.boss.active && sv_run.boss.id == BOSS_RENE && sv_run.boss.qed_flash > 0.0f ? sv_run.boss.qed_flash : 0.0f;
+}
+
+bool sv_boss_truth_info(Vector2 *origin, int *phase, float *warn, float *flip_in, float *grace)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    if (!b->active || b->id != BOSS_RENE || !b->truth_on) return false;
+    if (origin) *origin = b->truth_origin;
+    if (phase) *phase = b->truth_phase;
+    if (warn) *warn = b->truth_warn > 0.0f ? b->truth_warn : 0.0f;
+    if (flip_in) *flip_in = b->truth_flip;
+    if (grace) *grace = b->truth_grace > 0.0f ? b->truth_grace : 0.0f;
+    return true;
 }
 
 // Sobreajuste: a Modelo mira onde o jogador vai estar quando o tiro chegar. Se ele mudar de rumo no último instante, ela erra
@@ -462,19 +1013,25 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
         break;
 
     case BOSS_RENE:
-        if (pattern == 0) // Decisão Final
+        if (pattern == 0) // Decisão Final: aviso de 2 s, o golpe mais forte (a punição da falácia)
         {
-            add_circle(player, 62.0f, 2.0f, 0.3f, 30.0f, EFF_NONE, 0.0f, SPR_bp_martelo);
+            add_circle(player, 62.0f, 2.0f, 0.3f, SV_PROVA_DECISION_PERCENT, EFF_NONE, 0.0f, SPR_bp_martelo);
             sv_sfx(SND_reneDecisao);
         }
-        else if (pattern == 1) // Premissa H: a sombra
+        else if (pattern == 1) // Tabela-Verdade: no lugar da sombra
         {
-            add_circle(around_player(60.0f, 100.0f), 30.0f, 0.8f, 0.3f, 14.0f, EFF_NONE, 0.0f, SPR_bp_sombra);
-            sv_sfx(SND_reneSombra);
+            cast_truth_table(b);
         }
-        else if (pattern == 2) // Premissa D → C: a corrente
+        else if (pattern == 2) // Premissa D -> C: a corrente liga duas placas
         {
-            add_beam(b->pos, aim_degrees, 400.0f, 8.0f, 0.8f, 0.6f, 12.0f, 0.0f, SPR_bp_corrente);
+            if (plates_live(b) && b->plate_count >= 2)
+            {
+                cast_chain_between_plates(b);
+            }
+            else
+            {
+                add_beam(b->pos, aim_degrees, 400.0f, 8.0f, 0.8f, 0.6f, 12.0f, 0.0f, SPR_bp_corrente);   // Sem placas em cena, a corrente de antes
+            }
             sv_sfx(SND_reneCorrente);
         }
         else // Premissa D: o contrato
@@ -606,7 +1163,7 @@ void sv_boss_update(float dt)
     const BossStats *stats;
     Vector2 player = sv_player_pos();
     Vector2 toward;
-    float distance;
+    float distance, speed, hold;
 
     if (!b->active) return;
     stats = &boss_stats[b->id];
@@ -619,6 +1176,8 @@ void sv_boss_update(float dt)
         if (b->window < 0.0f) b->window = 0.0f;
     }
     if (!b->rage && sv_boss_has_window((SvBossId)b->id) && sv_boss_rage_due(b->fight)) enter_rage(b);
+    plates_update(b, dt);
+    truth_update(b, dt);
 
     // Velocidade estimada de cada jogador: o Sobreajuste da Modelo mira onde ele vai estar
     for (int k = 0; k < sv_target_count() && k < 2; k++)
@@ -643,9 +1202,16 @@ void sv_boss_update(float dt)
     distance = Vector2Distance(b->pos, player);
 
     // Movimento: aproxima até a distância preferida, e recua se o jogador chegar perto demais
-    if (stats->speed > 0.0f && b->attack_anim <= 0.0f && b->window <= 0.0f)   // Na janela ele fica parado (atolado, recalibrando, exposto)
     {
-        if (distance > stats->hold_distance + 12.0f)
+        // Prova Final: a cadeira do Renê desliza devagar atrás do jogador
+        bool slide = b->id == BOSS_RENE && b->rage;
+
+        speed = slide ? PROVA_SLIDE_SPEED : stats->speed;
+        hold = slide ? PROVA_SLIDE_HOLD : stats->hold_distance;
+    }
+    if (speed > 0.0f && b->attack_anim <= 0.0f && b->window <= 0.0f)   // Na janela ele fica parado (atolado, recalibrando, exposto)
+    {
+        if (distance > hold + 12.0f)
         {
             Vector2 approach = toward;
 
@@ -656,9 +1222,9 @@ void sv_boss_update(float dt)
 
                 if (!sv_nav_los(foot, goal) && sv_nav_direction(sv_run.duo ? sv_run.active : 0, foot, &d)) approach = d;
             }
-            b->pos = Vector2Add(b->pos, Vector2Scale(approach, stats->speed * dt));
+            b->pos = Vector2Add(b->pos, Vector2Scale(approach, speed * dt));
         }
-        else if (distance < stats->hold_distance - 30.0f && b->id != BOSS_DIEGO) b->pos = Vector2Subtract(b->pos, Vector2Scale(toward, stats->speed * 0.6f * dt));
+        else if (distance < hold - 30.0f && b->id != BOSS_DIEGO) b->pos = Vector2Subtract(b->pos, Vector2Scale(toward, speed * 0.6f * dt));
     }
     b->pos = clamp_world(b->pos);
     sv_map_collide(&b->pos, 12.0f, 18.0f);
@@ -724,12 +1290,8 @@ void sv_boss_update(float dt)
         {
             bool available = pattern_cooldown[b->id][k] > 0.0f && b->cooldown[k] <= 0.0f;
 
-            // Cada escudo do Renê libera um golpe; sem escudo, só a decisão final
-            if (b->id == BOSS_RENE)
-            {
-                if (k == 0) available = available && b->shields == 0;
-                else available = available && b->shields >= k;
-            }
+            // Renê: a Decisão Final só sai sozinha quando não há mais escudo (ou na Prova Final); com escudo ela vem da falácia
+            if (b->id == BOSS_RENE && k == 0) available = available && (b->shields == 0 || b->rage);
 
             if (!available) continue;
 
@@ -860,6 +1422,13 @@ void sv_hazards_update(float dt)
             h->pos = Vector2Add(h->pos, Vector2Scale(h->vel, dt));
             h->angle = atan2f(h->vel.y, h->vel.x) * RAD2DEG;
             h->life -= dt;
+
+            // Contrato do Renê: se bate numa placa fora de ordem, apaga a placa e se desfaz, sem punir
+            if (h->homing && h->sprite == SPR_bp_contrato && contract_hits_plate(h))
+            {
+                h->alive = false;
+                continue;
+            }
 
             for (int k = 0; k < sv_target_count() && hit < 0; k++)
             {

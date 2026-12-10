@@ -12,6 +12,11 @@
 // Mundo e interface da partida.
 void sv_render_game(void);
 
+// A prova do Renê (sv_render_prova.c): o chão (grade da Tabela-Verdade e placas) e o quadro com a cadeia, acima do chefe.
+// Os dois não desenham nada se o chefe em cena não é o Renê.
+void sv_draw_prova_floor(void);
+void sv_draw_prova_board(Vector2 boss_pos);
+
 // Escolha de poder ao subir de nível. selected é a carta destacada (0 a 2).
 void sv_render_levelup(int selected);
 Rectangle sv_levelup_card(int index);

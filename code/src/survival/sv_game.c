@@ -1343,6 +1343,7 @@ typedef struct
 {
     bool found;
     bool is_boss;
+    bool is_plate;         // Renê: a placa da vez da prova (sem inimigo)
     SvEnemy *enemy;
     Vector2 pos;
 } Target;
@@ -1392,6 +1393,36 @@ static Target nearest_target(Vector2 from, float max_distance, const unsigned *s
     }
 
     return best;
+}
+
+// Mira dos poderes: como nearest_target, mas com a placa da vez do Renê entrando na disputa. Ela vence o chefe se estiver mais perto
+// dele ou a até 1,5x a distância dele, e vence um inimigo comum só se estiver mais perto que ele. Dentro do alcance max_distance.
+static Target aim_target(Vector2 from, float max_distance, const unsigned *skip, int skip_count)
+{
+    Target best = nearest_target(from, max_distance, skip, skip_count);
+    Vector2 plate;
+    float d;
+
+    if (id_listed(0xB1A7u, skip, skip_count) || !sv_boss_aim_plate(from, &plate)) return best;
+    d = Vector2Distance(from, plate);
+    if (d > max_distance) return best;
+    if (best.found && best.is_boss && d > fmaxf(Vector2Distance(from, best.pos) - sv_run.boss.radius, 0.0f) * 1.5f) return best;
+    if (best.found && !best.is_boss && d >= Vector2Distance(from, best.pos)) return best;
+    best = (Target){0};
+    best.found = true;
+    best.is_plate = true;
+    best.pos = plate;
+    return best;
+}
+
+bool sv_aim_point(Vector2 from, float max_distance, Vector2 *pos, bool *is_plate)
+{
+    Target t = aim_target(from, max_distance, NULL, 0);
+
+    if (!t.found) return false;
+    if (pos) *pos = t.pos;
+    if (is_plate) *is_plate = t.is_plate;
+    return true;
 }
 
 // O alvo mais distante dentro do alcance (as cópias da Alucinação não contam)
@@ -1513,7 +1544,8 @@ static bool densest_spot(Vector2 from, float range, float radius, const Vector2 
 static void damage_target(const Target *target, float damage, Vector2 from, float knockback)
 {
     if (!target->found) return;
-    if (target->is_boss) sv_damage_boss(damage * sv_run.player.dmg_mult);
+    if (target->is_plate) sv_boss_hit_plates_circle(target->pos, 6.0f);
+    else if (target->is_boss) sv_damage_boss(damage * sv_run.player.dmg_mult);
     else damage_enemy(target->enemy, damage, from, knockback);
 }
 
@@ -1586,7 +1618,7 @@ static void vera_release(SvWeapon *w)
 
 static Vector2 aim_vector(float max_distance)
 {
-    Target target = nearest_target(sv_run.player.pos, max_distance, NULL, 0);
+    Target target = aim_target(sv_run.player.pos, max_distance, NULL, 0);
 
     if (target.found) return direction_of(sv_run.player.pos, target.pos);
     return sv_run.player.facing_vector;
@@ -1693,13 +1725,13 @@ static void fire_weapon(SvWeapon *w)
         for (int i = 0; i < count && i < 3; i++)
         {
             // Cai sobre os inimigos mais próximos, um por caneca, já contando o passo que eles dão até o impacto
-            Target t = nearest_target(p->pos, CANECA_RANGE, thrown, thrown_count);
+            Target t = aim_target(p->pos, CANECA_RANGE, thrown, thrown_count);
             Vector2 target;
             SvZone *z;
 
             if (!t.found) break;
             target = t.pos;
-            if (t.is_boss) thrown[thrown_count++] = 0xB055u;
+            if (t.is_boss || t.is_plate) thrown[thrown_count++] = t.is_plate ? 0xB1A7u : 0xB055u;
             else
             {
                 thrown[thrown_count++] = t.enemy->id;
@@ -1729,13 +1761,13 @@ static void fire_weapon(SvWeapon *w)
         base_cd = WS(W_DEPLOY, WSTAT_COOLDOWN, level);
         for (int i = 0; i < count && i < 3; i++)
         {
-            Target t = nearest_target(p->pos, DEPLOY_RANGE, struck, struck_count);
+            Target t = aim_target(p->pos, DEPLOY_RANGE, struck, struck_count);
             Vector2 target;
             SvZone *z;
 
             if (!t.found) break;
             target = t.pos;
-            if (t.is_boss) struck[struck_count++] = 0xB055u;
+            if (t.is_boss || t.is_plate) struck[struck_count++] = t.is_plate ? 0xB1A7u : 0xB055u;
             else
             {
                 struck[struck_count++] = t.enemy->id;
@@ -1797,10 +1829,10 @@ static void fire_weapon(SvWeapon *w)
         base_cd = WS(W_MODUS, WSTAT_COOLDOWN, level);
         for (int i = 0; i < hops && hit_count < 8; i++)
         {
-            Target t = nearest_target(from, range, hit, hit_count);
+            Target t = aim_target(from, range, hit, hit_count);
 
             if (!t.found) break;
-            hit[hit_count++] = t.is_boss ? 0xB055u : t.enemy->id;
+            hit[hit_count++] = t.is_plate ? 0xB1A7u : t.is_boss ? 0xB055u : t.enemy->id;
             spawn_link(from, t.pos);
             damage_target(&t, damage, from, 20.0f);
             from = t.pos;
@@ -2227,6 +2259,7 @@ static void update_colegas(SvWeapon *w, float dt)
                 sv_damage_boss(strike_damage * p->dmg_mult);
                 attacked = true;
             }
+            if (sv_boss_hit_plates_circle(*pos, strike_reach)) attacked = true;   // Renê: o golpe também acende placas
             if (attacked)
             {
                 if (near_enemy.found) sv_run.colega_dir[c] = direction_of(*pos, near_enemy.pos);
@@ -2264,13 +2297,18 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
                 damage_enemy(e, damage, p->pos, 40.0f);
             }
         }
-        if (sv_run.boss.active && fabsf(Vector2Distance(sv_run.boss.pos, p->pos) - radius) < 13.0f + sv_run.boss.radius)
         {
-            if (w->cooldown <= 0.0f)
+            bool ready = w->cooldown <= 0.0f;
+
+            if (sv_run.boss.active && fabsf(Vector2Distance(sv_run.boss.pos, p->pos) - radius) < 13.0f + sv_run.boss.radius)
             {
-                w->cooldown = tick;
-                sv_damage_boss(damage * p->dmg_mult);
+                if (w->cooldown <= 0.0f)
+                {
+                    w->cooldown = tick;
+                    sv_damage_boss(damage * p->dmg_mult);
+                }
             }
+            if (ready && sv_boss_hit_plates_ring(p->pos, radius, 13.0f)) w->cooldown = tick;   // Renê: o aro também acende placas
         }
         if (w->cooldown > 0.0f) w->cooldown -= dt;
     }
@@ -2298,6 +2336,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
         {
             sv_damage_boss(WS(W_NAOPERTURBE, WSTAT_DAMAGE, level) * p->dmg_mult);
         }
+        sv_boss_hit_plates_circle(p->pos, radius);
         sv_sfx(SND_naoperturbe);
     }
     else if (w->id == W_TABELA)
@@ -2329,6 +2368,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
             {
                 sv_damage_boss(WS(W_TABELA, WSTAT_DAMAGE, level) * p->dmg_mult);
             }
+            sv_boss_hit_plates_box(p->pos, radius, radius);
         }
         sv_sfx(SND_tabela);
     }
@@ -2414,6 +2454,10 @@ static void apply_zone(SvZone *z)
         }
         if (inside) sv_damage_boss((z->kind == ZK_PROMPT && !z->target_boss ? z->damage * PROMPT_SPLASH : z->damage) * sv_run.player.dmg_mult);
     }
+
+    // Renê: as áreas também acendem as placas da prova
+    if (z->shape == ZONE_CIRCLE) sv_boss_hit_plates_circle(z->pos, z->radius);
+    else sv_boss_hit_plates_strip(z->pos, z->angle, z->length, z->radius);
 }
 
 static void update_zones(float dt)
@@ -2681,6 +2725,9 @@ static void update_shots(float dt)
                 if (--s->pierce <= 0) s->alive = false;
             }
         }
+
+        // Renê: o tiro atravessa as placas da prova e as acende (não gasta o furo)
+        if (s->alive && sv_boss_plates_active()) sv_boss_hit_plates_circle(s->pos, s->radius);
     }
 }
 

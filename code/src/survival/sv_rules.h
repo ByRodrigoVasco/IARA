@@ -124,7 +124,7 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
 /*
  * Resistência e janela de vulnerabilidade dos chefes (passo 5 do rebalanceamento, Parte 1 do plano).
  * Fora da janela o chefe toma só uma fração do dano; dentro dela, 150%. A janela é aberta jogando a mecânica do chefe.
- * Valem para Impressora, Modelo e Diego. Renê e IARA (rework pendente) ficam sem resistência nem janela por enquanto.
+ * Valem para Impressora, Modelo, Diego e Renê (a prova dele abre a janela). A IARA (passo 8b) fica sem resistência nem janela por enquanto.
  */
 #define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela
 #define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
@@ -135,10 +135,10 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
 #define SV_BOSS_RAGE_SECONDS 180.0f     // Depois de 3 min de luta o chefe entra em fúria (uma vez só)
 #define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
 
-// O chefe usa resistência, janela, fúria e golpes extras? (Impressora, Modelo e Diego; Renê e IARA aguardam o rework.)
+// O chefe usa resistência, janela, fúria e golpes extras? (Impressora, Modelo, Diego e Renê; a IARA aguarda o rework.)
 bool sv_boss_has_window(SvBossId boss);
 
-// Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego), 1,0 (Renê e IARA, sem resistência).
+// Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego e Renê), 1,0 (IARA, sem resistência).
 float sv_boss_resist(SvBossId boss);
 
 // Multiplicador de dano do chefe agora: 1,5 com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
@@ -157,6 +157,35 @@ bool sv_boss_prediction_missed(float distance_to_prediction);
 
 // Golpes combinados extras do chefe repetido: 0 no ciclo 1, 1 no ciclo 2, 2 do ciclo 3 em diante.
 int sv_boss_combo_count(int cycle);
+
+/*
+ * Renê, "A Prova" (passo 8a). As placas de premissa formam uma cadeia lógica (modus ponens): P, P -> Q, ... , Q. Acertar as placas em
+ * ordem dá "Q.E.D.": um escudo cai e a janela abre. Fora de ordem é falácia. A Tabela-Verdade é uma grade em xadrez de casas V e F
+ * que se invertem; as F machucam.
+ */
+#define SV_PROVA_MAX_PLATES 6          // Cadeia de até 5 premissas, mais a gêmea da conjunção na dupla
+#define SV_PROVA_MAX_CHAIN 5           // Teto da cadeia na Hora Extra
+#define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as placas trocam de lugar
+#define SV_PROVA_CONJ_SECONDS 1.0f     // Dupla: as duas placas da conjunção precisam cair com menos de 1 s de diferença
+#define SV_PROVA_DECISION_PERCENT 25.0f // Decisão Final: cerca de 25% da vida máxima
+#define SV_TRUTH_COLS 7                // Tabela-Verdade: casas na horizontal
+#define SV_TRUTH_ROWS 5                // e na vertical
+#define SV_TRUTH_CELL 56.0f            // Lado de cada casa, em px
+#define SV_TRUTH_FLIP_SECONDS 2.0f     // As casas V e F se invertem a cada 2 s
+#define SV_TRUTH_GRACE 0.7f            // Depois de cada inversão a casa F ainda não machuca: tempo de sair
+
+// Quantas premissas tem a cadeia no ciclo: 3 no ciclo 1 (P, P -> Q, Q), 4 no ciclo 2, 5 do ciclo 3 em diante.
+int sv_prova_chain_length(int cycle);
+
+// Texto da premissa de índice index numa cadeia de count premissas: "P", "P -> Q", "Q -> R"... e a conclusão por último ("Q" para 3).
+void sv_prova_label(int index, int count, char *out, int size);
+
+// As duas placas da conjunção (dupla) caíram juntas? gap é a diferença de tempo entre os acertos, em segundos.
+bool sv_prova_conjunction_ok(float gap);
+
+// A casa (col, row) da Tabela-Verdade é V na fase phase (0 ou 1)? Em xadrez: toda casa vizinha tem o valor oposto,
+// então quem está numa F sempre tem uma V ao lado.
+bool sv_truth_cell_true(int col, int row, int phase);
 
 // Personagens jogáveis. O primeiro está sempre liberado; os outros abrem com o progresso permanente.
 typedef enum

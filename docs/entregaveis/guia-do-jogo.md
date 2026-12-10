@@ -45,15 +45,24 @@ Cada ato apresenta inimigos novos, e os antigos perdem espaço no fluxo base. Os
 
 ### Chefes: janela de vulnerabilidade e fúria
 
-Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego); dentro dela, 150%, por cerca de 3 s. Cada chefe abre a janela de um jeito:
+Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego e o Renê); dentro dela, 150%, por cerca de 3 s. Cada chefe abre a janela de um jeito:
 
 | Chefe | Como abrir a janela | Fúria (depois de 3 min de luta) |
 |---|---|---|
 | Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 3 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena |
 | Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais |
 | Diego (ato III) | Atrair o Diego para atravessar a porta aberta, ou o Pelas Costas, que o deixa exposto | Duas portas abertas ao mesmo tempo e Pelas Costas a cada poucos segundos |
+| Renê (ato IV) | A prova: acenda as placas de premissa na ordem da cadeia (P, P -> Q, Q) até dar "Q.E.D." | Prova Final: as placas trocam de lugar a cada 5 s, o quadro embaralha a cadeia e a cadeira desliza devagar atrás de você |
 
-O Renê (ato IV) e a IARA (ato V) seguem com os golpes de antes: a janela e a fúria deles ainda não foram feitas. O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca mais de 30% da vida base.
+A IARA (ato V) segue com os golpes de antes: a janela e a fúria dela ainda não foram feitas. O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca mais de 30% da vida base.
+
+**A prova do Renê.** Ele não sai da cadeira, mas a arena ganha placas de premissa (3 no primeiro ciclo, 4 no segundo e 5 do terceiro em diante). Um quadro acima dele mostra a cadeia lógica, por exemplo "P, P -> Q, Q". Acenda cada placa com tiros e poderes **na ordem**: como os tiros vão no Renê, fique de modo que a placa fique no caminho entre você e ele, ou use poderes de área e os que giram em volta de você. Fechar a cadeia dá "Q.E.D.": um escudo cai e o Renê fica exposto por cerca de 3 s. Acertar uma placa fora de ordem é uma falácia: as placas se apagam, trocam de lugar e ele responde com a Decisão Final (aviso de 2 s, o golpe mais forte). Os escudos só caem pela prova, nunca por dano; sem escudo, cada Q.E.D. abre a janela de novo. Os outros golpes dele:
+
+- **Tabela-Verdade:** o chão vira uma grade de casas V e F em xadrez, que se invertem a cada 2 s. As casas F machucam, depois de uma folga curta após cada inversão. Sempre há uma casa V ao lado.
+- **Corrente:** liga duas placas e fecha o caminho entre elas por alguns segundos.
+- **Contrato:** persegue você. Se bater numa placa fora de ordem, apaga a placa e some, sem punição.
+- **Dupla:** a primeira premissa vira uma conjunção (P ^ P'): são duas placas, e as duas precisam ser acesas com menos de 1 s de diferença, então cada jogador cuida de uma.
+- **Hora Extra:** a cada ciclo entra mais uma premissa (4 placas no ciclo 2, 5 no ciclo 3, o máximo) e a janela encurta, até o mínimo de 1,5 s.
 
 ### Build, tetos e cartas do nível máximo
 

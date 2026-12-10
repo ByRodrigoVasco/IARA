@@ -50,6 +50,9 @@
     X(bp_maos, "bp_maos", 48, 44, 4) \
     X(bp_falsa, "bp_falsa", 72, 44, 4) \
     X(bp_nota, "bp_nota", 24, 24, 4) \
+    X(bp_placa, "bp_placa", 48, 48, 3) \
+    X(bp_quadro, "bp_quadro", 256, 40, 1) \
+    X(bp_casa, "bp_casa", 56, 56, 2) \
     X(ic_grampeador, "ic_grampeador", 24, 24, 4) \
     X(ic_aviso, "ic_aviso", 24, 24, 4) \
     X(ic_caneca, "ic_caneca", 24, 24, 4) \

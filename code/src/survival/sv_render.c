@@ -1226,8 +1226,9 @@ static void draw_hud(Camera2D camera)
         draw_bar(w / 2.0f - bar_w / 2.0f, 128.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});
         if (b->id == BOSS_RENE)
         {
-            snprintf(text, sizeof(text), "ESCUDOS %d", b->shields);
-            sv_text_centered(text, w / 2.0f, 148.0f * ui, 20.0f * ui, (Color){190, 200, 255, 255});
+            // Indicador mínimo; a interface nova redesenha a barra com escudos, cadeia, janela e fúria (sv_boss_shields, sv_boss_chain_*)
+            snprintf(text, sizeof(text), "ESCUDOS %d%s%s", b->shields, sv_boss_window_open() ? "  VULNERÁVEL" : "", sv_boss_in_rage() ? "  FÚRIA" : "");
+            sv_text_centered(text, w / 2.0f, 148.0f * ui, 20.0f * ui, sv_boss_window_open() ? (Color){120, 240, 150, 255} : (Color){190, 200, 255, 255});
         }
         else if (sv_boss_window_open() || sv_boss_in_rage())
         {
@@ -1361,7 +1362,9 @@ void sv_render_game(void)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
+    sv_draw_prova_floor();
     draw_world_objects(camera);
+    if (sv_run.boss.active) sv_draw_prova_board(sv_run.boss.pos);
     draw_shots();
     draw_lightning();
     draw_prompt_windows();

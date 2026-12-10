@@ -11,7 +11,7 @@ Status: **em discussão**. Vamos fechar parte por parte antes de implementar.
 | 5 | Ordem de implementação | Em discussão |
 | 6 | Site do ranking e `/iara-admin` | Depois do jogo |
 | 7 | Curva de dificuldade e o roguelike | Fechada |
-| 8 | Rework do Renê e da IARA | Proposta, em discussão |
+| 8 | Rework do Renê e da IARA | Aprovado em 10/12/2026; em desenvolvimento |
 
 > **IMPORTANTE, antes de começar a desenvolver:** o Renê e a IARA vão passar por um rework. A mecânica, a janela e a fúria dos dois estão **pendentes** e precisam ser decididas antes de implementar a Parte 1 desses chefes (decidido em 09/12/2026).
 
@@ -498,7 +498,7 @@ O primeiro nível custa de 15 a 30 moedas (Recomeço, 300). A armadura do Banco 
 
 **Interface:** o relatório do fim da partida mostra `sv_run_score()`. A tabela do ranking da nuvem mostra os pontos calculados pelo servidor. A nova interface (`feature/interface-sobrevivencia`) deve ler os pontos de `sv_run_score()`.
 
-## Parte 8. Rework do Renê e da IARA (proposta, em discussão)
+## Parte 8. Rework do Renê e da IARA (aprovado em 10/12/2026)
 
 Proposta de 09/12/2026 para fechar o pendente da Parte 1. Segue a regra comum dos outros chefes: fora da janela o chefe toma **25%** do dano, dentro dela **150%**, janela de cerca de **3 s**, fúria depois de **3 min** de luta e golpes em porcentagem da vida máxima.
 
@@ -549,7 +549,7 @@ O chefe final é a IA que assombra o jogador e a Iara das águas. A luta tem **3
 - **Interface:** expor por função a fase da IARA, as placas (rótulo e estado) e os terminais (progresso), para a nova barra do chefe mostrar.
 - **Artes novas:** placa de premissa (3 estados: apagada, acesa, errada), quadro da prova, casas V/F, terminal (ligado e desconectado), água da maré, reflexo da IARA. Os sons atuais servem, com 2 novos: acerto de premissa e terminal desconectado.
 
-### Decisões em aberto
+### Decisões (aprovadas em 10/12/2026: valem as propostas da tabela)
 
 | # | Pergunta | Proposta |
 |---|---|---|
@@ -558,3 +558,40 @@ O chefe final é a IA que assombra o jogador e a Iara das águas. A luta tem **3
 | 3 | Os terminais pedem 2 s parado. Ou basta passar por cima? | 2 s parado, interrompido por golpe |
 | 4 | A maré da fase 3 tira vida ou só deixa lento? | Deixa lento (50%) e machuca de leve a cada 2 s |
 | 5 | As artes novas: gerar no estilo atual ou a equipe desenha? | Gerar no estilo atual |
+
+Ordem: passo 8a (Renê) e depois passo 8b (IARA), cada um com dev, testes e auditoria, no mesmo PR #153.
+
+### Passo 8a: registro do Renê "A Prova" (10/12/2026)
+
+**Regras puras** (`sv_rules.c`, sem Raylib): o Renê passa a ter janela e resistência cheia (25% fora, 150% dentro, como o Diego); `sv_prova_chain_length` (3 premissas no ciclo 1, 4 no 2, 5 do 3 em diante), `sv_prova_label` (P, P -> Q, Q -> R, ... e a conclusão), `sv_prova_conjunction_ok` (menos de 1 s de diferença) e `sv_truth_cell_true` (xadrez de V e F; toda casa F tem uma V ao lado). Constantes `SV_PROVA_*` e `SV_TRUTH_*` em `sv_rules.h`.
+
+**Placas** (`sv_boss.c`, tipo `SvPlate` em `sv_game.h`, guardadas no `SvBoss`): cada placa tem posição, ordem na cadeia e estado (apagada, acesa, errada). O quadro acima do Renê mostra a cadeia. Quem causa dano ao chefe também acende placas: tiros (atravessam e não gastam o furo), áreas de efeito (círculo e retângulo), Post-its (o aro, no mesmo ritmo do dano), Não Perturbe, Tabela e golpe dos Colegas. Fica de fora o Modus Ponens (raio instantâneo entre alvos, só inimigos e o chefe); o Aviso Prévio acende as placas que atravessa, como os outros tiros. Acertos: `sv_boss_hit_plates_circle/ring/box/strip` (chamadas em `sv_game.c`). Cada placa ignora o mesmo golpe por 0,25 s.
+
+- **Em ordem:** cada placa acesa na ordem da cadeia. A última dá "Q.E.D.": cai um escudo, abre a janela (3 s no ciclo 1, `sv_boss_window_seconds`) e as placas apagam e nascem de novo em outros lugares depois de 2,2 s. Sem escudo, cada Q.E.D. reabre a janela.
+- **Fora de ordem (falácia):** as placas se apagam, a errada pisca vermelha, a cadeia volta ao começo e a Decisão Final (aviso de 2 s, 25% da vida máxima, antes ~30%) cai no jogador; 1 s depois as placas nascem em lugares novos.
+- **Escudos** só caem pela prova (saiu a regra de cair a cada 25% de vida). Com escudo, a Decisão Final só vem da falácia; sem escudo ou na fúria ela volta a sair sozinha. Tabela-Verdade, Corrente e Contrato saem sempre (antes, cada escudo liberava um golpe).
+- **Onde nascem:** dentro da arena (80 px das bordas), fora de objetos (`sv_map_point_blocked` com 40 px de folga e célula livre do mapa de caminho), entre 130 e 330 px da cadeira, a pelo menos 150 px de qualquer jogador e 130 px entre si. Se o sorteio falha, a exigência afrouxa e por fim varre um anel em volta do chefe. Ficam perto do Renê de propósito: os tiros vão nele, então o jogador precisa se alinhar com a placa (ficar atrás dela) ou usar áreas.
+
+**Golpes.** *Tabela-Verdade* (golpe 1, no lugar da Sombra): grade de 7 x 5 casas de 56 px sob o jogador, 1,2 s de aviso e 9 s de duração; V e F em xadrez invertem a cada 2 s, e depois de cada inversão a F tem 0,7 s de folga antes de machucar (8% da vida máxima a cada 0,7 s). *Corrente* (golpe 2): feixe de 4 s entre a placa da vez e a mais próxima, 6% a cada 0,6 s; sem placas, a corrente de antes. *Contrato* (golpe 3): o míssil que persegue; se bate numa placa fora de ordem, apaga a placa por 0,6 s e se desfaz, sem punição (na placa da vez ele passa direto). 
+
+**Fúria "Prova Final"** (180 s de luta): as placas giram de lugar a cada 5 s (todas mudam, com aviso de 0,8 s; as acesas giram junto e o progresso fica), o quadro mostra a cadeia embaralhada (a ordem certa continua sendo a lógica: P, P -> Q, Q) e a cadeira desliza a 24 px/s atrás do jogador, parando a 150 px. Recargas mais curtas (Decisão 9 s, Tabela 11 s, Corrente 5 s, Contrato 4 s).
+
+**Dupla:** a primeira premissa vira conjunção "P ^ P'": duas placas com a mesma ordem. A primeira acertada fica meio acesa por 1 s; a segunda dentro desse prazo fecha a conjunção. Fora do prazo a metade apaga e nada acontece (não é falácia).
+
+**Hora Extra:** `sv_prova_chain_length(b->cycle)` (4 placas no ciclo 2, 5 no 3, teto 5); a janela encurta pela regra comum (2,55; 2,1; 1,65; 1,5 s). Golpes combinados do chefe repetido: Corrente e Contrato.
+
+**Interface** (`sv_game.h`, para a barra nova): `sv_boss_shields`, `sv_boss_plate_count`, `sv_boss_plate_info` (posição, rótulo, estado, se é da conjunção), `sv_boss_chain_length`, `sv_boss_chain_progress`, `sv_boss_chain_slot` (rótulo e se está feita, na ordem do quadro), `sv_boss_chain_scrambled`, `sv_boss_qed_flash`, `sv_boss_truth_info`, mais as de janela e fúria que já existiam. O desenho do chão e do quadro fica em `sv_render_prova.c` (`sv_draw_prova_floor`, `sv_draw_prova_board`); em `sv_render.c` só entraram duas chamadas e o texto mínimo do Renê na barra ("ESCUDOS n", vulnerável, fúria).
+
+**Artes** (`tools/sprites/gerar_prova.py`, Pillow, no estilo dos outros sprites: contorno de 1 px e paleta escura): `bp_placa.png` (3 quadros 48x48: apagada, acesa, errada), `bp_quadro.png` (256x40) e `bp_casa.png` (2 quadros 56x56: V e F), em `code/assets/sprites/sobrevivencia/` e na `sv_sprite_table.h`. As letras (rótulos, V e F) o jogo escreve por cima. **Sons:** os atuais; o acerto de premissa usa `reneCarimbo`, o Q.E.D. usa `reneEscudoCai`, a Tabela-Verdade `reneSombra` e a troca de placas `reneCorrente`. Os dois sons novos do plano ficam para quem tiver o áudio.
+
+**Textos:** o guia do jogo (`docs/entregaveis/guia-do-jogo.md`) tem a seção da prova; no jogo, os avisos "Q.E.D.", "FALÁCIA" e "PROVA FINAL".
+
+**Testes:** SV-900 a SV-949 em `test_survival.c` (`test_passo8a`); SV-600, SV-611 e SV-613 foram ajustados porque o Renê agora tem resistência e janela (o SV-613 foi absorvido pelo SV-614, só da IARA). Só compilados; a suíte roda no fim. A mira e os ajustes da auditoria têm SV-950 a SV-958, SV-944b e SV-944c.
+
+**Ajuste da mira (10/12/2026, antes da auditoria).** A placa da vez atrai a mira automática dos poderes enquanto houver placas ativas: `sv_boss_aim_plate` (em `sv_boss.c`) devolve a placa que a prova pede agora mais perto do jogador (na dupla, a metade da conjunção ainda não acesa, então cada jogador mira na mais perto dele) e `aim_target` (em `sv_game.c`) a põe na disputa. Ela vence o Renê se estiver mais perto dele ou a até 1,5x a distância dele, e vence um inimigo comum só se estiver mais perto que ele (o critério de mais próximo continua para os inimigos). Vale para o alcance do poder. Usam `aim_target`: os tiros (`aim_vector`: Grampeador, Nota Fiscal e os que miram assim), Caneca, Deploy e o Modus Ponens (`damage_target` acende a placa). `nearest_target` não mudou, então Vera, Prompt, Colegas e o resto seguem como antes. Testes SV-950 a SV-952. Isto resolve a dúvida 1 abaixo.
+
+**Correções da auditoria:** `run_tests.ps1` ganhou `sv_render_prova.c` nas listas do `test_fluxo` e do `test_sprint03` (as únicas listas manuais com `sv_render.c`); `sv_boss_swap_warn()` expõe o aviso de 0,8 s da troca de placas e as placas piscam com um aro laranja durante ele; placas recém-nascidas ignoram golpes por 0,5 s (só no renascimento, não no nascimento do chefe); na dupla a gêmea da conjunção é a placa de índice 1, logo depois da 0, então uma área sobre 0, gêmea e 1 resolve a conjunção antes; `aim_target` desconta o raio do chefe como o `nearest_target`, e `sv_aim_point` expõe a mira para os testes.
+
+**A decidir com o usuário:** tornar a prova obrigatória (piso de vida enquanto houver escudo)? Hoje o Renê pode morrer por dano com escudo de pé, pela regra comum de 25% fora da janela (SV-958 documenta isso).
+
+**Pendências e dúvidas:** (1) A mira foi resolvida pelo ajuste acima; falta jogar para ver se a atração (até 1,5x a distância do Renê) está justa. (2) O Modus Ponens agora mira na placa da vez (ajuste da mira). (3) Os 2 sons novos do plano não foram feitos.

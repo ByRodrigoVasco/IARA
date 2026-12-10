@@ -223,13 +223,13 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp)
 
 bool sv_boss_has_window(SvBossId boss)
 {
-    return boss == BOSS_IMPRESSORA || boss == BOSS_MODELO || boss == BOSS_DIEGO;
+    return boss == BOSS_IMPRESSORA || boss == BOSS_MODELO || boss == BOSS_DIEGO || boss == BOSS_RENE;
 }
 
 float sv_boss_resist(SvBossId boss)
 {
     if (boss == BOSS_IMPRESSORA || boss == BOSS_MODELO) return SV_BOSS_RESIST_LIGHT;
-    if (boss == BOSS_DIEGO) return SV_BOSS_RESIST_FULL;
+    if (boss == BOSS_DIEGO || boss == BOSS_RENE) return SV_BOSS_RESIST_FULL;
     return 1.0f;
 }
 
@@ -237,6 +237,36 @@ float sv_boss_damage_mult(SvBossId boss, bool window_open)
 {
     if (!sv_boss_has_window(boss)) return 1.0f;
     return window_open ? SV_BOSS_WINDOW_MULT : sv_boss_resist(boss);
+}
+
+int sv_prova_chain_length(int cycle)
+{
+    int length = 2 + (cycle < 1 ? 1 : cycle);
+
+    return length > SV_PROVA_MAX_CHAIN ? SV_PROVA_MAX_CHAIN : length;
+}
+
+void sv_prova_label(int index, int count, char *out, int size)
+{
+    // As letras seguem a cadeia: P, Q, R, S, T. A premissa i (1 até count - 2) é "letra(i-1) -> letra(i)"; a última é a conclusão
+    char from = (char)('P' + (index > 0 ? index - 1 : 0));
+    char to = (char)('P' + (index >= count - 1 ? count - 2 : index));
+
+    if (size <= 0) return;
+    if (count < 2) count = 2;
+    if (index <= 0) snprintf(out, (size_t)size, "P");
+    else if (index >= count - 1) snprintf(out, (size_t)size, "%c", to);
+    else snprintf(out, (size_t)size, "%c -> %c", from, to);
+}
+
+bool sv_prova_conjunction_ok(float gap)
+{
+    return gap >= 0.0f && gap < SV_PROVA_CONJ_SECONDS;
+}
+
+bool sv_truth_cell_true(int col, int row, int phase)
+{
+    return (((col + row + phase) % 2) + 2) % 2 == 0;
 }
 
 float sv_boss_window_seconds(int cycle)
