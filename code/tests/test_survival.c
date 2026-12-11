@@ -2000,7 +2000,7 @@ static void test_hora_extra(void)
         for (int i = 0; i < SV_MAX_ENEMIES; i++)
             if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) last = &sv_run.enemies[i];
         hp = last ? last->max_hp : 0.0f;
-        check("SV-185", "no ciclo 2 o inimigo nasce com 50% mais vida (e não o dobro)", sv_run.enemy_count == spawned + 1 && fabsf(hp - 33.0f * sv_enemy_hp_scale(5, sv_act_elapsed())) < 0.1f && sv_cycle_mult(2) == 1.5f);
+        check("SV-185", "no ciclo 2 o inimigo nasce com 50% mais vida (e não o dobro)", sv_run.enemy_count == spawned + 1 && fabsf(hp - 20.0f * sv_enemy_hp_scale(5, sv_act_elapsed())) < 0.1f && sv_cycle_mult(2) == 1.5f);
     }
     sv_run.time = sv_run.act_start + SV_ACT_SECONDS;
     sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
@@ -3783,8 +3783,8 @@ static void test_spawn_por_ato(void)
     // ---- Quantidades de cada formação (sem fluxo, só o evento) ----
     {
         struct { int ev; int tipo; int ato; int esperado; } casos[] = {
-            {EV_CAIXA, EN_CHAMADO, 0, 48}, {EV_PAREDE, EN_DADO, 1, 14}, {EV_PAREDE, EN_DADO, 2, 21}, {EV_ALUCINACOES, EN_ALUCINACAO, 1, 12},
-            {EV_ALUCINACOES, EN_ALUCINACAO, 3, 16}, {EV_CRACHAS, EN_CRACHA, 2, 20}, {EV_RESPOSTA, EN_AUTORESPOSTA, 2, 10}, {EV_CAIXA, EN_CHAMADO, 5, 72}, {EV_RESPOSTA, EN_AUTORESPOSTA, 5, 16},
+            {EV_CAIXA, EN_CHAMADO, 0, 24}, {EV_CAIXA, EN_CHAMADO, 2, 36}, {EV_CAIXA, EN_CHAMADO, 4, 48}, {EV_PAREDE, EN_DADO, 1, 14}, {EV_PAREDE, EN_DADO, 2, 21}, {EV_ALUCINACOES, EN_ALUCINACAO, 1, 12},
+            {EV_ALUCINACOES, EN_ALUCINACAO, 3, 16}, {EV_CRACHAS, EN_CRACHA, 2, 20}, {EV_RESPOSTA, EN_AUTORESPOSTA, 2, 10}, {EV_CAIXA, EN_CHAMADO, 5, 36}, {EV_CAIXA, EN_CHAMADO, 9, 72}, {EV_RESPOSTA, EN_AUTORESPOSTA, 5, 16},
         };
         bool ok = true;
 
@@ -3806,7 +3806,7 @@ static void test_spawn_por_ato(void)
                 printf("      formação %d no ato %d: esperado %d, obtido %d\n", casos[c].ev, casos[c].ato + 1, casos[c].esperado, obtido);
             }
         }
-        check("SV-338", "cada formação solta o grupo do plano: Caixa 2x24, Parede 2 (ato II) ou 3 (III em diante) de 7 Dados, Bando 3 ou 4 grupos de 4, Crachás 5x4, Resposta 2x5 (x1,5 no ciclo 2)", ok);
+        check("SV-338", "cada formação solta o grupo do plano: Caixa 2x12 no ato I e +3 por ato (2x24 no V), x1,5 no ciclo 2, Parede 2 (ato II) ou 3 (III em diante) de 7 Dados, Bando 3 ou 4 grupos de 4, Crachás 5x4, Resposta 2x5 (x1,5 no ciclo 2)", ok);
     }
     {
         int reais = 0, falsos_vivos = 0;
@@ -11798,6 +11798,110 @@ static void test_ajustes_do_auditor_19_a_21(void)
     sv_meta_reset();
 }
 
+// Passo 26: começo mais leve (SV-1550 em diante)
+static void test_passo26(void)
+{
+    int ato_certo = 0;
+    float chamado_a_vida = 0.0f, esv_ato[5];
+
+    // Regras puras
+    check("SV-1550", "regra: a Caixa solta 12 Chamados no ato I e +3 por ato (15, 18, 21, 24); a Hora Extra repete pela posição no ciclo",
+          sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) == 15 && sv_caixa_base_count(2) == 18 && sv_caixa_base_count(3) == 21 && sv_caixa_base_count(4) == 24 &&
+          sv_caixa_base_count(5) == 12 && sv_caixa_base_count(9) == 24 && sv_caixa_base_count(-3) == 12);
+    check("SV-1551", "regra: vida do Esvaziado x1,0 / 1,3 / 1,6 / 1,8 / 2,0 do ato I ao V, e o ato VI (Hora Extra) volta a x1,0",
+          sv_esvaziado_hp_mult(0) == 1.0f && sv_esvaziado_hp_mult(1) == 1.3f && sv_esvaziado_hp_mult(2) == 1.6f && sv_esvaziado_hp_mult(3) == 1.8f && sv_esvaziado_hp_mult(4) == 2.0f &&
+          sv_esvaziado_hp_mult(5) == 1.0f && sv_esvaziado_hp_mult(9) == 2.0f && sv_esvaziado_hp_mult(-1) == 1.0f);
+    check("SV-1552", "constantes: Chamado a 46 px/s (menos que o jogador, 78), Esvaziado com vida base 20",
+          SV_CHAMADO_SPEED == 46.0f && SV_ESVAZIADO_BASE_HP == 20.0f && SV_CHAMADO_SPEED < SV_PLAYER_BASE_SPEED);
+
+    // Em jogo: vida do Esvaziado por ato, e o Chamado
+    for (int a = 0; a < 5; a++)
+    {
+        SvEnemy *e = NULL;
+
+        sim_prepara(a, 5500u + (unsigned)a, false);
+        sv_run.time = sv_run.act_start + 100.0f;
+        sv_cheat_clear_enemies();
+        sv_spawn_enemy_at(EN_ESVAZIADO, sv_run.player.pos, false);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) e = &sv_run.enemies[i];
+        esv_ato[a] = e ? e->max_hp : 0.0f;
+        if (e && fabsf(e->max_hp - 20.0f * sv_esvaziado_hp_mult(a) * sv_enemy_hp_scale(a, sv_act_elapsed())) < 0.1f) ato_certo++;
+    }
+    check("SV-1553", "em jogo, o Esvaziado nasce com 20 x o multiplicador do ato x a curva do tempo, nos cinco atos", ato_certo == 5);
+    check("SV-1554", "o Esvaziado do ato I aos 100 s fica bem abaixo dos 33 de base de antes (mais de 35% a menos) e o do ato V cresce em relação ao ato I",
+          esv_ato[0] > 0.0f && esv_ato[0] < 0.65f * 33.0f * sv_enemy_hp_scale(0, 100.0f) && esv_ato[4] > esv_ato[0]);
+
+    {
+        float vidas_hora_extra;
+        SvEnemy *e = NULL;
+
+        sim_prepara(5, 5510u, false);
+        sv_run.time = sv_run.act_start + 100.0f;
+        sv_cheat_clear_enemies();
+        sv_spawn_enemy_at(EN_ESVAZIADO, sv_run.player.pos, false);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) e = &sv_run.enemies[i];
+        vidas_hora_extra = e ? e->max_hp : 0.0f;
+        check("SV-1555", "Hora Extra: o ato VI usa a posição no ciclo (x1,0) e o ciclo 2 multiplica por cima (x1,5 da curva)",
+              e && fabsf(vidas_hora_extra - 20.0f * 1.0f * sv_enemy_hp_scale(5, sv_act_elapsed())) < 0.1f && sv_cycle_mult(2) == 1.5f);
+    }
+
+    {
+        SvEnemy *e = NULL;
+
+        sim_prepara(2, 5520u, false);
+        sv_cheat_clear_enemies();
+        sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) e = &sv_run.enemies[i];
+        chamado_a_vida = e ? e->max_hp : 0.0f;
+        check("SV-1556", "o Chamado do ato III segue com 7 de vida base (só a velocidade mudou)",
+              e && fabsf(chamado_a_vida - 7.0f * sv_enemy_hp_scale(2, sv_act_elapsed())) < 0.1f);
+    }
+
+    // O Chamado anda a 46 px/s: sem obstáculo e sem poder, em 5 s anda perto de 230 px
+    {
+        SvEnemy *e = NULL;
+        Vector2 inicio;
+        float andou;
+
+        sim_prepara(2, 5530u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 400.0f, sv_run.player.pos.y}, false);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) e = &sv_run.enemies[i];
+        inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+        for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+        printf("      Chamado andou %.1f px em 5 s\n", andou);
+        check("SV-1557", "em jogo o Chamado anda a cerca de 46 px/s (entre 40 e 50 px/s) e não mais os 52 de antes", e && andou > 5.0f * 40.0f && andou < 5.0f * 50.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Caixa de entrada em jogo: ato I solta 12 por passo e o ato V, 24
+    {
+        int total[5] = {0};
+        bool ok = true;
+
+        for (int a = 0; a < 5; a++)
+        {
+            unsigned id_antes;
+
+            sim_prepara(a, 5540u + (unsigned)a, false);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_cheat_clear_enemies();
+            id_antes = sv_run.next_enemy_id;
+            sv_cheat_event(EV_CAIXA);
+            for (int i = 0; i < 60 * 20; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            total[a] = (int)(sv_run.next_enemy_id - id_antes);
+            if (total[a] != 2 * (12 + 3 * a)) ok = false;
+            sv_cheat_clear_toggles();
+        }
+        check("SV-1558", "a Caixa solta, em 2 passos, 24, 30, 36, 42 e 48 Chamados do ato I ao V", ok && total[0] == 24 && total[4] == 48);
+    }
+    sv_cheat_clear_toggles();
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -11844,6 +11948,7 @@ int main(void)
     test_integracao_19_22();
     test_lote_testador_8_5_a_22();
     test_ajustes_do_auditor_19_a_21();
+    test_passo26();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

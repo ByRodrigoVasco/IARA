@@ -28,9 +28,9 @@ typedef struct
 } EnemyStats;
 
 static const EnemyStats enemy_stats[EN_COUNT] = {
-    [EN_CHAMADO]      = {7.0f, 52.0f, 4.0f, 0.75f, 9.0f},
+    [EN_CHAMADO]      = {7.0f, SV_CHAMADO_SPEED, 4.0f, 0.75f, 9.0f},
     [EN_NOTIFICACAO]  = {10.0f, 80.0f, 5.0f, 1.5f, 9.0f},
-    [EN_ESVAZIADO]    = {33.0f, 36.0f, 8.0f, 2.75f, 11.0f},
+    [EN_ESVAZIADO]    = {SV_ESVAZIADO_BASE_HP, 36.0f, 8.0f, 2.75f, 11.0f},
     [EN_DADO]         = {20.0f, SV_DADO_SPEED, 10.0f, 2.75f, 12.0f},
     [EN_ALUCINACAO]   = {16.0f, 62.0f, 7.0f, 1.75f, 10.0f},
     [EN_AUTORESPOSTA] = {24.0f, 55.0f, 8.0f, 2.5f, 11.0f},
@@ -659,6 +659,7 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         e->pos = sv_nav_enabled() ? free_of_props(type, pos) : clamp_to_world(pos, 20.0f);
         e->nav_mark = e->pos;
         e->max_hp = enemy_stats[type].hp * scale;
+        if (type == EN_ESVAZIADO) e->max_hp *= sv_esvaziado_hp_mult(sv_run.act_number);   // Passo 26: mais vida a cada ato
         if (type == EN_CHAMADO && sv_start_flow(sv_run.act_number)) e->max_hp = SV_START_CHAMADO_HP;   // Ato I: um golpe de qualquer poder inicial
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
@@ -805,7 +806,7 @@ int sv_enemy_alive_count(int type)
 // Caixa de entrada cheia: um anel de Chamados fecha o cerco, com uma brecha virada para "gap".
 static void event_caixa(float gap)
 {
-    int count = scaled_count(24);
+    int count = scaled_count(sv_caixa_base_count(sv_run.act_number));
     float opening = 0.95f;   // Cerca de 55 graus de brecha
 
     for (int i = 0; i < count; i++)

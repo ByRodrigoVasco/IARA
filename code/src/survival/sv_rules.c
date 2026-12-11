@@ -135,6 +135,18 @@ float sv_enemy_hp_scale(int act, float seconds_in_act)
     return (1.0f + sv_curve_seconds(act, seconds_in_act) / 90.0f) * sv_cycle_mult(sv_act_cycle(act));
 }
 
+float sv_esvaziado_hp_mult(int act)
+{
+    static const float mult[SV_ACT_COUNT] = {1.0f, 1.3f, 1.6f, 1.8f, 2.0f};
+
+    return mult[sv_act_slot(act)];
+}
+
+int sv_caixa_base_count(int act)
+{
+    return SV_CAIXA_BASE_COUNT + SV_CAIXA_PER_ACT * sv_act_slot(act);
+}
+
 float sv_enemy_damage_scale(int act, float seconds_in_act)
 {
     return (1.0f + sv_curve_seconds(act, seconds_in_act) / SV_CURVA_SECONDS * 0.8f) * sv_cycle_mult(sv_act_cycle(act));

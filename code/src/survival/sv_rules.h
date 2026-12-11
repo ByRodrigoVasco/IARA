@@ -100,6 +100,19 @@ float sv_start_spawn_interval(int act, float seconds_in_act);
 // Multiplicador da vida dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_hp_scale(int act, float seconds_in_act);
 
+// Passo 26: começo mais leve. Velocidade do Chamado (px/s, o jogador anda a 78), vida base do Esvaziado e Chamados da Caixa de entrada no ato I.
+#define SV_CHAMADO_SPEED 46.0f
+#define SV_ESVAZIADO_BASE_HP 20.0f
+#define SV_CAIXA_BASE_COUNT 12
+#define SV_CAIXA_PER_ACT 3
+
+// Multiplicador de vida só do Esvaziado, por cima da curva do tempo: x1,0 no ato I, 1,3, 1,6, 1,8 e 2,0 no V.
+// Vale a posição do ato no ciclo (a Hora Extra repete a tabela: o ato VI é x1,0 de novo, e o ciclo entra por sv_enemy_hp_scale).
+float sv_esvaziado_hp_mult(int act);
+
+// Chamados que a Caixa de entrada solta, antes do multiplicador do ciclo: 12 no ato I e +3 por ato (15, 18, 21, 24). Pela posição do ato no ciclo.
+int sv_caixa_base_count(int act);
+
 // Multiplicador do dano dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_damage_scale(int act, float seconds_in_act);
 
