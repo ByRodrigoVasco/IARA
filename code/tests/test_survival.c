@@ -34,7 +34,7 @@ static void test_rules(void)
 {
     printf("\nRegras\n");
 
-    check("SV-01", "cada ato tem 2:30 de ondas e o fim do jogo não é mais um relógio de 10 minutos", SV_ACT_SECONDS == 150.0f && SV_CURVA_SECONDS == 600.0f);
+    check("SV-01", "o ato I tem 2:30 de ondas e os outros 2:00 (passo 37), e o fim do jogo não é mais um relógio de 10 minutos", SV_ACT_SECONDS == 150.0f && SV_ACT_SECONDS_LATER == 120.0f && sv_act_seconds(0) == 150.0f && sv_act_seconds(1) == 120.0f && sv_act_seconds(14) == 120.0f && SV_CURVA_SECONDS == 600.0f);
     check("SV-02", "o chefe do ato repete a cada ciclo e o ciclo vale 1, 1,5, 2, 2,5",
           sv_act_boss(0) == BOSS_IMPRESSORA && sv_act_boss(4) == BOSS_IARA && sv_act_boss(5) == BOSS_IMPRESSORA && sv_act_boss(9) == BOSS_IARA && sv_act_boss(7) == BOSS_DIEGO &&
           sv_act_cycle(0) == 1 && sv_act_cycle(4) == 1 && sv_act_cycle(5) == 2 && sv_act_cycle(10) == 3 && sv_act_cycle(15) == 4 &&
@@ -2008,7 +2008,7 @@ static void test_hora_extra(void)
         hp = last ? last->max_hp : 0.0f;
         check("SV-185", "no ciclo 2 o inimigo nasce com 50% mais vida (e não o dobro)", sv_run.enemy_count == spawned + 1 && fabsf(hp - 20.0f * sv_enemy_hp_scale(5, sv_act_elapsed())) < 0.1f && sv_cycle_mult(2) == 1.5f);
     }
-    sv_run.time = sv_run.act_start + SV_ACT_SECONDS;
+    sv_run.time = sv_run.act_start + sv_act_seconds(sv_run.act_number);
     sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
     check("SV-18A", "o ato VI repete a Impressora com 2x a vida (passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 2.0f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
     sv_damage_boss(1000000.0f);
@@ -2255,7 +2255,7 @@ static void test_medicao(void)
 
     // ---- Regras puras: início de cada ato e builds ----
     check("SV-193", "cada ato começa 2:30 depois do anterior se nenhum chefe demorasse: 0, 150, 300, 450, 600",
-          sv_act_nominal_start(0) == 0.0f && sv_act_nominal_start(1) == 150.0f && sv_act_nominal_start(2) == 300.0f && sv_act_nominal_start(3) == 450.0f && sv_act_nominal_start(4) == 600.0f);
+          sv_act_nominal_start(0) == 0.0f && sv_act_nominal_start(1) == 150.0f && sv_act_nominal_start(2) == 270.0f && sv_act_nominal_start(3) == 390.0f && sv_act_nominal_start(4) == 510.0f);
     {
         char label[24];
         bool ok = true;
@@ -2324,11 +2324,11 @@ static void test_medicao(void)
         sv_cheat_toggle(CHEAT_NO_SPAWN);
         sv_cheat_bancada(1, 2);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        check("SV-202", "bancada no ato II: nenhum chefe no primeiro quadro, mas ele surge 2:30 depois",
+        check("SV-202", "bancada no ato II: nenhum chefe no primeiro quadro, mas ele surge 2:00 depois",
               !sv_run.boss.active && sv_run.act == 1 && sv_act_elapsed() < 1.0f);
-        sv_run.time += SV_ACT_SECONDS;
+        sv_run.time += sv_act_seconds(1);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        check("SV-202B", "bancada no ato II: depois de 2:30 surge o Modelo", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO);
+        check("SV-202B", "bancada no ato II: depois de 2:00 surge o Modelo", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO);
 
         sv_game_start(712);
         sv_cheat_toggle(CHEAT_NO_SPAWN);
@@ -2340,9 +2340,9 @@ static void test_medicao(void)
         sv_cheat_toggle(CHEAT_NO_SPAWN);
         sv_cheat_bancada(4, 1);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        sv_run.time += SV_ACT_SECONDS;
+        sv_run.time += sv_act_seconds(4);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        check("SV-204", "bancada no ato V: depois de 2:30 surge a IARA e o tempo total já passou dos 600s", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && sv_run.time >= 600.0f);
+        check("SV-204", "bancada no ato V: depois de 2:00 surge a IARA e o tempo total já passou dos 600s", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && sv_run.time >= 600.0f);
     }
     {
         bool ok = true;
@@ -2820,23 +2820,23 @@ static void test_atos_por_chefe(void)
 
         for (int a = 0; a < 20; a++)
         {
-            float no_fim = sv_curve_seconds(a, SV_ACT_SECONDS);
+            float no_fim = sv_curve_seconds(a, sv_act_seconds(a));
 
             for (int t = 150; t <= 2000; t += 10)
             {
                 if (sv_curve_seconds(a, (float)t) != no_fim) parada = false;
-                if (sv_spawn_rate(a, (float)t) != sv_spawn_rate(a, SV_ACT_SECONDS)) parada = false;
-                if (sv_enemy_hp_scale(a, (float)t) != sv_enemy_hp_scale(a, SV_ACT_SECONDS)) parada = false;
-                if (sv_enemy_damage_scale(a, (float)t) != sv_enemy_damage_scale(a, SV_ACT_SECONDS)) parada = false;
+                if (sv_spawn_rate(a, (float)t) != sv_spawn_rate(a, sv_act_seconds(a))) parada = false;
+                if (sv_enemy_hp_scale(a, (float)t) != sv_enemy_hp_scale(a, sv_act_seconds(a))) parada = false;
+                if (sv_enemy_damage_scale(a, (float)t) != sv_enemy_damage_scale(a, sv_act_seconds(a))) parada = false;
             }
             for (int t = 1; t <= 150; t++)
                 if (sv_curve_seconds(a, (float)t) < sv_curve_seconds(a, (float)t - 1.0f)) subindo = false;
-            if (a < 4 && fabsf(sv_curve_seconds(a, SV_ACT_SECONDS) - sv_curve_seconds(a + 1, 0.0f)) > 0.001f) continua = false;
+            if (a < 4 && fabsf(sv_curve_seconds(a, sv_act_seconds(a)) - sv_curve_seconds(a + 1, 0.0f)) > 0.001f) continua = false;
         }
-        check("SV-260", "quem demora no chefe (400 s no ato) recebe a mesma onda de quem chegou aos 150 s: curva, nascimento, vida e dano, em 20 atos", parada);
+        check("SV-260", "quem demora no chefe (400 s no ato) recebe a mesma onda de quem chegou ao fim das ondas do ato (150 s no ato I, 120 s nos outros): curva, nascimento, vida e dano, em 20 atos", parada);
         check("SV-261", "dentro do ato a curva só sobe, e o fim de cada ato do ciclo emenda no começo do seguinte (0, 180, 285, 390, 495, 600)",
-              subindo && continua && sv_curve_seconds(0, 0.0f) == 0.0f && fabsf(sv_curve_seconds(0, 150.0f) - 180.0f) < 0.01f && fabsf(sv_curve_seconds(1, 150.0f) - 285.0f) < 0.01f &&
-              fabsf(sv_curve_seconds(2, 150.0f) - 390.0f) < 0.01f && fabsf(sv_curve_seconds(3, 150.0f) - 495.0f) < 0.01f && fabsf(sv_curve_seconds(4, 150.0f) - 600.0f) < 0.01f);
+              subindo && continua && sv_curve_seconds(0, 0.0f) == 0.0f && fabsf(sv_curve_seconds(0, 150.0f) - 180.0f) < 0.01f && fabsf(sv_curve_seconds(1, 120.0f) - 285.0f) < 0.01f &&
+              fabsf(sv_curve_seconds(2, 120.0f) - 390.0f) < 0.01f && fabsf(sv_curve_seconds(3, 120.0f) - 495.0f) < 0.01f && fabsf(sv_curve_seconds(4, 120.0f) - 600.0f) < 0.01f);
     }
     {
         // Quem demora 400 s no ato I luta com a onda de 150 s, não com a de 400 s do relógio
@@ -2876,10 +2876,10 @@ static void test_atos_por_chefe(void)
         check("SV-267", "matar o chefe passa ao ato II no segundo da morte: relógio do ato zera, chefe seguinte pendente, ondas voltam ao começo do ato",
               sv_run.act_number == 1 && sv_run.act == 1 && sv_run.act_start == morreu_em && sv_act_elapsed() == 0.0f && sv_run.boss_pending && !sv_run.boss.active &&
               sv_run.bosses_defeated == 1 && sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) == sv_spawn_rate(1, 0.0f));
-        quadro_em(morreu_em + 149.0f);
-        check("SV-268", "depois da morte do chefe, o seguinte não surge antes de 150 s do ato novo (nem por o relógio total já ser grande)", !sv_run.boss.active && sv_run.boss_pending);
-        quadro_em(morreu_em + 150.0f);
-        check("SV-269", "aos 150 s do ato II surge o Modelo Enviesado, e uma só vez", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO && !sv_run.boss_pending);
+        quadro_em(morreu_em + 119.0f);
+        check("SV-268", "depois da morte do chefe, o seguinte não surge antes de 120 s do ato novo (nem por o relógio total já ser grande)", !sv_run.boss.active && sv_run.boss_pending);
+        quadro_em(morreu_em + 120.0f);
+        check("SV-269", "aos 120 s do ato II surge o Modelo Enviesado, e uma só vez", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO && !sv_run.boss_pending);
     }
 
     // ---- Morrer na luta com o chefe ----
@@ -2915,7 +2915,7 @@ static void test_atos_por_chefe(void)
             sv_run.act = sv_act_slot(ato);
             sv_run.act_start = 1000.0f;
             sv_run.boss_pending = true;
-            quadro_em(1000.0f + SV_ACT_SECONDS);
+            quadro_em(1000.0f + sv_act_seconds(ato));
             esperado = sv_boss_hp(sv_act_boss(ato)) * sv_boss_hp_mult(sv_act_cycle(ato));
             if (!sv_run.boss.active || sv_run.boss.id != (int)sv_act_boss(ato) || fabsf(sv_run.boss.max_hp - esperado) > 0.5f) ok = false;
         }
@@ -2934,7 +2934,7 @@ static void test_atos_por_chefe(void)
             sv_run.act = sv_act_slot(ato);
             sv_run.act_start = 0.0f;
             sv_run.boss_pending = true;
-            sv_run.time = SV_ACT_SECONDS;
+            sv_run.time = sv_act_seconds(ato);
             step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
             if (!sv_run.boss.active || fabsf(sv_run.boss.max_hp - sv_boss_hp_for_act(ato) * SV_DUO_BOSS_HP_MULT) > 0.5f || sv_run.boss.hp != sv_run.boss.max_hp) ok = false;
         }
@@ -2985,7 +2985,7 @@ static void test_atos_por_chefe(void)
     sv_run.act = 4;
     sv_run.act_start = 0.0f;
     sv_run.boss_pending = true;
-    quadro_em(SV_ACT_SECONDS);
+    quadro_em(sv_act_seconds(9));
     check("SV-279", "ato X: surge a IARA do ciclo 2, com 2x a vida (passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && fabsf(sv_run.boss.max_hp - 2.0f * sv_boss_hp(BOSS_IARA)) < 0.5f);
     {
         int vitorias = sv_meta.wins;
@@ -3104,10 +3104,10 @@ static void test_atos_por_chefe(void)
         wins = sv_meta.wins;
         best = sv_meta.best_seconds;
         sv_cheat_bancada(4, 2);
-        check("SV-289", "bancada no ato V: começa no segundo 600, ato 4 e ciclo 1, IARA pendente e sem chefe em cena", sv_run.act_number == 4 && sv_run.time == 600.0f && sv_act_elapsed() == 0.0f && sv_run.boss_pending && !sv_run.boss.active && sv_run_cycle() == 1);
+        check("SV-289", "bancada no ato V: começa no segundo 510 (150 + 3 x 120), ato 4 e ciclo 1, IARA pendente e sem chefe em cena", sv_run.act_number == 4 && sv_run.time == 510.0f && sv_act_elapsed() == 0.0f && sv_run.boss_pending && !sv_run.boss.active && sv_run_cycle() == 1);
         sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
         sv_cheat_toggle(CHEAT_NO_SPAWN);
-        quadro_em(600.0f + SV_ACT_SECONDS);
+        quadro_em(510.0f + sv_act_seconds(4));
         (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
         ganho = sv_game_finish();
         remove(SV_SAVE_PATH);
@@ -3568,7 +3568,7 @@ static void test_spawn_por_ato(void)
             for (unsigned seed = 0; seed < 1u; seed++)
             {
                 sim_prepara(ato, 3000u + (unsigned)ato * 10u + seed, false);
-                sim_roda(SV_ACT_SECONDS, &sim);
+                sim_roda(sv_act_seconds(ato), &sim);
                 estreia += sim.estreia_violada;
                 invalida += sim.posicao_invalida;
                 contagem += sim.contagem_errada;
@@ -3602,9 +3602,13 @@ static void test_spawn_por_ato(void)
             for (unsigned seed = 0; seed < 1u; seed++)
             {
                 sim_prepara(ato, 3100u + (unsigned)ato * 10u + seed, false);
-                sim_roda(SV_ACT_SECONDS, &sim);
+                sim_roda(sv_act_seconds(ato), &sim);
                 if (sim.lancamentos != 2 || sv_run.event_launched != 2) { dois = false; continue; }
-                if (sim.lanca_em[0] < 55.0f - 0.05f || sim.lanca_em[0] > 65.0f + 0.05f || sim.lanca_em[1] < 115.0f - 0.05f || sim.lanca_em[1] > 125.0f + 0.05f) horarios = false;
+                {
+                    float e = sv_act_seconds(ato) / SV_ACT_SECONDS;   // 1 no ato I; 0,8 nos de 2:00 (eventos em 48 s e 96 s)
+
+                    if (sim.lanca_em[0] < 55.0f * e - 0.05f || sim.lanca_em[0] > 65.0f * e + 0.05f || sim.lanca_em[1] < 115.0f * e - 0.05f || sim.lanca_em[1] > 125.0f * e + 0.05f) horarios = false;
+                }
                 menor_1 = fminf(menor_1, sim.lanca_em[0]); maior_1 = fmaxf(maior_1, sim.lanca_em[0]);
                 menor_2 = fminf(menor_2, sim.lanca_em[1]); maior_2 = fmaxf(maior_2, sim.lanca_em[1]);
                 for (int k = 0; k < 2; k++)
@@ -3623,8 +3627,8 @@ static void test_spawn_por_ato(void)
             }
         }
         printf("      horários observados: 1o evento %.1f a %.1f s, 2o %.1f a %.1f s; erro máximo do aviso %.3f s\n", menor_1, maior_1, menor_2, maior_2, pior_aviso);
-        check("SV-319", "cada ato dispara exatamente 2 eventos em 150 s, e ao fim dos 150 s nenhum está ativo (5 partidas)", dois && sv_run.event_launched == 2);
-        check("SV-320", "o 1o evento dispara entre 55 e 65 s do ato e o 2o entre 115 e 125 s (1:00 e 2:00 com 5 s de variação)", horarios);
+        check("SV-319", "cada ato dispara exatamente 2 eventos nas ondas do ato (150 s no I, 120 s nos outros), e ao fim delas nenhum está ativo (5 partidas)", dois && sv_run.event_launched == 2);
+        check("SV-320", "o 1o evento dispara entre 55 e 65 s do ato I e o 2o entre 115 e 125 s (1:00 e 2:00 com 5 s de variação); nos atos de 2:00, entre 43 e 53 s e entre 91 e 101 s", horarios);
         check("SV-321", "o aviso dura 2 s (erro de no máximo um quadro) antes de o evento soltar inimigos", aviso);
         check("SV-322", "cada evento termina entre 12 e 17 s depois de disparar (aviso + duração 10 a 15 s; a Tabela-Verdade, 9 s, termina em 11), o ativo volta a 0 e o 2o só começa com o 1o acabado", termina);
         check("SV-323", "no ciclo 1 só sai evento da lista do ato (máscara), um por vez, e o 2o evento do ato difere do 1o quando a lista tem mais de um", mascara && simples && diferentes);
@@ -3694,7 +3698,7 @@ static void test_spawn_por_ato(void)
 
         sim_prepara(2, 3400u, true);
         sv_cheat_event(EV_CRACHAS);
-        sv_run.time = sv_run.act_start + SV_ACT_SECONDS - 0.01f;
+        sv_run.time = sv_run.act_start + sv_act_seconds(2) - 0.01f;
         sv_run.event_time[0] = 10.0f;
         sv_run.event_time[1] = 12.0f;
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // O chefe surge
@@ -7709,11 +7713,11 @@ static void test_passo6_curva(void)
     check("SV-701", "com o XP que cada ato oferece, o jogador fica a no máximo 2 níveis do alvo 10, 20, 30, 40 e 50 ao fim dos atos I a V", perto);
 
     {
-        // Ritmo: de 20 a 27 s por nível em média, com ~3,5 a 4,5 min por ato (2:30 de ondas + 1 a 2 min de luta); só vale do ato III em diante, onde o XP já flui
+        // Ritmo: de 20 a 27 s por nível em média, com ~3,5 a 4,5 min por ato (2:00 de ondas + 1 a 2 min de luta); só vale do ato III em diante, onde o XP já flui
         for (int act = 2; act < SV_ACT_COUNT; act++)
         {
             float niveis = (float)(nivel_com_xp(oferta[act]) - nivel_com_xp(oferta[act - 1]));
-            float segundos_por_nivel = (SV_ACT_SECONDS + 90.0f) / niveis;
+            float segundos_por_nivel = (SV_ACT_SECONDS_LATER + 90.0f) / niveis;
 
             if (niveis < 8.0f || niveis > 14.0f || segundos_por_nivel < 17.0f || segundos_por_nivel > 31.0f) no_prazo = false;
         }
@@ -10309,10 +10313,10 @@ static void calmaria_passos(int quadros, int *maximo)
 
 static void test_calmaria_iara(void)
 {
-    check("SV-1385", "regra: a calmaria vai de 2:00 a 2:30 do ato da IARA (o V e, na Hora Extra, o de cada ciclo) e de nenhum outro ato",
-          !sv_calm_before_iara(4, 119.9f) && sv_calm_before_iara(4, 120.0f) && sv_calm_before_iara(4, 149.9f) && !sv_calm_before_iara(4, 150.0f) && !sv_calm_before_iara(4, -1.0f) &&
-          sv_calm_before_iara(9, 130.0f) && sv_calm_before_iara(14, 130.0f) && !sv_calm_before_iara(0, 130.0f) && !sv_calm_before_iara(1, 130.0f) && !sv_calm_before_iara(2, 130.0f) &&
-          !sv_calm_before_iara(3, 130.0f) && !sv_calm_before_iara(5, 130.0f) && !sv_calm_before_iara(8, 130.0f) && SV_IARA_CALM_SECONDS == 30.0f);
+    check("SV-1385", "regra: a calmaria vai de 1:36 a 2:00 do ato da IARA (passo 37) (o V e, na Hora Extra, o de cada ciclo) e de nenhum outro ato",
+          !sv_calm_before_iara(4, 95.9f) && sv_calm_before_iara(4, 96.0f) && sv_calm_before_iara(4, 119.9f) && !sv_calm_before_iara(4, 120.0f) && !sv_calm_before_iara(4, -1.0f) &&
+          sv_calm_before_iara(9, 100.0f) && sv_calm_before_iara(14, 100.0f) && !sv_calm_before_iara(0, 100.0f) && !sv_calm_before_iara(1, 100.0f) && !sv_calm_before_iara(2, 100.0f) &&
+          !sv_calm_before_iara(3, 100.0f) && !sv_calm_before_iara(5, 100.0f) && !sv_calm_before_iara(8, 100.0f) && SV_IARA_CALM_SECONDS == 24.0f);
 
     for (int rodada = 0; rodada < 2; rodada++)
     {
@@ -10326,21 +10330,21 @@ static void test_calmaria_iara(void)
         sv_run.cheats[CHEAT_GOD] = true;
         sv_run.act_number = ato;
         sv_run.act = sv_act_slot(ato);
-        sv_run.act_start = sv_run.time - 100.0f;   // 100 s dentro do ato
+        sv_run.act_start = sv_run.time - 80.0f;   // 80 s dentro do ato
         sv_run.boss_pending = true;
         for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;   // Sem eventos: só os nascimentos comuns
         clear_enemies();
-        calmaria_passos(60 * 19, &antes);
-        check(rodada == 0 ? "SV-1386" : "SV-1390", "antes da calmaria (de 1:40 a 1:59) os inimigos nascem normalmente", antes > 0 && sv_act_elapsed() < 120.0f && !sv_calm_before_iara(ato, sv_act_elapsed()));
+        calmaria_passos(60 * 15, &antes);
+        check(rodada == 0 ? "SV-1386" : "SV-1390", "antes da calmaria (de 1:20 a 1:35) os inimigos nascem normalmente", antes > 0 && sv_act_elapsed() < 96.0f && !sv_calm_before_iara(ato, sv_act_elapsed()));
         calmaria_passos(90, NULL);   // Entra na calmaria
         aviso = sv_run.banner_text && strcmp(sv_run.banner_text, "A IARA ESTÁ CHEGANDO") == 0;
         check(rodada == 0 ? "SV-1387" : "SV-1391", "ao entrar na calmaria sai o aviso A IARA ESTÁ CHEGANDO", aviso && sv_calm_before_iara(ato, sv_act_elapsed()) && sv_run.calm_warned);
         clear_enemies();
         sv_run.spawn_accumulator = 5.0f;   // Mesmo com nascimento guardado, nada nasce na calmaria
-        calmaria_passos(60 * 26, &calmaria);
-        check(rodada == 0 ? "SV-1388" : "SV-1392", "durante a calmaria nenhum inimigo novo nasce (e o nascimento guardado não sai de uma vez)", calmaria == 0 && sv_run.spawn_accumulator == 0.0f && sv_act_elapsed() < 150.0f);
-        calmaria_passos(60 * 6, NULL);   // A IARA surge aos 2:30
-        check(rodada == 0 ? "SV-1389" : "SV-1393", "aos 2:30 a IARA surge", sv_run.boss.active && sv_run.boss.id == BOSS_IARA);
+        calmaria_passos(60 * 20, &calmaria);
+        check(rodada == 0 ? "SV-1388" : "SV-1392", "durante a calmaria nenhum inimigo novo nasce (e o nascimento guardado não sai de uma vez)", calmaria == 0 && sv_run.spawn_accumulator == 0.0f && sv_act_elapsed() < 120.0f);
+        calmaria_passos(60 * 6, NULL);   // A IARA surge aos 2:00
+        check(rodada == 0 ? "SV-1389" : "SV-1393", "aos 2:00 a IARA surge", sv_run.boss.active && sv_run.boss.id == BOSS_IARA);
         calmaria_passos(60 * 20, &com_chefe);
         check(rodada == 0 ? "SV-1389b" : "SV-1393b", "com a IARA em cena os inimigos voltam a nascer, no fluxo de 25% de sempre", com_chefe > 0);
         (void)sem_calmaria_outro_ato;
@@ -10817,9 +10821,9 @@ static void test_passo9(void)
     printf("\nPasso 9: chip de XP dos inimigos fracos em 75%%\n");
 
     check("SV-1130", "a chance de chip dos inimigos de nível 1 e 2 é 75% e do nível 3 em diante continua sempre", SV_WEAK_CHIP_PERCENT == 75 && SV_STRONG_ENEMY == 3);
-    chamado = soma_xp_ctrl_z(EN_CHAMADO, 600, 1900u) / (600.0f * 1.5f);
-    notificacao = soma_xp_ctrl_z(EN_NOTIFICACAO, 600, 1901u) / (600.0f * 3.0f);
-    esvaziado = soma_xp_ctrl_z(EN_ESVAZIADO, 300, 1902u) / (300.0f * 5.5f);
+    chamado = soma_xp_ctrl_z(EN_CHAMADO, 600, 1900u) / (600.0f * 1.5f * SV_CHIP_XP_MULT);
+    notificacao = soma_xp_ctrl_z(EN_NOTIFICACAO, 600, 1901u) / (600.0f * 3.0f * SV_CHIP_XP_MULT);
+    esvaziado = soma_xp_ctrl_z(EN_ESVAZIADO, 300, 1902u) / (300.0f * 5.5f * SV_CHIP_XP_MULT);
     printf("      fração do XP que cai: Chamado %.3f, Notificação %.3f, Esvaziado %.3f\n", chamado, notificacao, esvaziado);
     check("SV-1131", "600 Chamados soltam perto de três quartos do XP (70% a 80%) e 600 Notificações também", chamado > 0.70f && chamado < 0.80f && notificacao > 0.70f && notificacao < 0.80f);
     check("SV-1132", "o Esvaziado (nível 3) solta o chip sempre: 100% do XP", fabsf(esvaziado - 1.0f) < 0.001f);
@@ -11422,7 +11426,7 @@ static void test_integracao_19_22(void)
                 if (sv_calm_before_iara(ato, t) && (sv_start_flow(ato) || sv_start_min_alive(ato, t) > 0)) separados = false;
             }
         }
-        check("SV-1408", "a calmaria antes da IARA nunca coincide com o fluxo e o mínimo em tela do ato I (refill_start_enemies só vale no ato I)", separados && !sv_start_flow(4) && !sv_start_flow(9) && sv_calm_before_iara(4, 130.0f) && sv_calm_before_iara(9, 130.0f));
+        check("SV-1408", "a calmaria antes da IARA nunca coincide com o fluxo e o mínimo em tela do ato I (refill_start_enemies só vale no ato I)", separados && !sv_start_flow(4) && !sv_start_flow(9) && sv_calm_before_iara(4, 100.0f) && sv_calm_before_iara(9, 100.0f));
     }
 }
 
@@ -11572,7 +11576,7 @@ static void test_lote_testador_8_5_a_22(void)
 
         sim_prepara(4, 1520u, false);
         sv_cheat_clear_toggles();
-        sv_run.act_start = sv_run.time - 125.0f;   // 2:05 do ato
+        sv_run.act_start = sv_run.time - 105.0f;   // 1:45 do ato
         for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
         sv_run.boss_pending = true;
         clear_enemies();
@@ -13773,6 +13777,71 @@ static void test_passo33b(void)
           arquivo_existe("code/assets/sprites/sobrevivencia/ic_corretivo.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_corretivo.png"));
 }
 
+
+// Passo 37: atos de 2:00 (do II em diante e na Hora Extra) e +25% de XP por chip
+static void test_passo37(void)
+{
+    printf("\nPasso 37: atos de 2:00 e mais XP por chip\n");
+
+    check("SV-1820", "regra: o ato I dura 150 s e os demais 120 s; cada ato começa em 0, 150, 270, 390 e 510 (e a Hora Extra segue de 120 em 120)",
+          sv_act_seconds(0) == 150.0f && sv_act_seconds(1) == 120.0f && sv_act_seconds(4) == 120.0f && sv_act_seconds(5) == 120.0f && sv_act_seconds(30) == 120.0f &&
+          sv_act_nominal_start(1) == 150.0f && sv_act_nominal_start(2) == 270.0f && sv_act_nominal_start(5) == 630.0f && sv_act_nominal_start(6) == 750.0f);
+    {
+        bool mesma = true;
+
+        for (int a = 0; a < 5; a++)
+        {
+            float fim = sv_act_seconds(a);
+
+            // A curva de força de cada ato é a de sempre, só que esticada no tempo do ato: no meio do ato está no meio do caminho
+            if (fabsf(sv_curve_seconds(a, fim / 2.0f) - (sv_curve_seconds(a, 0.0f) + sv_curve_seconds(a, fim)) / 2.0f) > 0.01f) mesma = false;
+            if (a < 4 && fabsf(sv_curve_seconds(a, fim) - sv_curve_seconds(a + 1, 0.0f)) > 0.01f) mesma = false;
+        }
+        check("SV-1821", "a força da onda cobre os mesmos tempos da curva em menos segundos: cada ato emenda no seguinte (0, 180, 285, 390, 495, 600) e anda em linha reta dentro dele",
+              mesma && fabsf(sv_curve_seconds(1, 0.0f) - 180.0f) < 0.01f && fabsf(sv_curve_seconds(1, 120.0f) - 285.0f) < 0.01f && fabsf(sv_curve_seconds(1, 60.0f) - 232.5f) < 0.01f);
+    }
+    check("SV-1822", "eventos: no ato I em 1:00 e 2:00; nos atos de 2:00 nas mesmas frações (0:48 e 1:36), antes do chefe",
+          sv_event_trigger_time_for_act(0, 0) == 60.0f && sv_event_trigger_time_for_act(0, 1) == 120.0f && sv_event_trigger_time_for_act(1, 0) == 48.0f && sv_event_trigger_time_for_act(1, 1) == 96.0f &&
+          sv_event_trigger_time_for_act(9, 1) == 96.0f && sv_event_trigger_time_for_act(1, 1) + SV_EVENT_JITTER + SV_EVENT_WARNING + 15.0f < 120.0f);
+    {
+        bool horarios = true;
+
+        for (int ato = 0; ato < 8; ato++)
+        {
+            float esperado = sv_event_trigger_time_for_act(ato, 1);
+
+            sim_prepara(ato, 4300u + (unsigned)ato, false);
+            for (int i = 0; i < SV_EVENTS_PER_ACT; i++)
+                if (fabsf(sv_run.event_time[i] - sv_event_trigger_time_for_act(ato, i)) > SV_EVENT_JITTER + 0.001f) horarios = false;
+            if (sv_run.event_time[1] < esperado - SV_EVENT_JITTER - 0.001f) horarios = false;
+        }
+        check("SV-1823", "em jogo o sorteio dos eventos usa o horário do ato (jitter de até 5 s em volta de 48/96 s nos atos de 2:00)", horarios);
+    }
+    check("SV-1824", "a calmaria antes da IARA é de 24 s (o mesmo quinto do ato de antes): de 1:36 a 2:00 no ato V e em cada ciclo da Hora Extra",
+          SV_IARA_CALM_SECONDS == 24.0f && !sv_calm_before_iara(4, 95.9f) && sv_calm_before_iara(4, 96.0f) && !sv_calm_before_iara(4, 120.0f) && sv_calm_before_iara(14, 110.0f));
+    {
+        sim_prepara(1, 4310u, false);   // Ato II: o Modelo surge aos 2:00
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
+        sv_run.time = sv_run.act_start + 119.5f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1825", "no ato II o chefe ainda não surgiu aos 119,5 s", !sv_run.boss.active && sv_run.boss_pending);
+        sv_run.time = sv_run.act_start + 120.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1826", "e surge aos 120 s do ato (não espera os 150 s do ato I)", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO && !sv_run.boss_pending);
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1827", "o XP de cada chip sobe 25% (SV_CHIP_XP_MULT), comum e Chamado, para compensar os 30 s a menos por ato", SV_CHIP_XP_MULT == 1.25f);
+    {
+        float soma = soma_xp_ctrl_z(EN_NOTIFICACAO, 400, 4320u);
+
+        check("SV-1828", "em jogo 400 Notificações soltam o XP das tabelas x 1,25 (cerca de 75% delas soltam chip; entre 68% e 82% do total multiplicado)",
+              soma > 400.0f * 3.0f * SV_CHIP_XP_MULT * 0.68f && soma < 400.0f * 3.0f * SV_CHIP_XP_MULT * 0.82f);
+    }
+    check("SV-1829", "pontuação por tempo e 'p_segundos' continuam em tempo de jogo: o ato de 120 s ainda soma pelo menos 110 s por chefe (limite do servidor)",
+          sv_act_seconds(0) >= 110.0f && sv_act_seconds(1) >= 110.0f && (SV_ACT_SECONDS + 4.0f * SV_ACT_SECONDS_LATER) / 5.0f >= 110.0f);
+}
+
 static void test_passo28(void)
 {
     printf("\nPasso 28: jogador mais forte e começo mais leve\n");
@@ -13979,6 +14048,7 @@ int main(void)
     test_passo35();
     test_passo36();
     test_passo33b();
+    test_passo37();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
