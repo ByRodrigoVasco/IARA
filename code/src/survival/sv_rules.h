@@ -294,6 +294,23 @@ bool sv_iara_in_water(SvAreaRect arena, SvAreaRect dry, float x, float y);
 // Fator da recarga de cada golpe da IARA por fase: fase 1 um pouco mais lenta, fase 3 com o Canto (golpe 1) e as Mãos (golpe 3) mais frequentes.
 float sv_iara_cooldown_scale(int phase, int pattern);
 
+// Resposta Confiante (passo 20): uma escolha de verdade. Duas zonas grandes em lados opostos do jogador, à mesma distância; quando o aviso
+// acaba, tudo fora das duas machuca uma vez. A verdadeira não faz nada, a falsa machuca a cada segundo e prende por pouco tempo.
+#define SV_IARA_ANSWER_WARN 2.0f              // Aviso antes do pulso
+#define SV_IARA_ANSWER_RADIUS 110.0f          // Raio das duas zonas (antes 70)
+#define SV_IARA_ANSWER_DISTANCE 170.0f        // Distância de cada zona ao jogador: com raio 110 só falta entrar ~60 px
+#define SV_IARA_ANSWER_OUTSIDE_PERCENT 10.0f  // O pulso de quem ficou fora das duas, em % da vida máxima, uma vez
+#define SV_IARA_ANSWER_FALSE_PERCENT 6.0f     // A zona falsa, a cada segundo
+#define SV_IARA_ANSWER_ROOT 0.5f              // A zona falsa também prende por 0,5 s
+#define SV_IARA_ANSWER_REACH 600.0f           // Na dupla, só leva o pulso quem estava a menos disto do centro das zonas (o outro não alcançaria)
+#define SV_IARA_HINT_SECONDS 7.0f             // A dica de abertura da luta ("fique parado nos terminais") fica na tela este tempo
+
+// Centros das duas zonas: a verdadeira no ângulo dado e a falsa no oposto, ambas à distância SV_IARA_ANSWER_DISTANCE do ponto (px, py).
+void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, float *safe_y, float *fake_x, float *fake_y);
+
+// O pulso machuca quem está fora das duas zonas (as distâncias são até o centro de cada uma).
+bool sv_iara_answer_outside(float dist_safe, float dist_fake);
+
 // Padrões de disparo que a IARA imita na fase 2 (um por tipo de poder do jogador)
 typedef enum { ICOPY_VOLLEY, ICOPY_FAN, ICOPY_RING, ICOPY_ZONES, ICOPY_HOMING, ICOPY_SPIRAL, ICOPY_COUNT } SvIaraCopy;
 

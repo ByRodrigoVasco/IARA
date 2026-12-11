@@ -7,6 +7,10 @@ Saída em code/assets/sprites/sobrevivencia:
   bp_terminal.png  2 quadros 48x56: ligado (tela ciano acesa) e desconectado (tela apagada, cabo solto)
   bp_agua.png      4 quadros 64x32: a crista da onda na beira da maré (o jogo repete ao longo da borda)
   bp_reflexo.png   4 quadros 96x32: a mancha d'água sob a IARA verdadeira (o jogo desenha o sprite dela espelhado em cima)
+  bp_ondafaixa.png 4 quadros 64x48: a faixa da Onda (passo 20). Emenda dos dois lados (o jogo estica uma faixa só por cima de todas as gotas);
+                   o topo é a crista, a frente da onda
+  bp_ondaponta.png 4 quadros 24x48: a ponta da faixa, na beira do vão (espuma); o jogo espelha para a outra ponta
+  bp_ondarosto.png 4 quadros 40x40: um rosto que aparece dentro da água, em poucos pontos da faixa
 """
 
 import math
@@ -104,6 +108,65 @@ def reflexo(quadro):
     return img
 
 
+def faixa_onda(quadro):
+    """A faixa da Onda: 64x48, emenda nas laterais. Crista no topo (duas ondas por quadro), corpo que escurece e some para baixo."""
+    img = Image.new("RGBA", (64, 48))
+    px = img.load()
+    for x in range(64):
+        fase = (x + quadro * 16) / 64.0 * 2 * math.pi
+        topo = 7 + int(round(2.2 * math.sin(fase) + 1.2 * math.sin(fase * 2 + 1.0)))
+        for y in range(topo, 48):
+            fundo = (y - topo) / float(48 - topo)
+            alfa = int(235 - 150 * fundo)
+            if y <= topo + 1:
+                cor = ESPUMA
+                alfa = 255
+            elif y <= topo + 4:
+                cor = AGUA_CLARA
+            elif fundo < 0.55:
+                cor = AGUA
+            else:
+                cor = AGUA_ESCURA
+            px[x, y] = (cor[0], cor[1], cor[2], alfa)
+    d = ImageDraw.Draw(img)
+    for x0 in range(2 + quadro * 4, 64, 22):
+        d.line([(x0, 20), (x0 + 7, 20)], fill=(AGUA_CLARA[0], AGUA_CLARA[1], AGUA_CLARA[2], 170))
+        d.line([(x0 + 10, 30), (x0 + 15, 30)], fill=(AGUA_ESCURA[0], AGUA_ESCURA[1], AGUA_ESCURA[2], 200))
+    return img
+
+
+def ponta_onda(quadro):
+    """A ponta da faixa na beira do vão: o corpo d'água à esquerda termina arredondado, com espuma e respingos que sobem."""
+    img = Image.new("RGBA", (24, 48))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 9, 15, 47], fill=(AGUA[0], AGUA[1], AGUA[2], 220))
+    d.ellipse([4, 5, 22, 25], fill=(AGUA[0], AGUA[1], AGUA[2], 235))
+    d.ellipse([4, 5, 22, 25], outline=ESPUMA)
+    d.rectangle([0, 9, 8, 11], fill=ESPUMA)
+    # Respingos: três gotas que sobem e voltam, uma defasada da outra
+    for i, (gx, gy) in enumerate(((8, 4), (15, 1), (20, 8))):
+        subida = int(round(3 * math.sin((quadro + i) / 4.0 * 2 * math.pi)))
+        d.ellipse([gx - 1, gy - subida - 1, gx + 1, gy - subida + 1], fill=ESPUMA)
+    for y in range(26, 48, 6):
+        d.line([(10, y), (15, y)], fill=(AGUA_ESCURA[0], AGUA_ESCURA[1], AGUA_ESCURA[2], 190))
+    return img
+
+
+def rosto_onda(quadro):
+    """Um rosto dentro da água: uma mancha clara com olhos e boca vazados, que ondula de quadro a quadro."""
+    img = Image.new("RGBA", (40, 40))
+    d = ImageDraw.Draw(img)
+    ondula = quadro % 2
+    d.ellipse([6, 3, 33, 36 + ondula], fill=(AGUA_CLARA[0], AGUA_CLARA[1], AGUA_CLARA[2], 150))
+    d.ellipse([6, 3, 33, 36 + ondula], outline=(ESPUMA[0], ESPUMA[1], ESPUMA[2], 220))
+    d.ellipse([11, 12, 17, 20], fill=AGUA_ESCURA)
+    d.ellipse([22, 12, 28, 20], fill=AGUA_ESCURA)
+    d.ellipse([16, 24, 23, 31 + ondula], fill=AGUA_ESCURA)
+    d.point((14, 14), fill=ESPUMA)
+    d.point((25, 14), fill=ESPUMA)
+    return img
+
+
 def tira(quadros, nome):
     largura, altura = quadros[0].size
     saida = Image.new("RGBA", (largura * len(quadros), altura))
@@ -116,4 +179,7 @@ if __name__ == "__main__":
     tira([terminal(True), terminal(False)], "bp_terminal.png")
     tira([crista(q) for q in range(4)], "bp_agua.png")
     tira([reflexo(q) for q in range(4)], "bp_reflexo.png")
-    print("bp_terminal.png, bp_agua.png e bp_reflexo.png gerados")
+    tira([faixa_onda(q) for q in range(4)], "bp_ondafaixa.png")
+    tira([ponta_onda(q) for q in range(4)], "bp_ondaponta.png")
+    tira([rosto_onda(q) for q in range(4)], "bp_ondarosto.png")
+    print("bp_terminal.png, bp_agua.png, bp_reflexo.png, bp_ondafaixa.png, bp_ondaponta.png e bp_ondarosto.png gerados")

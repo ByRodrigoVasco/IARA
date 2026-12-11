@@ -354,6 +354,19 @@ float sv_iara_terminal_back(bool rage)
     return rage ? SV_IARA_TERMINAL_BACK_RAGE : SV_IARA_TERMINAL_BACK;
 }
 
+void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, float *safe_y, float *fake_x, float *fake_y)
+{
+    *safe_x = px + cosf(angle) * SV_IARA_ANSWER_DISTANCE;
+    *safe_y = py + sinf(angle) * SV_IARA_ANSWER_DISTANCE;
+    *fake_x = px - cosf(angle) * SV_IARA_ANSWER_DISTANCE;
+    *fake_y = py - sinf(angle) * SV_IARA_ANSWER_DISTANCE;
+}
+
+bool sv_iara_answer_outside(float dist_safe, float dist_fake)
+{
+    return dist_safe > SV_IARA_ANSWER_RADIUS && dist_fake > SV_IARA_ANSWER_RADIUS;
+}
+
 float sv_iara_invert_seconds(float requested)
 {
     if (requested < 0.0f) return 0.0f;

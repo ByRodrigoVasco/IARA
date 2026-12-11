@@ -543,9 +543,6 @@ static void cast_chain_between_plates(SvBoss *b)
 #define TERMINAL_INSET_X 300.0f      // Os terminais nascem longe das bordas da arena: assim a maré nunca os alcança
 #define TERMINAL_INSET_Y 260.0f
 #define TERMINAL_DRY_MARGIN 100.0f   // Folga do mínimo seco em volta dos terminais
-#define ANSWER_WARN 2.0f             // Resposta Confiante: aviso das duas zonas
-#define ANSWER_RADIUS 70.0f
-#define ANSWER_FALSE_PERCENT 6.0f    // A zona falsa machuca a cada segundo
 #define COPY_COOLDOWN 7.0f           // Fase 2: de quanto em quanto tempo a IARA imita o poder do jogador
 #define COPY_FIRST 3.0f              // Fase 2: a primeira imitação vem depois deste tempo
 #define WAVE_PAIR_DELAY 0.5f         // Fase 3: a segunda onda do par vem logo depois da primeira
@@ -987,13 +984,15 @@ static void iara_wave_spawn(Vector2 origin, Vector2 direction, float gap_reach)
     bool horizontal = fabsf(direction.x) > 0.5f;
     float span = horizontal ? 280.0f : 400.0f;
     float gap_center = sv_rand_range(-span * gap_reach, span * gap_reach);
+    SvHazard *h;
 
     for (float offset = -span; offset <= span; offset += 26.0f)
     {
         Vector2 pos = horizontal ? (Vector2){origin.x, origin.y + offset} : (Vector2){origin.x + offset, origin.y};
 
         if (fabsf(offset - gap_center) < 60.0f) continue;
-        add_projectile(pos, Vector2Scale(direction, 165.0f), 14.0f, 7.0f, 18.0f, SPR_bp_onda);
+        h = add_projectile(pos, Vector2Scale(direction, 165.0f), 14.0f, 7.0f, 18.0f, SPR_bp_onda);
+        if (h) h->tag = HZT_WAVE;   // A interface junta as gotas numa faixa só
     }
 }
 
@@ -1029,35 +1028,55 @@ static float wave_gap_reach(const SvBoss *b)
     return b->iara_phase >= 3 ? 0.45f : 0.6f;
 }
 
-// Resposta Confiante: duas zonas parecem iguais, só uma é segura. A falsa tem uma falha sutil na borda (a interface lê o tag HZT_FALSE);
-// quando o aviso acaba a segura não faz nada e a falsa machuca a cada segundo. Fora das duas não há dano.
+// Resposta Confiante (passo 20): uma escolha de verdade. Duas zonas grandes, em lados opostos do jogador e à mesma distância, parecem iguais;
+// quando o aviso acaba, tudo fora delas machuca uma vez (iara_answer_pulse). A verdadeira não faz nada; a falsa (a interface lê o tag HZT_FALSE
+// e desenha a rachadura na borda) machuca a cada segundo e prende por 0,5 s.
 static void iara_answer_cast(SvBoss *b)
 {
     Vector2 player = sv_player_pos();
     float angle = sv_rand() * 2.0f * PI;
-    float other = angle + PI * sv_rand_range(0.75f, 1.25f);
-    Vector2 safe = clamp_world(Vector2Add(player, (Vector2){cosf(angle) * sv_rand_range(130.0f, 200.0f), sinf(angle) * sv_rand_range(130.0f, 200.0f)}));
-    Vector2 fake = clamp_world(Vector2Add(player, (Vector2){cosf(other) * sv_rand_range(130.0f, 200.0f), sinf(other) * sv_rand_range(130.0f, 200.0f)}));
+    float sx, sy, fx, fy;
     SvHazard *h;
 
-    (void)b;
-    // As zonas nunca se tocam: afasta a falsa ao longo da reta que as liga
-    if (Vector2Distance(safe, fake) < ANSWER_RADIUS * 2.0f + 40.0f)
-    {
-        Vector2 away = unit_toward(safe, fake);
+    sv_iara_answer_centers(player.x, player.y, angle, &sx, &sy, &fx, &fy);
+    b->answer_safe = clamp_world((Vector2){sx, sy});
+    b->answer_fake = clamp_world((Vector2){fx, fy});
 
-        fake = clamp_world(Vector2Add(safe, Vector2Scale(away, ANSWER_RADIUS * 2.0f + 40.0f)));
-        if (Vector2Distance(safe, fake) < ANSWER_RADIUS * 2.0f + 40.0f) fake = clamp_world(Vector2Subtract(safe, Vector2Scale(away, ANSWER_RADIUS * 2.0f + 40.0f)));
-    }
-    h = add_circle(safe, ANSWER_RADIUS, ANSWER_WARN, 4.0f, 0.0f, EFF_NONE, 0.0f, SPR_bp_falsa);
+    h = add_circle(b->answer_safe, SV_IARA_ANSWER_RADIUS, SV_IARA_ANSWER_WARN, 4.0f, 0.0f, EFF_NONE, 0.0f, SPR_bp_falsa);
     if (h) h->tag = HZT_SAFE;
-    h = add_circle(fake, ANSWER_RADIUS, ANSWER_WARN, 4.0f, ANSWER_FALSE_PERCENT, EFF_NONE, 0.0f, SPR_bp_falsa);
+    h = add_circle(b->answer_fake, SV_IARA_ANSWER_RADIUS, SV_IARA_ANSWER_WARN, 4.0f, SV_IARA_ANSWER_FALSE_PERCENT, EFF_ROOT, SV_IARA_ANSWER_ROOT, SPR_bp_falsa);
     if (h)
     {
         h->tag = HZT_FALSE;
         h->tick = 1.0f;
     }
+    b->scheduled = SV_IARA_ANSWER_WARN;
+    b->scheduled_id = 5;
+    b->answer_warn = SV_IARA_ANSWER_WARN;
+    sv_banner("ESCOLHA UMA RESPOSTA", SV_IARA_ANSWER_WARN);
     sv_sfx(SND_iaraMentira);
+}
+
+// O aviso acabou: quem está fora das duas zonas leva o pulso (uma vez). Na dupla, quem estava longe demais das zonas para alcançá-las escapa.
+static void iara_answer_pulse(SvBoss *b)
+{
+    Vector2 middle = Vector2Scale(Vector2Add(b->answer_safe, b->answer_fake), 0.5f);
+
+    b->answer_warn = 0.0f;
+    b->answer_flash = 0.5f;
+    for (int k = 0; k < sv_target_count(); k++)
+    {
+        Vector2 pos;
+
+        if (!sv_target_alive(k)) continue;
+        pos = sv_target_pos(k);
+        if (Vector2Distance(pos, middle) > SV_IARA_ANSWER_REACH) continue;
+        if (!sv_iara_answer_outside(Vector2Distance(pos, b->answer_safe), Vector2Distance(pos, b->answer_fake))) continue;
+        sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, b->id);
+        sv_hit_cause(SV_HIT_BOSS, b->id);
+        hurt_target_boss(k, boss_hit(SV_IARA_ANSWER_OUTSIDE_PERCENT), EFF_NONE, 0.0f);
+    }
+    sv_spawn_fx(FX_WAVE, middle, 0.5f, 5.0f);
 }
 
 // Mãos d'Água: aviso de 0,8 s e o jogador preso por 1 s. Na dupla o parceiro solta quem foi preso encostando nele (iara_update)
@@ -1132,6 +1151,8 @@ static void iara_update(SvBoss *b, float dt)
     if (phase != b->iara_phase) iara_enter_phase(b, phase);
     if (b->copy_cd > 0.0f) b->copy_cd -= dt;
     if (b->copy_cast_flash > 0.0f) b->copy_cast_flash -= dt;
+    if (b->answer_warn > 0.0f) b->answer_warn -= dt;
+    if (b->answer_flash > 0.0f) b->answer_flash -= dt;
 
     terminals_update(b, dt);
     tide_update(b, dt);
@@ -1427,6 +1448,16 @@ int sv_boss_terminal_count(void)
     return sv_run.boss.active && sv_run.boss.id == BOSS_IARA ? sv_run.boss.terminal_count : 0;
 }
 
+float sv_boss_answer_warn(void)
+{
+    return sv_run.boss.active && sv_run.boss.id == BOSS_IARA && sv_run.boss.answer_warn > 0.0f ? sv_run.boss.answer_warn : 0.0f;
+}
+
+float sv_boss_answer_flash(void)
+{
+    return sv_run.boss.active && sv_run.boss.id == BOSS_IARA && sv_run.boss.answer_flash > 0.0f ? sv_run.boss.answer_flash / 0.5f : 0.0f;
+}
+
 bool sv_boss_terminal_info(int index, Vector2 *pos, float *progress, bool *connected, float *back_in)
 {
     const SvTerminal *t;
@@ -1706,6 +1737,10 @@ static void run_scheduled(SvBoss *b)
     else if (b->id == BOSS_IARA && b->scheduled_id == 3)
     {
         iara_wave_spawn(b->sched_pos, b->sched_dir, wave_gap_reach(b));
+    }
+    else if (b->id == BOSS_IARA && b->scheduled_id == 5)
+    {
+        iara_answer_pulse(b);
     }
 }
 

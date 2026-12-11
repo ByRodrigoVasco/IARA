@@ -138,7 +138,7 @@ typedef struct
 } SvZone;
 
 typedef enum { HZ_CIRCLE, HZ_PROJ, HZ_BEAM } SvHazardKind;
-typedef enum { HZT_NONE, HZT_SAFE, HZT_FALSE } SvHazardTag;   // IARA, Resposta Confiante: a zona segura de verdade e a falsa
+typedef enum { HZT_NONE, HZT_SAFE, HZT_FALSE, HZT_WAVE } SvHazardTag;   // IARA: a zona segura de verdade e a falsa (Resposta Confiante); a gota da Onda (desenhada como faixa contínua)
 typedef enum { EFF_NONE, EFF_SLOW, EFF_ROOT, EFF_INVERT } SvEffect;
 
 typedef struct
@@ -192,6 +192,7 @@ typedef struct
     int target;            // Índice do inimigo, ou -1 para o chefe
     int owner;             // Dupla: índice de quem acertou (0 no solo)
     bool crit;             // Algum dos golpes somados foi crítico
+    int tone;              // Chefe com janela de dano (IARA): -1 número fraco (fora da janela), 0 comum, 1 forte (dentro da janela)
     bool alive;
 } SvDamageText;
 
@@ -295,6 +296,9 @@ typedef struct
     Vector2 wave2_pos, wave2_dir;
     SvIaraClone clones[SV_IARA_COPIES];
     float copy_cast_flash; // As cópias acabaram de repetir um golpe (o desenho pisca)
+    Vector2 answer_safe, answer_fake;   // Resposta Confiante: o centro da zona verdadeira e o da falsa
+    float answer_warn;     // Resposta Confiante: segundos que faltam do aviso (0 = não há)
+    float answer_flash;    // O pulso acabou de sair (o desenho clareia a tela)
 } SvBoss;
 
 // Números de um jogador na partida, para a tabela do fim da partida em dupla (veja sv_duo.h)
@@ -740,6 +744,8 @@ int sv_boss_terminals_needed(void);    // Quantos precisam estar desconectados a
 int sv_boss_terminals_down(void);      // Quantos estão desconectados agora
 float sv_boss_terminal_flash(int index);   // > 0 por um instante depois que um golpe interrompe o terminal
 float sv_boss_tide_level(void);        // 0 (seca) a 1 (só o mínimo seco)
+float sv_boss_answer_warn(void);       // Resposta Confiante: segundos que faltam do aviso do pulso (0 = não há)
+float sv_boss_answer_flash(void);      // De 1 a 0 logo depois do pulso
 bool sv_boss_tide_rects(SvAreaRect *arena, SvAreaRect *dry);   // Falso se a maré não está subindo (fora da fase 3)
 bool sv_boss_in_water(Vector2 pos);    // O ponto está na água da maré?
 int sv_boss_copy_count(void);          // Cópias da fúria em cena

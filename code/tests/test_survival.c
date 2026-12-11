@@ -9448,8 +9448,20 @@ static void test_iara_fases_e_golpes(void)
                   segura && falsa && segura->damage == 0.0f && falsa->damage > 0.0f && falsa->tick > 0.0f && fabsf(segura->warn_total - 2.0f) < 0.001f && Vector2Distance(segura->pos, falsa->pos) >= segura->radius + falsa->radius);
         }
         if (!segura || !falsa) break;
-        onde = cenario == 0 ? segura->pos : cenario == 1 ? falsa->pos : Vector2Add(segura->pos, (Vector2){0.0f, 450.0f});
-        if (cenario == 2 && Vector2Distance(onde, falsa->pos) < 200.0f) onde = Vector2Add(segura->pos, (Vector2){0.0f, -450.0f});
+        onde = cenario == 0 ? segura->pos : cenario == 1 ? falsa->pos : Vector2Add(segura->pos, (Vector2){0.0f, 300.0f});
+        if (cenario == 2)
+        {
+            // Um ponto fora das duas zonas (com folga) e ao alcance delas
+            static const Vector2 saltos[4] = {{0.0f, 300.0f}, {0.0f, -300.0f}, {300.0f, 0.0f}, {-300.0f, 0.0f}};
+
+            for (int s = 0; s < 4; s++)
+            {
+                Vector2 cand = Vector2Add(segura->pos, saltos[s]);
+
+                if (Vector2Distance(cand, segura->pos) > 130.0f && Vector2Distance(cand, falsa->pos) > 130.0f) onde = cand;
+                if (Vector2Distance(onde, falsa->pos) > 130.0f) break;
+            }
+        }
         sv_run.player.pos = onde;
         sv_run.cheats[CHEAT_GOD] = false;
         sv_run.player.hp = sv_run.player.max_hp;
@@ -9457,7 +9469,7 @@ static void test_iara_fases_e_golpes(void)
         hp = sv_run.player.max_hp - sv_run.player.hp;
         if (cenario == 0) check("SV-991", "parado na zona segura de verdade não machuca nada", hp == 0.0f);
         if (cenario == 1) check("SV-992", "parado na zona falsa machuca (a queimadura de 6% a cada segundo, depois do aviso)", hp > 5.0f);
-        if (cenario == 2) check("SV-993", "com o aviso acabado, ficar fora das duas zonas não machuca (a segura só é segura, a falsa é que machuca)", segura->warn <= 0.0f && falsa->warn <= 0.0f && hp == 0.0f);
+        if (cenario == 2) check("SV-993", "com o aviso acabado, ficar fora das duas zonas leva o pulso de 10% da vida máxima (a escolha da Resposta Confiante)", segura->warn <= 0.0f && falsa->warn <= 0.0f && hp > 9.0f && hp < 13.0f);
         sv_run.cheats[CHEAT_GOD] = true;
     }
 
@@ -9827,6 +9839,120 @@ static void test_iara_dano_por_poder(void)
     sv_cheat_clear_toggles();
 }
 
+// -----------------------------------------------------------------------------
+// Passo 20: a Resposta Confiante como escolha, a Onda como faixa e a luta mais legível
+// -----------------------------------------------------------------------------
+
+static int iara_textos_com_tom(int tom)
+{
+    int n = 0;
+
+    for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+    {
+        if (sv_run.damage_text[i].alive && sv_run.damage_text[i].target < 0 && sv_run.damage_text[i].tone == tom) n++;
+    }
+    return n;
+}
+
+static void test_iara_passo20(void)
+{
+    SvBoss *b;
+    SvHazard *segura, *falsa;
+    float sx, sy, fx, fy, hp, hp_depois;
+
+    sv_iara_answer_centers(1000.0f, 1000.0f, 0.3f, &sx, &sy, &fx, &fy);
+    check("SV-1357", "regras da Resposta Confiante: zonas de 110 px a 170 px do jogador, em lados opostos, e só leva o pulso (10%) quem está fora das duas",
+          SV_IARA_ANSWER_RADIUS == 110.0f && SV_IARA_ANSWER_DISTANCE == 170.0f && SV_IARA_ANSWER_OUTSIDE_PERCENT == 10.0f && SV_IARA_ANSWER_ROOT == 0.5f &&
+          fabsf(hypotf(sx - 1000.0f, sy - 1000.0f) - 170.0f) < 0.01f && fabsf(hypotf(fx - 1000.0f, fy - 1000.0f) - 170.0f) < 0.01f &&
+          fabsf((sx + fx) / 2.0f - 1000.0f) < 0.01f && fabsf((sy + fy) / 2.0f - 1000.0f) < 0.01f &&
+          sv_iara_answer_outside(200.0f, 200.0f) && !sv_iara_answer_outside(100.0f, 200.0f) && !sv_iara_answer_outside(200.0f, 100.0f) && !sv_iara_answer_outside(110.0f, 110.0f));
+
+    b = boss_pronto(BOSS_IARA, 4, 0);
+    sv_run.player.pos = (Vector2){3000.0f, 2000.0f};
+    boss_passos(2);
+    segura = iara_hz_tag(HZT_SAFE);
+    falsa = iara_hz_tag(HZT_FALSE);
+    check("SV-1358", "a Resposta Confiante nasce com o aviso 'ESCOLHA UMA RESPOSTA', duas zonas de 110 px em lados opostos do jogador e a falsa prende por 0,5 s",
+          segura && falsa && sv_run.banner_text && strcmp(sv_run.banner_text, "ESCOLHA UMA RESPOSTA") == 0 && sv_boss_answer_warn() > 1.5f &&
+          fabsf(segura->radius - 110.0f) < 0.01f && fabsf(falsa->radius - 110.0f) < 0.01f &&
+          fabsf(Vector2Distance(segura->pos, sv_run.player.pos) - 170.0f) < 1.0f && fabsf(Vector2Distance(falsa->pos, sv_run.player.pos) - 170.0f) < 1.0f &&
+          fabsf(Vector2Distance(segura->pos, falsa->pos) - 340.0f) < 1.0f && falsa->effect == EFF_ROOT && fabsf(falsa->effect_time - 0.5f) < 0.001f);
+
+    // O pulso: quem fica parado no meio (fora das duas) leva 10% uma vez; o aviso termina e o clarão sobe
+    sv_run.cheats[CHEAT_GOD] = false;
+    sv_run.player.hp = sv_run.player.max_hp;
+    boss_passos(110);
+    check("SV-1359", "durante o aviso nada machuca (a tela azulada é só aviso)", sv_run.player.hp == sv_run.player.max_hp && sv_boss_answer_warn() > 0.0f && sv_boss_answer_flash() == 0.0f);
+    boss_passos(15);
+    hp = sv_run.player.max_hp - sv_run.player.hp;
+    check("SV-1360", "quando o aviso acaba, quem ficou fora das duas zonas leva o golpe de 10% do chefe (12 de 100 com a escala de dano da IARA), e o clarão do pulso aparece", hp > 9.0f && hp < 13.0f && sv_boss_answer_warn() == 0.0f && sv_boss_answer_flash() > 0.0f);
+    sv_run.player.invulnerable = 0.0f;
+    boss_passos(240);
+    hp_depois = sv_run.player.max_hp - sv_run.player.hp;
+    check("SV-1361", "o pulso machuca uma vez só: parado fora das zonas, não leva outro golpe depois (a zona segura e a falsa estão a 170 px)", fabsf(hp_depois - hp) < 0.01f && sv_boss_answer_flash() == 0.0f);
+
+    // Dentro da zona falsa: o pulso passa por cima, mas a zona machuca e prende
+    b = boss_pronto(BOSS_IARA, 4, 0);
+    sv_run.player.pos = (Vector2){3000.0f, 2000.0f};
+    boss_passos(2);
+    falsa = iara_hz_tag(HZT_FALSE);
+    sv_run.cheats[CHEAT_GOD] = false;
+    sv_run.player.hp = sv_run.player.max_hp;
+    sv_run.player.pos = falsa ? falsa->pos : sv_run.player.pos;
+    boss_passos(125);
+    check("SV-1362", "na zona falsa a escolha errada custa: machuca, prende por 0,5 s e é mais que o pulso",
+          sv_run.player.hp < sv_run.player.max_hp && sv_run.player.root > 0.0f);
+    sv_run.cheats[CHEAT_GOD] = true;
+
+    // Dupla: quem está longe demais das zonas para alcançá-las escapa do pulso
+    start_duo(951);
+    clear_enemies();
+    sv_cheat_spawn_boss(BOSS_IARA);
+    b = &sv_run.boss;
+    sv_run.cheats[CHEAT_GOD] = false;
+    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+    b->cooldown[0] = 0.0f;
+    sv_duo_player(0)->pos = (Vector2){3000.0f, 2000.0f};
+    sv_duo_player(1)->pos = (Vector2){3000.0f, 500.0f};
+    sv_duo_player(0)->hp = sv_duo_player(0)->max_hp;
+    sv_duo_player(1)->hp = sv_duo_player(1)->max_hp;
+    boss_passos(130);
+    check("SV-1363", "dupla: o pulso machuca quem está ao alcance das zonas e deixa passar quem estava a mais de 600 px delas",
+          sv_duo_player(0)->hp < sv_duo_player(0)->max_hp && sv_duo_player(1)->hp == sv_duo_player(1)->max_hp);
+    sv_cheat_clear_toggles();
+
+    // A Onda: todas as gotas levam o tag que as une numa faixa só (a colisão continua por gotas)
+    b = boss_pronto(BOSS_IARA, 4, 2);
+    boss_passos(100);
+    {
+        int gotas = 0, sem_tag = 0;
+
+        for (int i = 0; i < SV_MAX_HAZARDS; i++)
+        {
+            SvHazard *h = &sv_run.hazards[i];
+
+            if (!h->alive || h->kind != HZ_PROJ || h->sprite != SPR_bp_onda) continue;
+            gotas++;
+            if (h->tag != HZT_WAVE) sem_tag++;
+        }
+        check("SV-1364", "as gotas da Onda levam o tag HZT_WAVE (o desenho as junta numa faixa contínua) e a colisão segue por gotas", gotas > 10 && sem_tag == 0);
+    }
+
+    // Números de dano na IARA: fraco fora da janela, forte dentro, e os dois não se somam
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    sv_damage_boss(10.0f);
+    check("SV-1365", "fora da janela o número de dano na IARA é fraco (tom -1)", iara_textos_com_tom(-1) == 1 && iara_textos_com_tom(1) == 0);
+    b->window = 3.0f;
+    b->window_total = 3.0f;
+    sv_damage_boss(10.0f);
+    check("SV-1366", "dentro da janela o número é forte (tom 1) e não se soma ao fraco", iara_textos_com_tom(-1) == 1 && iara_textos_com_tom(1) == 1);
+    b = boss_pronto(BOSS_IMPRESSORA, 1, -1);
+    sv_damage_boss(10.0f);
+    check("SV-1367", "nos outros chefes o número continua comum (tom 0)", iara_textos_com_tom(0) == 1 && iara_textos_com_tom(-1) == 0 && iara_textos_com_tom(1) == 0);
+    sv_cheat_clear_toggles();
+}
+
 static void test_passo8b(void)
 {
     printf("\nPasso 8b: IARA, \"Desligar a IARA\" (terminais, fases, maré, Canto, Onda, Mãos, fúria, dupla e Hora Extra) e a prova obrigatória do Renê\n");
@@ -9836,6 +9962,7 @@ static void test_passo8b(void)
     test_iara_fases_e_golpes();
     test_iara_furia_dupla_hora_extra();
     test_iara_dano_por_poder();
+    test_iara_passo20();
     sv_cheat_clear_toggles();
     sv_meta_reset();
 }

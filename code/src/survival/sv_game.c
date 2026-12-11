@@ -414,6 +414,8 @@ void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit)
     int owner = sv_run.duo ? sv_run.active : 0;
     int free_slot = -1, oldest_slot = 0, slot;
     float oldest_t = -1.0f;
+    // IARA: o número do dano nela mostra se a janela está aberta (forte) ou se o escudo de água segura quase tudo (fraco)
+    int tone = (target < 0 && sv_run.boss.active && sv_run.boss.id == BOSS_IARA) ? (sv_run.boss.window > 0.0f ? 1 : -1) : 0;
 
     if (amount <= 0.0f) return;
 
@@ -426,7 +428,7 @@ void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit)
             if (free_slot < 0) free_slot = i;
             continue;
         }
-        if (d->target == target && d->owner == owner && d->t < SV_DAMAGE_TEXT_MERGE)
+        if (d->target == target && d->owner == owner && d->tone == tone && d->t < SV_DAMAGE_TEXT_MERGE)
         {
             d->value += amount;
             d->crit = d->crit || crit;
@@ -443,7 +445,7 @@ void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit)
     // Um leve desvio para o lado, tirado da vaga (não do sorteio do jogo), para números seguidos não se taparem
     sv_run.damage_text[slot] = (SvDamageText){
         .pos = Vector2Add(pos, (Vector2){(float)((slot * 37) % 17 - 8), -14.0f}),
-        .value = amount, .t = 0.0f, .target = target, .owner = owner, .crit = crit, .alive = true};
+        .value = amount, .t = 0.0f, .target = target, .owner = owner, .crit = crit, .tone = tone, .alive = true};
 }
 
 void sv_spawn_fx(int kind, Vector2 pos, float life, float scale)

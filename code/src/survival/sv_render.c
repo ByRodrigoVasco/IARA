@@ -783,8 +783,12 @@ static void draw_damage_texts(Camera2D camera)
         rise = 22.0f * (1.0f - (1.0f - k) * (1.0f - k));
         pop = d->t < 0.08f ? 1.0f + (0.08f - d->t) * 4.0f : 1.0f;
         size = (d->crit ? 14.0f : 10.0f) * (d->target < 0 ? 1.25f : 1.0f) * pop;
+        if (d->tone < 0) size *= 0.8f;        // IARA protegida: número pequeno e cinza
+        else if (d->tone > 0) size *= 1.5f;   // IARA travada: número grande e amarelo
         alpha = k < 0.6f ? 255 : (unsigned char)(255.0f * (1.0f - (k - 0.6f) / 0.4f));
         color = d->crit ? (Color){255, 214, 80, 255} : sv_run.duo ? duo_colors[d->owner == 1 ? 1 : 0] : (Color){255, 255, 255, 255};
+        if (d->tone < 0) color = (Color){150, 154, 165, 255};
+        else if (d->tone > 0) color = (Color){255, 214, 80, 255};
         color.a = alpha;
         snprintf(text, sizeof(text), d->crit ? "%d!" : "%d", value);
 
@@ -915,19 +919,32 @@ static void draw_shots(void)
     }
 }
 
-// A falha sutil da zona falsa da Resposta Confiante: a borda perde pedaços e treme (a segura tem o aro inteiro e parado)
+// A falha da zona falsa da Resposta Confiante: a borda perde pedaços, treme e pisca, com rachaduras nos vãos (a segura tem o aro inteiro e parado).
+// Agora errar custa o pulso inteiro, então a diferença precisa ser legível sem ser um letreiro.
 static void draw_broken_ring(Vector2 pos, float radius, Color color)
 {
     float t = (float)sv_run.time;
-    unsigned char alpha = (unsigned char)(150 + 80 * sinf(t * 9.0f));
+    float blink = 0.5f + 0.5f * sinf(t * 11.0f);
+    unsigned char alpha = (unsigned char)(110 + 140 * blink);
 
     for (int i = 0; i < 12; i++)
     {
-        float start, wobble = sinf(t * 7.0f + (float)i) * 2.0f;
+        float start, wobble = sinf(t * 7.0f + (float)i) * 2.5f;
 
-        if (i % 4 == 3) continue;   // Três vãos na borda
+        if (i % 4 == 3)
+        {
+            // O vão: uma rachadura em zigue-zague que atravessa a borda
+            float a = ((float)i + 0.5f) * 30.0f * DEG2RAD;
+            Vector2 inner = {pos.x + cosf(a) * (radius - 9.0f), pos.y + sinf(a) * (radius - 9.0f)};
+            Vector2 mid = {pos.x + cosf(a + 0.06f) * radius, pos.y + sinf(a + 0.06f) * radius};
+            Vector2 outer = {pos.x + cosf(a - 0.04f) * (radius + 9.0f), pos.y + sinf(a - 0.04f) * (radius + 9.0f)};
+
+            DrawLineEx(inner, mid, 2.0f, (Color){color.r, color.g, color.b, (unsigned char)(80 + 170 * (1.0f - blink))});
+            DrawLineEx(mid, outer, 2.0f, (Color){color.r, color.g, color.b, (unsigned char)(80 + 170 * (1.0f - blink))});
+            continue;
+        }
         start = (float)i * 30.0f;
-        DrawRing(pos, radius - 1.5f + wobble, radius + 1.0f + wobble, start, start + 24.0f, 6, (Color){color.r, color.g, color.b, alpha});
+        DrawRing(pos, radius - 2.5f + wobble, radius + 1.5f + wobble, start, start + 24.0f, 6, (Color){color.r, color.g, color.b, alpha});
     }
 }
 
@@ -937,6 +954,7 @@ static void draw_hazard(SvHazard *h)
 
     if (h->kind == HZ_PROJ)
     {
+        if (h->tag == HZT_WAVE) return;   // A Onda é desenhada como uma faixa só (sv_draw_iara_waves)
         if (h->sprite == -1)
         {
             // Cartão de rescisão
@@ -1428,7 +1446,11 @@ static void draw_hud(Camera2D camera)
         sv_text_centered(sv_boss_name(b->id), w / 2.0f, top, 28.0f * ui, (Color){255, 120, 110, 255});
         draw_bar(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});
         sv_draw_prova_bar_shield(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, ui);   // Renê: piso e escudo na barra
-        if (b->id == BOSS_IARA) sv_draw_iara_bar(w, ui, top + 56.0f * ui);
+        if (b->id == BOSS_IARA)
+        {
+            sv_draw_iara_shield(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, ui);
+            sv_draw_iara_bar(w, ui, top + 56.0f * ui);
+        }
         if (b->id == BOSS_RENE)
         {
             // Indicador mínimo; a interface nova redesenha a barra com escudos, cadeia, janela e fúria (sv_boss_shields, sv_boss_chain_*)
@@ -1443,6 +1465,11 @@ static void draw_hud(Camera2D camera)
             sv_text_centered(text, w / 2.0f, top + 56.0f * ui, 20.0f * ui, sv_boss_window_open() ? (Color){120, 240, 150, 255} : (Color){255, 140, 80, 255});
         }
         draw_offscreen_boss_arrow(camera);
+        if (b->id == BOSS_IARA)
+        {
+            sv_draw_iara_arrows(camera);
+            sv_draw_iara_hint(w, h, ui);
+        }
     }
     draw_offscreen_partner_arrow(camera);
 
@@ -1578,6 +1605,7 @@ void sv_render_game(void)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
+    sv_draw_iara_waves();
     draw_fx();
     draw_stamp_words();
     if (sv_debug_mode) sv_debug_draw_world();
@@ -1585,6 +1613,7 @@ void sv_render_game(void)
 
     sv_light_draw(camera);
     draw_glows(camera);
+    sv_draw_iara_tint((float)GetScreenWidth(), (float)GetScreenHeight());
     draw_damage_texts(camera);
     draw_hud(camera);
     if (sv_debug_mode) sv_debug_draw_hud();
