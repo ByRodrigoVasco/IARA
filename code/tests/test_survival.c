@@ -13192,6 +13192,73 @@ static void test_passo31(void)
 }
 
 // Passo 28: jogador mais forte (velocidade +10%, dano +12%), chip dos fracos 75%, começo do ato I mais leve e Notificação mais branda (SV-1580 em diante)
+static void test_passo33(void)
+{
+    printf("\nPasso 33: Corretivo vira uma faixa contínua (pintada no chão, sem lacunas entre os pontos)\n");
+
+    check("SV-1730", "regra: distância do ponto ao segmento (no meio, depois das pontas e com A == B)",
+          fabsf(sv_ponto_segmento_dist(5.0f, 3.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 3.0f) < 0.001f &&
+          fabsf(sv_ponto_segmento_dist(13.0f, 4.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 5.0f) < 0.001f &&
+          fabsf(sv_ponto_segmento_dist(-3.0f, 4.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 5.0f) < 0.001f &&
+          fabsf(sv_ponto_segmento_dist(3.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f) - 5.0f) < 0.001f);
+    check("SV-1731", "regra: o efeito vale no meio do trecho (onde duas poças redondas deixariam uma lacuna) e não vale fora da faixa",
+          sv_corretivo_atinge(40.0f, 0.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 0.0f) && sv_corretivo_atinge(40.0f, 20.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 6.0f) &&
+          !sv_corretivo_atinge(40.0f, 23.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 6.0f) && !sv_corretivo_atinge(100.0f, 0.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 0.0f));
+    check("SV-1732", "regra: o trecho só se liga ao ponto anterior se ele ainda vive e está a até SV_CORRETIVO_LIGACAO_MAX",
+          sv_corretivo_liga(0.0f, 0.0f, true, 100.0f, 0.0f) && !sv_corretivo_liga(0.0f, 0.0f, false, 100.0f, 0.0f) && !sv_corretivo_liga(0.0f, 0.0f, true, SV_CORRETIVO_LIGACAO_MAX + 1.0f, 0.0f));
+
+    // Andando rápido: os trechos formam uma corrente e o meio do trecho (longe dos dois centros) também atola
+    {
+        const SvZone *zs[SV_MAX_ZONES];
+        int n = 0, encadeados = 0, lacunas = 0;
+        SvZone *meio = NULL;
+        SvEnemy *e;
+        float raio = 0.0f;
+
+        partida_so_com_poder(3300, W_CORRETIVO, 1);
+        sv_run.player.speed_mult *= 3.0f;
+        for (int f = 0; f < 60 * 2; f++) sv_game_update(1.0f / 60.0f, (Vector2){1.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) zs[n++] = &sv_run.zones[i];
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+                if (i != j && Vector2Distance(zs[j]->pos, zs[i]->from) < 0.01f && Vector2Distance(zs[i]->from, zs[i]->pos) > 0.01f) { encadeados++; break; }
+            if (Vector2Distance(zs[i]->from, zs[i]->pos) / 2.0f > zs[i]->radius + 2.0f) { lacunas++; meio = (SvZone *)zs[i]; }
+        }
+        printf("      Corretivo andando a x3: %d trechos vivos, %d ligados ao anterior, %d com o meio fora dos dois círculos\n", n, encadeados, lacunas);
+        check("SV-1733", "andando rápido o rastro vira corrente: cada trecho começa onde o anterior termina (todos menos o mais velho)", n >= 4 && encadeados >= n - 1);
+        check("SV-1734", "andando rápido há trechos mais longos que o diâmetro da poça: ali duas poças redondas deixariam lacuna", lacunas >= 1);
+        if (meio)
+        {
+            Vector2 m = Vector2Lerp(meio->from, meio->pos, 0.5f);
+
+            raio = meio->radius;
+            e = alvo_parado(m.x - sv_run.player.pos.x, m.y - sv_run.player.pos.y);
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            check("SV-1735", "inimigo parado no meio de um trecho longo (longe dos dois centros) fica lento: a faixa não tem lacuna",
+                  e != NULL && e->slowed > 0.0f && Vector2Distance(m, meio->pos) > raio);
+        }
+        else check("SV-1735", "inimigo parado no meio de um trecho longo fica lento", false);
+    }
+
+    // Parado: a poça continua só um ponto (sem trecho), e depois de um salto grande o rastro não se liga
+    {
+        partida_so_com_poder(3301, W_CORRETIVO, 1);
+        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        {
+            int vivas = 0, pontos = 0;
+
+            for (int i = 0; i < SV_MAX_ZONES; i++)
+                if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO)
+                {
+                    vivas++;
+                    if (Vector2Distance(sv_run.zones[i].from, sv_run.zones[i].pos) < 0.01f) pontos++;
+                }
+            check("SV-1736", "Corretivo parado: a primeira poça é um ponto só (início igual ao fim, sem faixa)", vivas == 1 && pontos == 1);
+        }
+    }
+}
+
 static void test_passo28(void)
 {
     printf("\nPasso 28: jogador mais forte e começo mais leve\n");
@@ -13393,6 +13460,7 @@ int main(void)
     test_passo31();
     test_passo28();
     test_passo30();
+    test_passo33();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
