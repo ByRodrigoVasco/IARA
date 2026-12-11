@@ -107,16 +107,16 @@ bool sv_start_flow(int act)
 int sv_start_min_alive(int act, float seconds_in_act)
 {
     if (!sv_start_flow(act)) return 0;
-    if (seconds_in_act < 10.0f) return 10;
-    if (seconds_in_act < 60.0f) return 15;
-    if (seconds_in_act < 120.0f) return 30;
-    return 50;
+    if (seconds_in_act < 10.0f) return 6;
+    if (seconds_in_act < 60.0f) return 10;
+    if (seconds_in_act < 120.0f) return 20;
+    return 35;
 }
 
 float sv_start_spawn_interval(int act, float seconds_in_act)
 {
     if (!sv_start_flow(act)) return 0.0f;
-    return seconds_in_act < 120.0f ? 1.0f : 0.5f;
+    return seconds_in_act < 135.0f ? 1.0f : 0.5f;   // 0,5 s só a partir de 2:15 (passo 28)
 }
 
 float sv_spawn_rate(int act, float seconds_in_act)
@@ -771,14 +771,14 @@ int sv_passive_slots(int passive_count, bool has_lanterna)
     return used < 0 ? 0 : used;
 }
 
-// De 0,4% no começo a 0,9% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes)
+// De 1,0% no começo a 2,0% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes); era 0,4% a 0,9% antes do passo 30
 int sv_heal_drop_chance(float seconds, int luck)
 {
     float progress = seconds / SV_CURVA_SECONDS;
 
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
-    return 4 + (int)(5.0f * progress + 0.5f) + (luck > 0 ? luck : 0);
+    return 10 + (int)(10.0f * progress + 0.5f) + (luck > 0 ? luck : 0);
 }
 
 float sv_damage_reduction(float armor)

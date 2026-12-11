@@ -14,10 +14,11 @@
 #define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, as ondas somam +50% sobre a base (a vida dos chefes tem a própria regra, sv_boss_hp_mult)
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
+#define SV_PLAYER_DAMAGE_MULT 1.12f  // Passo 28: +12% de dano para todos os personagens, por cima do bônus de cada um
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
-#define SV_WEAK_CHIP_PERCENT 50 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
+#define SV_WEAK_CHIP_PERCENT 75 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
 
 // Os 5 chefes, na ordem em que aparecem.
 typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, BOSS_COUNT } SvBossId;
@@ -80,7 +81,7 @@ bool sv_calm_before_iara(int act, float seconds_in_act);
  * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,
  * acima dele, faz nascer um Chamado por intervalo, sem grupos. Os atos II em diante e a Hora Extra seguem a curva de antes.
  */
-#define SV_START_ENEMY_CAP 80           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
+#define SV_START_ENEMY_CAP 60           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
 #define SV_START_REFILL_RATE 4.0f       // Quantos inimigos por segundo o jogo repõe até o mínimo em tela
 #define SV_START_CHAMADO_HP 3.5f        // Vida do Chamado no ato I: morre em um golpe do poder inicial mais fraco (Não Perturbe, 3,68 por golpe)
 #define SV_START_MAGNET_MULT 1.3f       // Raio de coleta dos itens no ato I (+30%), para pegar o XP no meio da multidão
@@ -218,7 +219,7 @@ bool sv_boss_rage_due(float fight_seconds);
 #define SV_FURY_COOLDOWN_MULT 0.7f   // Recarga dos golpes 30% menor
 #define SV_FURY_AREA_MULT 1.3f       // Área dos golpes (e do aviso) 30% maior
 #define SV_FURY_SPEED_MULT 1.25f     // Velocidade de movimento 25% maior
-#define SV_PLAYER_BASE_SPEED 78.0f   // Velocidade base do jogador em px/s (sem bônus); teto da velocidade do chefe na fúria
+#define SV_PLAYER_BASE_SPEED 86.0f   // Velocidade base do jogador em px/s (sem bônus; era 78 antes do passo 28); teto da velocidade do chefe na fúria
 
 // A fúria deste chefe só ataca, sem janela de vulnerabilidade? (Impressora e Modelo)
 bool sv_boss_rage_no_window(SvBossId boss);
