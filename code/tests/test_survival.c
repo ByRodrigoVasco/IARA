@@ -525,12 +525,16 @@ static void test_characters(void)
     check("SV-42", "só o Estagiário vem liberado; os outros abrem com o progresso",
           sv_character_unlocked(CH_ESTAGIARIO, P(0, 0, 0, 0, 0)) && !sv_character_unlocked(CH_LAURA, P(9, 0, 6, 9999, 0)) &&
           sv_character_unlocked(CH_LAURA, P(0, 0, 0, 0, 1)) &&
-          !sv_character_unlocked(CH_ANDERSON, P(0, 0, 0, 999, 0)) && sv_character_unlocked(CH_ANDERSON, P(0, 0, 0, 1000, 0)) && sv_character_unlocked(CH_JULIO, P(5, 0, 0, 0, 0)) &&
-          !sv_character_unlocked(CH_NICOLLAS, P(0, 0, 3, 0, 0)) && sv_character_unlocked(CH_NICOLLAS, P(0, 0, 4, 0, 0)) &&
-          !sv_character_unlocked(CH_DANILO, P(0, 0, 0, 2999, 0)) && sv_character_unlocked(CH_DANILO, P(0, 0, 0, 3000, 0)) &&
-          !sv_character_unlocked(CH_VASCO, P(0, 0, 0, 5999, 0)) && sv_character_unlocked(CH_VASCO, P(0, 0, 0, 6000, 0)) &&
+          !sv_character_unlocked(CH_ANDERSON, P(2, 0, 0, 99999, 0)) && sv_character_unlocked(CH_ANDERSON, P(3, 0, 0, 0, 0)) &&
+          !sv_character_unlocked(CH_JULIO, P(99, 0, 2, 99999, 0)) && sv_character_unlocked(CH_JULIO, P(0, 0, 3, 0, 0)) &&
+          !sv_character_unlocked(CH_GUILHERME, P(99, 0, 3, 99999, 0)) && sv_character_unlocked(CH_GUILHERME, P(0, 0, 4, 0, 0)) &&
+          !sv_character_unlocked(CH_NICOLLAS, P(4, 0, 6, 99999, 5)) && sv_character_unlocked(CH_NICOLLAS, P(5, 0, 0, 0, 0)) &&
+          !sv_character_unlocked(CH_ZITO, P(99, 0, 6, 499, 5)) && sv_character_unlocked(CH_ZITO, P(0, 0, 0, 500, 0)) &&
+          !sv_character_unlocked(CH_DANILO, P(0, 0, 0, 999, 0)) && sv_character_unlocked(CH_DANILO, P(0, 0, 0, 1000, 0)) &&
+          !sv_character_unlocked(CH_VASCO, P(0, 0, 0, 2999, 0)) && sv_character_unlocked(CH_VASCO, P(0, 0, 0, 3000, 0)) &&
           !sv_character_unlocked(CH_BAUDEL, P(0, 0, 5, 0, 0)) && sv_character_unlocked(CH_BAUDEL, P(0, 0, 6, 0, 0)) &&
-          sv_character_unlocked(CH_ZITO, P(15, 0, 0, 0, 0)) && !sv_character_unlocked(CH_JV, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_JV, P(0, 1, 0, 0, 0)));
+          !sv_character_unlocked(CH_JV, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_JV, P(0, 1, 0, 0, 0)) &&
+          !sv_character_unlocked(CH_LUCAS, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_LUCAS, P(0, 1, 0, 0, 0)));
 
     {
         bool all_open = true;
@@ -1046,8 +1050,8 @@ static void test_ajustes_do_teste_com_jogadores(void)
         base_cd = sv_run.player.cooldown_mult;
         sv_meta.character = CH_LUCAS;
         sv_game_start(7);
-        check("SV-99", "Prof. Lucas (Engenharia de Software): abre ao chegar ao ato V, começa com o Prompt, recarrega mais rápido e perde 10 de vida",
-              !sv_character_unlocked(CH_LUCAS, P(99, 9, 4, 99999, 5)) && sv_character_unlocked(CH_LUCAS, P(0, 0, 5, 0, 0)) &&
+        check("SV-99", "Prof. Lucas (Engenharia de Software): abre ao derrotar a IARA, começa com o Prompt, recarrega mais rápido e perde 10 de vida",
+              !sv_character_unlocked(CH_LUCAS, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_LUCAS, P(0, 1, 0, 0, 0)) &&
               sv_run.player.weapons[0].id == W_PROMPT && sv_run.player.max_hp == base_hp - 10.0f && sv_run.player.cooldown_mult < base_cd);
     }
 }
@@ -7937,7 +7941,7 @@ static void test_passo6_reembolso(void)
 
         sv_meta_load(TEST_META_PATH);
         depois_da_primeira = sv_meta.coins;
-        check("SV-727", "migrado, o save é regravado já na versão nova (versao=2 no arquivo) e o aviso só vem uma vez", sv_meta.refunded > 0 && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=2"));
+        check("SV-727", "migrado, o save é regravado já na versão nova (versao=3 no arquivo) e o aviso só vem uma vez", sv_meta.refunded > 0 && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3"));
         sv_meta_reset();
         sv_meta_load(TEST_META_PATH);
         depois_da_segunda = sv_meta.coins;
@@ -8006,7 +8010,7 @@ static void test_passo6_reembolso(void)
     remove(TEST_META_PATH);
     sv_meta_reset();
     check("SV-735", "um save novo (sem arquivo) já nasce na versão nova, e o arquivo gravado traz versao=2",
-          !sv_meta_load(TEST_META_PATH) && sv_meta.version == SV_META_VERSION && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=2") && arquivo_tem("best_act="));
+          !sv_meta_load(TEST_META_PATH) && sv_meta.version == SV_META_VERSION && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3") && arquivo_tem("best_act="));
 
     // Cópia de segurança (.bak) de um save antigo também é migrada
     {
@@ -8050,25 +8054,27 @@ static void test_passo6_desbloqueios(void)
 {
     printf("\nPasso 6: desbloqueios por ato alcançado\n");
 
-    check("SV-739", "Nicollas abre no ato IV, o Prof. Lucas no ato V e o Prof. Baudel no ato VI (a Hora Extra); o tempo sozinho não libera mais ninguém",
-          !sv_character_unlocked(CH_NICOLLAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 3}) && sv_character_unlocked(CH_NICOLLAS, (SvProgress){0, 0, 0, 0, 0, 0, 0, 4}) &&
-          !sv_character_unlocked(CH_LUCAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 4}) && sv_character_unlocked(CH_LUCAS, (SvProgress){0, 0, 0, 0, 0, 0, 0, 5}) &&
-          !sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 5}) && sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 0, 0, 0, 0, 0, 6}));
+    check("SV-739", "o ato alcançado libera Julio (ato III, derrotar a Modelo), Prof. Guilherme (ato IV, derrotar o Diego) e Prof. Baudel (ato VI, a Hora Extra); o tempo sozinho não libera ninguém (passo 36: antes Nicollas abria no ato IV e Lucas no V)",
+          !sv_character_unlocked(CH_JULIO, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 2}) && sv_character_unlocked(CH_JULIO, (SvProgress){0, 0, 0, 0, 0, 0, 0, 3}) &&
+          !sv_character_unlocked(CH_GUILHERME, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 3}) && sv_character_unlocked(CH_GUILHERME, (SvProgress){0, 0, 0, 0, 0, 0, 0, 4}) &&
+          !sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 5}) && sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 0, 0, 0, 0, 0, 6}) &&
+          !sv_character_unlocked(CH_NICOLLAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 6}) && !sv_character_unlocked(CH_LUCAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 5}));
     check("SV-740", "os textos dos desbloqueios falam do ato e não mais do relógio",
-          strstr(sv_character(CH_NICOLLAS)->unlock_text, "ato IV") && strstr(sv_character(CH_LUCAS)->unlock_text, "ato V") && strstr(sv_character(CH_BAUDEL)->unlock_text, "Hora Extra") &&
-          !strstr(sv_character(CH_NICOLLAS)->unlock_text, ":") && !strstr(sv_character(CH_LUCAS)->unlock_text, ":") && !strstr(sv_character(CH_BAUDEL)->unlock_text, ":"));
+          strstr(sv_character(CH_JULIO)->unlock_text, "Modelo") && strstr(sv_character(CH_JULIO)->unlock_text, "ato III") && strstr(sv_character(CH_GUILHERME)->unlock_text, "Diego") && strstr(sv_character(CH_GUILHERME)->unlock_text, "ato IV") &&
+          strstr(sv_character(CH_LUCAS)->unlock_text, "IARA") && strstr(sv_character(CH_BAUDEL)->unlock_text, "Hora Extra") &&
+          !strstr(sv_character(CH_JULIO)->unlock_text, ":") && !strstr(sv_character(CH_GUILHERME)->unlock_text, ":") && !strstr(sv_character(CH_BAUDEL)->unlock_text, ":"));
 
     // Na partida: o ato alcançado conta assim que o chefe do anterior cai, e o save guarda o maior
     sv_meta_reset();
     sv_game_start(7020);
-    check("SV-741", "no ato I o ato alcançado é 1 e o progresso da partida ainda não libera Nicollas", sv_progress_now().best_act == 1 && !sv_character_unlocked(CH_NICOLLAS, sv_progress_now()));
+    check("SV-741", "no ato I o ato alcançado é 1 e o progresso da partida ainda não libera o Prof. Guilherme", sv_progress_now().best_act == 1 && !sv_character_unlocked(CH_GUILHERME, sv_progress_now()));
     sv_boss_spawn(BOSS_IMPRESSORA);
     (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
     sv_boss_spawn(BOSS_MODELO);
     (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
     sv_boss_spawn(BOSS_DIEGO);
     (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
-    check("SV-742", "derrotar o Diego abre o ato IV na hora e libera o Nicollas no meio da partida (como o tempo antes), sem esperar o fim", sv_run.act_number == 3 && sv_progress_now().best_act == 4 && sv_character_unlocked(CH_NICOLLAS, sv_progress_now()) && sv_meta.best_act == 0);
+    check("SV-742", "derrotar o Diego abre o ato IV na hora e libera o Prof. Guilherme (e o Julio) no meio da partida, sem esperar o fim", sv_run.act_number == 3 && sv_progress_now().best_act == 4 && sv_character_unlocked(CH_GUILHERME, sv_progress_now()) && sv_character_unlocked(CH_JULIO, sv_progress_now()) && sv_meta.best_act == 0);
     sv_run.player.hp = 0.0f;
     sv_run.player.revive_ready = false;
     sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
@@ -8077,7 +8083,7 @@ static void test_passo6_desbloqueios(void)
     check("SV-743", "o fim da partida grava o ato alcançado (IV) e ele não diminui numa partida pior", sv_meta.best_act == 4 && sv_meta_save(TEST_META_PATH) && arquivo_tem("best_act=4"));
     sv_meta_reset();
     sv_meta_load(TEST_META_PATH);
-    check("SV-744", "o ato alcançado volta igual do arquivo", sv_meta.best_act == 4 && sv_character_unlocked(CH_NICOLLAS, sv_progress_saved()) && !sv_character_unlocked(CH_LUCAS, sv_progress_saved()));
+    check("SV-744", "o ato alcançado volta igual do arquivo", sv_meta.best_act == 4 && sv_character_unlocked(CH_GUILHERME, sv_progress_saved()) && !sv_character_unlocked(CH_LUCAS, sv_progress_saved()));
     sv_game_start(7021);
     sv_run.player.hp = 0.0f;
     sv_run.player.revive_ready = false;
@@ -8095,7 +8101,7 @@ static void test_passo6_desbloqueios(void)
         (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
         if (sv_run.phase == SV_LEVELUP) sv_run.phase = SV_PLAYING;
     }
-    check("SV-746", "vencer a IARA alcança o ato V (Lucas), mas só o ato VI da Hora Extra libera o Baudel",
+    check("SV-746", "vencer a IARA libera o Prof. Lucas (e o JV), mas só o ato VI da Hora Extra libera o Baudel",
           sv_run.phase == SV_WON && sv_progress_now().best_act == 5 && sv_character_unlocked(CH_LUCAS, sv_progress_now()) && !sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
     sv_game_continue();
     check("SV-747", "continuar na Hora Extra abre o ato VI e libera o Baudel", sv_run.act_number == 5 && sv_progress_now().best_act == 6 && sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
@@ -13581,6 +13587,118 @@ static void test_passo35(void)
     sv_meta_reset();
 }
 
+
+// Passo 36: desbloqueio por ato e legado dos saves antigos
+static void test_passo36(void)
+{
+    printf("\nPasso 36: desbloqueio dos personagens por ato e legado dos saves antigos\n");
+
+    // As regras novas, uma por personagem (so a regra, sem legado)
+    check("SV-1800", "regras novas: Laura 1 chefe, Julio ato III, Guilherme ato IV, Anderson 3 partidas, Nicollas 5 partidas, Zito 500 abates, Danilo 1000, Vasco 3000, JV e Lucas 1 vitória, Baudel ato VI",
+          sv_character_unlocked_now(CH_LAURA, P(0, 0, 0, 0, 1)) && !sv_character_unlocked_now(CH_LAURA, P(9, 9, 6, 99999, 0)) &&
+          sv_character_unlocked_now(CH_JULIO, P(0, 0, 3, 0, 0)) && !sv_character_unlocked_now(CH_JULIO, P(99, 0, 2, 99999, 0)) &&
+          sv_character_unlocked_now(CH_GUILHERME, P(0, 0, 4, 0, 0)) && !sv_character_unlocked_now(CH_GUILHERME, P(99, 0, 3, 99999, 0)) &&
+          sv_character_unlocked_now(CH_ANDERSON, P(3, 0, 0, 0, 0)) && !sv_character_unlocked_now(CH_ANDERSON, P(2, 0, 6, 99999, 5)) &&
+          sv_character_unlocked_now(CH_NICOLLAS, P(5, 0, 0, 0, 0)) && !sv_character_unlocked_now(CH_NICOLLAS, P(4, 0, 6, 99999, 5)) &&
+          sv_character_unlocked_now(CH_ZITO, P(0, 0, 0, 500, 0)) && !sv_character_unlocked_now(CH_ZITO, P(99, 0, 6, 499, 5)) &&
+          sv_character_unlocked_now(CH_DANILO, P(0, 0, 0, 1000, 0)) && !sv_character_unlocked_now(CH_DANILO, P(99, 0, 6, 999, 5)) &&
+          sv_character_unlocked_now(CH_VASCO, P(0, 0, 0, 3000, 0)) && !sv_character_unlocked_now(CH_VASCO, P(99, 0, 6, 2999, 5)) &&
+          sv_character_unlocked_now(CH_JV, P(0, 1, 0, 0, 0)) && sv_character_unlocked_now(CH_LUCAS, P(0, 1, 0, 0, 0)) && !sv_character_unlocked_now(CH_LUCAS, P(99, 0, 6, 99999, 5)) &&
+          sv_character_unlocked_now(CH_BAUDEL, P(0, 0, 6, 0, 0)) && !sv_character_unlocked_now(CH_BAUDEL, P(99, 9, 5, 99999, 5)));
+    check("SV-1801", "os textos dos desbloqueios batem com as regras novas",
+          strstr(sv_character(CH_ANDERSON)->unlock_text, "3 partidas") && strstr(sv_character(CH_NICOLLAS)->unlock_text, "5 partidas") &&
+          strstr(sv_character(CH_ZITO)->unlock_text, "500 inimigos") && strstr(sv_character(CH_DANILO)->unlock_text, "1000 inimigos") && strstr(sv_character(CH_VASCO)->unlock_text, "3000 inimigos") &&
+          strstr(sv_character(CH_LUCAS)->unlock_text, "IARA") && strstr(sv_character(CH_JV)->unlock_text, "IARA"));
+    check("SV-1802", "as regras antigas continuam calculáveis: 1000 abates abriam o Anderson, 5 partidas o Julio, ato IV o Nicollas, ato V o Lucas, 15 partidas o Zito, 10 o Guilherme, 3000 abates o Danilo e 6000 o Vasco",
+          sv_character_unlocked_old(CH_ANDERSON, P(0, 0, 0, 1000, 0)) && !sv_character_unlocked_old(CH_ANDERSON, P(99, 0, 6, 999, 5)) &&
+          sv_character_unlocked_old(CH_JULIO, P(5, 0, 0, 0, 0)) && sv_character_unlocked_old(CH_NICOLLAS, P(0, 0, 4, 0, 0)) && sv_character_unlocked_old(CH_LUCAS, P(0, 0, 5, 0, 0)) &&
+          sv_character_unlocked_old(CH_ZITO, P(15, 0, 0, 0, 0)) && sv_character_unlocked_old(CH_GUILHERME, P(10, 0, 0, 0, 0)) &&
+          sv_character_unlocked_old(CH_DANILO, P(0, 0, 0, 3000, 0)) && sv_character_unlocked_old(CH_VASCO, P(0, 0, 0, 6000, 0)) && !sv_character_unlocked_old(CH_VASCO, P(0, 0, 0, 5999, 0)));
+    {
+        SvProgress antigo = P(0, 0, 0, 1000, 0);   // 1000 abates e nenhum marco de ato: o Anderson é do legado
+        unsigned mascara = sv_legacy_unlocked_mask(antigo);
+
+        antigo.legacy = mascara;
+        check("SV-1803", "legado: o save com 1000 abates mas sem vencer o Renê mantém o Anderson (e só ele, além do Estagiário); sem o legado o Anderson fecha",
+              (mascara & (1u << CH_ANDERSON)) && (mascara & (1u << CH_ESTAGIARIO)) && !(mascara & (1u << CH_JULIO)) && !(mascara & (1u << CH_ZITO)) &&
+              sv_character_unlocked(CH_ANDERSON, antigo) && !sv_character_unlocked_now(CH_ANDERSON, antigo) && !sv_character_unlocked(CH_ANDERSON, P(0, 0, 0, 1000, 0)) &&
+              !sv_character_unlocked(CH_ZITO, antigo));
+    }
+
+    // Save antigo (versão 2) com 5 partidas, 1200 abates e ato IV: carrega, migra uma vez e grava a chave
+    remove(TEST_META_PATH);
+    escrever_save("versao=2\ncoins=50\nruns=5\nwins=0\nbest_seconds=300\nkills=1200\nbest_level=20\nbest_act=4\n");
+    sv_meta_reset();
+    {
+        SvProgress salvo;
+
+        check("SV-1804", "abrir um save da versão 2 calcula o legado uma vez: Anderson (1000 abates), Julio (5 partidas) e Nicollas (ato IV) ficam, e o save passa à versão 3",
+              sv_meta_load(TEST_META_PATH) && sv_meta.version == 3 && sv_meta.migrated &&
+              (sv_meta.legacy_unlocked & (1u << CH_ANDERSON)) && (sv_meta.legacy_unlocked & (1u << CH_JULIO)) && (sv_meta.legacy_unlocked & (1u << CH_NICOLLAS)) &&
+              !(sv_meta.legacy_unlocked & (1u << CH_ZITO)) && !(sv_meta.legacy_unlocked & (1u << CH_LUCAS)));
+        salvo = sv_progress_saved();
+        check("SV-1805", "com o legado, quem o save já tinha continua liberado pelo progresso salvo, e o que as regras novas abrem a mais também (Guilherme, ato IV; Zito, 500 abates)",
+              sv_character_unlocked(CH_ANDERSON, salvo) && sv_character_unlocked(CH_JULIO, salvo) && sv_character_unlocked(CH_NICOLLAS, salvo) && sv_character_unlocked(CH_GUILHERME, salvo) &&
+              sv_character_unlocked(CH_ZITO, salvo) && !sv_character_unlocked(CH_LUCAS, salvo));
+    }
+    check("SV-1806", "persistência: regravado, o arquivo tem versao=3 e liberados_legado; ao reabrir, a máscara é a mesma e a migração não acontece de novo",
+          sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3") && arquivo_tem("liberados_legado="));
+    {
+        unsigned antes = sv_meta.legacy_unlocked;
+
+        sv_meta_reset();
+        check("SV-1807", "reabrir o save da versão 3 devolve a mesma máscara, sem migrar e sem reembolsar", sv_meta_load(TEST_META_PATH) && sv_meta.legacy_unlocked == antes && !sv_meta.migrated && sv_meta.refunded == 0 && sv_meta.version == 3);
+    }
+    {
+        // Os números só crescem: depois do legado gravado, o jogador pode ganhar mais e o bit continua
+        sv_meta.kills = 0;
+        sv_meta.runs = 0;
+        sv_meta.best_act = 0;
+        check("SV-1808", "o legado vale mesmo que os números caiam (o bit é do arquivo, não do cálculo): o Anderson segue liberado com 0 abates e 0 partidas",
+              sv_character_unlocked(CH_ANDERSON, sv_progress_saved()) && sv_character_unlocked(CH_JULIO, sv_progress_saved()) && !sv_character_unlocked_now(CH_ANDERSON, sv_progress_saved()));
+    }
+
+    // Executável antigo que regrava sem a chave: o cálculo se repete com o mesmo resultado
+    remove(TEST_META_PATH);
+    escrever_save("versao=2\ncoins=50\nruns=5\nwins=0\nbest_seconds=300\nkills=1200\nbest_level=20\nbest_act=4\n");
+    sv_meta_reset();
+    sv_meta_load(TEST_META_PATH);
+    {
+        unsigned primeira = sv_meta.legacy_unlocked;
+
+        sv_meta_reset();
+        sv_meta_load(TEST_META_PATH);
+        check("SV-1809", "se um executável antigo regrava o arquivo sem a chave (versao=2), a nova carga recalcula a mesma máscara", sv_meta.legacy_unlocked == primeira && primeira != 0 && sv_meta.migrated);
+    }
+
+    // Save novo: legado vazio e nada migrado
+    remove(TEST_META_PATH);
+    sv_meta_reset();
+    check("SV-1810", "um save novo nasce na versão 3 com o legado vazio, sem a chave no arquivo e com a regra nova valendo sozinha",
+          sv_meta.version == 3 && sv_meta.legacy_unlocked == 0 && !sv_meta.migrated && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3") && !arquivo_tem("liberados_legado") &&
+          !sv_character_unlocked(CH_ANDERSON, sv_progress_saved()) && sv_character_unlocked(CH_ESTAGIARIO, sv_progress_saved()));
+
+    // Aviso de conquista: o que o save já tem (legado incluído) não é novidade; o snapshot da carga e o da partida coincidem
+    remove(TEST_META_PATH);
+    escrever_save("versao=2\ncoins=0\nruns=2\nwins=0\nbest_seconds=0\nkills=1500\nbest_level=3\nbest_act=5\n");
+    sv_meta_reset();
+    sv_meta_load(TEST_META_PATH);
+    sv_game_start(7360);
+    {
+        bool igual = true;
+        SvProgress base = sv_progress_saved(), agora = sv_progress_now();
+
+        for (int c = 0; c < CH_COUNT; c++)
+        {
+            if (sv_character_unlocked(c, base) != sv_character_unlocked(c, agora)) igual = false;
+        }
+        check("SV-1811", "o aviso de desbloqueio não toca de novo: ao começar a partida, ninguém passa de fechado a aberto em relação ao que o save já tinha (Anderson, Nicollas e Lucas, do legado, já constam)",
+              igual && sv_character_unlocked(CH_ANDERSON, base) && sv_character_unlocked(CH_NICOLLAS, base) && sv_character_unlocked(CH_LUCAS, base) && sv_character_unlocked(CH_JULIO, base));
+    }
+    remove(TEST_META_PATH);
+    sv_meta_reset();
+}
+
 static void test_passo28(void)
 {
     printf("\nPasso 28: jogador mais forte e começo mais leve\n");
@@ -13785,6 +13903,7 @@ int main(void)
     test_passo33();
     test_passo34();
     test_passo35();
+    test_passo36();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
