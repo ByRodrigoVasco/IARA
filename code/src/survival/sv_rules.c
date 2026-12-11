@@ -714,10 +714,10 @@ const char *sv_event_title(SvEventId event)
 }
 
 // Duração depois do aviso e instantes em que cada passo solta o seu grupo (a lista termina em -1)
-static const float event_duration[EV_COUNT] = {12.0f, 15.0f, 10.0f, 12.0f, 12.0f, 14.0f};
+static const float event_duration[EV_COUNT] = {12.0f, 13.0f, 10.0f, 12.0f, 12.0f, 14.0f};
 static const float event_steps[EV_COUNT][6] = {
     {0.0f, 6.0f, -1.0f},                        // Caixa: dois cercos
-    {0.0f, 5.0f, 10.0f, -1.0f},                 // Parede: três paredes, uma de cada lado
+    {0.0f, 3.5f, 7.0f, -1.0f},                  // Parede: três paredes, uma de cada lado, com menos intervalo (passo 13: eram 5 s)
     {0.0f, 3.0f, 6.0f, 9.0f, -1.0f},            // Bando: quatro grupos
     {0.0f, 2.5f, 5.0f, 7.5f, 10.0f, -1.0f},     // Crachás: cinco levas em linha
     {0.0f, 6.0f, -1.0f},                        // Resposta em massa: dois grupos
@@ -742,6 +742,22 @@ float sv_event_step_time(SvEventId event, int step)
 {
     if (step < 0 || step >= sv_event_steps(event)) return -1.0f;
     return event_steps[event][step];
+}
+
+float sv_event_ring_radius(float screen_w, float screen_h)
+{
+    float zoom, half_w, half_h;
+
+    if (screen_w <= 0.0f || screen_h <= 0.0f)
+    {
+        screen_w = 1280.0f;
+        screen_h = 720.0f;
+    }
+    zoom = screen_h / 720.0f;
+    if (zoom < 0.75f) zoom = 0.75f;
+    half_w = screen_w / 2.0f / zoom;
+    half_h = screen_h / 2.0f / zoom;
+    return SV_EVENT_RING_FRACTION * (half_w < half_h ? half_w : half_h);
 }
 
 unsigned sv_event_mask(int act)

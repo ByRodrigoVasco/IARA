@@ -31,7 +31,7 @@ static const EnemyStats enemy_stats[EN_COUNT] = {
     [EN_CHAMADO]      = {7.0f, 52.0f, 4.0f, 0.75f, 9.0f},
     [EN_NOTIFICACAO]  = {10.0f, 80.0f, 5.0f, 1.5f, 9.0f},
     [EN_ESVAZIADO]    = {33.0f, 36.0f, 8.0f, 2.75f, 11.0f},
-    [EN_DADO]         = {20.0f, 74.0f, 10.0f, 2.75f, 12.0f},
+    [EN_DADO]         = {20.0f, SV_DADO_SPEED, 10.0f, 2.75f, 12.0f},
     [EN_ALUCINACAO]   = {16.0f, 62.0f, 7.0f, 1.75f, 10.0f},
     [EN_AUTORESPOSTA] = {24.0f, 55.0f, 8.0f, 2.5f, 11.0f},
     [EN_CRACHA]       = {28.0f, 78.0f, 11.0f, 4.25f, 10.0f},
@@ -739,7 +739,12 @@ static int spawn_event(void)
 // -----------------------------------------------------------------------------
 
 #define SPECIAL_RESERVE 16      // Quantos especiais cabem acima do limite de inimigos (o limite nunca passa de SV_MAX_ENEMIES - 20)
-#define EVENT_DISTANCE 700.0f   // De onde as formações surgem, só um pouco além da tela
+// De onde as formações surgem (passo 13): dentro da tela, num anel em volta de quem está em cena, perto da borda visível.
+// O raio vem do tamanho da tela (sv_event_ring_radius); sem janela (testes) vale a tela de 1280x720.
+static float event_ring(void)
+{
+    return sv_event_ring_radius((float)GetScreenWidth(), (float)GetScreenHeight());
+}
 
 static const int special_types[SV_SPECIAL_COUNT] = {EN_AFOGADO, EN_ECO, EN_AUDITOR};
 
@@ -806,14 +811,14 @@ static void event_caixa(float gap)
         float angle = gap + opening / 2.0f + (2.0f * PI - opening) * ((float)i / (float)(count > 1 ? count - 1 : 1));
 
         if (!has_room()) return;
-        spawn_enemy_ptr(EN_CHAMADO, around_focus(angle, EVENT_DISTANCE - 40.0f), false);
+        spawn_enemy_ptr(EN_CHAMADO, around_focus(angle, event_ring()), false);
     }
 }
 
 // Parede de Dados: sete Dados em linha, com uma brecha de dois lugares, cruzando o mapa na direção de quem está em cena.
 static void event_parede(float angle)
 {
-    Vector2 origin = around_focus(angle, EVENT_DISTANCE);
+    Vector2 origin = around_focus(angle, event_ring());
     Vector2 toward = direction_of(origin, sv_duo_focus());
     Vector2 side = {-toward.y, toward.x};
     float heading = atan2f(toward.y, toward.x);
@@ -830,7 +835,7 @@ static void event_parede(float angle)
 // Bando de Alucinações: grupos de 4 rostos, só 1 real em cada.
 static void event_alucinacoes(float angle)
 {
-    Vector2 origin = around_focus(angle, EVENT_DISTANCE - 80.0f + sv_rand() * 60.0f);
+    Vector2 origin = around_focus(angle, event_ring() * (0.85f + sv_rand() * 0.1f));
     int real = (int)(sv_rand() * 4.0f);
 
     for (int i = 0; i < 4; i++)
@@ -840,25 +845,32 @@ static void event_alucinacoes(float angle)
     }
 }
 
+#define CRACHA_RING 0.85f         // A fila fica um pouco mais perto que o anel, para a ponta de trás também caber na tela
+#define CRACHA_SPACING 40.0f      // Distância entre os Crachás da fila
+#define CRACHA_AIM_JITTER 60.0f   // A fila erra a mira por até isto (a marca no chão mostra a direção sem o erro)
+
 // Invasão de Crachás: uma fila de Crachás cruza o mapa em linha reta, atravessando as paredes, mirada perto de quem está em cena.
 static void event_crachas(float angle)
 {
-    Vector2 origin = around_focus(angle, EVENT_DISTANCE);
-    Vector2 aim = Vector2Add(sv_duo_focus(), (Vector2){sv_rand_range(-140, 140), sv_rand_range(-140, 140)});
+    Vector2 origin = around_focus(angle, event_ring() * CRACHA_RING);
+    Vector2 aim = Vector2Add(sv_duo_focus(), (Vector2){sv_rand_range(-CRACHA_AIM_JITTER, CRACHA_AIM_JITTER), sv_rand_range(-CRACHA_AIM_JITTER, CRACHA_AIM_JITTER)});
     Vector2 toward = direction_of(origin, aim);
     float heading = atan2f(toward.y, toward.x);
     int count = scaled_count(4);
 
+    // A fila fica centrada no anel, toda à vista
     for (int i = 0; i < count; i++)
     {
-        spawn_straight(EN_CRACHA, Vector2Subtract(origin, Vector2Scale(toward, (float)i * 46.0f)), heading);
+        spawn_straight(EN_CRACHA, Vector2Subtract(origin, Vector2Scale(toward, ((float)i - (float)(count - 1) / 2.0f) * CRACHA_SPACING)), heading);
     }
 }
+
+#define RESPOSTA_RING 0.9f        // O grupo nasce um pouco antes do anel, para o espalhamento caber na tela
 
 // Resposta automática em massa: um grupo de Auto-respostas junto; cada uma vira 2 Minis ao morrer.
 static void event_resposta(float angle)
 {
-    Vector2 origin = around_focus(angle, EVENT_DISTANCE);
+    Vector2 origin = around_focus(angle, event_ring() * RESPOSTA_RING);
     int count = scaled_count(5);
 
     for (int i = 0; i < count; i++)
@@ -869,10 +881,17 @@ static void event_resposta(float angle)
 }
 
 // Maré: Afogados em semicírculo, que atiram juntos; só entram os que cabem no teto de Afogados vivos.
-static void event_mare(float angle)
+// Quantos Afogados a Maré solta agora: o grupo escalado, limitado pelo teto de Afogados vivos
+static int mare_count(void)
 {
     int room = sv_special_cap(SV_SPECIAL_AFOGADO, sv_act_cycle(sv_run.act_number)) - sv_enemy_alive_count(EN_AFOGADO);
-    int count = room < scaled_count(6) ? room : scaled_count(6);
+
+    return room < scaled_count(6) ? room : scaled_count(6);
+}
+
+static void event_mare(float angle)
+{
+    int count = mare_count();
 
     for (int i = 0; i < count; i++)
     {
@@ -880,7 +899,7 @@ static void event_mare(float angle)
         float a = angle - PI / 2.0f + PI * ((float)i + 0.5f) / (float)count;
 
         if (!has_room()) return;
-        e = spawn_enemy_ptr(EN_AFOGADO, around_focus(a, 460.0f), false);
+        e = spawn_enemy_ptr(EN_AFOGADO, around_focus(a, event_ring()), false);
         if (e)
         {
             e->timer = 0.0f;   // O relógio do cuspe parte igual, então atiram juntos
@@ -963,7 +982,98 @@ Vector2 sv_event_origin(int index)
 {
     const SvEventState *ev = event_at(index);
 
-    return ev ? around_focus(ev->angle, EVENT_DISTANCE) : sv_duo_focus();
+    return ev ? around_focus(ev->angle, event_ring()) : sv_duo_focus();
+}
+
+int sv_event_marks(int index, SvEventMark *out, int max)
+{
+    const SvEventState *ev = event_at(index);
+    int n = 0;
+    int steps;
+    float ring;
+
+    if (!ev || !out || max <= 0) return 0;
+    steps = sv_event_steps((SvEventId)ev->id);
+    ring = event_ring();
+
+    for (int step = ev->step; step < steps; step++)
+    {
+        float seconds = ev->warn > 0.0f ? ev->warn + sv_event_step_time((SvEventId)ev->id, step) : sv_event_step_time((SvEventId)ev->id, step) - ev->elapsed;
+        float angle = ev->angle + (float)step * 2.1f;
+        Vector2 origin = around_focus(angle, ring);
+        Vector2 toward = direction_of(origin, sv_duo_focus());
+        SvEventMark m = {0};
+        bool early = sv_act_cycle(sv_run.act_number) == 1 && sv_act_slot(sv_run.act_number) <= 1;
+
+        // Durante o aviso todos os grupos aparecem; depois dele, só o que nasce no próximo segundo
+        if (ev->warn <= 0.0f && seconds > SV_EVENT_MARK_LEAD) continue;
+        if (seconds < 0.0f) seconds = 0.0f;
+        m.seconds = seconds;
+        m.step = step;
+        m.strong = step == ev->step;
+
+        switch (ev->id)
+        {
+        case EV_CAIXA:
+        {
+            float opening = 0.95f;
+            int dots = 14;
+
+            for (int i = 0; i < dots && n < max; i++)
+            {
+                SvEventMark d = m;
+                float a = angle + opening / 2.0f + (2.0f * PI - opening) * ((float)i / (float)(dots - 1));
+
+                d.pos = around_focus(a, ring);
+                d.radius = 16.0f;
+                out[n++] = d;
+            }
+            continue;
+        }
+        case EV_PAREDE:
+            if (early && step >= 2) continue;   // O ato II só solta duas paredes
+            m.kind = 1;
+            m.pos = origin;
+            m.heading = atan2f(toward.y, toward.x);
+            m.half_length = 4.0f * 40.0f + 12.0f;
+            break;
+        case EV_ALUCINACOES:
+            if (early && step >= 3) continue;   // O ato II só solta três grupos
+            m.pos = around_focus(angle, ring * 0.9f);
+            m.radius = 62.0f;
+            break;
+        case EV_CRACHAS:
+            m.kind = 2;
+            m.pos = around_focus(angle, ring * CRACHA_RING);
+            toward = direction_of(m.pos, sv_duo_focus());
+            m.heading = atan2f(toward.y, toward.x);
+            m.half_length = ((float)(scaled_count(4) - 1) / 2.0f) * CRACHA_SPACING + 16.0f;
+            break;
+        case EV_RESPOSTA:
+            m.pos = around_focus(angle, ring * RESPOSTA_RING);
+            m.radius = 72.0f;
+            break;
+        case EV_MARE:
+        {
+            int count = mare_count();
+
+            for (int i = 0; i < count && n < max; i++)
+            {
+                SvEventMark d = m;
+                float a = angle - PI / 2.0f + PI * ((float)i + 0.5f) / (float)count;
+
+                d.pos = around_focus(a, ring);
+                d.radius = 18.0f;
+                out[n++] = d;
+            }
+            continue;
+        }
+        default:
+            continue;
+        }
+        if (n < max) out[n++] = m;
+    }
+    return n;
 }
 
 float sv_eco_cooldown(void)

@@ -3859,9 +3859,9 @@ static void test_spawn_por_ato(void)
               sv_event_active_count() == 0 && sv_event_name_at(0)[0] == '\0' && sv_event_name_at(-1)[0] == '\0' && sv_event_name_at(5)[0] == '\0' && sv_event_warning_left(0) == 0.0f && sv_event_time_left(0) == 0.0f &&
               sv_event_time_left(-2) == 0.0f && isfinite(sv_event_origin(0).x));
         sv_cheat_event(EV_MARE);
-        check("SV-346", "durante o aviso: nome certo (MARÉ), aviso de 2 s, tempo restante igual à duração toda e origem a cerca de 700 px do foco",
+        check("SV-346", "durante o aviso: nome certo (MARÉ), aviso de 2 s, tempo restante igual à duração toda e origem no anel de 306 px em volta do foco (passo 13)",
               sv_event_active_count() == 1 && strcmp(sv_event_name_at(0), "MARÉ") == 0 && fabsf(sv_event_warning_left(0) - 2.0f) < 0.001f &&
-              fabsf(sv_event_time_left(0) - sv_event_duration(EV_MARE)) < 0.001f && fabsf(Vector2Distance(sv_event_origin(0), sv_duo_focus()) - 700.0f) < 400.0f);
+              fabsf(sv_event_time_left(0) - sv_event_duration(EV_MARE)) < 0.001f && fabsf(Vector2Distance(sv_event_origin(0), sv_duo_focus()) - sv_event_ring_radius(0.0f, 0.0f)) < 40.0f);
     }
 
     // ---- Dupla com um jogador caído, eventos e especiais ----
@@ -10535,6 +10535,176 @@ static void test_passo16(void)
     g_nasce_em_furia = false;
 }
 
+// Passo 13: eventos à vista e Parede de Dados mais rápida
+static float distancia_ao_segmento(Vector2 p, Vector2 a, Vector2 b)
+{
+    Vector2 ab = Vector2Subtract(b, a);
+    float len2 = ab.x * ab.x + ab.y * ab.y;
+    float t = len2 > 0.0f ? Clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2, 0.0f, 1.0f) : 0.0f;
+
+    return Vector2Distance(p, Vector2Add(a, Vector2Scale(ab, t)));
+}
+
+// Distância de um ponto à marca mais perto (mancha: ao centro menos o raio; faixa: ao segmento)
+static float distancia_a_marca(Vector2 p, const SvEventMark *m)
+{
+    if (m->kind == 0) return fmaxf(Vector2Distance(p, m->pos) - m->radius, 0.0f);
+    {
+        Vector2 dir = {cosf(m->heading), sinf(m->heading)};
+        Vector2 axis = m->kind == 1 ? (Vector2){-dir.y, dir.x} : dir;
+
+        return distancia_ao_segmento(p, Vector2Add(m->pos, Vector2Scale(axis, m->half_length)), Vector2Subtract(m->pos, Vector2Scale(axis, m->half_length)));
+    }
+}
+
+static void test_passo13(void)
+{
+    static const int tipo_do_evento[EV_COUNT] = {EN_CHAMADO, EN_DADO, EN_ALUCINACAO, EN_CRACHA, EN_AUTORESPOSTA, EN_AFOGADO};
+    static const char *const nome_do_evento[EV_COUNT] = {"Caixa", "Parede", "Alucinações", "Crachás", "Resposta", "Maré"};
+    SvEventMark marcas[40];
+    char id_evento[16];
+    float R = sv_event_ring_radius(0.0f, 0.0f);
+
+    printf("\nPasso 13: eventos à vista e Parede de Dados mais rápida\n");
+
+    check("SV-1200", "o raio do anel vem do tamanho da tela: 306 px de mundo em qualquer resolução 16:9 e em ultralarga, menor em tela vertical e em tela baixa, 1280x720 se a tela é inválida",
+          fabsf(R - 306.0f) < 0.01f && fabsf(sv_event_ring_radius(1920.0f, 1080.0f) - 306.0f) < 0.01f && fabsf(sv_event_ring_radius(1280.0f, 720.0f) - 306.0f) < 0.01f && fabsf(sv_event_ring_radius(2560.0f, 1080.0f) - 306.0f) < 0.01f &&
+          fabsf(sv_event_ring_radius(600.0f, 800.0f) - 229.5f) < 0.5f && fabsf(sv_event_ring_radius(640.0f, 360.0f) - 204.0f) < 0.5f && sv_event_ring_radius(-5.0f, 100.0f) == R && sv_event_ring_radius(100.0f, 0.0f) == R);
+    check("SV-1201", "o anel fica dentro da tela e perto da borda visível (entre 80% e 90% do meio-lado menor)",
+          R < 360.0f && R > 0.8f * 360.0f && R < 0.9f * 360.0f && sv_event_ring_radius(1920.0f, 1080.0f) < 360.0f);
+    check("SV-1202", "a Parede de Dados tem três paredes com 3,5 s entre elas (eram 5 s) e a luta com o evento acaba logo depois da última (13 s)",
+          sv_event_steps(EV_PAREDE) == 3 && sv_event_step_time(EV_PAREDE, 0) == 0.0f && sv_event_step_time(EV_PAREDE, 1) == 3.5f && sv_event_step_time(EV_PAREDE, 2) == 7.0f && sv_event_duration(EV_PAREDE) == 13.0f &&
+          sv_event_step_time(EV_PAREDE, 2) + 2.0f * R / SV_DADO_SPEED < sv_event_duration(EV_PAREDE));
+
+    // Cada evento, num ato em que ele existe: nasce dentro da tela, em volta do jogador, e onde as marcas do aviso mostravam
+    for (int e = 0; e < EV_COUNT; e++)
+    {
+        bool dentro = true, na_marca = true, marcas_no_aviso = false, so_o_primeiro_forte = true;
+        int antes_vivos, novos = 0, n_marcas;
+
+        sim_prepara(4, 3600u + (unsigned)e, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        clear_enemies();
+        sv_run.enemy_count = 0;
+        sv_cheat_event(e);
+        for (int f = 0; f < 60; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // 1 s de aviso
+        n_marcas = sv_event_marks(0, marcas, 40);
+        marcas_no_aviso = n_marcas > 0;
+        for (int i = 0; i < n_marcas; i++)
+        {
+            if (marcas[i].step == 0 && !marcas[i].strong) so_o_primeiro_forte = false;
+            if (marcas[i].step > 0 && marcas[i].strong) so_o_primeiro_forte = false;
+        }
+        while (sv_event_warning_left(0) > 0.0f) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        antes_vivos = conta_tipo_vivo(tipo_do_evento[e]);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            const SvEnemy *en = &sv_run.enemies[i];
+            float melhor = 1e9f;
+
+            if (!en->alive || en->type != tipo_do_evento[e]) continue;
+            novos++;
+            if (fabsf(en->pos.x - sv_run.player.pos.x) > 640.0f || fabsf(en->pos.y - sv_run.player.pos.y) > 360.0f) dentro = false;
+            for (int k = 0; k < n_marcas; k++)
+            {
+                float d = distancia_a_marca(en->pos, &marcas[k]);
+
+                if (marcas[k].step == 0 && d < melhor) melhor = d;
+            }
+            if (melhor > 70.0f) na_marca = false;
+        }
+        printf("      %-12s %2d inimigos no primeiro grupo, %2d marcas no aviso\n", nome_do_evento[e], novos, n_marcas);
+        snprintf(id_evento, sizeof(id_evento), "SV-1203%c", (char)('a' + e));
+        check(id_evento, "o primeiro grupo de cada evento nasce inteiro dentro da tela (1280x720) e perto de onde as marcas do aviso apontavam", novos > 0 && antes_vivos == novos && dentro && na_marca && marcas_no_aviso && so_o_primeiro_forte);
+    }
+
+    // Parede de Dados: velocidade de 110 px/s
+    {
+        Vector2 inicio[16];
+        int idx[16], n = 0;
+        float andou = 0.0f;
+
+        sim_prepara(4, 3650u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        clear_enemies();
+        sv_run.enemy_count = 0;
+        sv_cheat_event(EV_PAREDE);
+        while (sv_event_warning_left(0) > 0.0f) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ENEMIES && n < 16; i++)
+        {
+            if (sv_run.enemies[i].alive && sv_run.enemies[i].type == EN_DADO) { idx[n] = i; inicio[n] = sv_run.enemies[i].pos; n++; }
+        }
+        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int k = 0; k < n; k++) andou += Vector2Distance(inicio[k], sv_run.enemies[idx[k]].pos);
+        andou /= (float)(n > 0 ? n : 1);
+        check("SV-1204", "os Dados da parede andam a 110 px/s (0,5 s = 55 px) e a parede tem 7 Dados com uma brecha", n == 7 && fabsf(andou - 55.0f) < 6.0f && SV_DADO_SPEED == 110.0f);
+    }
+
+    // As marcas seguem o jogador: andar muda o lugar onde o grupo vai nascer, e o grupo nasce onde a marca estava na hora
+    {
+        SvEventMark antes[40], depois[40];
+        int na, nd;
+        float desloc;
+
+        sim_prepara(4, 3660u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_cheat_event(EV_RESPOSTA);
+        na = sv_event_marks(0, antes, 40);
+        sv_run.player.pos.x += 100.0f;
+        nd = sv_event_marks(0, depois, 40);
+        desloc = na > 0 && nd == na ? depois[0].pos.x - antes[0].pos.x : -1.0f;
+        check("SV-1205", "as marcas acompanham o jogador (andou 100 px, a marca andou 100 px) e o evento tem uma marca por grupo (2)", na == 2 && nd == 2 && fabsf(desloc - 100.0f) < 0.01f);
+    }
+
+    // Depois do aviso só aparecem as marcas do grupo que nasce no próximo segundo; acabando os grupos, nenhuma
+    {
+        int visto_cedo = 0, visto_perto = 0;
+
+        sim_prepara(4, 3670u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_cheat_event(EV_RESPOSTA);   // grupos aos 0 s e aos 6 s depois do aviso
+        while (sv_event_warning_left(0) > 0.0f) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int f = 0; f < 60 * 3; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        visto_cedo = sv_event_marks(0, marcas, 40);   // 3 s depois: o segundo grupo é só daqui a 3 s
+        for (int f = 0; f < 60 * 2 + 40; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        visto_perto = sv_event_marks(0, marcas, 40);  // 5,67 s: falta menos de 1 s
+        check("SV-1206", "depois do aviso o grupo seguinte só é marcado no último segundo (nada aos 3 s, uma marca forte aos 5,7 s)", visto_cedo == 0 && visto_perto == 1 && marcas[0].strong && marcas[0].seconds < 1.0f && marcas[0].seconds > 0.0f);
+        for (int f = 0; f < 60 * 3; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1207", "quando o último grupo nasceu não sobra marca nenhuma", sv_event_marks(0, marcas, 40) == 0);
+    }
+
+    check("SV-1208", "marcas com índice inválido, sem saída ou sem espaço devolvem 0, sem erro",
+          sv_event_marks(0, marcas, 40) == 0 && sv_event_marks(-1, marcas, 40) == 0 && sv_event_marks(5, marcas, 40) == 0 && sv_event_marks(0, NULL, 40) == 0 && sv_event_marks(0, marcas, 0) == 0);
+
+    // Dupla: o anel é em volta do meio dos dois
+    start_duo(1613);
+    clear_enemies();
+    sv_run.act_number = 4;
+    sv_run.act = 4;
+    sv_cheat_event(EV_MARE);
+    check("SV-1209", "dupla: o anel e as marcas ficam em volta do meio dos dois jogadores", fabsf(Vector2Distance(sv_event_origin(0), sv_duo_focus()) - R) < 40.0f && sv_event_marks(0, marcas, 40) > 0 && fabsf(Vector2Distance(marcas[0].pos, sv_duo_focus()) - R) < 40.0f);
+
+    // Hora Extra: dois eventos juntos vêm de lados opostos e cada um tem as suas marcas
+    {
+        int n0, n1;
+
+        sim_prepara(10, 3680u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_cheat_event(EV_PAREDE);
+        sv_cheat_event(EV_RESPOSTA);
+        n0 = sv_event_marks(0, marcas, 20);
+        n1 = sv_event_marks(1, marcas + 20, 20);
+        check("SV-120A", "Hora Extra: dois eventos ao mesmo tempo mostram marcas dos dois (3 da parede e 2 da resposta)", sv_event_active_count() == 2 && n0 == 3 && n1 == 2);
+    }
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10577,6 +10747,7 @@ int main(void)
     test_passo12();
     test_passo15();
     test_passo16();
+    test_passo13();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

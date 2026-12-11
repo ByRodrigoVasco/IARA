@@ -449,6 +449,18 @@ int sv_event_steps(SvEventId event);
 // Segundo do evento (depois do aviso) em que o passo solta o grupo.
 float sv_event_step_time(SvEventId event, int step);
 
+/*
+ * Eventos à vista (passo 13): as formações nascem dentro da tela, num anel em volta de quem está em cena, e o aviso de 2 s
+ * marca no chão onde cada grupo vai aparecer. A câmera mostra 720 unidades de mundo na altura (zoom = altura da tela / 720,
+ * com piso de 0,75), então o raio do anel vem do tamanho da tela e fica perto da borda visível, não de um número fixo.
+ */
+#define SV_EVENT_RING_FRACTION 0.85f    // O anel fica a 85% do menor meio-lado visível da tela
+#define SV_EVENT_MARK_LEAD 1.0f         // Os grupos de depois do primeiro são marcados de novo 1 s antes de nascer
+#define SV_DADO_SPEED 110.0f            // Velocidade do Dado em px/s (era 74: a parede cruza a tela mais rápido)
+
+// Raio do anel dos eventos em unidades de mundo para uma tela de largura x altura em pixels (tela inválida vale 1280x720).
+float sv_event_ring_radius(float screen_w, float screen_h);
+
 // Os eventos que o ato pode sortear: máscara de bits (1 << SvEventId). Na Hora Extra (ciclo 2 em diante) entram todos.
 unsigned sv_event_mask(int act);
 

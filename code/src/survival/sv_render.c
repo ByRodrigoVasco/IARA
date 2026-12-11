@@ -931,6 +931,52 @@ static void draw_broken_ring(Vector2 pos, float radius, Color color)
     }
 }
 
+// Eventos (passo 13): durante o aviso de 2 s, e de novo 1 s antes de cada grupo seguinte, o chão mostra onde a formação vai nascer.
+// As marcas seguem quem está em cena, porque o grupo nasce onde elas estão na hora. O grupo mais próximo é forte; os de depois, fracos.
+static void draw_event_marks(void)
+{
+    SvEventMark marks[40];
+    float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 9.0f);
+
+    for (int e = 0; e < sv_event_active_count(); e++)
+    {
+        int count = sv_event_marks(e, marks, (int)(sizeof(marks) / sizeof(marks[0])));
+
+        for (int i = 0; i < count; i++)
+        {
+            const SvEventMark *m = &marks[i];
+            float soon = m->seconds < 1.0f ? 1.0f - m->seconds : 0.0f;   // Fica mais forte perto de nascer
+            float alpha = m->strong ? 0.55f + 0.35f * pulse : 0.22f;
+            Color fill = {255, 70, 50, (unsigned char)(255.0f * alpha * 0.45f)};
+            Color edge = {255, 215, 120, (unsigned char)(255.0f * (alpha + 0.2f * soon > 1.0f ? 1.0f : alpha + 0.2f * soon))};
+
+            if (m->kind == 0)
+            {
+                float r = m->radius * (1.0f + 0.12f * pulse * (m->strong ? 1.0f : 0.0f));
+
+                DrawCircleV(m->pos, r, fill);
+                DrawCircleLinesV(m->pos, r, edge);
+                DrawCircleLinesV(m->pos, r * (0.4f + 0.6f * soon), edge);
+            }
+            else
+            {
+                Vector2 dir = {cosf(m->heading), sinf(m->heading)};
+                Vector2 axis = m->kind == 1 ? (Vector2){-dir.y, dir.x} : dir;
+                Vector2 a = Vector2Add(m->pos, Vector2Scale(axis, m->half_length));
+                Vector2 b = Vector2Subtract(m->pos, Vector2Scale(axis, m->half_length));
+                Vector2 tip = Vector2Add(m->pos, Vector2Scale(dir, 46.0f));
+
+                DrawLineEx(a, b, m->kind == 1 ? 16.0f : 22.0f, fill);
+                DrawLineEx(a, b, 3.0f, edge);
+                // Seta no sentido em que a formação anda
+                DrawLineEx(m->pos, tip, 4.0f, edge);
+                DrawLineEx(tip, Vector2Add(tip, Vector2Rotate(Vector2Scale(dir, -18.0f), 0.6f)), 4.0f, edge);
+                DrawLineEx(tip, Vector2Add(tip, Vector2Rotate(Vector2Scale(dir, -18.0f), -0.6f)), 4.0f, edge);
+            }
+        }
+    }
+}
+
 static void draw_hazard(SvHazard *h)
 {
     float pulse = 0.5f + 0.5f * sinf(sv_run.time * 14.0f);
@@ -1589,6 +1635,7 @@ void sv_render_game(void)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
+    draw_event_marks();
     sv_draw_prova_floor();
     sv_draw_iara_floor();
     draw_world_objects(camera);
