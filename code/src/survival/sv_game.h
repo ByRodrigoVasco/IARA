@@ -138,7 +138,7 @@ typedef struct
 } SvZone;
 
 typedef enum { HZ_CIRCLE, HZ_PROJ, HZ_BEAM } SvHazardKind;
-typedef enum { HZT_NONE, HZT_SAFE, HZT_FALSE } SvHazardTag;   // IARA, Resposta Confiante: a zona segura de verdade e a falsa
+typedef enum { HZT_NONE, HZT_SAFE, HZT_FALSE, HZT_WAVE } SvHazardTag;   // IARA: a zona segura de verdade e a falsa (Resposta Confiante); a gota da Onda (desenhada como faixa contínua)
 typedef enum { EFF_NONE, EFF_SLOW, EFF_ROOT, EFF_INVERT } SvEffect;
 
 typedef struct
@@ -192,36 +192,49 @@ typedef struct
     int target;            // Índice do inimigo, ou -1 para o chefe
     int owner;             // Dupla: índice de quem acertou (0 no solo)
     bool crit;             // Algum dos golpes somados foi crítico
+    int tone;              // Chefe com janela de dano (IARA): -1 número fraco (fora da janela), 0 comum, 1 forte (dentro da janela)
     bool alive;
 } SvDamageText;
 
 typedef struct { int id; int level; float cooldown; float angle; } SvWeapon;
 typedef struct { int id; int level; } SvPassive;
 
-// Renê, "A Prova" (passo 8a): placa de premissa. O jogador a acende com tiros e poderes, na ordem da cadeia.
+// Renê, "A Prova" (passo 19): casa colorida no chão. O jogador fica parado em cima da casa da vez para acendê-la.
 typedef enum { PLATE_OFF, PLATE_LIT, PLATE_WRONG } SvPlateState;
 
 typedef struct
 {
     Vector2 pos;
-    int order;             // Posição na cadeia (0 = primeira premissa)
+    int color;             // Cor e símbolo da casa (0 a SV_PROVA_COLORS - 1)
     int state;             // SvPlateState
-    float flash;           // Estado errado: quanto falta para a placa voltar a apagada
-    float cooldown;        // Antirrepique: o mesmo golpe não acerta a mesma placa duas vezes
-    float half;            // Conjunção (dupla): tempo que falta para a metade acesa apagar de novo
-    bool twin;             // Conjunção: esta é a placa gêmea (mesma ordem da outra)
+    float flash;           // Acesa ou errada: quanto falta para a casa voltar a apagada
+    float cooldown;        // Casa recém-nascida ou recém-acesa: não conta ninguém em cima por este tempo
+    float hold;            // Segundos parado em cima (de 0 a SV_PROVA_HOLD_SECONDS)
+    bool twin;             // Dupla: esta é a gêmea da primeira cor (os dois jogadores ficam nas duas casas ao mesmo tempo)
     bool alive;
 } SvPlate;
 
-// IARA, "Desligar a IARA" (passo 8b): terminal que o jogador desconecta ficando parado em cima
+// IARA, "Desligar a IARA" (passos 8b e 21): terminal que o jogador desconecta resolvendo o puzzle dos cabos. Ao entrar nele saem
+// cabos emaranhados até as tomadas em volta; um cabo pisca e o jogador fica na tomada onde ele termina para puxá-lo.
 typedef struct
 {
     Vector2 pos;
-    bool on;               // Ligado (falso = desconectado, esperando voltar)
-    float progress;        // Segundos parado em cima (de 0 a SV_IARA_TERMINAL_HOLD)
+    bool on;               // Ligado (falso = desconectado, esperando voltar; o falso desligado some)
+    bool fake;             // Terminal falso: desligar cura a IARA (passo 21)
+    float progress;        // Fração do puzzle resolvida, de 0 a 1 (cabos puxados mais o que a tomada certa já encheu)
     float back;            // Desconectado: segundos até voltar
     float down_at;         // Segundo da luta em que foi desconectado (para o par, com até 1 s de diferença)
-    float interrupted;     // Aceso por um instante quando um golpe zera o progresso
+    float interrupted;     // Aceso por um instante quando um golpe zera o que a tomada tinha enchido
+    bool engaged;          // O puzzle está aberto (alguém entrou no terminal)
+    float disengage;       // Segundos sem ninguém por perto: passado o limite, o puzzle fecha e recomeça
+    int cables_left;       // Cabos que faltam puxar
+    int perm[SV_IARA_CABLES_MAX];       // perm[cabo] = tomada onde o cabo termina (o emaranhado)
+    int blink;             // O cabo que pisca na ponta do terminal: o jogador segue o fio até a tomada dele
+    float wobble[SV_IARA_CABLES_MAX];   // Curvatura de cada cabo (só o desenho)
+    float sock_hold[SV_IARA_CABLES_MAX];   // Segundos que alguém está em cada tomada
+    float base;            // Ângulo da primeira tomada
+    float spark;           // Aceso por um instante quando alguém puxou a tomada errada
+    float pulled;          // Aceso por um instante quando um cabo saiu
     bool alive;
 } SvTerminal;
 
@@ -269,27 +282,20 @@ typedef struct
     Vector2 last_pos[2];   // Última posição de cada jogador (para estimar a velocidade)
     Vector2 pvel[2];       // Velocidade estimada de cada jogador em px/s
     bool tracking;         // last_pos já foi preenchida
-    // Passo 8a: a prova do Renê
+    // Passo 19: a prova do Renê (sequência de cores e casas coloridas)
     SvPlate plates[SV_PROVA_MAX_PLATES];
-    int plate_count;       // Placas em cena (0 enquanto a cadeia se refaz)
-    int chain_len;         // Premissas da cadeia (3, 4 ou 5)
-    int chain_next;        // Ordem da próxima premissa a acertar
-    float prova_pause;     // Cadeia pausada: placas apagadas até este tempo acabar (depois de Q.E.D. ou falácia), e então nascem de novo
+    int plate_count;       // Casas em cena (0 enquanto a prova se refaz)
+    int chain_len;         // Cores da sequência (3, 4 ou 5)
+    int chain_next;        // Posição da próxima cor a pisar
+    int seq[SV_PROVA_MAX_CHAIN]; // A sequência de cores que o quadro mostra
+    float prova_pause;     // Prova pausada: casas apagadas até este tempo acabar (depois do Q.E.D.), e então nascem de novo
     float qed_flash;       // Q.E.D. aceso no quadro
-    float swap_timer;      // Fúria: tempo até as placas trocarem de lugar
+    float swap_timer;      // Fúria: tempo até as casas trocarem de lugar
     float swap_warn;       // Fúria: aviso de que a troca vem aí
-    int board_order[SV_PROVA_MAX_CHAIN]; // Ordem em que o quadro mostra as premissas (embaralhada na fúria)
-    bool truth_on;         // Tabela-Verdade em andamento
-    Vector2 truth_origin;  // Canto de cima e da esquerda da grade
-    float truth_life;      // Quanto falta para a grade sumir
-    float truth_warn;      // Aviso antes de a grade valer
-    float truth_flip;      // Tempo até a próxima inversão
-    float truth_grace;     // Depois da inversão, tempo em que a casa F ainda não machuca
-    int truth_phase;       // 0 ou 1: qual xadrez vale V
-    float truth_tick[2];   // Cada jogador: tempo até poder tomar outro dano da grade
+    float wrong_flash;     // A sequência acabou de ser zerada (o quadro pisca)
     // Passo 8b: "Desligar a IARA"
     int iara_phase;        // 1 Assistente, 2 Treinamento, 3 Maré (0 até a primeira conta)
-    SvTerminal terminals[SV_IARA_MAX_TERMINALS];
+    SvTerminal terminals[SV_IARA_TERMINAL_SLOTS];
     int terminal_count;
     SvAreaRect arena;      // A arena da luta: a maré avança dela para dentro
     SvAreaRect min_dry;    // O mínimo seco: sempre contém os terminais e cabe o jogador
@@ -302,6 +308,11 @@ typedef struct
     Vector2 wave2_pos, wave2_dir;
     SvIaraClone clones[SV_IARA_COPIES];
     float copy_cast_flash; // As cópias acabaram de repetir um golpe (o desenho pisca)
+    Vector2 answer_safe, answer_fake;   // Resposta Confiante: o centro da zona verdadeira e o da falsa
+    float answer_warn;     // Resposta Confiante: segundos que faltam do aviso (0 = não há)
+    float answer_flash;    // O pulso acabou de sair (o desenho clareia a tela)
+    float window_cap;      // IARA: dano que ela ainda pode levar nesta janela antes de fechar (vida absoluta); 0 = sem teto
+    float window_taken;    // IARA: dano já tomado nesta janela
 } SvBoss;
 
 // Números de um jogador na partida, para a tabela do fim da partida em dupla (veja sv_duo.h)
@@ -398,6 +409,8 @@ typedef struct
     float elapsed;         // Segundos do evento já passados, depois do aviso
     int step;              // Próximo passo da formação
     float angle;           // De onde o evento vem, em radianos ao redor do foco (a interface marca a borda da tela)
+    int truth_start;       // Tabela-Verdade: qual xadrez vale V no começo (0 ou 1)
+    float truth_tick[2];   // Tabela-Verdade: cada jogador, tempo até poder tomar outro dano do chão
     bool alive;
 } SvEventState;
 
@@ -411,6 +424,7 @@ typedef struct
     int act_number;        // O ato da partida, de 0: ato I = 0, a Hora Extra continua (VI = 5, VII = 6...)
     float act_start;       // Segundo da partida em que o ato atual começou
     bool boss_pending;     // O chefe do ato ainda vai surgir (aos 2:30 do ato)
+    bool calm_warned;      // O aviso "A IARA ESTÁ CHEGANDO" deste ato já saiu (calmaria dos últimos 30 s)
     int kills;
     int coins;             // Banco de Horas coletado na partida
     int bosses_defeated;
@@ -549,6 +563,7 @@ typedef struct
 
 // Marcas do evento de índice index (as de grupos que já nasceram saem). Preenche até max marcas e devolve quantas são.
 int sv_event_marks(int index, SvEventMark *out, int max);
+bool sv_event_truth_info(int *phase, float *warn, float *flip_in, bool *grace);   // Tabela-Verdade em cena? (fase do xadrez, aviso que falta, tempo até virar, folga). Falso se não há
 
 // Eco: tempo até o próximo puxão poder começar (comum a todos os Ecos).
 float sv_eco_cooldown(void);
@@ -736,29 +751,19 @@ void sv_boss_player_hit(int index);
 // Dano causado ao chefe ou a um inimigo: soma no jogador em cena e no poder que está disparando (-1 = Outros)
 void sv_credit_damage(float amount);
 
-// Renê, "A Prova" (passo 8a). Quem causa dano ao chefe também chama estas funções, para acender as placas.
-// Cada uma devolve true se acertou alguma placa (acesa na ordem certa ou não: a falácia também conta como acerto).
-bool sv_boss_hit_plates_circle(Vector2 center, float radius);
-bool sv_boss_hit_plates_ring(Vector2 center, float radius, float half_thickness);      // Aro: poderes que giram em volta do jogador
-bool sv_boss_hit_plates_box(Vector2 center, float half_width, float half_height);      // Retângulo alinhado aos eixos
-bool sv_boss_hit_plates_strip(Vector2 origin, float angle_degrees, float length, float half_width);
-bool sv_boss_plates_active(void);      // O chefe é o Renê, está em cena e tem placas acertáveis agora?
-// A placa da vez que a mira automática dos poderes deve escolher: a mais perto de from entre as que a prova pede agora
-// (na dupla, a metade da conjunção que ainda não foi acesa). Falso se não há placa acertável.
-bool sv_boss_aim_plate(Vector2 from, Vector2 *pos);
-// Para onde a mira automática dos poderes aponta a partir de from (inimigo, chefe ou placa da vez); falso se não há alvo no alcance.
-bool sv_aim_point(Vector2 from, float max_distance, Vector2 *pos, bool *is_plate);
-float sv_boss_swap_warn(void);         // Prova Final: > 0 nos 0,8 s antes de as placas trocarem de lugar
+// Para onde a mira automática dos poderes aponta a partir de from (inimigo ou chefe); falso se não há alvo no alcance.
+bool sv_aim_point(Vector2 from, float max_distance, Vector2 *pos);
+float sv_boss_swap_warn(void);         // Prova Final: > 0 nos 0,8 s antes de as casas trocarem de lugar
 
-// Consultas para a interface (a barra do chefe e o desenho da prova)
+// Renê, "A Prova" (passo 19): consultas para a interface (a barra do chefe e o desenho das casas e do quadro)
+bool sv_boss_plates_active(void);      // O chefe é o Renê, está em cena e as casas contam quem pisa agora?
 int sv_boss_plate_count(void);
-bool sv_boss_plate_info(int index, Vector2 *pos, char *label, int label_size, int *state, bool *conjunction);   // Falso se não existe
-int sv_boss_chain_length(void);        // Premissas da cadeia (0 fora da luta com o Renê)
-int sv_boss_chain_progress(void);      // Quantas premissas já foram acesas
-bool sv_boss_chain_scrambled(void);    // O quadro mostra a cadeia embaralhada (fúria "Prova Final")
-void sv_boss_chain_slot(int slot, char *label, int label_size, bool *done);   // Premissa mostrada no lugar slot do quadro
+bool sv_boss_plate_info(int index, Vector2 *pos, int *color, float *hold, int *state, bool *twin);   // hold de 0 a 1; falso se não existe
+int sv_boss_chain_length(void);        // Cores da sequência (0 fora da luta com o Renê)
+int sv_boss_chain_progress(void);      // Quantas cores já foram acesas
+int sv_boss_chain_color(int slot, bool *done);   // Cor mostrada no lugar slot do quadro (-1 se não há)
 float sv_boss_qed_flash(void);         // > 0 enquanto o "Q.E.D." está aceso
-bool sv_boss_truth_info(Vector2 *origin, int *phase, float *warn, float *flip_in, float *grace);  // Falso se não há Tabela-Verdade
+float sv_boss_wrong_flash(void);       // > 0 logo depois de pisar numa casa errada (o quadro pisca e sorteia outra ordem)
 int sv_boss_shields(void);             // Escudos que o Renê ainda tem (0 se o chefe é outro)
 float sv_boss_hp_floor_fraction(void); // O mesmo piso como fração da vida máxima (para o traço na barra)
 bool sv_boss_immune(void);             // Renê: a vida está no piso dos escudos e bater agora não adianta (o dano se perde)
@@ -769,10 +774,21 @@ int sv_boss_phase(void);               // 1 Assistente, 2 Treinamento, 3 Maré
 const char *sv_boss_phase_name(void);  // Nome da fase em maiúsculas
 int sv_boss_terminal_count(void);
 bool sv_boss_terminal_info(int index, Vector2 *pos, float *progress, bool *connected, float *back_in);   // progress de 0 a 1; falso se não existe
+bool sv_boss_terminal_fake(int index);        // O terminal é falso (a interface desenha o rosto da IARA e os cabos azuis)
+bool sv_boss_terminal_engaged(int index);     // O puzzle dos cabos está aberto neste terminal
+int sv_boss_cable_count(int index);           // Cabos (e tomadas) à vista neste terminal
+int sv_boss_cables_left(int index);           // Cabos que faltam puxar
+bool sv_boss_cable_info(int index, int slot, Vector2 *start, Vector2 *end, bool *blink, float *wobble);   // O cabo slot, da ponta do terminal até a tomada
+bool sv_boss_socket_info(int index, int socket, Vector2 *pos, float *hold);   // A tomada: posição e fração do 0,5 s já cumprido
+float sv_boss_terminal_spark(int index);      // > 0 por um instante depois de uma tomada errada
+float sv_boss_terminal_pulled(int index);     // > 0 por um instante depois de um cabo puxado
+float sv_boss_window_damage_left(void);       // IARA: % da vida máxima que ela ainda pode perder nesta janela (0 sem janela)
 int sv_boss_terminals_needed(void);    // Quantos precisam estar desconectados ao mesmo tempo para abrir a janela (Hora Extra: 2, 3)
 int sv_boss_terminals_down(void);      // Quantos estão desconectados agora
 float sv_boss_terminal_flash(int index);   // > 0 por um instante depois que um golpe interrompe o terminal
 float sv_boss_tide_level(void);        // 0 (seca) a 1 (só o mínimo seco)
+float sv_boss_answer_warn(void);       // Resposta Confiante: segundos que faltam do aviso do pulso (0 = não há)
+float sv_boss_answer_flash(void);      // De 1 a 0 logo depois do pulso
 bool sv_boss_tide_rects(SvAreaRect *arena, SvAreaRect *dry);   // Falso se a maré não está subindo (fora da fase 3)
 bool sv_boss_in_water(Vector2 pos);    // O ponto está na água da maré?
 int sv_boss_copy_count(void);          // Cópias da fúria em cena

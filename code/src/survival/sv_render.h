@@ -12,9 +12,9 @@
 // Mundo e interface da partida.
 void sv_render_game(void);
 
-// A prova do Renê (sv_render_prova.c): o chão (grade da Tabela-Verdade e placas) e o quadro com a cadeia, acima do chefe.
-// Os dois não desenham nada se o chefe em cena não é o Renê.
-void sv_draw_prova_floor(void);
+// A prova do Renê (sv_render_prova.c): o chão (casas coloridas do Renê e a grade do evento Tabela-Verdade, só o que a câmera vê) e o quadro
+// com a sequência de cores, acima do chefe. As casas e o quadro não desenham nada se o chefe em cena não é o Renê.
+void sv_draw_prova_floor(Camera2D camera);
 void sv_draw_prova_board(Vector2 boss_pos);
 
 // A luta da IARA (sv_render_iara.c): chão (maré e terminais), reflexo e cópias da fúria, e o texto da barra do chefe.
@@ -23,6 +23,11 @@ void sv_draw_iara_floor(void);
 void sv_draw_iara_reflection(Vector2 pos, int frame, bool flip);
 void sv_draw_iara_clone(int index);
 void sv_draw_iara_bar(float w, float ui, float y);
+void sv_draw_iara_waves(void);                       // A Onda como uma faixa só (no mundo, junto dos projéteis)
+void sv_draw_iara_shield(float x, float y, float w, float h, float ui);   // O escudo de água sobre a barra de vida
+void sv_draw_iara_arrows(Camera2D camera);           // Setas na borda da tela para os terminais ligados fora de vista
+void sv_draw_iara_hint(float w, float h, float ui);  // A dica de abertura da luta
+void sv_draw_iara_tint(float w, float h);            // A tela azulada do aviso da Resposta Confiante e o clarão do pulso
 
 // O escudo do Renê (sv_render_prova.c): na barra de vida, com o traço do piso, e pequeno sobre ele. Só desenham com o Renê em cena.
 void sv_draw_prova_bar_shield(float bar_x, float bar_y, float bar_w, float bar_h, float ui);

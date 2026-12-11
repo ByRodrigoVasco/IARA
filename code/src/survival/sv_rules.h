@@ -70,6 +70,11 @@ float sv_curve_seconds(int act, float seconds_in_act);
 // No ato I (passo 18) é o inverso do intervalo de nascimento do começo (sv_start_spawn_interval).
 float sv_spawn_rate(int act, float seconds_in_act);
 
+// Calmaria antes da IARA (passo 22): nos últimos SV_IARA_CALM_SECONDS do ato da IARA (o V e, na Hora Extra, o de cada ciclo) não nasce
+// inimigo novo; ficam só os eventos do ato, para o jogador limpar o que sobrou. Depois que a IARA surge o fluxo é 25%, como antes.
+#define SV_IARA_CALM_SECONDS 30.0f
+bool sv_calm_before_iara(int act, float seconds_in_act);
+
 /*
  * Começo menos lotado (passo 18), na linha do Mad Forest do Vampire Survivors: no ato I do ciclo 1 não há fluxo fixo
  * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,
@@ -216,33 +221,54 @@ bool sv_boss_prediction_missed(float distance_to_prediction);
 int sv_boss_combo_count(int cycle);
 
 /*
- * Renê, "A Prova" (passo 8a). As placas de premissa formam uma cadeia lógica (modus ponens): P, P -> Q, ... , Q. Acertar as placas em
- * ordem dá "Q.E.D.": um escudo cai e a janela abre. Fora de ordem é falácia. A Tabela-Verdade é uma grade em xadrez de casas V e F
- * que se invertem; as F machucam.
+ * Renê, "A Prova" (passo 19). O quadro acima da cadeira mostra uma sequência de cores (cada cor com o seu símbolo: círculo, triângulo,
+ * quadrado, losango) e em volta da cadeira ficam casas coloridas no chão, uma por cor. O jogador fica parado em cima da casa da vez
+ * (SV_PROVA_HOLD_SECONDS) para acendê-la; acertando a sequência toda sai o "Q.E.D.": um escudo cai e a janela abre. Ficar o tempo numa casa
+ * que não é a da vez zera a sequência e o quadro sorteia outra ordem (sem outro castigo).
  */
-#define SV_PROVA_MAX_PLATES 6          // Cadeia de até 5 premissas, mais a gêmea da conjunção na dupla
-#define SV_PROVA_MAX_CHAIN 5           // Teto da cadeia na Hora Extra
-#define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as placas trocam de lugar
-#define SV_PROVA_CONJ_SECONDS 1.0f     // Dupla: as duas placas da conjunção precisam cair com menos de 1 s de diferença
+#define SV_PROVA_COLORS 4              // Cores (e símbolos) das casas: uma casa por cor
+#define SV_PROVA_MAX_PLATES 5          // As quatro casas, mais a gêmea da primeira cor na dupla
+#define SV_PROVA_MAX_CHAIN 5           // Teto da sequência na Hora Extra
+#define SV_PROVA_HOLD_SECONDS 1.0f     // Quanto ficar parado em cima da casa da vez
+#define SV_PROVA_TILE_RADIUS 34.0f     // Quem está a menos disto do centro da casa está em cima dela
+#define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as casas trocam de lugar
 #define SV_PROVA_DECISION_PERCENT 25.0f // Decisão Final: cerca de 25% da vida máxima
-#define SV_TRUTH_COLS 7                // Tabela-Verdade: casas na horizontal
-#define SV_TRUTH_ROWS 5                // e na vertical
-#define SV_TRUTH_CELL 56.0f            // Lado de cada casa, em px
-#define SV_TRUTH_FLIP_SECONDS 2.0f     // As casas V e F se invertem a cada 2 s
-#define SV_TRUTH_GRACE 0.7f            // Depois de cada inversão a casa F ainda não machuca: tempo de sair
 
-// Quantas premissas tem a cadeia no ciclo: 3 no ciclo 1 (P, P -> Q, Q), 4 no ciclo 2, 5 do ciclo 3 em diante.
+// Quantas cores tem a sequência no ciclo: 3 no ciclo 1, 4 no ciclo 2, 5 do ciclo 3 em diante.
 int sv_prova_chain_length(int cycle);
 
-// Texto da premissa de índice index numa cadeia de count premissas: "P", "P -> Q", "Q -> R"... e a conclusão por último ("Q" para 3).
-void sv_prova_label(int index, int count, char *out, int size);
+// A próxima cor da sequência: sorteada com roll (de 0 a 1), nunca igual à anterior (-1 = sem anterior). Sempre de 0 a SV_PROVA_COLORS - 1.
+int sv_prova_next_color(int previous, float roll);
 
-// As duas placas da conjunção (dupla) caíram juntas? gap é a diferença de tempo entre os acertos, em segundos.
-bool sv_prova_conjunction_ok(float gap);
+// A sequência é válida? Todas as cores no intervalo e nenhuma igual à vizinha.
+bool sv_prova_sequence_ok(const int *colors, int count);
+
+/*
+ * Tabela-Verdade (passo 19): deixou de ser golpe do Renê e virou evento do mapa inteiro (do ato IV em diante e na Hora Extra). O chão
+ * vira um xadrez de casas V e F (as casas têm o dobro do tamanho do jogador) que se invertem a cada 2 s; quem está numa F, passada a folga
+ * depois de cada inversão, perde SV_TRUTH_PERCENT da vida máxima a cada SV_TRUTH_TICK segundos.
+ */
+#define SV_TRUTH_CELL 96.0f            // Lado de cada casa, em px
+#define SV_TRUTH_FLIP_SECONDS 2.0f     // As casas V e F se invertem a cada 2 s
+#define SV_TRUTH_GRACE 0.7f            // Depois de cada inversão a casa F ainda não machuca: tempo de sair
+#define SV_TRUTH_TICK 0.7f             // A casa F machuca a cada 0,7 s em quem está nela
+#define SV_TRUTH_PERCENT 3.0f          // Dano da casa F, em % da vida máxima
 
 // A casa (col, row) da Tabela-Verdade é V na fase phase (0 ou 1)? Em xadrez: toda casa vizinha tem o valor oposto,
 // então quem está numa F sempre tem uma V ao lado.
 bool sv_truth_cell_true(int col, int row, int phase);
+
+// A casa do mundo onde o ponto está (de 0, em casas de SV_TRUTH_CELL).
+int sv_truth_cell_of(float coordinate);
+
+// Fase do xadrez depois de elapsed segundos de evento, partindo de start (0 ou 1): inverte a cada SV_TRUTH_FLIP_SECONDS.
+int sv_truth_phase(int start, float elapsed);
+
+// Estamos na folga logo depois de uma inversão (a casa F ainda não machuca)?
+bool sv_truth_in_grace(float elapsed);
+
+// Falta quanto para a próxima inversão?
+float sv_truth_flip_in(float elapsed);
 
 /*
  * IARA, "Desligar a IARA" (passo 8b). Três terminais na arena: ficar 2 s parado em cima de um o desconecta e trava a IARA (a janela).
@@ -250,12 +276,23 @@ bool sv_truth_cell_true(int col, int row, int phase);
  */
 #define SV_IARA_PHASE2_HP 0.66f          // Abaixo disto (fração da vida): fase 2, "Treinamento"
 #define SV_IARA_PHASE3_HP 0.33f          // Abaixo disto: fase 3, "Maré"
-#define SV_IARA_MAX_TERMINALS 3          // Terminais na arena (também o teto de terminais exigidos na Hora Extra)
-#define SV_IARA_TERMINAL_HOLD 2.0f       // Segundos parado em cima do terminal para desconectar
+#define SV_IARA_MAX_TERMINALS 3          // Terminais reais na arena (também o teto de terminais exigidos na Hora Extra)
+#define SV_IARA_TERMINAL_SLOTS 5         // Vagas de terminal na arena: 3 reais mais até 2 falsos (passo 21)
 #define SV_IARA_TERMINAL_BACK 20.0f      // Segundos até um terminal desconectado voltar
 #define SV_IARA_TERMINAL_BACK_RAGE 10.0f // O mesmo na fúria
 #define SV_IARA_PAIR_SECONDS 1.0f        // Dois terminais desconectados com até 1 s de diferença dão a janela maior (dupla)
-#define SV_IARA_PAIR_MULT 1.5f           // A janela do par: 3 s x 1,5 = 4,5 s
+// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 8 s
+#define SV_IARA_WINDOW_SECONDS 8.0f      // Tempo limite da janela, para quem não acerta não ficar preso nela
+#define SV_IARA_WINDOW_PERCENT 20.0f     // Quanto da vida máxima ela perde na janela antes de fechar (o que passa disso não conta)
+#define SV_IARA_PAIR_PERCENT 30.0f       // O mesmo para o par (dois terminais desligados com até 1 s de diferença)
+#define SV_IARA_FALSE_HEAL_PERCENT 10.0f // Desligar um terminal falso cura a IARA em 10% da vida máxima (nunca acima dela)
+#define SV_IARA_FALSE_BACK 5.0f          // O terminal falso desligado some e renasce em outro lugar depois deste tempo
+// Puzzle dos cabos: ao entrar no terminal saem cabos emaranhados até tomadas em volta; um cabo pisca e o jogador segue o fio
+#define SV_IARA_CABLES_MAX 4             // Cabos (e tomadas) no máximo, na Hora Extra
+#define SV_IARA_SOCKET_DISTANCE 90.0f    // Distância das tomadas ao terminal
+#define SV_IARA_SOCKET_RADIUS 26.0f      // Quem está a menos disto do centro da tomada está nela
+#define SV_IARA_SOCKET_HOLD 0.5f         // Segundos na tomada para puxar o cabo (ou errar)
+#define SV_IARA_SPARK_PERCENT 5.0f       // Faísca da tomada errada, em % da vida máxima
 #define SV_IARA_INVERT_MAX 1.5f          // O Canto inverte os controles por no máximo 1,5 s
 #define SV_IARA_CANTO_WARN 1.0f          // Aviso visual do Canto antes do anel
 #define SV_IARA_MAOS_WARN 0.8f           // Aviso das Mãos d'Água
@@ -280,9 +317,23 @@ const char *sv_iara_phase_name(int phase);   // "ASSISTENTE", "TREINAMENTO" ou "
 // Terminais que precisam estar desconectados ao mesmo tempo para abrir a janela: 1 no ciclo 1, 2 no ciclo 2, 3 do ciclo 3 em diante.
 int sv_iara_terminals_needed(int cycle);
 
-// Duração da janela dos terminais: a regra comum do ciclo (3 s, até o piso de 1,5 s), vezes 1,5 se for o par (dois terminais com até 1 s de diferença).
-float sv_iara_window_seconds(int cycle, bool paired);
+// Quanto da vida máxima a IARA pode perder na janela de um terminal (em %): 20, ou 30 no par (dois terminais com até 1 s de diferença).
+float sv_iara_window_cap_percent(bool paired);
 bool sv_iara_pair_ok(float gap);
+
+// Terminais falsos na arena (1; 2 na Hora Extra) e a vida da IARA depois de um falso ser desligado (cura 10% da máxima, sem passar dela).
+int sv_iara_false_terminals(int cycle);
+float sv_iara_false_heal(float hp, float max_hp);
+
+// Cabos por terminal: 2 para puxar (3 na Hora Extra), entre 3 cabos emaranhados (4 na Hora Extra), um por tomada.
+int sv_iara_cables_to_pull(int cycle);
+int sv_iara_cables_shown(int cycle);
+
+// Posição da tomada index de count, em volta do terminal (tx, ty), a partir do ângulo base (radianos).
+void sv_iara_socket_pos(float tx, float ty, float base, int index, int count, float *x, float *y);
+
+// Embaralha qual tomada cada cabo alcança (perm[cabo] = tomada), com um sorteio por cabo em [0, 1). Nunca devolve a ordem de saída: sempre há cruzamento.
+void sv_iara_cable_shuffle(int *perm, int count, const float *rolls);
 
 // Segundos até o terminal desconectado voltar: 20 s, ou 10 s na fúria.
 float sv_iara_terminal_back(bool rage);
@@ -302,6 +353,23 @@ bool sv_iara_in_water(SvAreaRect arena, SvAreaRect dry, float x, float y);
 
 // Fator da recarga de cada golpe da IARA por fase: fase 1 um pouco mais lenta, fase 3 com o Canto (golpe 1) e as Mãos (golpe 3) mais frequentes.
 float sv_iara_cooldown_scale(int phase, int pattern);
+
+// Resposta Confiante (passo 20): uma escolha de verdade. Duas zonas grandes em lados opostos do jogador, à mesma distância; quando o aviso
+// acaba, tudo fora das duas machuca uma vez. A verdadeira não faz nada, a falsa machuca a cada segundo e prende por pouco tempo.
+#define SV_IARA_ANSWER_WARN 2.0f              // Aviso antes do pulso
+#define SV_IARA_ANSWER_RADIUS 110.0f          // Raio das duas zonas (antes 70)
+#define SV_IARA_ANSWER_DISTANCE 170.0f        // Distância de cada zona ao jogador: com raio 110 só falta entrar ~60 px
+#define SV_IARA_ANSWER_OUTSIDE_PERCENT 10.0f  // O pulso de quem ficou fora das duas, em % da vida máxima, uma vez
+#define SV_IARA_ANSWER_FALSE_PERCENT 6.0f     // A zona falsa, a cada segundo
+#define SV_IARA_ANSWER_ROOT 0.5f              // A zona falsa também prende por 0,5 s
+#define SV_IARA_ANSWER_REACH 600.0f           // Na dupla, só leva o pulso quem estava a menos disto do centro das zonas (o outro não alcançaria)
+#define SV_IARA_HINT_SECONDS 7.0f             // A dica de abertura da luta ("fique parado nos terminais") fica na tela este tempo
+
+// Centros das duas zonas: a verdadeira no ângulo dado e a falsa no oposto, ambas à distância SV_IARA_ANSWER_DISTANCE do ponto (px, py).
+void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, float *safe_y, float *fake_x, float *fake_y);
+
+// O pulso machuca quem está fora das duas zonas (as distâncias são até o centro de cada uma).
+bool sv_iara_answer_outside(float dist_safe, float dist_fake);
 
 // Padrões de disparo que a IARA imita na fase 2 (um por tipo de poder do jogador)
 typedef enum { ICOPY_VOLLEY, ICOPY_FAN, ICOPY_RING, ICOPY_ZONES, ICOPY_HOMING, ICOPY_SPIRAL, ICOPY_COUNT } SvIaraCopy;
@@ -429,7 +497,7 @@ bool sv_weapon_unlocked(int weapon, SvProgress progress);
 // -----------------------------------------------------------------------------
 
 // Eventos do ato: formações marcadas, avisadas 2 s antes. Dois por ato, perto de 1:00 e de 2:00.
-typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_MARE, EV_COUNT } SvEventId;
+typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_MARE, EV_TABELA, EV_COUNT } SvEventId;
 
 #define SV_EVENTS_PER_ACT 2       // Eventos de cada ato
 #define SV_EVENT_WARNING 2.0f     // Segundos de aviso antes de o evento soltar inimigos
