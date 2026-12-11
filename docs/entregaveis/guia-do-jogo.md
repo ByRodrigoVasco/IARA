@@ -135,7 +135,7 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
   <img src="../assets/conquista.png" alt="Notificação de conquista ao liberar a Laura" width="420">
 </p>
 
-Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Corretivo** (deixa um rastro de poças que machuca e deixa lento quem pisa) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
+Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Corretivo** (pinta o chão com uma faixa contínua de corretivo por onde você anda; quem pisa nela leva dano e fica mais lento) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
 
 | Poder | Como liberar |
 |---|---|
