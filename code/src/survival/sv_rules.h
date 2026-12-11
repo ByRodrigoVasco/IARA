@@ -17,7 +17,7 @@
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
-#define SV_WEAK_CHIP_PERCENT 80 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
+#define SV_WEAK_CHIP_PERCENT 50 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
 
 // Os 5 chefes, na ordem em que aparecem.
 typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, BOSS_COUNT } SvBossId;

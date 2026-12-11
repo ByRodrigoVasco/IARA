@@ -10159,6 +10159,40 @@ static void test_passo18(void)
     sv_cheat_clear_toggles();
 }
 
+// Passo 9: chance de chip dos inimigos fracos em 50%. Mata uma leva de inimigos com o Ctrl+Z (que derruba todos num raio de 320 px) e soma o XP do chão
+static float soma_xp_ctrl_z(int tipo, int quantidade, unsigned seed)
+{
+    sv_meta_reset();
+    sv_game_start(seed);
+    sv_cheat_clear_toggles();
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    for (int i = 0; i < SV_MAX_GEMS; i++) sv_run.gems[i].alive = false;
+    clear_enemies();
+    sv_run.player.magnet_range = 0.0f;
+    for (int i = 0; i < quantidade; i++) sv_spawn_enemy_at(tipo, (Vector2){sv_run.player.pos.x + 20.0f + (float)(i % 50) * 4.0f, sv_run.player.pos.y + 20.0f + (float)(i / 50) * 4.0f}, false);
+    sv_run.player.revive_ready = true;
+    sv_run.player.invulnerable = 0.0f;
+    sv_run.player.hp = 0.0f;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    return soma_chips_no_chao();
+}
+
+static void test_passo9(void)
+{
+    float chamado, notificacao, esvaziado;
+
+    printf("\nPasso 9: chip de XP dos inimigos fracos em 50%%\n");
+
+    check("SV-1130", "a chance de chip dos inimigos de nível 1 e 2 é 50% e do nível 3 em diante continua sempre", SV_WEAK_CHIP_PERCENT == 50 && SV_STRONG_ENEMY == 3);
+    chamado = soma_xp_ctrl_z(EN_CHAMADO, 600, 1900u) / (600.0f * 1.5f);
+    notificacao = soma_xp_ctrl_z(EN_NOTIFICACAO, 600, 1901u) / (600.0f * 3.0f);
+    esvaziado = soma_xp_ctrl_z(EN_ESVAZIADO, 300, 1902u) / (300.0f * 5.5f);
+    printf("      fração do XP que cai: Chamado %.3f, Notificação %.3f, Esvaziado %.3f\n", chamado, notificacao, esvaziado);
+    check("SV-1131", "600 Chamados soltam perto de metade do XP (45% a 55%) e 600 Notificações também", chamado > 0.45f && chamado < 0.55f && notificacao > 0.45f && notificacao < 0.55f);
+    check("SV-1132", "o Esvaziado (nível 3) solta o chip sempre: 100% do XP", fabsf(esvaziado - 1.0f) < 0.001f);
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10195,6 +10229,7 @@ int main(void)
     test_interface();
     test_passo14();
     test_passo18();
+    test_passo9();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
