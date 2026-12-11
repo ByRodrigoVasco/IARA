@@ -1118,12 +1118,12 @@ float sv_eco_cooldown(void)
     return sv_run.eco_cooldown > 0.0f ? sv_run.eco_cooldown : 0.0f;
 }
 
-// O fluxo base cai para a metade enquanto algum evento solta inimigos (o aviso ainda não conta)
+// O fluxo base cai para a metade enquanto algum evento solta inimigos (o aviso ainda não conta; a Tabela-Verdade não solta, então não corta)
 static float event_flux(void)
 {
     for (int i = 0; i < SV_MAX_EVENTS; i++)
     {
-        if (sv_run.events[i].alive && sv_run.events[i].warn <= 0.0f) return SV_EVENT_FLUX;
+        if (sv_run.events[i].alive && sv_run.events[i].warn <= 0.0f && sv_event_cuts_flux(sv_run.events[i].id)) return SV_EVENT_FLUX;
     }
     return 1.0f;
 }

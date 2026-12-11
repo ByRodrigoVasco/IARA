@@ -304,6 +304,16 @@ bool sv_prova_sequence_ok(const int *colors, int count)
     return true;
 }
 
+bool sv_prova_need_both(bool duo, int vivos, int chain_next)
+{
+    return duo && vivos >= 2 && chain_next == 0;
+}
+
+bool sv_event_cuts_flux(int id)
+{
+    return id != EV_TABELA;
+}
+
 bool sv_truth_cell_true(int col, int row, int phase)
 {
     return (((col + row + phase) % 2) + 2) % 2 == 0;
@@ -438,6 +448,11 @@ void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, floa
 bool sv_iara_answer_outside(float dist_safe, float dist_fake)
 {
     return dist_safe > SV_IARA_ANSWER_RADIUS && dist_fake > SV_IARA_ANSWER_RADIUS;
+}
+
+float sv_iara_answer_reach(void)
+{
+    return SV_PLAYER_BASE_SPEED * SV_IARA_ANSWER_WARN + SV_IARA_ANSWER_RADIUS + SV_IARA_ANSWER_REACH_SLACK;
 }
 
 float sv_iara_invert_seconds(float requested)

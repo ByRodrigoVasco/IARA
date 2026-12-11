@@ -243,6 +243,10 @@ int sv_prova_next_color(int previous, float roll);
 // A sequência é válida? Todas as cores no intervalo e nenhuma igual à vizinha.
 bool sv_prova_sequence_ok(const int *colors, int count);
 
+// A primeira cor da sequência exige as duas casas gêmeas cheias ao mesmo tempo, mas só na dupla e com os dois jogadores de pé (com o parceiro
+// caído, quem sobrou não conseguiria pisar nas duas). vivos = quantos jogadores estão de pé; chain_next = índice da cor da vez (0 = a primeira).
+bool sv_prova_need_both(bool duo, int vivos, int chain_next);
+
 /*
  * Tabela-Verdade (passo 19): deixou de ser golpe do Renê e virou evento do mapa inteiro (do ato IV em diante e na Hora Extra). O chão
  * vira um xadrez de casas V e F (as casas têm o dobro do tamanho do jogador) que se invertem a cada 2 s; quem está numa F, passada a folga
@@ -362,7 +366,7 @@ float sv_iara_cooldown_scale(int phase, int pattern);
 #define SV_IARA_ANSWER_OUTSIDE_PERCENT 10.0f  // O pulso de quem ficou fora das duas, em % da vida máxima, uma vez
 #define SV_IARA_ANSWER_FALSE_PERCENT 6.0f     // A zona falsa, a cada segundo
 #define SV_IARA_ANSWER_ROOT 0.5f              // A zona falsa também prende por 0,5 s
-#define SV_IARA_ANSWER_REACH 600.0f           // Na dupla, só leva o pulso quem estava a menos disto do centro das zonas (o outro não alcançaria)
+#define SV_IARA_ANSWER_REACH_SLACK 30.0f      // Folga somada ao alcance (o jogador pode estar a uma pequena distância a mais)
 #define SV_IARA_HINT_SECONDS 7.0f             // A dica de abertura da luta ("fique parado nos terminais") fica na tela este tempo
 
 // Centros das duas zonas: a verdadeira no ângulo dado e a falsa no oposto, ambas à distância SV_IARA_ANSWER_DISTANCE do ponto (px, py).
@@ -370,6 +374,10 @@ void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, floa
 
 // O pulso machuca quem está fora das duas zonas (as distâncias são até o centro de cada uma).
 bool sv_iara_answer_outside(float dist_safe, float dist_fake);
+
+// Alcance da Resposta Confiante (dupla): o que o jogador anda no aviso na velocidade base mais o raio da zona e uma folga, contado do centro da
+// zona mais próxima. Quem está mais longe que isso não teria como entrar a tempo e não leva o pulso. Hoje 78 x 2 + 110 + 30 = 296 px.
+float sv_iara_answer_reach(void);
 
 // Padrões de disparo que a IARA imita na fase 2 (um por tipo de poder do jogador)
 typedef enum { ICOPY_VOLLEY, ICOPY_FAN, ICOPY_RING, ICOPY_ZONES, ICOPY_HOMING, ICOPY_SPIRAL, ICOPY_COUNT } SvIaraCopy;
@@ -503,6 +511,9 @@ typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_
 #define SV_EVENT_WARNING 2.0f     // Segundos de aviso antes de o evento soltar inimigos
 #define SV_EVENT_FLUX 0.5f        // Durante o evento o fluxo base cai para esta fração
 #define SV_EVENT_JITTER 5.0f      // O evento dispara até 5 s antes ou depois do horário marcado
+
+// O evento corta o fluxo base pela metade? Só os que soltam inimigos; a Tabela-Verdade só muda o chão e não solta ninguém, então o fluxo fica inteiro.
+bool sv_event_cuts_flux(int id);
 
 // Segundo do ato em que o evento de índice 0 ou 1 dispara (1:00 e 2:00, antes do aviso de 2 s e do jitter).
 float sv_event_trigger_time(int index);

@@ -392,12 +392,18 @@ static bool plate_occupied(const SvPlate *p)
 }
 
 // Passo a passo: a casa enche enquanto há alguém em cima e esvazia depressa quando ele sai. Casa cheia da cor da vez acende (na dupla,
-// a primeira cor só acende com as duas casas cheias ao mesmo tempo); casa cheia de outra cor zera a sequência.
+// a primeira cor só acende com as duas casas cheias ao mesmo tempo, se os dois jogadores estão de pé); casa cheia de outra cor zera a sequência.
 static void tiles_step(SvBoss *b, float dt)
 {
     int need = b->seq[b->chain_next];
-    bool need_all = sv_run.duo && b->chain_next == 0;
-    int full = 0, count = 0, wrong = -1;
+    int alive_players = 0, full = 0, count = 0, wrong = -1;
+    bool need_all;
+
+    for (int k = 0; k < sv_target_count(); k++)
+    {
+        if (sv_target_alive(k)) alive_players++;
+    }
+    need_all = sv_prova_need_both(sv_run.duo, alive_players, b->chain_next);
 
     for (int i = 0; i < b->plate_count; i++)
     {
@@ -1286,8 +1292,11 @@ static void iara_answer_pulse(SvBoss *b)
 
         if (!sv_target_alive(k)) continue;
         pos = sv_target_pos(k);
-        if (Vector2Distance(pos, middle) > SV_IARA_ANSWER_REACH) continue;
-        if (!sv_iara_answer_outside(Vector2Distance(pos, b->answer_safe), Vector2Distance(pos, b->answer_fake))) continue;
+        float to_safe = Vector2Distance(pos, b->answer_safe);
+        float to_fake = Vector2Distance(pos, b->answer_fake);
+
+        if (fminf(to_safe, to_fake) > sv_iara_answer_reach()) continue;   // Longe demais para ter chegado a uma zona no aviso
+        if (!sv_iara_answer_outside(to_safe, to_fake)) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, b->id);
         sv_hit_cause(SV_HIT_BOSS, b->id);
         hurt_target_boss(k, boss_hit(SV_IARA_ANSWER_OUTSIDE_PERCENT), EFF_NONE, 0.0f);
