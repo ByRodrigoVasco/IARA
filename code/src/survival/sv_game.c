@@ -174,7 +174,8 @@ typedef struct
 } WeaponInfo;
 
 static const WeaponDef weapon_defs[W_COUNT] = {
-    [W_GRAMPEADOR]   = {{10, 10.9f, 11.8f, 12.7f, 13.6f, 14.7f, 16, 17.3f, 18.7f, 20}, {0.7f, 0.67f, 0.63f, 0.6f, 0.57f, 0.53f, 0.5f, 0.48f, 0.47f, 0.45f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}},
+    // Grampeador: recarga x0,8 (passo 29); a perfuração é linha própria: acerta 1 inimigo até o nível 4, 2 no 5 e 3 no 8 (atravessa = perfuração - 1)
+    [W_GRAMPEADOR]   = {{10, 10.9f, 11.8f, 12.7f, 13.6f, 14.7f, 16, 17.3f, 18.7f, 20}, {0.56f, 0.536f, 0.504f, 0.48f, 0.456f, 0.424f, 0.4f, 0.384f, 0.376f, 0.36f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 2, 2, 2, 3, 3, 3}},
     // Aviso Prévio: dano, recarga, quantos aviões, raio do carimbo e alcance
     [W_AVISO]        = {{18, 19.3f, 20.7f, 22, 23.3f, 25.1f, 27.3f, 29.6f, 31.8f, 34}, {2.0f, 1.95f, 1.9f, 1.85f, 1.78f, 1.72f, 1.65f, 1.58f, 1.52f, 1.45f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {36, 38, 40, 42, 45, 47, 50, 53, 55, 58}, {480, 493, 507, 520, 540, 560, 580, 600, 620, 640}},
     [W_CANECA]       = {{20, 21.3f, 22.7f, 24, 25.3f, 27.1f, 29.3f, 31.6f, 33.8f, 36}, {2.2f, 2.13f, 2.07f, 2.0f, 1.93f, 1.87f, 1.8f, 1.73f, 1.67f, 1.6f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {40, 42, 44, 46, 48, 50, 52, 54, 56, 58}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -202,7 +203,7 @@ static const WeaponDef weapon_defs[W_COUNT] = {
 };
 
 static const WeaponInfo weapon_infos[W_COUNT] = {
-    [W_GRAMPEADOR]   = {"Recarga", "Projéteis", NULL, "Perfuração", false, false, false},
+    [W_GRAMPEADOR]   = {"Recarga", "Projéteis", NULL, "Atravessa", false, false, false},
     [W_AVISO]        = {"Recarga", "Aviões", "Raio do carimbo", "Alcance", false, true, false},
     [W_CANECA]       = {"Recarga", "Canecas", "Raio", NULL, false, true, false},
     [W_POSTITS]      = {"Intervalo", NULL, "Raio", NULL, false, true, false},
@@ -4266,6 +4267,19 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
             {
                 now = roundf(now);
                 next = roundf(next);
+            }
+
+            // Grampeador: "Atravessa N" é a perfuração menos 1; sem atravessar nada, a linha nem aparece
+            if (c->id == W_GRAMPEADOR && stat == WSTAT_EXTRA)
+            {
+                now -= 1.0f;
+                next -= 1.0f;
+                if (next < 0.5f) continue;
+                if (from >= 1 && now < 0.5f)
+                {
+                    snprintf(lines[count++], 96, "Novo: atravessa %d inimigo%s", (int)(next + 0.5f), next > 1.5f ? "s" : "");
+                    continue;
+                }
             }
 
             if (from >= 1 && fabsf(now - next) < 0.001f) continue; // só o que muda
