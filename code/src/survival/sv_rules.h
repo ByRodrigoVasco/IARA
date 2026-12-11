@@ -271,7 +271,7 @@ int sv_boss_combo_count(int cycle);
 #define SV_PROVA_HOLD_SECONDS 1.0f     // Quanto ficar parado em cima da casa da vez
 #define SV_PROVA_TILE_RADIUS 34.0f     // Quem está a menos disto do centro da casa está em cima dela
 #define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as casas trocam de lugar
-#define SV_PROVA_DECISION_PERCENT 25.0f // Decisão Final: cerca de 25% da vida máxima
+#define SV_PROVA_DECISION_PERCENT 20.0f // Decisão Final: cerca de 20% da vida máxima (passo 35: era 25)
 
 // Quantas cores tem a sequência no ciclo: 3 no ciclo 1, 4 no ciclo 2, 5 do ciclo 3 em diante.
 int sv_prova_chain_length(int cycle);
@@ -336,13 +336,14 @@ float sv_truth_flip_in(float elapsed);
 #define SV_IARA_SOCKET_RADIUS 26.0f      // Quem está a menos disto do centro da tomada está nela
 #define SV_IARA_SOCKET_HOLD 0.5f         // Segundos na tomada para puxar o cabo (ou errar)
 #define SV_IARA_SPARK_PERCENT 5.0f       // Faísca da tomada errada, em % da vida máxima
-#define SV_IARA_INVERT_MAX 1.5f          // O Canto inverte os controles por no máximo 1,5 s
+#define SV_IARA_INVERT_MAX 1.0f          // O Canto inverte os controles por no máximo 1 s (passo 35: era 1,5)
 #define SV_IARA_CANTO_WARN 1.0f          // Aviso visual do Canto antes do anel
+#define SV_IARA_WAVE_WARN 1.5f           // Aviso da Onda com rostos antes dela sair
 #define SV_IARA_MAOS_WARN 0.8f           // Aviso das Mãos d'Água
 #define SV_IARA_TIDE_SECONDS 100.0f      // A maré leva 100 s para ocupar tudo até o mínimo seco
 #define SV_IARA_TIDE_DROP 0.25f          // Cada terminal desconectado baixa a maré em 25% (do total)
 #define SV_IARA_WATER_TICK 2.0f          // Na água o jogador machuca de leve a cada 2 s
-#define SV_IARA_WATER_PERCENT 3.0f       // O dano leve da água, em % da vida máxima
+#define SV_IARA_WATER_PERCENT 2.0f       // O dano leve da água, em % da vida máxima (passo 35: era 3)
 #define SV_IARA_COPIES 2                 // Alucinação Total: cópias da IARA
 #define SV_IARA_COPY_DAMAGE 0.5f         // Os golpes das cópias valem a metade
 #define SV_IARA_ARENA_W 1700.0f          // A arena da luta (retângulo em volta de onde a IARA surge)
@@ -402,8 +403,8 @@ float sv_iara_cooldown_scale(int phase, int pattern);
 #define SV_IARA_ANSWER_WARN 2.0f              // Aviso antes do pulso
 #define SV_IARA_ANSWER_RADIUS 110.0f          // Raio das duas zonas (antes 70)
 #define SV_IARA_ANSWER_DISTANCE 170.0f        // Distância de cada zona ao jogador: com raio 110 só falta entrar ~60 px
-#define SV_IARA_ANSWER_OUTSIDE_PERCENT 10.0f  // O pulso de quem ficou fora das duas, em % da vida máxima, uma vez
-#define SV_IARA_ANSWER_FALSE_PERCENT 6.0f     // A zona falsa, a cada segundo
+#define SV_IARA_ANSWER_OUTSIDE_PERCENT 7.0f   // O pulso de quem ficou fora das duas, em % da vida máxima, uma vez (passo 35: era 10)
+#define SV_IARA_ANSWER_FALSE_PERCENT 4.0f     // A zona falsa, a cada segundo (passo 35: era 6)
 #define SV_IARA_ANSWER_ROOT 0.5f              // A zona falsa também prende por 0,5 s
 #define SV_IARA_ANSWER_REACH_SLACK 30.0f      // Folga somada ao alcance (o jogador pode estar a uma pequena distância a mais)
 #define SV_IARA_HINT_SECONDS 7.0f             // A dica de abertura da luta ("fique parado nos terminais") fica na tela este tempo
@@ -609,6 +610,26 @@ bool sv_special_in_act(SvSpecialId special, int act);
 // Estreia do inimigo: a posição do ato (0 a 4) em que ele passa a poder aparecer.
 // Os números seguem a ordem de SvEnemyType (chamado, notificação, esvaziado, dado, alucinação, auto-resposta, crachá, afogado, auditor, eco, mini).
 int sv_enemy_debut(int type);
+
+// Passo 35: atos III a V mais fáceis (o bot não passava do Diego e quase nunca do Renê).
+#define SV_MINI_SPEED 76.0f            // Era 92: o Mini agora é mais lento que o jogador (SV_PLAYER_BASE_SPEED, 86)
+#define SV_MINI_DAMAGE 3.0f            // Era 4
+#define SV_CRACHA_SPEED 70.0f          // Era 78
+#define SV_CRACHA_DAMAGE 9.0f          // Era 11
+#define SV_AFOGADO_SHOT_INTERVAL 4.5f  // Segundos entre um cuspe e o seguinte (era 3,2)
+#define SV_AFOGADO_SHOT_WARN 0.8f      // Aviso antes do cuspe: o Afogado brilha e a linha mostra a direção
+#define SV_AFOGADO_SHOT_SPEED 105.0f   // Velocidade do cuspe, em px/s (era 130)
+#define SV_AFOGADO_SHOT_DAMAGE 6.0f    // Dano base do cuspe (era 8)
+#define SV_AFOGADO_SHOT_RANGE 280.0f   // Distância em que o Afogado cospe
+#define SV_MARE_GROUP 5                // Afogados da Maré (eram 6)
+
+// Quanto do aviso do cuspe já passou (0 = ainda sem aviso, 1 = vai cuspir): o aviso ocupa os últimos SV_AFOGADO_SHOT_WARN segundos do intervalo.
+float sv_afogado_warn_progress(float timer);
+
+#define SV_ACT_DAMAGE_EASING 0.85f     // Dano de contato dos inimigos nos atos III a V (o dano dos chefes e a Hora Extra não mudam)
+
+// Multiplicador do ritmo de nascimento nos atos III a V do primeiro ciclo: 0,85 nos três (1,0 nos outros; igual nos três para a curva nunca cair na virada de ato).
+float sv_act_spawn_mult(int act);
 
 // Eco: aviso, puxão e espera entre puxões (comum a todos os Ecos).
 #define SV_ECO_WARNING 1.0f       // Segundos de círculo de aviso antes do puxão

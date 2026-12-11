@@ -1242,7 +1242,7 @@ static void iara_wave_spawn(Vector2 origin, Vector2 direction, float gap_reach)
         Vector2 pos = horizontal ? (Vector2){origin.x, origin.y + offset} : (Vector2){origin.x + offset, origin.y};
 
         if (fabsf(offset - gap_center) < 60.0f) continue;
-        h = add_projectile(pos, Vector2Scale(direction, 165.0f), 14.0f, 7.0f, 18.0f, SPR_bp_onda);
+        h = add_projectile(pos, Vector2Scale(direction, 150.0f), 14.0f, 7.0f, 14.0f, SPR_bp_onda);   // Passo 35: 165 -> 150 px/s e 18 -> 14 de dano
         if (h) h->tag = HZT_WAVE;   // A interface junta as gotas numa faixa só
     }
 }
@@ -1256,9 +1256,9 @@ static void iara_wave_cast(SvBoss *b)
 
     b->sched_pos = origin;
     b->sched_dir = horizontal ? (Vector2){-side, 0.0f} : (Vector2){0.0f, -side};
-    b->scheduled = 1.5f;
+    b->scheduled = SV_IARA_WAVE_WARN;
     b->scheduled_id = 3;
-    add_beam(origin, atan2f(b->sched_dir.y, b->sched_dir.x) * RAD2DEG, 900.0f, 4.0f, 1.5f, 0.05f, 0.0f, 0.0f, -4);   // Linha de aviso no caminho da onda
+    add_beam(origin, atan2f(b->sched_dir.y, b->sched_dir.x) * RAD2DEG, 900.0f, 4.0f, SV_IARA_WAVE_WARN, 0.05f, 0.0f, 0.0f, -4);   // Linha de aviso no caminho da onda
 
     if (b->iara_phase >= 3)
     {
@@ -1333,10 +1333,10 @@ static void iara_answer_pulse(SvBoss *b)
     sv_spawn_fx(FX_WAVE, middle, 0.5f, 5.0f);
 }
 
-// Mãos d'Água: aviso de 0,8 s e o jogador preso por 1 s. Na dupla o parceiro solta quem foi preso encostando nele (iara_update)
+// Mãos d'Água: aviso de 0,8 s e o jogador preso por 0,8 s (passo 35: era 1 s). Na dupla o parceiro solta quem foi preso encostando nele (iara_update)
 static void iara_hands_cast(Vector2 target, float scale)
 {
-    add_circle(target, 36.0f, SV_IARA_MAOS_WARN, 0.4f, 6.0f * scale, EFF_ROOT, 1.0f, SPR_bp_maos);
+    add_circle(target, 36.0f, SV_IARA_MAOS_WARN, 0.4f, 5.0f * scale, EFF_ROOT, 0.8f, SPR_bp_maos);
 }
 
 // Um golpe da IARA: padrão 0 Resposta Confiante, 1 Canto, 2 Onda, 3 Mãos d'Água. As cópias da fúria repetem o Canto e as Mãos com a metade do dano
@@ -1988,21 +1988,21 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
         }
         else if (pattern == 1) // Porta das 03:12
         {
-            SvHazard *h = add_circle(clamp_world(around_player(90.0f, 130.0f)), 64.0f, 1.6f, 0.4f, 22.0f, EFF_NONE, 0.0f, SPR_bp_porta);
+            SvHazard *h = add_circle(clamp_world(around_player(90.0f, 130.0f)), 64.0f, 2.0f, 0.4f, 16.0f, EFF_NONE, 0.0f, SPR_bp_porta);
 
             if (h) h->teleport_boss = true;
             // Plantão das 03:12 (fúria): uma segunda porta aberta ao mesmo tempo; só uma delas leva o Diego
-            if (b->rage) add_circle(clamp_world(around_player(90.0f, 190.0f)), 64.0f, 1.6f, 0.4f, 22.0f, EFF_NONE, 0.0f, SPR_bp_porta);
+            if (b->rage) add_circle(clamp_world(around_player(90.0f, 190.0f)), 64.0f, 2.0f, 0.4f, 16.0f, EFF_NONE, 0.0f, SPR_bp_porta);
             sv_sfx(SND_diegoPorta);
         }
         else if (pattern == 2) // Acesso Negado
         {
-            add_circle(player, 80.0f, 1.0f, 0.4f, 6.0f, EFF_ROOT, 3.0f, SPR_bp_acesso);
+            add_circle(player, 80.0f, 1.4f, 0.4f, 6.0f, EFF_ROOT, 2.0f, SPR_bp_acesso);
             sv_sfx(SND_diegoNegado);
         }
         else // Pelas Costas: reaparece atrás e ataca
         {
-            b->scheduled = 0.4f;
+            b->scheduled = 0.7f;   // Passo 35: aviso de 0,4 para 0,7 s
             b->scheduled_id = 1;
             sv_sfx(SND_diegoGarras);
         }
@@ -2057,7 +2057,7 @@ static void run_scheduled(SvBoss *b)
         {
             float a = atan2f(aim.y, aim.x) + 0.3f * (float)i;
 
-            add_projectile(b->pos, (Vector2){cosf(a) * 280.0f, sinf(a) * 280.0f}, 10.0f, 1.2f, 10.0f, SPR_bp_garras);
+            add_projectile(b->pos, (Vector2){cosf(a) * 250.0f, sinf(a) * 250.0f}, 10.0f, 1.2f, 8.0f, SPR_bp_garras);
         }
         sv_spawn_fx(FX_FLASH, b->pos, 0.25f, 1.0f);
         open_window(b, "DIEGO EXPOSTO");   // Atrás do jogador, depois do teleporte, ele fica exposto

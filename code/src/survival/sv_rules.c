@@ -122,7 +122,22 @@ float sv_start_spawn_interval(int act, float seconds_in_act)
 float sv_spawn_rate(int act, float seconds_in_act)
 {
     if (sv_start_flow(act)) return 1.0f / sv_start_spawn_interval(act, seconds_in_act);
-    return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act));
+    return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act)) * sv_act_spawn_mult(act);
+}
+
+float sv_act_spawn_mult(int act)
+{
+    static const float mult[SV_ACT_COUNT] = {1.0f, 1.0f, 0.85f, 0.85f, 0.85f};
+
+    return act >= 0 && act < SV_ACT_COUNT ? mult[act] : 1.0f;   // Hora Extra (ato VI em diante) fica como estava
+}
+
+float sv_afogado_warn_progress(float timer)
+{
+    float start = SV_AFOGADO_SHOT_INTERVAL - SV_AFOGADO_SHOT_WARN;
+
+    if (timer <= start) return 0.0f;
+    return timer >= SV_AFOGADO_SHOT_INTERVAL ? 1.0f : (timer - start) / SV_AFOGADO_SHOT_WARN;
 }
 
 bool sv_calm_before_iara(int act, float seconds_in_act)
@@ -192,7 +207,9 @@ float sv_chamado_speed_mult(int tier)
 
 float sv_enemy_damage_scale(int act, float seconds_in_act)
 {
-    return (1.0f + sv_curve_seconds(act, seconds_in_act) / SV_CURVA_SECONDS * 0.8f) * sv_cycle_mult(sv_act_cycle(act));
+    float easing = act >= 2 && act < SV_ACT_COUNT ? SV_ACT_DAMAGE_EASING : 1.0f;   // Passo 35: atos III a V
+
+    return (1.0f + sv_curve_seconds(act, seconds_in_act) / SV_CURVA_SECONDS * 0.8f) * sv_cycle_mult(sv_act_cycle(act)) * easing;
 }
 
 int sv_xp_to_next(int level)

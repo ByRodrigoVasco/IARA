@@ -34,11 +34,11 @@ static const EnemyStats enemy_stats[EN_COUNT] = {
     [EN_DADO]         = {20.0f, SV_DADO_SPEED, 10.0f, 2.75f, 12.0f},
     [EN_ALUCINACAO]   = {16.0f, 62.0f, 7.0f, 1.75f, 10.0f},
     [EN_AUTORESPOSTA] = {24.0f, 55.0f, 8.0f, 2.5f, 11.0f},
-    [EN_CRACHA]       = {28.0f, 78.0f, 11.0f, 4.25f, 10.0f},
+    [EN_CRACHA]       = {28.0f, SV_CRACHA_SPEED, SV_CRACHA_DAMAGE, 4.25f, 10.0f},   // Passo 35: 78 -> 70 px/s e 11 -> 9 de dano
     [EN_AFOGADO]      = {50.0f, 50.0f, 12.0f, 6.0f, 11.0f},
     [EN_AUDITOR]      = {260.0f, 60.0f, 18.0f, 40.0f, 13.0f},
     [EN_ECO]          = {90.0f, 60.0f, 14.0f, 13.0f, 11.0f},
-    [EN_MINI]         = {8.0f, 92.0f, 4.0f, 0.5f, 7.0f},
+    [EN_MINI]         = {8.0f, SV_MINI_SPEED, SV_MINI_DAMAGE, 0.5f, 7.0f},   // Passo 35: 92 -> 76 px/s (mais lento que o jogador, 86) e 4 -> 3 de dano
 };
 
 // Nível de força do inimigo (1 a 5): decide quem solta marmita e quem sempre solta o chip de XP
@@ -99,9 +99,9 @@ typedef struct { int type; int weight; float from; } SpawnWeight;
 static const SpawnWeight act_spawns[SV_ACT_COUNT][8] = {
     {{EN_CHAMADO, 70, 0.0f}, {EN_ESVAZIADO, 10, 100.0f}, {-1, 0, 0.0f}},   // A Notificação estreia no ato II (passo 17)
     {{EN_CHAMADO, 20, 0.0f}, {EN_NOTIFICACAO, 22, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},   // Passo 34: o Chamado cai de 40 para 20; o espaço vai para a Notificação
-    {{EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 30, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}},
-    {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {-1, 0, 0.0f}},
-    {{EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 26, 0.0f}, {EN_CRACHA, 22, 0.0f}, {-1, 0, 0.0f}},   // Passo 35: Auto-resposta 30 -> 26, Crachá 25 -> 22
+    {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 26, 0.0f}, {EN_CRACHA, 24, 0.0f}, {-1, 0, 0.0f}},   // Passo 35: 35 e 35 -> 26 e 24
+    {{EN_AUTORESPOSTA, 22, 0.0f}, {EN_CRACHA, 16, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},   // Passo 35: 35 e 35 -> 22 e 16
 };
 
 // Hora Extra (ciclo 2 em diante): mistura de todos os atos
@@ -926,7 +926,7 @@ static int mare_count(void)
 {
     int room = sv_special_cap(SV_SPECIAL_AFOGADO, sv_act_cycle(sv_run.act_number)) - sv_enemy_alive_count(EN_AFOGADO);
 
-    return room < scaled_count(6) ? room : scaled_count(6);
+    return room < scaled_count(SV_MARE_GROUP) ? room : scaled_count(SV_MARE_GROUP);
 }
 
 static void event_mare(float angle)
@@ -3672,7 +3672,7 @@ static void update_enemies(float dt)
         }
 
         // Comportamentos próprios
-        if (e->type == EN_AFOGADO && distance < 280.0f && e->timer > 3.2f)
+        if (e->type == EN_AFOGADO && distance < 280.0f && e->timer > SV_AFOGADO_SHOT_INTERVAL)
         {
             SvHazard *h = NULL;
 
@@ -3688,10 +3688,10 @@ static void update_enemies(float dt)
                 h->kind = HZ_PROJ;
                 h->sprite = -2;
                 h->pos = e->pos;
-                h->vel = Vector2Scale(toward, 130.0f);
+                h->vel = Vector2Scale(toward, SV_AFOGADO_SHOT_SPEED);
                 h->radius = 6.0f;
                 h->life = h->max_life = 3.0f;
-                h->damage = 8.0f * danger_scale;
+                h->damage = SV_AFOGADO_SHOT_DAMAGE * danger_scale;
                 sv_sfx(SND_afogadoCospe);
             }
         }

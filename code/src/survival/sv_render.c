@@ -544,6 +544,24 @@ static void draw_enemy(SvEnemy *e)
             if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, SV_ECO_PULL / length))), 2.0f, (Color){230, 100, 255, (unsigned char)(80 + 120 * t)});
         }
 
+        // Afogado (passo 35): nos últimos 0,8 s antes do cuspe o anel fecha em volta dele e a linha mostra para onde vai o tiro
+        if (e->type == EN_AFOGADO)
+        {
+            int near = sv_duo_nearest(e->pos) >= 0 ? sv_duo_nearest(e->pos) : 0;
+            Vector2 aim = sv_duo_player(near)->pos;
+            float t = Vector2Distance(aim, e->pos) < SV_AFOGADO_SHOT_RANGE ? sv_afogado_warn_progress(e->timer) : 0.0f;
+
+            if (t > 0.0f)
+            {
+                Vector2 to = Vector2Subtract(aim, e->pos);
+                float length = Vector2Length(to);
+
+                DrawCircleLines((int)e->pos.x, (int)e->pos.y, 34.0f - 22.0f * t, (Color){90, 220, 255, (unsigned char)(120 + 120 * t)});
+                DrawCircleLines((int)e->pos.x, (int)e->pos.y, 13.0f, (Color){90, 220, 255, 230});
+                if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, 60.0f / length))), 2.0f, (Color){90, 220, 255, (unsigned char)(90 + 140 * t)});
+            }
+        }
+
         // Negado (confuso): um ¬ pequeno em cima da cabeça
         if (e->confused > 0.0f)
         {
