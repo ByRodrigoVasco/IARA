@@ -9919,6 +9919,53 @@ static void test_interface(void)
     }
 }
 
+// -----------------------------------------------------------------------------
+// Passos 14, 18, 9 e 17 (rebalanceamento, 11/12/2026)
+// -----------------------------------------------------------------------------
+
+// Passo 14: o cheat de fúria adianta o relógio da luta e a fúria entra pelo caminho normal
+static void test_passo14(void)
+{
+    SvBoss *b;
+    int ids[BOSS_COUNT] = {BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA};
+    bool ok = true;
+
+    printf("\nPasso 14: cheat de fúria no debug\n");
+
+    sv_meta_reset();
+    sv_game_start(1400);
+    check("SV-1100", "sem chefe na tela o cheat de fúria avisa (0) e não marca a partida", sv_cheat_boss_rage() == 0 && !sv_run.cheated);
+
+    for (int i = 0; i < BOSS_COUNT; i++)
+    {
+        b = boss_pronto(ids[i], 4, -1);
+        if (sv_cheat_boss_rage() != 1 || !sv_run.cheated || b->rage) ok = false;    // pede a fúria, mas ela só entra no quadro seguinte
+        if (b->fight < SV_BOSS_RAGE_SECONDS) ok = false;
+        boss_passos(2);
+        if (!sv_boss_in_rage()) ok = false;
+        if (sv_cheat_boss_rage() != 2) ok = false;     // já em fúria: só avisa
+    }
+    check("SV-1101", "em cada chefe o cheat adianta a luta até a constante e a fúria entra pelo caminho normal", ok);
+
+    b = boss_pronto(BOSS_RENE, 0, -1);
+    sv_cheat_boss_rage();
+    boss_passos(2);
+    check("SV-1102", "a fúria do Renê pelo cheat ativa a Prova Final (cadeia embaralhada)", sv_boss_in_rage() && sv_boss_chain_scrambled());
+
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    sv_cheat_boss_rage();
+    boss_passos(2);
+    check("SV-1103", "a fúria da IARA pelo cheat liga a Alucinação Total (2 cópias)", sv_boss_in_rage() && sv_boss_copy_count() == 2);
+
+    b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    b->fight = SV_BOSS_RAGE_SECONDS - 30.0f;
+    sv_cheat_boss_rage();
+    boss_passos(1);
+    sv_cheat_boss_rage();
+    check("SV-1104", "chamar o cheat duas vezes não repete a entrada (a segunda só avisa)", sv_boss_in_rage() && b->fight >= SV_BOSS_RAGE_SECONDS);
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -9953,6 +10000,7 @@ int main(void)
     test_passo8a();
     test_passo8b();
     test_interface();
+    test_passo14();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

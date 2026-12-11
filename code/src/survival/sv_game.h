@@ -564,6 +564,9 @@ void sv_cheat_bancada(int act, int build);
 
 void sv_cheat_spawn_boss(int boss);
 void sv_cheat_kill_boss(void);
+/** Adianta o relógio da luta até a fúria, que entra pelo caminho normal no próximo quadro.
+ *  @return 0 sem chefe na tela, 1 fúria pedida, 2 o chefe já está em fúria */
+int sv_cheat_boss_rage(void);
 void sv_cheat_spawn_enemies(int type, int count);
 void sv_cheat_event(int event);                   // Dispara o evento agora, com o aviso (0 a EV_COUNT - 1)
 void sv_cheat_level_up(void);

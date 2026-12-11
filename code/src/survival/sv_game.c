@@ -4796,6 +4796,18 @@ void sv_cheat_kill_boss(void)
     sv_damage_boss(sv_run.boss.max_hp * 8.0f);   // Folga para a resistência (25% no pior caso)
 }
 
+int sv_cheat_boss_rage(void)
+{
+    SvBoss *b = &sv_run.boss;
+
+    if (!b->active) return 0;
+    if (b->rage) return 2;
+    sv_run.cheated = true;
+    // Adianta o relógio da luta em vez de ligar a fúria direto: ela entra pelo caminho normal (enter_rage)
+    if (b->fight < SV_BOSS_RAGE_SECONDS) b->fight = SV_BOSS_RAGE_SECONDS;
+    return 1;
+}
+
 void sv_cheat_spawn_enemies(int type, int count)
 {
     if (type < 0 || type >= EN_COUNT) return;

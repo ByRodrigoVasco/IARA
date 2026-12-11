@@ -390,6 +390,7 @@ static void build_rows(void)
     case PAGE_BOSSES:
         for (int i = 0; i < BOSS_COUNT; i++) add_row(sv_boss_name(i), "chamar");
         add_row("Derrotar o chefe que está na tela", sv_run.boss.active ? "ativo" : "nenhum");
+        add_row("Fúria no chefe que está na tela", !sv_run.boss.active ? "nenhum" : sv_run.boss.rage ? "ativa" : "ativar");
         break;
     case PAGE_ENEMIES:
         for (int i = 0; i < EN_COUNT; i++)
@@ -484,10 +485,17 @@ static void apply_row(void)
             show_message(text);
             menu_open = false;
         }
-        else
+        else if (cursor == BOSS_COUNT)
         {
             sv_cheat_kill_boss();
             show_message("Chefe derrotado.");
+        }
+        else
+        {
+            int result = sv_cheat_boss_rage();
+
+            show_message(result == 0 ? "Sem chefe na tela." : result == 2 ? "O chefe já está em fúria." : "Fúria chamada.");
+            if (result == 1) menu_open = false;
         }
         break;
     case PAGE_ENEMIES:
