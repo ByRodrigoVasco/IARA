@@ -91,6 +91,7 @@ typedef struct
     int chips;            // Auditor: quantos chips recolheu (ele cresce a cada um)
     int detour_sign;
     int type;
+    int tier;             // Chamado: nível de força pelo ato em que nasceu (sv_chamado_tier); 0 nos demais
     int facing;           // 0 frente, 1 lado, 2 costas
     bool flip;
     bool fake;            // Cópia da Alucinação: some ao ser tocada e não dá nada

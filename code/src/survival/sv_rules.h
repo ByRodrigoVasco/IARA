@@ -105,14 +105,32 @@ float sv_enemy_hp_scale(int act, float seconds_in_act);
 #define SV_CHAMADO_SPEED 46.0f
 #define SV_ESVAZIADO_BASE_HP 20.0f
 #define SV_CAIXA_BASE_COUNT 12
-#define SV_CAIXA_PER_ACT 3
 
 // Multiplicador de vida só do Esvaziado, por cima da curva do tempo: x1,0 no ato I, 1,3, 1,6, 1,8 e 2,0 no V.
 // Vale a posição do ato no ciclo (a Hora Extra repete a tabela: o ato VI é x1,0 de novo, e o ciclo entra por sv_enemy_hp_scale).
 float sv_esvaziado_hp_mult(int act);
 
-// Chamados que a Caixa de entrada solta, antes do multiplicador do ciclo: 12 no ato I e +3 por ato (15, 18, 21, 24). Pela posição do ato no ciclo.
+// Chamados que a Caixa de entrada solta, antes do multiplicador do ciclo (passo 34): 12 no ato I e menos a cada ato (9, 8, 7, 6),
+// porque cada Chamado de ato avançado é mais forte. Pela posição do ato no ciclo.
 int sv_caixa_base_count(int act);
+
+/*
+ * Passo 34: o Chamado fica mais forte a cada ato e aparece em menor quantidade, para limpar a tela e abrir espaço para os inimigos novos.
+ * O nível (tier) do Chamado vem do ato em que ele nasce: 0 no ato I (normal), 1 no II (laranja), 2 no III (roxo) e 3 do IV em diante
+ * e na Hora Extra (dourado). A vida, o dano, o XP e um pouco da velocidade sobem com o nível, por cima das curvas de sempre.
+ */
+#define SV_CHAMADO_TIERS 4
+#define SV_CHAMADO_GROUP_MAX 2          // Chamado em grupo, do ato II em diante: de 1 a 2 (antes 1 a 4)
+
+int sv_chamado_tier(int act);
+float sv_chamado_hp_mult(int tier);
+float sv_chamado_damage_mult(int tier);
+float sv_chamado_xp_mult(int tier);
+float sv_chamado_speed_mult(int tier);
+
+// Notificação (passo 34): mais lenta e com menos dano que antes (era 68 px/s e 5 de dano).
+#define SV_NOTIFICACAO_SPEED 56.0f
+#define SV_NOTIFICACAO_DAMAGE 4.0f
 
 // Multiplicador do dano dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_damage_scale(int act, float seconds_in_act);

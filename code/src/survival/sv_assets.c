@@ -66,6 +66,77 @@ static Texture2D load_glow(const char *file)
     return texture;
 }
 
+// Passo 34: variantes de cor do Chamado. Cada nível troca o vermelho do cabeçalho (só nas primeiras linhas do quadro; olhos e
+// sangue ficam vermelhos) e ganha um contorno de 1 px, em pixel art, na cor do nível. Laranja, roxo e dourado.
+static const Color tier_body[3] = {{255, 140, 30, 255}, {165, 90, 235, 255}, {255, 205, 40, 255}};
+static const Color tier_edge[3] = {{255, 175, 70, 255}, {205, 140, 255, 255}, {255, 235, 120, 255}};
+#define TIER_HEADER_ROWS 11   // O cabeçalho vermelho do Chamado ocupa as linhas de cima do quadro
+
+static void load_tier_variants(SvSprite *sprite, const char *file, int frame_width, int frame_height)
+{
+    for (int t = 0; t < 3; t++)
+    {
+        Image image = LoadImage(TextFormat("%s%s.png", SV_SPRITE_PATH, file));
+        Image glow;
+        Color *pixels, *light;
+        Color *source;
+        int w, h;
+
+        if (!image.data) continue;
+        ImageFormat(&image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        w = image.width;
+        h = image.height;
+        pixels = (Color *)image.data;
+        source = (Color *)MemAlloc((unsigned)(w * h) * sizeof(Color));
+        memcpy(source, pixels, (size_t)(w * h) * sizeof(Color));
+        glow = ImageCopy(image);
+        light = (Color *)glow.data;
+
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                Color c = source[y * w + x];
+                int i = y * w + x;
+
+                light[i] = BLANK;
+                if (c.a > 0)
+                {
+                    // Cabeçalho: mantém o relevo (claro/escuro) do vermelho original sobre a cor do nível
+                    if ((y % frame_height) < TIER_HEADER_ROWS && c.r > c.g * 17 / 10 && c.r > c.b * 17 / 10 && c.r > 60)
+                    {
+                        float k = (float)c.r / 216.0f;
+
+                        if (k > 1.0f) k = 1.0f;
+                        pixels[i] = (Color){(unsigned char)(tier_body[t].r * k), (unsigned char)(tier_body[t].g * k), (unsigned char)(tier_body[t].b * k), 255};
+                    }
+                    if (is_glow_pixel(c) && (y % frame_height) >= TIER_HEADER_ROWS) light[i] = c;   // Os olhos continuam brilhando em vermelho
+                    continue;
+                }
+                // Pixel vazio colado (4 direções) num pixel do corpo, dentro do mesmo quadro: vira contorno
+                {
+                    int fx = x % frame_width;
+                    bool edge = (fx > 0 && source[i - 1].a > 0) || (fx < frame_width - 1 && source[i + 1].a > 0) ||
+                                ((y % frame_height) > 0 && source[i - w].a > 0) || ((y % frame_height) < frame_height - 1 && source[i + w].a > 0);
+
+                    if (edge)
+                    {
+                        pixels[i] = tier_edge[t];
+                        light[i] = (Color){tier_edge[t].r, tier_edge[t].g, tier_edge[t].b, 200};
+                    }
+                }
+            }
+        }
+        sprite->tier[t] = LoadTextureFromImage(image);
+        SetTextureFilter(sprite->tier[t], TEXTURE_FILTER_POINT);
+        sprite->tier_glow[t] = LoadTextureFromImage(glow);
+        SetTextureFilter(sprite->tier_glow[t], TEXTURE_FILTER_POINT);
+        MemFree(source);
+        UnloadImage(glow);
+        UnloadImage(image);
+    }
+}
+
 float sv_load_sprites_step(void)
 {
     if (sprites_loaded) return 1.0f;
@@ -84,6 +155,7 @@ float sv_load_sprites_step(void)
         sprite->frame_height = info->frame_height;
         sprite->frames = info->frames;
         sprite->glow = load_glow(info->file);
+        if (sprites_next == SPR_en_chamado) load_tier_variants(sprite, info->file, info->frame_width, info->frame_height);
         sprites_next++;
     }
 
@@ -104,6 +176,13 @@ void sv_unload_sprites(void)
         UnloadTexture(sv_sprites[i].texture);
         if (sv_sprites[i].glow.id) UnloadTexture(sv_sprites[i].glow);
         sv_sprites[i].glow = (Texture2D){0};
+        for (int t = 0; t < 3; t++)
+        {
+            if (sv_sprites[i].tier[t].id) UnloadTexture(sv_sprites[i].tier[t]);
+            if (sv_sprites[i].tier_glow[t].id) UnloadTexture(sv_sprites[i].tier_glow[t]);
+            sv_sprites[i].tier[t] = (Texture2D){0};
+            sv_sprites[i].tier_glow[t] = (Texture2D){0};
+        }
     }
     sprites_loaded = false;
     sprites_next = 0;
@@ -122,6 +201,26 @@ void sv_draw(SvSpriteId id, int frame, Vector2 center, float scale, float rotati
     Rectangle dest = {center.x, center.y, w * scale, h * scale};
 
     DrawTexturePro(sprite->texture, source, dest, (Vector2){w * scale / 2.0f, h * scale / 2.0f}, rotation, tint);
+}
+
+void sv_draw_chamado_tier(int tier, int frame, Vector2 center, float scale, bool flip, Color tint)
+{
+    SvSprite *sprite = &sv_sprites[SPR_en_chamado];
+    float w = (float)sprite->frame_width, h = (float)sprite->frame_height;
+
+    if (tier < 1 || tier > 3 || !sprite->tier[tier - 1].id) return;
+    frame %= sprite->frames;
+    DrawTexturePro(sprite->tier[tier - 1], (Rectangle){frame * w, 0, flip ? -w : w, h}, (Rectangle){center.x, center.y, w * scale, h * scale}, (Vector2){w * scale / 2.0f, h * scale / 2.0f}, 0.0f, tint);
+}
+
+void sv_draw_chamado_tier_glow(int tier, int frame, Vector2 center, bool flip, Color tint)
+{
+    SvSprite *sprite = &sv_sprites[SPR_en_chamado];
+    float w = (float)sprite->frame_width, h = (float)sprite->frame_height;
+
+    if (tier < 1 || tier > 3 || !sprite->tier_glow[tier - 1].id) return;
+    frame %= sprite->frames;
+    DrawTexturePro(sprite->tier_glow[tier - 1], (Rectangle){frame * w, 0, flip ? -w : w, h}, (Rectangle){center.x, center.y, w, h}, (Vector2){w / 2.0f, h / 2.0f}, 0.0f, tint);
 }
 
 void sv_draw_glow(SvSpriteId id, int frame, Vector2 center, bool flip, Color tint)

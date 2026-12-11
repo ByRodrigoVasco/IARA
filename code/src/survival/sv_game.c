@@ -29,7 +29,7 @@ typedef struct
 
 static const EnemyStats enemy_stats[EN_COUNT] = {
     [EN_CHAMADO]      = {7.0f, SV_CHAMADO_SPEED, 4.0f, 0.75f, 9.0f},
-    [EN_NOTIFICACAO]  = {10.0f, 68.0f, 5.0f, 1.5f, 9.0f},
+    [EN_NOTIFICACAO]  = {10.0f, SV_NOTIFICACAO_SPEED, SV_NOTIFICACAO_DAMAGE, 1.5f, 9.0f},   // Passo 34: 68 -> 56 px/s e 5 -> 4 de dano
     [EN_ESVAZIADO]    = {SV_ESVAZIADO_BASE_HP, 36.0f, 8.0f, 2.75f, 11.0f},
     [EN_DADO]         = {20.0f, SV_DADO_SPEED, 10.0f, 2.75f, 12.0f},
     [EN_ALUCINACAO]   = {16.0f, 62.0f, 7.0f, 1.75f, 10.0f},
@@ -98,7 +98,7 @@ typedef struct { int type; int weight; float from; } SpawnWeight;
 
 static const SpawnWeight act_spawns[SV_ACT_COUNT][8] = {
     {{EN_CHAMADO, 70, 0.0f}, {EN_ESVAZIADO, 10, 100.0f}, {-1, 0, 0.0f}},   // A Notificação estreia no ato II (passo 17)
-    {{EN_CHAMADO, 40, 0.0f}, {EN_NOTIFICACAO, 18, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_CHAMADO, 20, 0.0f}, {EN_NOTIFICACAO, 22, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},   // Passo 34: o Chamado cai de 40 para 20; o espaço vai para a Notificação
     {{EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 30, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}},
     {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {-1, 0, 0.0f}},
     {{EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
@@ -106,7 +106,7 @@ static const SpawnWeight act_spawns[SV_ACT_COUNT][8] = {
 
 // Hora Extra (ciclo 2 em diante): mistura de todos os atos
 static const SpawnWeight overtime_spawns[8] = {
-    {EN_CHAMADO, 10, 0.0f}, {EN_NOTIFICACAO, 10, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 25, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}};
+    {EN_CHAMADO, 4, 0.0f}, {EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 27, 0.0f}, {EN_AUTORESPOSTA, 25, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}};
 
 static const SpawnWeight *spawn_table(int act)
 {
@@ -692,7 +692,12 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         e->nav_mark = e->pos;
         e->max_hp = enemy_stats[type].hp * scale;
         if (type == EN_ESVAZIADO) e->max_hp *= sv_esvaziado_hp_mult(sv_run.act_number);   // Passo 26: mais vida a cada ato
-        if (type == EN_CHAMADO && sv_start_flow(sv_run.act_number)) e->max_hp = SV_START_CHAMADO_HP;   // Ato I: um golpe de qualquer poder inicial
+        if (type == EN_CHAMADO)
+        {
+            e->tier = sv_chamado_tier(sv_run.act_number);   // Passo 34: mais forte a cada ato, com cor própria
+            e->max_hp *= sv_chamado_hp_mult(e->tier);
+            if (sv_start_flow(sv_run.act_number)) e->max_hp = SV_START_CHAMADO_HP;   // Ato I: um golpe de qualquer poder inicial
+        }
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
         else if (sv_run.duo) e->max_hp *= SV_DUO_ENEMY_HP_MULT;
@@ -755,7 +760,7 @@ static int spawn_event(void)
 
     if (type == EN_CHAMADO && !sv_start_flow(sv_run.act_number))   // No ato I o Chamado nasce sozinho, sem grupos (passo 18)
     {
-        count = 1 + (int)(sv_rand() * 4.0f);
+        count = 1 + (int)(sv_rand() * (float)SV_CHAMADO_GROUP_MAX);   // Passo 34: grupos de 1 a 2 (eram de 1 a 4)
         for (int i = 0; i < count; i++)
         {
             sv_spawn_enemy_at(type, Vector2Add(origin, (Vector2){sv_rand_range(-24, 24), sv_rand_range(-24, 24)}), false);
@@ -1438,7 +1443,7 @@ static void kill_enemy(SvEnemy *e)
     if (e->type == EN_CHAMADO) sv_sfx(SND_chamadoMorre);
     // Cada chip vale o dobro do XP do inimigo; os mais fracos nem sempre soltam um
     if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY || (int)(sv_rand() * 100.0f) < SV_WEAK_CHIP_PERCENT)
-        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2));
+        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * (e->type == EN_CHAMADO ? sv_chamado_xp_mult(e->tier) : 1.0f));
 
     if (e->type == EN_AUTORESPOSTA)
     {
@@ -3521,12 +3526,19 @@ static void update_enemies(float dt)
         SvEnemy *e = &sv_run.enemies[i];
         const EnemyStats *stats;
         Vector2 toward, desired;
-        float distance;
+        float distance, speed, damage;
         int slot = 0, tier;
         bool used_flow = false;
 
         if (!e->alive) continue;
         stats = &enemy_stats[e->type];
+        speed = stats->speed;
+        damage = stats->damage;
+        if (e->type == EN_CHAMADO)   // Passo 34: o Chamado de ato avançado é mais rápido e bate mais forte
+        {
+            speed *= sv_chamado_speed_mult(e->tier);
+            damage *= sv_chamado_damage_mult(e->tier);
+        }
         tier = sv_nav_tier(sv_enemy_level(e->type));
 
         // Dupla: o inimigo vai atrás de quem está de pé e mais perto. p passa a ser esse jogador
@@ -3598,7 +3610,7 @@ static void update_enemies(float dt)
             }
         }
 
-        e->pos = Vector2Add(e->pos, Vector2Scale(desired, stats->speed * (e->slowed > 0.0f ? 1.0f - e->slow_pct : 1.0f) * dt));
+        e->pos = Vector2Add(e->pos, Vector2Scale(desired, speed * (e->slowed > 0.0f ? 1.0f - e->slow_pct : 1.0f) * dt));
         e->pos = Vector2Add(e->pos, Vector2Scale(e->vel, dt));
         e->vel = Vector2Scale(e->vel, expf(-8.0f * dt));
 
@@ -3622,7 +3634,7 @@ static void update_enemies(float dt)
         // Percebe que travou (trocando de lado) e, preso de vez e fora da tela, renasce na borda
         if (nav && !e->wall && e->type != EN_CRACHA)
         {
-            if (nav_stuck_check(e, stats->speed, dt, toward, distance, Vector2Subtract(e->pos, p->pos)))
+            if (nav_stuck_check(e, speed, dt, toward, distance, Vector2Subtract(e->pos, p->pos)))
             {
                 spawn_ring_position(820.0f, &e->pos);
                 e->pos = free_of_props(e->type, e->pos);
@@ -3758,7 +3770,7 @@ static void update_enemies(float dt)
             }
             sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
             sv_hit_cause(SV_HIT_ENEMY, e->type);
-            sv_hurt_player(stats->damage * danger_scale, EFF_NONE, 0.0f);
+            sv_hurt_player(damage * danger_scale, EFF_NONE, 0.0f);
 
             // Espinhos Corporativos: quem encosta também leva dano
             if (passive_level(P_ESPINHOS) > 0 && e->wcd[W_GRAMPEADOR] <= 0.0f)
@@ -3785,7 +3797,7 @@ static void update_enemies(float dt)
                 }
                 sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
                 sv_hit_cause(SV_HIT_ENEMY, e->type);
-                sv_hurt_target(other, stats->damage * danger_scale, EFF_NONE, 0.0f);
+                sv_hurt_target(other, damage * danger_scale, EFF_NONE, 0.0f);
             }
         }
     }

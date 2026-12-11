@@ -144,7 +144,50 @@ float sv_esvaziado_hp_mult(int act)
 
 int sv_caixa_base_count(int act)
 {
-    return SV_CAIXA_BASE_COUNT + SV_CAIXA_PER_ACT * sv_act_slot(act);
+    static const int count[SV_ACT_COUNT] = {SV_CAIXA_BASE_COUNT, 9, 8, 7, 6};
+
+    return count[sv_act_slot(act)];
+}
+
+int sv_chamado_tier(int act)
+{
+    int slot = sv_act_slot(act);
+
+    if (sv_act_cycle(act) > 1) return SV_CHAMADO_TIERS - 1;   // Hora Extra: todos dourados
+    return slot < SV_CHAMADO_TIERS - 1 ? slot : SV_CHAMADO_TIERS - 1;
+}
+
+static int clamp_tier(int tier)
+{
+    return tier < 0 ? 0 : (tier >= SV_CHAMADO_TIERS ? SV_CHAMADO_TIERS - 1 : tier);
+}
+
+float sv_chamado_hp_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 1.7f, 2.6f, 3.8f};
+
+    return mult[clamp_tier(tier)];
+}
+
+float sv_chamado_damage_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 1.3f, 1.6f, 2.0f};
+
+    return mult[clamp_tier(tier)];
+}
+
+float sv_chamado_xp_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 2.0f, 3.0f, 4.0f};
+
+    return mult[clamp_tier(tier)];
+}
+
+float sv_chamado_speed_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 1.04f, 1.08f, 1.12f};
+
+    return mult[clamp_tier(tier)];
 }
 
 float sv_enemy_damage_scale(int act, float seconds_in_act)
