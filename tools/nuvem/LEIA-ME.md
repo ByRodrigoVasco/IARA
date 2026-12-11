@@ -28,6 +28,22 @@ on conflict (chave) do update set valor = excluded.valor;
 
 Rodar de novo troca a senha. Sem a senha definida, nenhum save pode ser apagado.
 
+### Senha do admin (ajustes de dificuldade)
+
+A página `/admin` do site muda a dificuldade do Sobrevivência ao vivo (tabela `iara_ajustes`). Ela pede uma
+senha própria, também conferida no servidor e guardada só como hash SHA-256 na chave `senha_admin`. Rode no
+SQL Editor, trocando `SUA-SENHA-ADMIN`, e **não salve** a query nem a coloque no repositório:
+
+```sql
+insert into iara_config (chave, valor)
+values ('senha_admin', encode(sha256(convert_to('SUA-SENHA-ADMIN', 'UTF8')), 'hex'))
+on conflict (chave) do update set valor = excluded.valor;
+```
+
+Sem a senha definida, ninguém entra no admin. Depois de 5 senhas erradas em 10 minutos as tentativas ficam
+bloqueadas por 10 minutos. O jogo lê os ajustes sozinho (`iara_ler_ajustes`, a cada ~60 s); sem a função no banco ou
+sem internet ele segue com os valores padrão. Veja `docs/fds/ajustes-remotos.md`.
+
 ## 4. Configurar o build
 
 Crie o arquivo `tools/nuvem/nuvem.local` (ignorado pelo git) com duas linhas:
