@@ -279,35 +279,53 @@ void sv_draw_iara_shield(float x, float y, float w, float h, float ui)
     }
 }
 
-// Setas na borda da tela para os terminais ligados que estão fora de vista (o mesmo traçado da seta do chefe, em ciano e pulsando)
+// Setas na borda da tela para os terminais ligados que estão fora de vista. Mesmo traçado da seta do chefe (passo 10): contorno escuro,
+// borda clara e miolo ciano pulsando, no mesmo ritmo, só um pouco menores para a do chefe continuar mandando. Usam as mesmas margens
+// (sv_offscreen_arrow), então não vão para baixo da barra de XP, e se caem em cima da seta da IARA fora da tela, escorregam pela borda.
 void sv_draw_iara_arrows(Camera2D camera)
 {
+    float ui = sv_ui();
     float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
-    float margin = 36.0f * sv_ui();
     float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 6.0f);
+    Vector2 boss_arrow = {0.0f, 0.0f};
+    bool boss_off = sv_run.boss.active && sv_offscreen_arrow(camera, sv_run.boss.pos, &boss_arrow, NULL);
 
     if (sv_boss_phase() <= 0) return;
     for (int i = 0; i < sv_boss_terminal_count(); i++)
     {
-        Vector2 pos, screen, center = {w / 2.0f, h / 2.0f}, direction, arrow;
+        Vector2 pos, arrow;
         float progress, back_in, angle, size;
         bool connected;
 
         if (!sv_boss_terminal_info(i, &pos, &progress, &connected, &back_in) || !connected) continue;
-        screen = GetWorldToScreen2D(pos, camera);
-        if (screen.x > 0 && screen.x < w && screen.y > 0 && screen.y < h) continue;
+        if (!sv_offscreen_arrow(camera, pos, &arrow, &angle)) continue;
 
-        direction = Vector2Normalize(Vector2Subtract(screen, center));
-        arrow = (Vector2){Clamp(center.x + direction.x * w, margin, w - margin), Clamp(center.y + direction.y * h, margin, h - margin)};
-        angle = atan2f(direction.y, direction.x);
-        size = (15.0f + 4.0f * pulse) * sv_ui();
+        // Em cima da seta do chefe (ou do nome dela): desliza ao longo da borda, para o lado de quem tem mais espaço
+        if (boss_off && Vector2Distance(arrow, boss_arrow) < 110.0f * ui)
+        {
+            Vector2 slide = {-sinf(angle), cosf(angle)};
+            float side = (arrow.x - w / 2.0f) * slide.x + (arrow.y - h / 2.0f) * slide.y >= 0.0f ? 1.0f : -1.0f;
+
+            arrow = Vector2Add(arrow, Vector2Scale(slide, side * 110.0f * ui));
+            arrow.x = Clamp(arrow.x, 70.0f * ui, w - 70.0f * ui);
+            arrow.y = Clamp(arrow.y, 120.0f * ui, h - 80.0f * ui);
+        }
+
+        size = (22.0f + 3.0f * pulse) * ui;
         {
             Vector2 a = {arrow.x + cosf(angle) * size, arrow.y + sinf(angle) * size};
             Vector2 c = {arrow.x + cosf(angle + 2.5f) * size, arrow.y + sinf(angle + 2.5f) * size};
             Vector2 d = {arrow.x + cosf(angle - 2.5f) * size, arrow.y + sinf(angle - 2.5f) * size};
+            Vector2 ea = {arrow.x + cosf(angle) * size * 1.35f, arrow.y + sinf(angle) * size * 1.35f};
+            Vector2 ec = {arrow.x + cosf(angle + 2.5f) * size * 1.35f, arrow.y + sinf(angle + 2.5f) * size * 1.35f};
+            Vector2 ed = {arrow.x + cosf(angle - 2.5f) * size * 1.35f, arrow.y + sinf(angle - 2.5f) * size * 1.35f};
+            Vector2 ia = {arrow.x + cosf(angle) * size * 0.78f, arrow.y + sinf(angle) * size * 0.78f};
+            Vector2 ic = {arrow.x + cosf(angle + 2.5f) * size * 0.72f, arrow.y + sinf(angle + 2.5f) * size * 0.72f};
+            Vector2 id = {arrow.x + cosf(angle - 2.5f) * size * 0.72f, arrow.y + sinf(angle - 2.5f) * size * 0.72f};
 
-            DrawTriangle(Vector2Add(a, (Vector2){1.5f, 1.5f}), Vector2Add(d, (Vector2){1.5f, 1.5f}), Vector2Add(c, (Vector2){1.5f, 1.5f}), (Color){0, 0, 0, 160});
-            DrawTriangle(a, d, c, (Color){CIANO.r, CIANO.g, CIANO.b, (unsigned char)(200 + 55 * pulse)});
+            DrawTriangle(ea, ed, ec, (Color){10, 6, 14, 230});
+            DrawTriangle(a, d, c, (Color){235, 250, 252, 255});
+            DrawTriangle(ia, id, ic, (Color){CIANO.r, (unsigned char)(CIANO.g + 30 * pulse), (unsigned char)(CIANO.b + 30 * pulse), 255});
         }
     }
 }

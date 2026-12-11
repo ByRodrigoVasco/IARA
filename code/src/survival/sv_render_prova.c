@@ -12,7 +12,6 @@
 
 #define PLATE_WARN_RING 40.0f
 
-static const Color GIZ_COR = {226, 232, 220, 255};
 static const Color OURO_COR = {255, 220, 110, 255};
 
 // Cor de cada casa (a mesma de bp_casacor, gerada em tools/sprites/gerar_prova.py): vermelho círculo, azul triângulo, amarelo quadrado, verde losango

@@ -25,6 +25,7 @@ void sv_draw_iara_clone(int index);
 void sv_draw_iara_bar(float w, float ui, float y);
 void sv_draw_iara_waves(void);                       // A Onda como uma faixa só (no mundo, junto dos projéteis)
 void sv_draw_iara_shield(float x, float y, float w, float h, float ui);   // O escudo de água sobre a barra de vida
+bool sv_offscreen_arrow(Camera2D camera, Vector2 world, Vector2 *arrow, float *angle);   // Onde fica a seta de um ponto fora da tela (falso se está na tela)
 void sv_draw_iara_arrows(Camera2D camera);           // Setas na borda da tela para os terminais ligados fora de vista
 void sv_draw_iara_hint(float w, float h, float ui);  // A dica de abertura da luta
 void sv_draw_iara_tint(float w, float h);            // A tela azulada do aviso da Resposta Confiante e o clarão do pulso
