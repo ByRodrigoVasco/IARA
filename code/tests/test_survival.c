@@ -532,7 +532,7 @@ static void test_characters(void)
           !sv_character_unlocked(CH_ZITO, P(99, 0, 6, 499, 5)) && sv_character_unlocked(CH_ZITO, P(0, 0, 0, 500, 0)) &&
           !sv_character_unlocked(CH_DANILO, P(0, 0, 0, 999, 0)) && sv_character_unlocked(CH_DANILO, P(0, 0, 0, 1000, 0)) &&
           !sv_character_unlocked(CH_VASCO, P(0, 0, 0, 2999, 0)) && sv_character_unlocked(CH_VASCO, P(0, 0, 0, 3000, 0)) &&
-          !sv_character_unlocked(CH_BAUDEL, P(0, 0, 5, 0, 0)) && sv_character_unlocked(CH_BAUDEL, P(0, 0, 6, 0, 0)) &&
+          !sv_character_unlocked(CH_BAUDEL, P(0, 0, 6, 0, 0)) && sv_character_unlocked(CH_BAUDEL, P(0, 0, 7, 0, 0)) &&
           !sv_character_unlocked(CH_JV, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_JV, P(0, 1, 0, 0, 0)) &&
           !sv_character_unlocked(CH_LUCAS, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_LUCAS, P(0, 1, 0, 0, 0)));
 
@@ -8058,10 +8058,10 @@ static void test_passo6_desbloqueios(void)
 {
     printf("\nPasso 6: desbloqueios por ato alcançado\n");
 
-    check("SV-739", "o ato alcançado libera Julio (ato III, derrotar a Modelo), Prof. Guilherme (ato IV, derrotar o Diego) e Prof. Baudel (ato VI, a Hora Extra); o tempo sozinho não libera ninguém (passo 36: antes Nicollas abria no ato IV e Lucas no V)",
+    check("SV-739", "o ato alcançado libera Julio (ato III, derrotar a Modelo), Prof. Guilherme (ato IV, derrotar o Diego) e Prof. Baudel (passar do ato VI da Hora Extra); o tempo sozinho não libera ninguém (passo 36: antes Nicollas abria no ato IV e Lucas no V)",
           !sv_character_unlocked(CH_JULIO, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 2}) && sv_character_unlocked(CH_JULIO, (SvProgress){0, 0, 0, 0, 0, 0, 0, 3}) &&
           !sv_character_unlocked(CH_GUILHERME, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 3}) && sv_character_unlocked(CH_GUILHERME, (SvProgress){0, 0, 0, 0, 0, 0, 0, 4}) &&
-          !sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 5}) && sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 0, 0, 0, 0, 0, 6}) &&
+          !sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 6}) && sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 0, 0, 0, 0, 0, 7}) &&
           !sv_character_unlocked(CH_NICOLLAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 6}) && !sv_character_unlocked(CH_LUCAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 5}));
     check("SV-740", "os textos dos desbloqueios falam do ato e não mais do relógio",
           strstr(sv_character(CH_JULIO)->unlock_text, "Modelo") && strstr(sv_character(CH_JULIO)->unlock_text, "ato III") && strstr(sv_character(CH_GUILHERME)->unlock_text, "Diego") && strstr(sv_character(CH_GUILHERME)->unlock_text, "ato IV") &&
@@ -8105,10 +8105,14 @@ static void test_passo6_desbloqueios(void)
         (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
         if (sv_run.phase == SV_LEVELUP) sv_run.phase = SV_PLAYING;
     }
-    check("SV-746", "vencer a IARA libera o Prof. Lucas (e o JV), mas só o ato VI da Hora Extra libera o Baudel",
+    check("SV-746", "vencer a IARA libera o Prof. Lucas (e o JV), mas só passar do ato VI da Hora Extra libera o Baudel",
           sv_run.phase == SV_WON && sv_progress_now().best_act == 5 && sv_character_unlocked(CH_LUCAS, sv_progress_now()) && !sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
     sv_game_continue();
-    check("SV-747", "continuar na Hora Extra abre o ato VI e libera o Baudel", sv_run.act_number == 5 && sv_progress_now().best_act == 6 && sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
+    check("SV-747", "continuar na Hora Extra abre o ato VI, mas ainda não libera o Baudel", sv_run.act_number == 5 && sv_progress_now().best_act == 6 && !sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
+    sv_boss_spawn((int)sv_act_boss(sv_run.act_number));
+    (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 20.0f));
+    if (sv_run.phase == SV_LEVELUP) sv_run.phase = SV_PLAYING;
+    check("SV-747b", "derrotar o chefe do ato VI (passar do ato VI) libera o Baudel", sv_progress_now().best_act == 7 && sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
 
     // Partida com trapaça não conta o ato alcançado
     sv_meta_reset();
@@ -13646,7 +13650,7 @@ static void test_passo36(void)
           sv_character_unlocked_now(CH_DANILO, P(0, 0, 0, 1000, 0)) && !sv_character_unlocked_now(CH_DANILO, P(99, 0, 6, 999, 5)) &&
           sv_character_unlocked_now(CH_VASCO, P(0, 0, 0, 3000, 0)) && !sv_character_unlocked_now(CH_VASCO, P(99, 0, 6, 2999, 5)) &&
           sv_character_unlocked_now(CH_JV, P(0, 1, 0, 0, 0)) && sv_character_unlocked_now(CH_LUCAS, P(0, 1, 0, 0, 0)) && !sv_character_unlocked_now(CH_LUCAS, P(99, 0, 6, 99999, 5)) &&
-          sv_character_unlocked_now(CH_BAUDEL, P(0, 0, 6, 0, 0)) && !sv_character_unlocked_now(CH_BAUDEL, P(99, 9, 5, 99999, 5)));
+          sv_character_unlocked_now(CH_BAUDEL, P(0, 0, 7, 0, 0)) && !sv_character_unlocked_now(CH_BAUDEL, P(99, 9, 6, 99999, 5)));
     check("SV-1801", "os textos dos desbloqueios batem com as regras novas",
           strstr(sv_character(CH_ANDERSON)->unlock_text, "3 partidas") && strstr(sv_character(CH_NICOLLAS)->unlock_text, "5 partidas") &&
           strstr(sv_character(CH_ZITO)->unlock_text, "500 inimigos") && strstr(sv_character(CH_DANILO)->unlock_text, "1000 inimigos") && strstr(sv_character(CH_VASCO)->unlock_text, "3000 inimigos") &&

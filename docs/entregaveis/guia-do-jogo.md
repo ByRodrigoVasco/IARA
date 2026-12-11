@@ -132,7 +132,7 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
 | Prof. Lucas | Prompt da IARA | Derrote a IARA uma vez |
 | Zito | Nota Fiscal | Elimine 500 inimigos no total |
 | Vasco | Não Perturbe | Elimine 3000 inimigos no total |
-| Prof. Baudel | Mapa de Calor | Chegue à Hora Extra (ato VI) em uma partida |
+| Prof. Baudel | Mapa de Calor | Passe do ato VI da Hora Extra em uma partida |
 | JV | Modus Ponens | Derrote a IARA uma vez |
 
 Os desbloqueios seguem os atos: derrotar a Impressora abre a Laura, a Modelo o Julio e o Diego o Prof. Guilherme; vencer a IARA abre o Prof. Lucas e o JV. Derrotar o Renê (ato IV) não abre ninguém novo. **Saves antigos não perdem nada:** quem já tinha um personagem pelas regras de antes (por exemplo o Anderson com 1000 abates, sem ter vencido o Renê) continua com ele; o jogo grava isso uma vez, ao abrir o save, e o aviso de conquista não toca de novo para o que já era seu.

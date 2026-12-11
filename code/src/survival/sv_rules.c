@@ -737,7 +737,7 @@ static const SvCharacter characters[CH_COUNT] = {
                   11, -10.0f, 0.0f, 1.0f, 0.90f, 1.0f, 1.0f, 1.10f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_BAUDEL] = {"Baudel", "Prof. Baudel", "Interface Humano-Computador", "Feedback Imediato",
                    "Ao levar um golpe, todos os poderes disparam na hora (a cada 8 s). Áreas dos poderes +10%.",
-                   "Chegue à Hora Extra (ato VI) em uma partida.",
+                   "Passe do ato VI da Hora Extra em uma partida.",
                    W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
                    0.0f, 0.0f, 0, 0, 0.0f, 8.0f, 1.10f},
     [CH_GUILHERME] = {"Guilherme", "Prof. Guilherme", "Lógica para Computação", "Tautologia",
@@ -991,7 +991,7 @@ static bool character_rule_now(int id, SvProgress progress)
     case CH_VASCO: return progress.kills >= 3000;
     case CH_JV: return progress.wins >= 1;                   // Vencer a IARA
     case CH_LUCAS: return progress.wins >= 1;
-    case CH_BAUDEL: return progress.best_act >= 6;           // Chegar à Hora Extra (ato VI)
+    case CH_BAUDEL: return progress.best_act >= 7;           // Passar do ato VI (vencer o primeiro chefe da Hora Extra)
     default: return false;
     }
 }
