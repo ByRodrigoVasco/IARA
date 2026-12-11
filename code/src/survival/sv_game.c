@@ -29,7 +29,7 @@ typedef struct
 
 static const EnemyStats enemy_stats[EN_COUNT] = {
     [EN_CHAMADO]      = {7.0f, SV_CHAMADO_SPEED, 4.0f, 0.75f, 9.0f},
-    [EN_NOTIFICACAO]  = {10.0f, 80.0f, 5.0f, 1.5f, 9.0f},
+    [EN_NOTIFICACAO]  = {10.0f, 68.0f, 5.0f, 1.5f, 9.0f},
     [EN_ESVAZIADO]    = {SV_ESVAZIADO_BASE_HP, 36.0f, 8.0f, 2.75f, 11.0f},
     [EN_DADO]         = {20.0f, SV_DADO_SPEED, 10.0f, 2.75f, 12.0f},
     [EN_ALUCINACAO]   = {16.0f, 62.0f, 7.0f, 1.75f, 10.0f},
@@ -98,15 +98,15 @@ typedef struct { int type; int weight; float from; } SpawnWeight;
 
 static const SpawnWeight act_spawns[SV_ACT_COUNT][8] = {
     {{EN_CHAMADO, 70, 0.0f}, {EN_ESVAZIADO, 10, 100.0f}, {-1, 0, 0.0f}},   // A Notificação estreia no ato II (passo 17)
-    {{EN_CHAMADO, 40, 0.0f}, {EN_NOTIFICACAO, 30, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
-    {{EN_NOTIFICACAO, 20, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 30, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_CHAMADO, 40, 0.0f}, {EN_NOTIFICACAO, 18, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 30, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}},
     {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {-1, 0, 0.0f}},
     {{EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
 };
 
 // Hora Extra (ciclo 2 em diante): mistura de todos os atos
 static const SpawnWeight overtime_spawns[8] = {
-    {EN_CHAMADO, 10, 0.0f}, {EN_NOTIFICACAO, 15, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 25, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}};
+    {EN_CHAMADO, 10, 0.0f}, {EN_NOTIFICACAO, 10, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 25, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}};
 
 static const SpawnWeight *spawn_table(int act)
 {
@@ -391,6 +391,7 @@ static void recompute_stats(void)
         p->magnet_range *= c->magnet_mult;
         p->xp_mult *= c->xp_mult;
         p->dmg_mult *= c->damage_mult;
+        p->dmg_mult *= SV_PLAYER_DAMAGE_MULT;   // passo 28: +12% para todos, por cima do bônus do personagem
         p->crit_chance = c->crit_chance;
         p->coin_mult = c->coin_mult;
         p->coin_luck = c->coin_luck;

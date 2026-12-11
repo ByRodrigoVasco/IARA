@@ -107,16 +107,16 @@ bool sv_start_flow(int act)
 int sv_start_min_alive(int act, float seconds_in_act)
 {
     if (!sv_start_flow(act)) return 0;
-    if (seconds_in_act < 10.0f) return 10;
-    if (seconds_in_act < 60.0f) return 15;
-    if (seconds_in_act < 120.0f) return 30;
-    return 50;
+    if (seconds_in_act < 10.0f) return 6;
+    if (seconds_in_act < 60.0f) return 10;
+    if (seconds_in_act < 120.0f) return 20;
+    return 35;
 }
 
 float sv_start_spawn_interval(int act, float seconds_in_act)
 {
     if (!sv_start_flow(act)) return 0.0f;
-    return seconds_in_act < 120.0f ? 1.0f : 0.5f;
+    return seconds_in_act < 135.0f ? 1.0f : 0.5f;   // 0,5 s só a partir de 2:15 (passo 28)
 }
 
 float sv_spawn_rate(int act, float seconds_in_act)

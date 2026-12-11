@@ -424,14 +424,14 @@ static void test_choices(void)
         n = sv_choice_lines(&up, lines);
         for (int i = 0; i < n; i++) if (!strstr(lines[i], "->")) all_arrows = false;
         check("SV-35", "evoluir um poder mostra só o que muda, de -> para",
-              n == 2 && all_arrows && strstr(lines[0], "Dano: 9,2 -> 10") && strstr(lines[1], "Recarga: 0,7 s -> 0,67 s"));
+              n == 2 && all_arrows && strstr(lines[0], "Dano: 10,3 -> 11,2") && strstr(lines[1], "Recarga: 0,7 s -> 0,67 s"));
     }
 
     {
         SvChoice fresh = {0, W_TABELA};
 
         n = sv_choice_lines(&fresh, lines);
-        check("SV-36", "poder novo mostra os atributos do nível 1", n >= 3 && strstr(lines[0], "Dano: 5,5") && !strstr(lines[0], "->"));
+        check("SV-36", "poder novo mostra os atributos do nível 1", n >= 3 && strstr(lines[0], "Dano: 6,2") && !strstr(lines[0], "->"));
     }
 
     {
@@ -1031,7 +1031,7 @@ static void test_ajustes_do_teste_com_jogadores(void)
 {
     printf("\nAjustes do teste com jogadores\n");
 
-    check("SV-96", "o começo da partida não fica parado (passo 18: 1 nascimento por segundo e 10 inimigos em tela, no ritmo do Mad Forest)", sv_spawn_rate(0, 0.0f) >= 1.0f && sv_start_min_alive(0, 0.0f) >= 10);
+    check("SV-96", "o começo da partida não fica parado (passo 18: 1 nascimento por segundo e 6 inimigos em tela, no ritmo do Mad Forest)", sv_spawn_rate(0, 0.0f) >= 1.0f && sv_start_min_alive(0, 0.0f) >= 6);
     check("SV-98", "a partida começa na velocidade normal", sv_time_scale == 1);
     {
         float base_hp, base_cd;
@@ -1949,8 +1949,8 @@ static void test_balanceamento(void)
           sv_heal_drop_chance(0.0f, 0) == 4 && sv_heal_drop_chance(300.0f, 0) > 4 && sv_heal_drop_chance(600.0f, 0) == 9 && sv_heal_drop_chance(900.0f, 1) == 10);
     sv_meta_reset();
     sv_game_start(33);
-    check("SV-177", "sem upgrades, o jogador começa com o dano e o XP base reduzidos",
-          fabsf(sv_run.player.dmg_mult - SV_BASE_DAMAGE) < 0.001f && fabsf(sv_run.player.xp_mult - SV_BASE_XP * sv_character(CH_ESTAGIARIO)->xp_mult) < 0.001f);
+    check("SV-177", "sem upgrades, o jogador começa com o dano e o XP base reduzidos (dano x1,12 do passo 28 por cima)",
+          fabsf(sv_run.player.dmg_mult - SV_BASE_DAMAGE * SV_PLAYER_DAMAGE_MULT) < 0.001f && fabsf(sv_run.player.xp_mult - SV_BASE_XP * sv_character(CH_ESTAGIARIO)->xp_mult) < 0.001f);
     sv_meta_reset();
 }
 
@@ -6320,7 +6320,7 @@ static void test_build_poderes_e_passivas(void)
                 case P_NETWORK: value = p->magnet_range / base_magnet - 1.0f; break;
                 case P_HORAEXTRA: value = p->duration_mult - base_dur; break;
                 case P_REGEN: value = p->regen; break;
-                case P_FOCO: value = p->dmg_mult - base_dmg; break;
+                case P_FOCO: value = (p->dmg_mult - base_dmg) / SV_PLAYER_DAMAGE_MULT; break;
                 case P_LANTERNA: value = p->vision_mult - base_vis; break;
                 default: value = (float)level; break;   // Sorte e Espinhos: conferidas pelo texto da carta abaixo
                 }
@@ -7787,7 +7787,7 @@ static void test_passo6_banco(void)
         for (int u = 0; u < UPG_COUNT; u++) sv_meta.upgrades[u] = sv_upgrade_max((SvUpgradeId)u);
         sv_game_start(7002);
         check("SV-711", "na partida os upgrades no máximo valem a tabela: +50 de vida, dano +0,28, recarga -20%, velocidade +16%, área +20%, ímã +50%, armadura 12%, XP +20%",
-              fabsf(sv_run.player.max_hp - (SV_BASE_HP + 50.0f)) < 0.001f && fabsf(sv_run.player.dmg_mult - (SV_BASE_DAMAGE + 0.28f)) < 0.001f &&
+              fabsf(sv_run.player.max_hp - (SV_BASE_HP + 50.0f)) < 0.001f && fabsf(sv_run.player.dmg_mult - ((SV_BASE_DAMAGE + 0.28f) * SV_PLAYER_DAMAGE_MULT)) < 0.001f &&
               fabsf(sv_run.player.cooldown_mult - 0.80f) < 0.001f && fabsf(sv_run.player.speed_mult - 1.16f) < 0.001f && fabsf(sv_run.player.area_mult - 1.20f) < 0.001f &&
               fabsf(sv_run.player.magnet_range - 45.0f * 1.5f) < 0.001f && fabsf(sv_run.player.armor - 0.12f) < 0.001f &&
               fabsf(sv_run.player.xp_mult - (SV_BASE_XP + 0.20f) * sv_character(CH_ESTAGIARIO)->xp_mult) < 0.001f && sv_run.player.revive_ready);
@@ -10596,12 +10596,12 @@ static void test_passo18(void)
 
     printf("\nPasso 18: começo menos lotado no ato I\n");
 
-    check("SV-1110", "o mínimo em tela do ato I: 10 no começo, 15 no primeiro minuto, 30 no segundo, 50 até o chefe",
-          sv_start_min_alive(0, 0.0f) == 10 && sv_start_min_alive(0, 9.9f) == 10 && sv_start_min_alive(0, 10.0f) == 15 && sv_start_min_alive(0, 59.9f) == 15 &&
-          sv_start_min_alive(0, 60.0f) == 30 && sv_start_min_alive(0, 119.9f) == 30 && sv_start_min_alive(0, 120.0f) == 50 && sv_start_min_alive(0, 400.0f) == 50);
-    check("SV-1111", "o intervalo de nascimento do ato I: 1 s e, perto do chefe (de 2:00 em diante), 0,5 s; a taxa é o inverso",
-          sv_start_spawn_interval(0, 0.0f) == 1.0f && sv_start_spawn_interval(0, 119.9f) == 1.0f && sv_start_spawn_interval(0, 120.0f) == 0.5f &&
-          sv_spawn_rate(0, 30.0f) == 1.0f && sv_spawn_rate(0, 130.0f) == 2.0f);
+    check("SV-1110", "o mínimo em tela do ato I: 6 no começo, 10 no primeiro minuto, 20 no segundo, 35 até o chefe",
+          sv_start_min_alive(0, 0.0f) == 6 && sv_start_min_alive(0, 9.9f) == 6 && sv_start_min_alive(0, 10.0f) == 10 && sv_start_min_alive(0, 59.9f) == 10 &&
+          sv_start_min_alive(0, 60.0f) == 20 && sv_start_min_alive(0, 119.9f) == 20 && sv_start_min_alive(0, 120.0f) == 35 && sv_start_min_alive(0, 400.0f) == 35);
+    check("SV-1111", "o intervalo de nascimento do ato I: 1 s e, perto do chefe (de 2:15 em diante), 0,5 s; a taxa é o inverso",
+          sv_start_spawn_interval(0, 0.0f) == 1.0f && sv_start_spawn_interval(0, 134.9f) == 1.0f && sv_start_spawn_interval(0, 135.0f) == 0.5f &&
+          sv_spawn_rate(0, 30.0f) == 1.0f && sv_spawn_rate(0, 130.0f) == 1.0f && sv_spawn_rate(0, 140.0f) == 2.0f);
     check("SV-1112", "só o ato I tem o começo suave: atos II a V e a Hora Extra (ato VI em diante) ficam sem mínimo e com a curva de antes",
           sv_start_flow(0) && !sv_start_flow(1) && !sv_start_flow(4) && !sv_start_flow(5) && !sv_start_flow(10) &&
           sv_start_min_alive(1, 30.0f) == 0 && sv_start_min_alive(5, 30.0f) == 0 && sv_start_spawn_interval(1, 30.0f) == 0.0f &&
@@ -10652,14 +10652,14 @@ static void test_passo18(void)
     sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
     sv_run.player.invulnerable = 1.0e9f;
     for (int f = 0; f < 60 * 3; f++) sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
-    check("SV-1115", "aos 3 s do ato I já há pelo menos 10 inimigos em tela e menos de 40", sv_run.enemy_count >= 10 && sv_run.enemy_count < 40);
+    check("SV-1115", "aos 3 s do ato I já há pelo menos 6 inimigos em tela e menos de 40", sv_run.enemy_count >= 6 && sv_run.enemy_count < 40);
 
     sv_run.time = sv_run.act_start + 70.0f;
     clear_enemies();
     for (int f = 0; f < 60 * 9; f++) sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
-    check("SV-1116", "no segundo minuto, com a tela limpa, o jogo repõe até o mínimo de 30 em poucos segundos", sv_run.enemy_count >= 30);
+    check("SV-1116", "no segundo minuto, com a tela limpa, o jogo repõe até o mínimo de 20 em poucos segundos", sv_run.enemy_count >= 20);
 
-    // Sem o jogador matar ninguém, o ato I inteiro nunca passa do teto de 80 (mais a reserva dos especiais) e o Chamado nasce sozinho
+    // Sem o jogador matar ninguém, o ato I inteiro nunca passa do teto de 60 (mais a reserva dos especiais) e o Chamado nasce sozinho
     sv_meta_reset();
     sv_game_start(1830);
     sv_cheat_clear_toggles();
@@ -10677,7 +10677,7 @@ static void test_passo18(void)
         if (sv_run.enemy_count > pico) pico = sv_run.enemy_count;
     }
     printf("      ato I parado: pico de %d inimigos vivos, maior salto num quadro %d\n", pico, maior_salto);
-    check("SV-1117", "o pico de vivos do ato I fica no teto de 80 mais a reserva dos especiais (16)", pico >= 60 && pico <= SV_START_ENEMY_CAP + 16);
+    check("SV-1117", "o pico de vivos do ato I fica no teto de 60 mais a reserva dos especiais (16)", pico >= 60 && pico <= SV_START_ENEMY_CAP + 16);
     check("SV-1118", "no ato I o Chamado nasce sozinho: nenhum quadro soma mais que 2 inimigos (grupos de até 4 só nos outros atos)", maior_salto <= 2);
 
     // Luta com o chefe e o cheat de não nascer: sem reposição
@@ -10717,7 +10717,7 @@ static void test_passo18(void)
     start_duo(1860);
     sv_cheat_clear_toggles();
     for (int f = 0; f < 60 * 5; f++) step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
-    check("SV-1122", "na dupla o ato I começa com mais gente (mínimo 10 x 1,6 = 16)", sv_run.enemy_count >= 16);
+    check("SV-1122", "na dupla o ato I começa com mais gente (mínimo 6 x 1,6 = 9)", sv_run.enemy_count >= 9);
 
     // Chips de XP: com muitos no chão o chip novo se junta ao vizinho e o XP total não muda
     sv_meta_reset();
@@ -10803,14 +10803,14 @@ static void test_passo9(void)
 {
     float chamado, notificacao, esvaziado;
 
-    printf("\nPasso 9: chip de XP dos inimigos fracos em 50%%\n");
+    printf("\nPasso 9: chip de XP dos inimigos fracos em 75%%\n");
 
-    check("SV-1130", "a chance de chip dos inimigos de nível 1 e 2 é 50% e do nível 3 em diante continua sempre", SV_WEAK_CHIP_PERCENT == 50 && SV_STRONG_ENEMY == 3);
+    check("SV-1130", "a chance de chip dos inimigos de nível 1 e 2 é 75% e do nível 3 em diante continua sempre", SV_WEAK_CHIP_PERCENT == 75 && SV_STRONG_ENEMY == 3);
     chamado = soma_xp_ctrl_z(EN_CHAMADO, 600, 1900u) / (600.0f * 1.5f);
     notificacao = soma_xp_ctrl_z(EN_NOTIFICACAO, 600, 1901u) / (600.0f * 3.0f);
     esvaziado = soma_xp_ctrl_z(EN_ESVAZIADO, 300, 1902u) / (300.0f * 5.5f);
     printf("      fração do XP que cai: Chamado %.3f, Notificação %.3f, Esvaziado %.3f\n", chamado, notificacao, esvaziado);
-    check("SV-1131", "600 Chamados soltam perto de metade do XP (45% a 55%) e 600 Notificações também", chamado > 0.45f && chamado < 0.55f && notificacao > 0.45f && notificacao < 0.55f);
+    check("SV-1131", "600 Chamados soltam perto de três quartos do XP (70% a 80%) e 600 Notificações também", chamado > 0.70f && chamado < 0.80f && notificacao > 0.70f && notificacao < 0.80f);
     check("SV-1132", "o Esvaziado (nível 3) solta o chip sempre: 100% do XP", fabsf(esvaziado - 1.0f) < 0.001f);
     sv_cheat_clear_toggles();
 }
@@ -10831,9 +10831,9 @@ static void test_passo17(void)
 
     printf("\nPasso 17: Notificação só a partir do ato II\n");
 
-    check("SV-1140", "a Notificação estreia no ato II: peso 0 no ato I em qualquer segundo, 30 no ato II e 15 na Hora Extra",
+    check("SV-1140", "a Notificação estreia no ato II: peso 0 no ato I em qualquer segundo, 18 no ato II, 12 no III e 10 na Hora Extra",
           sv_enemy_debut(EN_NOTIFICACAO) == 1 && sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 149.0f) == 0 &&
-          sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 30 && sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 15 && sv_spawn_weight(7, EN_NOTIFICACAO, 0.0f) == 15);
+          sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 18 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(7, EN_NOTIFICACAO, 0.0f) == 10);
     check("SV-1141", "o ato I fica com Chamado (70) e o Esvaziado do fim (10, a partir de 100 s)",
           sv_spawn_weight(0, EN_CHAMADO, 0.0f) == 70 && sv_spawn_weight(0, EN_ESVAZIADO, 99.0f) == 0 && sv_spawn_weight(0, EN_ESVAZIADO, 100.0f) == 10);
 
@@ -11731,8 +11731,8 @@ static void test_ajustes_do_auditor_19_a_21(void)
     SvBoss *b;
 
     // Resposta Confiante: o alcance sai do que o jogador anda no aviso
-    check("SV-1520", "regra: alcance da Resposta = velocidade base x aviso + raio da zona + folga (78 x 2 + 110 + 30 = 296 px)",
-          fabsf(sv_iara_answer_reach() - (SV_PLAYER_BASE_SPEED * SV_IARA_ANSWER_WARN + SV_IARA_ANSWER_RADIUS + SV_IARA_ANSWER_REACH_SLACK)) < 0.01f && fabsf(sv_iara_answer_reach() - 296.0f) < 0.01f);
+    check("SV-1520", "regra: alcance da Resposta = velocidade base x aviso + raio da zona + folga (86 x 2 + 110 + 30 = 312 px)",
+          fabsf(sv_iara_answer_reach() - (SV_PLAYER_BASE_SPEED * SV_IARA_ANSWER_WARN + SV_IARA_ANSWER_RADIUS + SV_IARA_ANSWER_REACH_SLACK)) < 0.01f && fabsf(sv_iara_answer_reach() - 312.0f) < 0.01f);
 
     start_duo(1520u);
     clear_enemies();
@@ -11902,6 +11902,90 @@ static void test_passo26(void)
     sv_meta_reset();
 }
 
+// Passo 28: jogador mais forte (velocidade +10%, dano +12%), chip dos fracos 75%, começo do ato I mais leve e Notificação mais branda (SV-1580 em diante)
+static void test_passo28(void)
+{
+    printf("\nPasso 28: jogador mais forte e começo mais leve\n");
+
+    // Velocidade: 86 px/s, e o que deriva dela (alcance da Resposta Confiante)
+    check("SV-1580", "a velocidade base do jogador é 86 px/s (era 78) e o alcance da Resposta Confiante acompanha: 86 x 2 + 110 + 30 = 312 px",
+          SV_PLAYER_BASE_SPEED == 86.0f && fabsf(sv_iara_answer_reach() - 312.0f) < 0.01f);
+    {
+        float melhor = 0.0f, esperado;
+        Vector2 dirs[4] = {{1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}};
+
+        for (int d = 0; d < 4; d++)
+        {
+            Vector2 inicio, fim;
+
+            sim_prepara(2, 5600u, false);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_cheat_clear_enemies();
+            sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+            inicio = sv_run.player.pos;
+            for (int i = 0; i < 60; i++) sv_game_update(1.0f / 60.0f, dirs[d]);
+            fim = sv_run.player.pos;
+            if (Vector2Distance(inicio, fim) > melhor) melhor = Vector2Distance(inicio, fim);
+            esperado = SV_PLAYER_BASE_SPEED * sv_run.player.speed_mult;
+        }
+        printf("      jogador andou %.1f px em 1 s (esperado %.1f)\n", melhor, esperado);
+        check("SV-1581", "em jogo o jogador anda de fato a 86 x o bônus de velocidade (10% a mais que os 78 de antes), em 1 s",
+              melhor > 0.95f * esperado && melhor < 1.05f * esperado && melhor > 78.0f * sv_run.player.speed_mult * 1.07f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Dano: x1,12 para todos os personagens, por cima do bônus de cada um
+    {
+        bool ok = true;
+
+        for (int ch = 0; ch < CH_COUNT; ch++)
+        {
+            sv_meta_reset();
+            unlock_everything();
+            sv_meta.character = ch;
+            sv_game_start(5610u + (unsigned)ch);
+            if (fabsf(sv_run.player.dmg_mult - SV_BASE_DAMAGE * sv_character(ch)->damage_mult * SV_PLAYER_DAMAGE_MULT) > 0.001f) ok = false;
+        }
+        check("SV-1582", "o dano base de cada um dos personagens é (0,92 x bônus dele) x 1,12", ok && SV_PLAYER_DAMAGE_MULT == 1.12f);
+        sv_meta_reset();
+        sv_game_start(5620u);
+        sv_cheat_set_passive(P_FOCO, 10);
+        check("SV-1583", "o x1,12 vale por cima da passiva Foco (a passiva soma +0,30 antes do multiplicador)",
+              fabsf(sv_run.player.dmg_mult - (SV_BASE_DAMAGE + 0.30f) * sv_character(sv_run.player.character)->damage_mult * SV_PLAYER_DAMAGE_MULT) < 0.001f);
+        sv_meta_reset();
+    }
+
+    // Chip dos fracos, começo do ato I e Notificação
+    check("SV-1584", "regra: chip dos fracos 75% e teto de vivos do ato I em 60", SV_WEAK_CHIP_PERCENT == 75 && SV_START_ENEMY_CAP == 60);
+    check("SV-1585", "regra: o ato I tem o intervalo de 1 s até 2:15 e de 0,5 s a partir daí (2:14 ainda 1 s)",
+          sv_start_spawn_interval(0, 134.99f) == 1.0f && sv_start_spawn_interval(0, 135.0f) == 0.5f && sv_start_spawn_interval(0, 149.0f) == 0.5f);
+    check("SV-1586", "regra: mínimo em tela 6/10/20/35 nos degraus de 10 s, 60 s e 120 s",
+          sv_start_min_alive(0, 0.0f) == 6 && sv_start_min_alive(0, 10.0f) == 10 && sv_start_min_alive(0, 60.0f) == 20 && sv_start_min_alive(0, 120.0f) == 35 && sv_start_min_alive(1, 60.0f) == 0);
+    {
+        SvEnemy *e = NULL;
+        Vector2 inicio;
+        float andou;
+
+        sim_prepara(1, 5630u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_spawn_enemy_at(EN_NOTIFICACAO, (Vector2){sv_run.player.pos.x + 400.0f, sv_run.player.pos.y}, false);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) e = &sv_run.enemies[i];
+        inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+        for (int i = 0; i < 60 * 2; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+        printf("      Notificação andou %.1f px em 2 s\n", andou);
+        check("SV-1587", "em jogo a Notificação anda a cerca de 68 px/s (entre 60 e 72), abaixo dos 86 do jogador e não mais os 80 de antes",
+              e && andou > 2.0f * 60.0f && andou < 2.0f * 72.0f && 68.0f < SV_PLAYER_BASE_SPEED);
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1588", "regra: peso da Notificação 18 no ato II, 12 no III e 10 na Hora Extra; o ato I segue sem ela",
+          sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 18 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 &&
+          sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(6, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(3, EN_NOTIFICACAO, 0.0f) == 0);
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -11949,6 +12033,7 @@ int main(void)
     test_lote_testador_8_5_a_22();
     test_ajustes_do_auditor_19_a_21();
     test_passo26();
+    test_passo28();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
