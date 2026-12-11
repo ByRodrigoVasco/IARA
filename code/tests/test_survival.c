@@ -3036,9 +3036,9 @@ static void test_atos_por_chefe(void)
         check("SV-285", "sv_act_name entrega três atos grandes ao mesmo tempo sem um apagar o outro (aviso, HUD e relatório)", ok);
     }
     {
-        // Limite de nascimentos: 320 x ciclo, nunca passando de 640 (SV_MAX_ENEMIES - 20)
+        // Limite de nascimentos (passo 39): o teto do ato x o ciclo, nunca passando de 640 (SV_MAX_ENEMIES - 20)
         bool ok = true;
-        int esperado[] = {320, 480, 640, 640, 640};
+        int esperado[] = {sv_enemy_cap(0), sv_enemy_cap(5), sv_enemy_cap(10), sv_enemy_cap(15), 640};
         int atos[] = {0, 5, 10, 15, 40};
 
         for (int i = 0; i < 5; i++)
@@ -3061,7 +3061,7 @@ static void test_atos_por_chefe(void)
             }
             if (sv_run.enemy_count > esperado[i] + 20 || sv_run.enemy_count > SV_MAX_ENEMIES) ok = false;
         }
-        check("SV-286", "o limite de nascimentos fica em 320 x ciclo (320, 480, 640) e nunca passa do teto de inimigos em tela, mesmo no ato 41", ok);
+        check("SV-286", "o limite de nascimentos fica no teto do ato x ciclo (sv_enemy_cap: 60, 195, 260 e 325 nos atos 1, 6, 11 e 16) e nunca passa do teto de inimigos em tela, mesmo no ato 41", ok);
     }
 
     // ---- Medição: só o primeiro ciclo entra nas colunas dos chefes ----
@@ -7802,7 +7802,7 @@ static void test_passo6_banco(void)
         check("SV-711", "na partida os upgrades no máximo valem a tabela: +50 de vida, dano +0,28, recarga -20%, velocidade +16%, área +20%, ímã +50%, armadura 12%, XP +20%",
               fabsf(sv_run.player.max_hp - (SV_BASE_HP + 50.0f)) < 0.001f && fabsf(sv_run.player.dmg_mult - ((SV_BASE_DAMAGE + 0.28f) * SV_PLAYER_DAMAGE_MULT)) < 0.001f &&
               fabsf(sv_run.player.cooldown_mult - 0.80f) < 0.001f && fabsf(sv_run.player.speed_mult - 1.16f) < 0.001f && fabsf(sv_run.player.area_mult - 1.20f) < 0.001f &&
-              fabsf(sv_run.player.magnet_range - 45.0f * 1.5f) < 0.001f && fabsf(sv_run.player.armor - 0.12f) < 0.001f &&
+              fabsf(sv_run.player.magnet_range - SV_BASE_MAGNET * 1.5f) < 0.001f && fabsf(sv_run.player.armor - 0.12f) < 0.001f &&
               fabsf(sv_run.player.xp_mult - (SV_BASE_XP + 0.20f) * sv_character(CH_ESTAGIARIO)->xp_mult) < 0.001f && sv_run.player.revive_ready);
     }
 
@@ -13831,7 +13831,7 @@ static void test_passo37(void)
         check("SV-1826", "e surge aos 120 s do ato (não espera os 150 s do ato I)", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO && !sv_run.boss_pending);
         sv_cheat_clear_toggles();
     }
-    check("SV-1827", "o XP de cada chip sobe 25% (SV_CHIP_XP_MULT), comum e Chamado, para compensar os 30 s a menos por ato", SV_CHIP_XP_MULT == 1.25f);
+    check("SV-1827", "o XP de cada chip sobe (SV_CHIP_XP_MULT: +25% no passo 37 e +50% desde o passo 39), comum e Chamado, para compensar os 30 s a menos por ato e o bando menor", SV_CHIP_XP_MULT == 1.5f);
     {
         float soma = soma_xp_ctrl_z(EN_NOTIFICACAO, 400, 4320u);
 
@@ -13885,6 +13885,75 @@ static void test_passo38(void)
     }
     check("SV-1845", "o tempo de jogo enviado ao ranking continua em segundos de jogo: um chefe por 120 s de ato ainda passa de 110 s por chefe, qualquer que seja a velocidade (o dt escalado não muda a conta de tempo de jogo)",
           (SV_ACT_SECONDS + 4.0f * SV_ACT_SECONDS_LATER) / 5.0f >= 110.0f);
+}
+
+
+// Passo 39: hordas mais devagar, raio de coleta maior e inimigos mais espalhados
+static void test_passo39(void)
+{
+    printf("\nPasso 39: menos inimigos ao mesmo tempo, coleta maior e dispersão\n");
+
+    check("SV-1880", "teto de vivos por ato: 60 no I e 130, 140, 150 e 160 do II ao V (antes 320); a Hora Extra usa o do ato da posição x o ciclo (130 x 1,5 = 195 no ato VI)",
+          sv_enemy_cap(0) == 60 && sv_enemy_cap(1) == 130 && sv_enemy_cap(2) == 140 && sv_enemy_cap(3) == 150 && sv_enemy_cap(4) == 160 && sv_enemy_cap(5) == 195 && sv_enemy_cap(6) == 195 &&
+          sv_enemy_cap(10) == 260 && sv_enemy_cap(9) == 240);
+    check("SV-1881", "o fluxo de nascimento cai do ato II em diante: x0,75 no II, x0,7 do III ao V e x0,8 na Hora Extra (o ato I segue em 1)",
+          sv_act_spawn_mult(0) == 1.0f && sv_act_spawn_mult(1) == 0.75f && sv_act_spawn_mult(2) == 0.7f && sv_act_spawn_mult(4) == 0.7f && sv_act_spawn_mult(5) == 0.8f && sv_act_spawn_mult(20) == 0.8f);
+    {
+        int pico = 0;
+
+        sim_prepara(1, 4500u, false);   // Ato II: sem poder, sem eventos e o jogador parado e imortal: o bando enche até o teto
+        sv_cheat_clear_toggles();
+        sv_run.cheats[CHEAT_GOD] = true;
+        sv_run.player.weapon_count = 0;
+        for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
+        for (int quadro = 0; quadro < 60 * 90; quadro++)
+        {
+            sv_run.player.hp = sv_run.player.max_hp;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_run.enemy_count > pico) pico = sv_run.enemy_count;
+        }
+        printf("      ato II, 90 s sem matar ninguém: pico de %d inimigos vivos (teto %d)\n", pico, sv_enemy_cap(1));
+        check("SV-1882", "no ato II o bando enche só até o teto de 130 (e passa dele por, no máximo, um grupo)", pico >= 100 && pico <= sv_enemy_cap(1) + 12);
+    }
+    check("SV-1883", "o raio base de coleta sobe de 45 para 60 px (+33%) e um save novo começa com ele: o jogador sem upgrade atrai a 60 px",
+          SV_BASE_MAGNET == 60.0f && (sv_meta_reset(), sv_game_start(4510u), fabsf(sv_run.player.magnet_range - SV_BASE_MAGNET * sv_character(CH_ESTAGIARIO)->magnet_mult) < 0.001f));
+    check("SV-1884", "a dispersão pede folga: o corpo a corpo vai a 1,5 vez a soma dos raios e a repulsão suave a 2,2 vezes (antes 0,7 e 0,9 + 6 px)", SV_SEP_HARD == 1.5f && SV_SEP_SOFT == 2.2f);
+    {
+        int sobrepostos = 0, pares = 0;
+        float gap_menor = 1.0e9f;
+
+        sim_prepara(1, 4520u, false);
+        liga_navegacao(true);
+        sv_cheat_clear_toggles();
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.cheats[CHEAT_GOD] = true;
+        sv_run.player.weapon_count = 0;
+        clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W * 0.5f, SV_WORLD_H * 0.5f};
+        for (int i = 0; i < 40; i++) colocar_inimigo(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 400.0f + (float)(i % 8) * 2.0f, sv_run.player.pos.y + (float)(i / 8) * 2.0f});   // Bolo de 40 num canto
+        for (int quadro = 0; quadro < 60 * 6; quadro++)
+        {
+            sv_run.player.hp = sv_run.player.max_hp;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            for (int j = i + 1; j < SV_MAX_ENEMIES; j++)
+            {
+                float folga;
+
+                if (!sv_run.enemies[i].alive || !sv_run.enemies[j].alive) continue;
+                if (Vector2Distance(sv_run.enemies[i].pos, sv_run.player.pos) < 80.0f || Vector2Distance(sv_run.enemies[j].pos, sv_run.player.pos) < 80.0f) continue;   // Em volta do jogador a fila é natural
+                folga = Vector2Distance(sv_run.enemies[i].pos, sv_run.enemies[j].pos) - sv_enemy_radius(sv_run.enemies[i].type) - sv_enemy_radius(sv_run.enemies[j].type);
+                pares++;
+                if (folga < 0.0f) sobrepostos++;
+                if (folga < gap_menor) gap_menor = folga;
+            }
+        }
+        printf("      bolo de 40 Chamados, 6 s: %d pares fora do jogador, %d sobrepostos, menor folga %.1f px\n", pares, sobrepostos, gap_menor);
+        check("SV-1885", "um bolo de 40 Chamados nascido no mesmo canto se abre sem sobreposição (nenhum par com corpos dentro um do outro, fora da fila em volta do jogador)", pares > 0 && sobrepostos == 0);
+        sv_cheat_clear_toggles();
+    }
 }
 
 static void test_passo28(void)
@@ -14095,6 +14164,7 @@ int main(void)
     test_passo33b();
     test_passo37();
     test_passo38();
+    test_passo39();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
