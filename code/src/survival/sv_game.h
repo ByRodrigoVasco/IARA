@@ -415,6 +415,7 @@ typedef struct
     int coins;             // Banco de Horas coletado na partida
     int bosses_defeated;
     float spawn_accumulator;
+    float refill_accumulator;   // Ato I (passo 18): reposição dos inimigos até o mínimo em tela
     SvEventState events[SV_MAX_EVENTS];   // Eventos avisando ou em andamento
     int event_launched;                   // Quantos eventos do ato já foram disparados (0 a SV_EVENTS_PER_ACT)
     float event_time[SV_EVENTS_PER_ACT];  // Segundo do ato em que cada evento dispara

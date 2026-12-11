@@ -1031,7 +1031,7 @@ static void test_ajustes_do_teste_com_jogadores(void)
 {
     printf("\nAjustes do teste com jogadores\n");
 
-    check("SV-96", "o começo da partida já tem inimigos de sobra (pelo menos 2 por segundo)", sv_spawn_rate(0, 0.0f) >= 2.0f);
+    check("SV-96", "o começo da partida não fica parado (passo 18: 1 nascimento por segundo e 10 inimigos em tela, no ritmo do Mad Forest)", sv_spawn_rate(0, 0.0f) >= 1.0f && sv_start_min_alive(0, 0.0f) >= 10);
     check("SV-98", "a partida começa na velocidade normal", sv_time_scale == 1);
     {
         float base_hp, base_cd;
@@ -9966,6 +9966,199 @@ static void test_passo14(void)
     sv_cheat_clear_toggles();
 }
 
+// Passo 18: começo menos lotado no ato I (mínimo em tela + intervalo, Chamado sozinho, teto 80, chips que se juntam)
+static void test_passo18(void)
+{
+    bool ok;
+    int maior_salto = 0, anterior, pico = 0;
+
+    printf("\nPasso 18: começo menos lotado no ato I\n");
+
+    check("SV-1110", "o mínimo em tela do ato I: 10 no começo, 15 no primeiro minuto, 30 no segundo, 50 até o chefe",
+          sv_start_min_alive(0, 0.0f) == 10 && sv_start_min_alive(0, 9.9f) == 10 && sv_start_min_alive(0, 10.0f) == 15 && sv_start_min_alive(0, 59.9f) == 15 &&
+          sv_start_min_alive(0, 60.0f) == 30 && sv_start_min_alive(0, 119.9f) == 30 && sv_start_min_alive(0, 120.0f) == 50 && sv_start_min_alive(0, 400.0f) == 50);
+    check("SV-1111", "o intervalo de nascimento do ato I: 1 s e, perto do chefe (de 2:00 em diante), 0,5 s; a taxa é o inverso",
+          sv_start_spawn_interval(0, 0.0f) == 1.0f && sv_start_spawn_interval(0, 119.9f) == 1.0f && sv_start_spawn_interval(0, 120.0f) == 0.5f &&
+          sv_spawn_rate(0, 30.0f) == 1.0f && sv_spawn_rate(0, 130.0f) == 2.0f);
+    check("SV-1112", "só o ato I tem o começo suave: atos II a V e a Hora Extra (ato VI em diante) ficam sem mínimo e com a curva de antes",
+          sv_start_flow(0) && !sv_start_flow(1) && !sv_start_flow(4) && !sv_start_flow(5) && !sv_start_flow(10) &&
+          sv_start_min_alive(1, 30.0f) == 0 && sv_start_min_alive(5, 30.0f) == 0 && sv_start_spawn_interval(1, 30.0f) == 0.0f &&
+          fabsf(sv_spawn_rate(1, 0.0f) - 3.56f) < 0.01f && fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f)) < 0.001f);
+
+    // Chamado de um golpe: o dano do nível 1 de cada poder inicial, com o bônus do personagem, cobre a vida do Chamado no ato I
+    ok = true;
+    for (int ch = 0; ch < CH_COUNT; ch++)
+    {
+        float damage;
+        int weapon;
+
+        sv_meta_reset();
+        unlock_everything();
+        sv_meta.character = ch;
+        sv_game_start(1800u + (unsigned)ch);
+        weapon = sv_run.player.weapons[0].id;
+        damage = sv_weapon_stat(weapon, WSTAT_DAMAGE, 1) * sv_run.player.dmg_mult;
+        if (damage < SV_START_CHAMADO_HP) ok = false;
+    }
+    check("SV-1113", "o Chamado do ato I morre em um golpe do poder inicial de cada um dos 12 personagens (nível 1)", ok);
+
+    sv_meta_reset();
+    sv_game_start(1810);
+    sv_cheat_clear_toggles();
+    clear_enemies();
+    sv_run.time = sv_run.act_start + 140.0f;
+    sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+    sv_run.act_number = 1;
+    sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+    {
+        float no_ato1 = 0.0f, no_ato2 = 0.0f;
+
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            if (!sv_run.enemies[i].alive) continue;
+            if (no_ato1 == 0.0f) no_ato1 = sv_run.enemies[i].max_hp;
+            else no_ato2 = sv_run.enemies[i].max_hp;
+        }
+        check("SV-1114", "a vida do Chamado no ato I é fixa (3,5, sem crescer com o tempo); no ato II ela volta a crescer com a curva",
+              fabsf(no_ato1 - SV_START_CHAMADO_HP) < 0.001f && no_ato2 > 7.0f);
+    }
+
+    // O mínimo em tela é reposto aos poucos e o teto vale
+    sv_meta_reset();
+    sv_game_start(1820);
+    sv_cheat_clear_toggles();
+    sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
+    sv_run.player.invulnerable = 1.0e9f;
+    for (int f = 0; f < 60 * 3; f++) sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+    check("SV-1115", "aos 3 s do ato I já há pelo menos 10 inimigos em tela e menos de 40", sv_run.enemy_count >= 10 && sv_run.enemy_count < 40);
+
+    sv_run.time = sv_run.act_start + 70.0f;
+    clear_enemies();
+    for (int f = 0; f < 60 * 9; f++) sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+    check("SV-1116", "no segundo minuto, com a tela limpa, o jogo repõe até o mínimo de 30 em poucos segundos", sv_run.enemy_count >= 30);
+
+    // Sem o jogador matar ninguém, o ato I inteiro nunca passa do teto de 80 (mais a reserva dos especiais) e o Chamado nasce sozinho
+    sv_meta_reset();
+    sv_game_start(1830);
+    sv_cheat_clear_toggles();
+    sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
+    sv_run.player.invulnerable = 1.0e9f;
+    sv_run.player.dmg_mult = 0.0f;
+    sv_run.event_time[0] = 500.0f;
+    sv_run.event_time[1] = 500.0f;
+    anterior = 0;
+    for (int f = 0; f < 60 * 149; f++)
+    {
+        sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+        if (sv_run.enemy_count - anterior > maior_salto) maior_salto = sv_run.enemy_count - anterior;
+        anterior = sv_run.enemy_count;
+        if (sv_run.enemy_count > pico) pico = sv_run.enemy_count;
+    }
+    printf("      ato I parado: pico de %d inimigos vivos, maior salto num quadro %d\n", pico, maior_salto);
+    check("SV-1117", "o pico de vivos do ato I fica no teto de 80 mais a reserva dos especiais (16)", pico >= 60 && pico <= SV_START_ENEMY_CAP + 16);
+    check("SV-1118", "no ato I o Chamado nasce sozinho: nenhum quadro soma mais que 2 inimigos (grupos de até 4 só nos outros atos)", maior_salto <= 2);
+
+    // Luta com o chefe e o cheat de não nascer: sem reposição
+    sv_meta_reset();
+    sv_game_start(1840);
+    sv_cheat_clear_toggles();
+    sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
+    sv_run.player.invulnerable = 1.0e9f;
+    sv_cheat_spawn_boss(BOSS_IMPRESSORA);
+    clear_enemies();
+    for (int f = 0; f < 60 * 3; f++) sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+    check("SV-1119", "na luta com o chefe do ato I não há reposição até o mínimo (o fluxo cai a 25%)", sv_run.enemy_count < 5);
+    sv_cheat_clear_toggles();
+    sv_meta_reset();
+    sv_game_start(1841);
+    sv_cheat_clear_toggles();
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    for (int f = 0; f < 60 * 3; f++) sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+    check("SV-1120", "com o cheat de não nascer o ato I não repõe ninguém", sv_run.enemy_count == 0);
+    sv_cheat_clear_toggles();
+
+    // Atos II em diante continuam como estavam: grupos de Chamado, sem mínimo
+    sim_prepara(1, 1850u, false);
+    sv_run.event_time[0] = 500.0f;
+    sv_run.event_time[1] = 500.0f;
+    anterior = 0;
+    maior_salto = 0;
+    for (int f = 0; f < 60 * 30; f++)
+    {
+        sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+        if (sv_run.enemy_count - anterior > maior_salto) maior_salto = sv_run.enemy_count - anterior;
+        anterior = sv_run.enemy_count;
+    }
+    check("SV-1121", "o ato II segue com grupos de Chamado (um quadro soma 3 ou mais) e sem teto de 80", maior_salto >= 3);
+
+    // Dupla: o mínimo e o teto acompanham o fluxo maior
+    start_duo(1860);
+    sv_cheat_clear_toggles();
+    for (int f = 0; f < 60 * 5; f++) step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+    check("SV-1122", "na dupla o ato I começa com mais gente (mínimo 10 x 1,6 = 16)", sv_run.enemy_count >= 16);
+
+    // Chips de XP: com muitos no chão o chip novo se junta ao vizinho e o XP total não muda
+    sv_meta_reset();
+    sv_game_start(1870);
+    for (int i = 0; i < SV_MAX_GEMS; i++) sv_run.gems[i].alive = false;
+    for (int i = 0; i < SV_GEM_MERGE_COUNT - 1; i++) sv_add_gem((Vector2){300.0f + 200.0f * (float)(i % 10), 300.0f + 200.0f * (float)(i / 10)}, 0, 2.0f);
+    sv_add_gem((Vector2){310.0f, 310.0f}, 0, 2.0f);   // O 30º chip entra (ainda não havia 30 no chão) e perto do primeiro
+    {
+        int gems = 0, chips_antes;
+        float total = 0.0f;
+
+        for (int i = 0; i < SV_MAX_GEMS; i++) if (sv_run.gems[i].alive) gems++;
+        chips_antes = gems;
+        sv_add_gem((Vector2){320.0f, 300.0f}, 0, 2.0f);       // Com 30 no chão e um vizinho a menos de 70 px: junta
+        sv_add_gem((Vector2){2500.0f, 2500.0f}, 0, 2.0f);     // Longe de todos: nasce um chip novo
+        sv_add_gem((Vector2){310.0f, 310.0f}, 1, 1.0f);       // Moeda nunca se junta
+        gems = 0;
+        for (int i = 0; i < SV_MAX_GEMS; i++)
+        {
+            if (!sv_run.gems[i].alive) continue;
+            gems++;
+            if (sv_run.gems[i].kind == 0) total += sv_run.gems[i].value;
+        }
+        check("SV-1123", "com 30 chips no chão o chip novo perto de um vizinho se junta a ele; longe de todos ou sendo moeda, nasce um item novo",
+              chips_antes == SV_GEM_MERGE_COUNT && gems == chips_antes + 2);
+        check("SV-1124", "juntar os chips não perde XP: a soma no chão é a de todos os chips que caíram (32 chips x 2)", fabsf(total - 2.0f * 32.0f) < 0.001f);
+    }
+    for (int i = 0; i < SV_MAX_GEMS; i++) sv_run.gems[i].alive = false;
+    for (int i = 0; i < 5; i++) sv_add_gem((Vector2){300.0f + 200.0f * (float)i, 300.0f}, 0, 2.0f);
+    sv_add_gem((Vector2){310.0f, 310.0f}, 0, 2.0f);
+    {
+        int gems = 0;
+
+        for (int i = 0; i < SV_MAX_GEMS; i++) if (sv_run.gems[i].alive) gems++;
+        check("SV-1125", "com poucos chips no chão (5) nada se junta", gems == 6);
+    }
+    for (int i = 0; i < SV_MAX_GEMS; i++) sv_run.gems[i].alive = false;
+
+    // Raio de coleta: 30% maior no ato I
+    sv_meta_reset();
+    sv_game_start(1880);
+    sv_cheat_clear_toggles();
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
+    sv_run.player.invulnerable = 1.0e9f;
+    for (int i = 0; i < SV_MAX_GEMS; i++) sv_run.gems[i].alive = false;
+    {
+        float range = sv_run.player.magnet_range;
+        bool pulled_ato1, pulled_ato2;
+
+        sv_add_gem((Vector2){sv_run.player.pos.x + range * 1.2f, sv_run.player.pos.y}, 0, 1.0f);
+        sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+        pulled_ato1 = sv_run.gems[0].alive && sv_run.gems[0].pulled;
+        for (int i = 0; i < SV_MAX_GEMS; i++) sv_run.gems[i].alive = false;
+        sv_run.act_number = 1;
+        sv_add_gem((Vector2){sv_run.player.pos.x + range * 1.2f, sv_run.player.pos.y}, 0, 1.0f);
+        sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+        pulled_ato2 = sv_run.gems[0].alive && sv_run.gems[0].pulled;
+        check("SV-1126", "um chip a 1,2 vezes o raio do ímã é puxado no ato I e não é puxado no ato II", pulled_ato1 && !pulled_ato2);
+    }
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10001,6 +10194,7 @@ int main(void)
     test_passo8b();
     test_interface();
     test_passo14();
+    test_passo18();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

@@ -483,6 +483,35 @@ static void spawn_link(Vector2 a, Vector2 b)
 
 bool sv_add_gem(Vector2 pos, int kind, float value)
 {
+    // Chão cheio de chips de XP (passo 18): o chip novo se junta ao vizinho mais perto, sem perder XP, como a gema vermelha do Vampire Survivors
+    if (kind == 0)
+    {
+        int xp_gems = 0, near = -1;
+        float best = SV_GEM_MERGE_RADIUS * SV_GEM_MERGE_RADIUS;
+
+        for (int i = 0; i < SV_MAX_GEMS; i++)
+        {
+            const SvGem *gem = &sv_run.gems[i];
+            float dx, dy, d2;
+
+            if (!gem->alive || gem->kind != 0) continue;
+            xp_gems++;
+            if (gem->pulled) continue;
+            dx = gem->pos.x - pos.x;
+            dy = gem->pos.y - pos.y;
+            d2 = dx * dx + dy * dy;
+            if (d2 < best)
+            {
+                best = d2;
+                near = i;
+            }
+        }
+        if (xp_gems >= SV_GEM_MERGE_COUNT && near >= 0)
+        {
+            sv_run.gems[near].value += value;
+            return true;
+        }
+    }
     for (int i = 0; i < SV_MAX_GEMS; i++)
     {
         SvGem *gem = &sv_run.gems[i];
@@ -550,7 +579,11 @@ int sv_run_score(void)
 // Até onde os nascimentos vão: +50% a cada ciclo da Hora Extra, sem passar do que cabe em tela
 static int enemy_limit(void)
 {
-    int limit = (int)((float)SV_ENEMY_LIMIT * sv_cycle_mult(sv_act_cycle(sv_run.act_number)));
+    int limit;
+
+    // Ato I (passo 18): teto baixo de vivos; na dupla ele acompanha o fluxo maior
+    if (sv_start_flow(sv_run.act_number)) return (int)((float)SV_START_ENEMY_CAP * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f));
+    limit = (int)((float)SV_ENEMY_LIMIT * sv_cycle_mult(sv_act_cycle(sv_run.act_number)));
 
     return limit < SV_MAX_ENEMIES - 20 ? limit : SV_MAX_ENEMIES - 20;
 }
@@ -624,6 +657,7 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         e->pos = sv_nav_enabled() ? free_of_props(type, pos) : clamp_to_world(pos, 20.0f);
         e->nav_mark = e->pos;
         e->max_hp = enemy_stats[type].hp * scale;
+        if (type == EN_CHAMADO && sv_start_flow(sv_run.act_number)) e->max_hp = SV_START_CHAMADO_HP;   // Ato I: um golpe de qualquer poder inicial
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
         else if (sv_run.duo) e->max_hp *= SV_DUO_ENEMY_HP_MULT;
@@ -684,7 +718,7 @@ static int spawn_event(void)
 
     spawn_ring_position(800.0f + sv_rand() * 60.0f, &origin);
 
-    if (type == EN_CHAMADO)
+    if (type == EN_CHAMADO && !sv_start_flow(sv_run.act_number))   // No ato I o Chamado nasce sozinho, sem grupos (passo 18)
     {
         count = 1 + (int)(sv_rand() * 4.0f);
         for (int i = 0; i < count; i++)
@@ -1128,6 +1162,26 @@ static void update_specials(float dt)
         sv_run.special_timer[k] = sv_rand_range(sv_special_interval_min((SvSpecialId)k), sv_special_interval_max((SvSpecialId)k));
         if (special_types[k] == EN_AUDITOR) sv_sfx(SND_auditorPassos);
     }
+}
+
+// Ato I (passo 18): garante o mínimo de inimigos em tela, repondo aos poucos (SV_START_REFILL_RATE por segundo).
+// Fora da luta com o chefe e sem o cheat de não nascer. O mínimo e o teto crescem na dupla.
+static void refill_start_enemies(float dt)
+{
+    float duo = sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f;
+    int minimum = (int)((float)sv_start_min_alive(sv_run.act_number, sv_act_elapsed()) * duo);
+
+    if (!sv_start_flow(sv_run.act_number) || sv_run.boss.active || sv_run.cheats[CHEAT_NO_SPAWN] || sv_run.enemy_count >= minimum)
+    {
+        sv_run.refill_accumulator = 0.0f;
+        return;
+    }
+    sv_run.refill_accumulator += SV_START_REFILL_RATE * dt;
+    while (sv_run.refill_accumulator >= 1.0f && sv_run.enemy_count < minimum && sv_run.enemy_count < enemy_limit())
+    {
+        sv_run.refill_accumulator -= (float)spawn_event();
+    }
+    if (sv_run.refill_accumulator > 2.0f) sv_run.refill_accumulator = 2.0f;
 }
 
 // XP que não coube no chão vai direto a quem está de pé e mais perto (na dupla, os dois ganham, como num chip pego)
@@ -3543,11 +3597,12 @@ static void share_with_partner(int kind, float value)
 static void update_gems(float dt)
 {
     SvPlayer *p = &sv_run.player;
+    float magnet_mult = sv_start_flow(sv_run.act_number) ? SV_START_MAGNET_MULT : 1.0f;   // Ato I: raio de coleta maior (passo 18)
 
     for (int i = 0; i < SV_MAX_GEMS; i++)
     {
         SvGem *g = &sv_run.gems[i];
-        float d;
+        float d, magnet;
 
         if (!g->alive) continue;
 
@@ -3560,9 +3615,10 @@ static void update_gems(float dt)
             sv_duo_use(nearest);
         }
         d = Vector2Distance(g->pos, p->pos);
+        magnet = p->magnet_range * magnet_mult;
 
-        if (g->kind == 3 || g->kind == 2) { if (d < p->magnet_range * 0.5f) g->pulled = true; }
-        else if (d < p->magnet_range) g->pulled = true;
+        if (g->kind == 3 || g->kind == 2) { if (d < magnet * 0.5f) g->pulled = true; }
+        else if (d < magnet) g->pulled = true;
 
         if (g->pulled) g->pos = Vector2Add(g->pos, Vector2Scale(direction_of(g->pos, p->pos), 300.0f * dt));
 
@@ -4497,6 +4553,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
         sv_run.spawn_accumulator -= (float)spawn_event();
     }
     if (sv_run.spawn_accumulator > 8.0f) sv_run.spawn_accumulator = 8.0f;
+    refill_start_enemies(dt);
     update_events(dt);
     update_specials(dt);
 

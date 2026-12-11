@@ -88,8 +88,29 @@ static float base_spawn_rate(float curve_seconds)
     return 2.0f + 0.40f * minutes + 0.04f * minutes * minutes;
 }
 
+bool sv_start_flow(int act)
+{
+    return act == 0;
+}
+
+int sv_start_min_alive(int act, float seconds_in_act)
+{
+    if (!sv_start_flow(act)) return 0;
+    if (seconds_in_act < 10.0f) return 10;
+    if (seconds_in_act < 60.0f) return 15;
+    if (seconds_in_act < 120.0f) return 30;
+    return 50;
+}
+
+float sv_start_spawn_interval(int act, float seconds_in_act)
+{
+    if (!sv_start_flow(act)) return 0.0f;
+    return seconds_in_act < 120.0f ? 1.0f : 0.5f;
+}
+
 float sv_spawn_rate(int act, float seconds_in_act)
 {
+    if (sv_start_flow(act)) return 1.0f / sv_start_spawn_interval(act, seconds_in_act);
     return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act));
 }
 

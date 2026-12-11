@@ -17,7 +17,7 @@
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
-#define SV_WEAK_CHIP_PERCENT 80 //Chance de um inimigo de nível 1 ou 2 soltar o chip de XP
+#define SV_WEAK_CHIP_PERCENT 80 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
 
 // Os 5 chefes, na ordem em que aparecem.
 typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, BOSS_COUNT } SvBossId;
@@ -59,7 +59,30 @@ void sv_act_label(int act, char *out, int size);
 float sv_curve_seconds(int act, float seconds_in_act);
 
 // Quantos inimigos por segundo nascem no ato, no segundo dentro dele. Inclui o multiplicador do ciclo.
+// No ato I (passo 18) é o inverso do intervalo de nascimento do começo (sv_start_spawn_interval).
 float sv_spawn_rate(int act, float seconds_in_act);
+
+/*
+ * Começo menos lotado (passo 18), na linha do Mad Forest do Vampire Survivors: no ato I do ciclo 1 não há fluxo fixo
+ * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,
+ * acima dele, faz nascer um Chamado por intervalo, sem grupos. Os atos II em diante e a Hora Extra seguem a curva de antes.
+ */
+#define SV_START_ENEMY_CAP 80           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
+#define SV_START_REFILL_RATE 4.0f       // Quantos inimigos por segundo o jogo repõe até o mínimo em tela
+#define SV_START_CHAMADO_HP 3.5f        // Vida do Chamado no ato I: morre em um golpe do poder inicial mais fraco (Não Perturbe, 3,68 por golpe)
+#define SV_START_MAGNET_MULT 1.3f       // Raio de coleta dos itens no ato I (+30%), para pegar o XP no meio da multidão
+#define SV_GEM_MERGE_COUNT 30           // Com tantos chips de XP no chão, o chip novo se junta a um vizinho
+#define SV_GEM_MERGE_RADIUS 70.0f       // Distância máxima (px) para o chip novo se juntar a um que já está no chão
+
+// O ato tem o começo suave? Só o ato I do ciclo 1 (act 0); o ato VI da Hora Extra usa a mesma tabela de inimigos, mas a curva de sempre.
+bool sv_start_flow(int act);
+
+// Mínimo de inimigos em tela no ato I, no segundo dentro dele: 10 no começo, 15 no primeiro minuto, 30 no segundo,
+// 50 de 2:00 até o chefe. Fora do ato I devolve 0 (sem mínimo).
+int sv_start_min_alive(int act, float seconds_in_act);
+
+// Segundos entre um nascimento e o seguinte no ato I: 1 s, e 0,5 s de 2:00 até o chefe. Fora do ato I devolve 0.
+float sv_start_spawn_interval(int act, float seconds_in_act);
 
 // Multiplicador da vida dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_hp_scale(int act, float seconds_in_act);
