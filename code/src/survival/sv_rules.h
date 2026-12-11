@@ -241,12 +241,23 @@ float sv_truth_flip_in(float elapsed);
  */
 #define SV_IARA_PHASE2_HP 0.66f          // Abaixo disto (fração da vida): fase 2, "Treinamento"
 #define SV_IARA_PHASE3_HP 0.33f          // Abaixo disto: fase 3, "Maré"
-#define SV_IARA_MAX_TERMINALS 3          // Terminais na arena (também o teto de terminais exigidos na Hora Extra)
-#define SV_IARA_TERMINAL_HOLD 2.0f       // Segundos parado em cima do terminal para desconectar
+#define SV_IARA_MAX_TERMINALS 3          // Terminais reais na arena (também o teto de terminais exigidos na Hora Extra)
+#define SV_IARA_TERMINAL_SLOTS 5         // Vagas de terminal na arena: 3 reais mais até 2 falsos (passo 21)
 #define SV_IARA_TERMINAL_BACK 20.0f      // Segundos até um terminal desconectado voltar
 #define SV_IARA_TERMINAL_BACK_RAGE 10.0f // O mesmo na fúria
 #define SV_IARA_PAIR_SECONDS 1.0f        // Dois terminais desconectados com até 1 s de diferença dão a janela maior (dupla)
-#define SV_IARA_PAIR_MULT 1.5f           // A janela do par: 3 s x 1,5 = 4,5 s
+// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 8 s
+#define SV_IARA_WINDOW_SECONDS 8.0f      // Tempo limite da janela, para quem não acerta não ficar preso nela
+#define SV_IARA_WINDOW_PERCENT 20.0f     // Quanto da vida máxima ela perde na janela antes de fechar (o que passa disso não conta)
+#define SV_IARA_PAIR_PERCENT 30.0f       // O mesmo para o par (dois terminais desligados com até 1 s de diferença)
+#define SV_IARA_FALSE_HEAL_PERCENT 10.0f // Desligar um terminal falso cura a IARA em 10% da vida máxima (nunca acima dela)
+#define SV_IARA_FALSE_BACK 5.0f          // O terminal falso desligado some e renasce em outro lugar depois deste tempo
+// Puzzle dos cabos: ao entrar no terminal saem cabos emaranhados até tomadas em volta; um cabo pisca e o jogador segue o fio
+#define SV_IARA_CABLES_MAX 4             // Cabos (e tomadas) no máximo, na Hora Extra
+#define SV_IARA_SOCKET_DISTANCE 90.0f    // Distância das tomadas ao terminal
+#define SV_IARA_SOCKET_RADIUS 26.0f      // Quem está a menos disto do centro da tomada está nela
+#define SV_IARA_SOCKET_HOLD 0.5f         // Segundos na tomada para puxar o cabo (ou errar)
+#define SV_IARA_SPARK_PERCENT 5.0f       // Faísca da tomada errada, em % da vida máxima
 #define SV_IARA_INVERT_MAX 1.5f          // O Canto inverte os controles por no máximo 1,5 s
 #define SV_IARA_CANTO_WARN 1.0f          // Aviso visual do Canto antes do anel
 #define SV_IARA_MAOS_WARN 0.8f           // Aviso das Mãos d'Água
@@ -271,9 +282,23 @@ const char *sv_iara_phase_name(int phase);   // "ASSISTENTE", "TREINAMENTO" ou "
 // Terminais que precisam estar desconectados ao mesmo tempo para abrir a janela: 1 no ciclo 1, 2 no ciclo 2, 3 do ciclo 3 em diante.
 int sv_iara_terminals_needed(int cycle);
 
-// Duração da janela dos terminais: a regra comum do ciclo (3 s, até o piso de 1,5 s), vezes 1,5 se for o par (dois terminais com até 1 s de diferença).
-float sv_iara_window_seconds(int cycle, bool paired);
+// Quanto da vida máxima a IARA pode perder na janela de um terminal (em %): 20, ou 30 no par (dois terminais com até 1 s de diferença).
+float sv_iara_window_cap_percent(bool paired);
 bool sv_iara_pair_ok(float gap);
+
+// Terminais falsos na arena (1; 2 na Hora Extra) e a vida da IARA depois de um falso ser desligado (cura 10% da máxima, sem passar dela).
+int sv_iara_false_terminals(int cycle);
+float sv_iara_false_heal(float hp, float max_hp);
+
+// Cabos por terminal: 2 para puxar (3 na Hora Extra), entre 3 cabos emaranhados (4 na Hora Extra), um por tomada.
+int sv_iara_cables_to_pull(int cycle);
+int sv_iara_cables_shown(int cycle);
+
+// Posição da tomada index de count, em volta do terminal (tx, ty), a partir do ângulo base (radianos).
+void sv_iara_socket_pos(float tx, float ty, float base, int index, int count, float *x, float *y);
+
+// Embaralha qual tomada cada cabo alcança (perm[cabo] = tomada), com um sorteio por cabo em [0, 1). Nunca devolve a ordem de saída: sempre há cruzamento.
+void sv_iara_cable_shuffle(int *perm, int count, const float *rolls);
 
 // Segundos até o terminal desconectado voltar: 20 s, ou 10 s na fúria.
 float sv_iara_terminal_back(bool rage);

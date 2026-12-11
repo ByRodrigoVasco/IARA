@@ -337,11 +337,68 @@ int sv_iara_terminals_needed(int cycle)
     return needed > SV_IARA_MAX_TERMINALS ? SV_IARA_MAX_TERMINALS : needed;
 }
 
-float sv_iara_window_seconds(int cycle, bool paired)
+float sv_iara_window_cap_percent(bool paired)
 {
-    float seconds = sv_boss_window_seconds(cycle);
+    return paired ? SV_IARA_PAIR_PERCENT : SV_IARA_WINDOW_PERCENT;
+}
 
-    return paired ? seconds * SV_IARA_PAIR_MULT : seconds;
+int sv_iara_false_terminals(int cycle)
+{
+    return cycle >= 2 ? 2 : 1;
+}
+
+float sv_iara_false_heal(float hp, float max_hp)
+{
+    float healed = hp + max_hp * SV_IARA_FALSE_HEAL_PERCENT / 100.0f;
+
+    return healed > max_hp ? max_hp : healed;
+}
+
+int sv_iara_cables_to_pull(int cycle)
+{
+    return cycle >= 2 ? 3 : 2;
+}
+
+int sv_iara_cables_shown(int cycle)
+{
+    return cycle >= 2 ? 4 : 3;
+}
+
+void sv_iara_socket_pos(float tx, float ty, float base, int index, int count, float *x, float *y)
+{
+    float angle = base + (count > 0 ? (float)index / (float)count : 0.0f) * 2.0f * 3.14159265f;
+
+    *x = tx + cosf(angle) * SV_IARA_SOCKET_DISTANCE;
+    *y = ty + sinf(angle) * SV_IARA_SOCKET_DISTANCE;
+}
+
+void sv_iara_cable_shuffle(int *perm, int count, const float *rolls)
+{
+    bool identity = true;
+
+    for (int i = 0; i < count; i++) perm[i] = i;
+    for (int i = count - 1; i > 0; i--)
+    {
+        int j = (int)(rolls[i] * (float)(i + 1));
+        int tmp;
+
+        if (j > i) j = i;
+        if (j < 0) j = 0;
+        tmp = perm[i];
+        perm[i] = perm[j];
+        perm[j] = tmp;
+    }
+    for (int i = 0; i < count; i++)
+    {
+        if (perm[i] != i) identity = false;
+    }
+    if (identity && count > 1)
+    {
+        int tmp = perm[0];
+
+        perm[0] = perm[1];
+        perm[1] = tmp;
+    }
 }
 
 bool sv_iara_pair_ok(float gap)

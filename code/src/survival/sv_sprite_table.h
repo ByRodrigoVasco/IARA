@@ -55,7 +55,7 @@
     X(bp_nota, "bp_nota", 24, 24, 4) \
     X(bp_casacor, "bp_casacor", 72, 72, 4) \
     X(bp_quadro, "bp_quadro", 256, 40, 1) \
-    X(bp_terminal, "bp_terminal", 48, 56, 2) \
+    X(bp_terminal, "bp_terminal", 48, 56, 4) \
     X(bp_agua, "bp_agua", 64, 32, 4) \
     X(bp_reflexo, "bp_reflexo", 96, 32, 4) \
     X(ic_grampeador, "ic_grampeador", 24, 24, 4) \

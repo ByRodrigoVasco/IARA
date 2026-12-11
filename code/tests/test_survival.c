@@ -7124,6 +7124,15 @@ static void test_build(void)
 
 #define BOSS_DT (1.0f / 60.0f)
 
+// Os terminais falsos da IARA são sorteados; os testes fixam os últimos como falsos (os de índice 0 a 2 são sempre reais)
+static void iara_falsos_no_fim(void)
+{
+    SvBoss *b = &sv_run.boss;
+    int falsos = sv_iara_false_terminals(b->cycle);
+
+    for (int i = 0; i < b->terminal_count; i++) b->terminals[i].fake = i >= b->terminal_count - falsos;
+}
+
 // Começa uma partida limpa (sem inimigos nascendo, jogador imortal) e põe o chefe em cena, com todos os golpes em espera menos o escolhido
 static SvBoss *boss_pronto(int boss, int ato, int golpe)
 {
@@ -7133,6 +7142,7 @@ static SvBoss *boss_pronto(int boss, int ato, int golpe)
     sv_run.cheats[CHEAT_GOD] = true;
     sv_run.act_number = ato;
     sv_cheat_spawn_boss(boss);
+    if (boss == BOSS_IARA) iara_falsos_no_fim();
     clear_enemies();
     for (int k = 0; k < 4; k++) sv_run.boss.cooldown[k] = 99.0f;
     if (golpe >= 0) sv_run.boss.cooldown[golpe] = 0.0f;
@@ -9169,11 +9179,53 @@ static void iara_fica(int i)
     sv_run.player.moving = false;
 }
 
-// Fica 2,1 s em cima do terminal i: desconecta
-static void iara_desconecta(int i)
+// A tomada onde termina o cabo que pisca no terminal i (falso se o puzzle não está aberto)
+static bool iara_tomada_certa(int i, Vector2 *pos)
+{
+    for (int s = 0; s < sv_boss_cable_count(i); s++)
+    {
+        Vector2 fim;
+        bool pisca = false;
+
+        if (sv_boss_cable_info(i, s, NULL, &fim, &pisca, NULL) && pisca)
+        {
+            if (pos) *pos = fim;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Entra no terminal i e deixa o puzzle abrir
+static void iara_abre(int i)
 {
     iara_fica(i);
-    boss_passos(126);
+    boss_passos(2);
+}
+
+// Puxa um cabo: vai à tomada do cabo que pisca e fica 0,55 s nela
+static void iara_puxa_cabo(int i)
+{
+    Vector2 onde;
+
+    if (!iara_tomada_certa(i, &onde)) return;
+    sv_run.player.pos = onde;
+    sv_run.player.moving = false;
+    boss_passos(33);
+}
+
+// Abre o puzzle e puxa todos os cabos: o terminal desconecta
+static void iara_desconecta(int i)
+{
+    iara_abre(i);
+    for (int n = 0; n < 8 && sv_run.boss.terminals[i].on; n++) iara_puxa_cabo(i);
+}
+
+// Abre o puzzle e deixa só um cabo por puxar
+static void iara_falta_um(int i)
+{
+    iara_abre(i);
+    sv_run.boss.terminals[i].cables_left = 1;
 }
 
 static bool iara_dentro(SvAreaRect r, Vector2 p, float folga)
@@ -9237,9 +9289,9 @@ static void test_iara_regras(void)
           sv_iara_phase(1.0f, 1) == 1 && sv_iara_phase(0.67f, 1) == 1 && sv_iara_phase(0.66f, 1) == 2 && sv_iara_phase(0.34f, 1) == 2 && sv_iara_phase(0.33f, 1) == 3 && sv_iara_phase(0.01f, 1) == 3 &&
           sv_iara_phase(1.0f, 2) == 2 && sv_iara_phase(0.5f, 2) == 2 && sv_iara_phase(0.2f, 5) == 3 &&
           strcmp(sv_iara_phase_name(1), "ASSISTENTE") == 0 && strcmp(sv_iara_phase_name(2), "TREINAMENTO") == 0 && strcmp(sv_iara_phase_name(3), "MARÉ") == 0 && sv_iara_phase_name(0)[0] == '\0');
-    check("SV-961", "terminais exigidos: 1 no ciclo 1, 2 no 2, 3 do 3 em diante; janela de 3 s, 4,5 s no par e piso de 1,5 s; terminais voltam em 20 s (10 s na fúria)",
+    check("SV-961", "terminais exigidos: 1 no ciclo 1, 2 no 2, 3 do 3 em diante; a janela de cada terminal real dura 8 s e fecha com 20% da vida máxima (30% no par); terminais voltam em 20 s (10 s na fúria)",
           sv_iara_terminals_needed(1) == 1 && sv_iara_terminals_needed(2) == 2 && sv_iara_terminals_needed(3) == 3 && sv_iara_terminals_needed(30) == 3 && sv_iara_terminals_needed(0) == 1 &&
-          sv_iara_window_seconds(1, false) == 3.0f && sv_iara_window_seconds(1, true) == 4.5f && sv_iara_window_seconds(50, false) == 1.5f &&
+          SV_IARA_WINDOW_SECONDS == 8.0f && sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f &&
           sv_iara_pair_ok(0.0f) && sv_iara_pair_ok(1.0f) && !sv_iara_pair_ok(1.01f) && !sv_iara_pair_ok(-0.1f) &&
           sv_iara_terminal_back(false) == 20.0f && sv_iara_terminal_back(true) == 10.0f);
     check("SV-962", "o Canto nunca inverte por mais de 1,5 s; avisos do Canto (1 s) e das Mãos (0,8 s)",
@@ -9308,7 +9360,7 @@ static void test_iara_terminais(void)
             }
         }
         if (!achou) todos_alcancaveis = false;
-        if (b->terminal_count != 3) todos_validos = false;
+        if (b->terminal_count != 4) todos_validos = false;
         for (int i = 0; i < b->terminal_count; i++)
         {
             Vector2 p = b->terminals[i].pos;
@@ -9325,70 +9377,122 @@ static void test_iara_terminais(void)
         }
         if (minimo.w < SV_IARA_DRY_MIN_W - 0.01f || minimo.h < SV_IARA_DRY_MIN_H - 0.01f) todos_validos = false;
     }
-    check("SV-966", "em 40 partidas os 3 terminais ficam dentro da arena, fora de objetos, em célula livre, longe da IARA e entre si, dentro do mínimo seco", todos_validos);
+    check("SV-966", "em 40 partidas os 4 terminais (3 reais e 1 falso) ficam dentro da arena, fora de objetos, em célula livre, longe da IARA e entre si, dentro do mínimo seco", todos_validos);
     check("SV-967", "e todos são alcançáveis a pé a partir do jogador (busca em largura no mapa de caminho)", todos_alcancaveis);
 
-    // Desconectar em 2 s, e a janela trava a IARA
+    // O puzzle dos cabos: entrar no terminal abre; seguir o cabo que pisca até a tomada e ficar 0,5 s puxa o cabo
     b = boss_pronto(BOSS_IARA, 4, 0);
     b->cooldown[0] = 99.0f;
-    iara_fica(0);
-    boss_passos(110);   // 1,83 s
-    check("SV-968", "parado em cima do terminal: com 1,83 s ainda está ligado e o progresso passa de 1,7 s",
-          b->terminals[0].on && !sv_boss_window_open() && b->terminals[0].progress > 1.7f && b->terminals[0].progress < SV_IARA_TERMINAL_HOLD);
+    iara_abre(0);
     {
-        float progresso = 0.0f;
+        int piscando = 0, tomadas_a_90 = 0;
+        Vector2 term = b->terminals[0].pos;
+
+        for (int s = 0; s < 3; s++)
+        {
+            Vector2 tomada;
+            bool pisca = false;
+
+            if (sv_boss_cable_info(0, s, NULL, NULL, &pisca, NULL) && pisca) piscando++;
+            if (sv_boss_socket_info(0, s, &tomada, NULL) && fabsf(Vector2Distance(tomada, term) - 90.0f) < 0.5f) tomadas_a_90++;
+        }
+        check("SV-968", "entrar no terminal abre o puzzle: 3 cabos e 3 tomadas a 90 px, 2 cabos para puxar e um deles pisca (a 4ª tomada não existe)",
+              sv_boss_terminal_engaged(0) && sv_boss_cable_count(0) == 3 && sv_boss_cables_left(0) == 2 && piscando == 1 && tomadas_a_90 == 3 && !sv_boss_socket_info(0, 3, NULL, NULL) && b->terminals[0].on && !sv_boss_window_open());
+    }
+    {
+        float progresso = -1.0f;
         bool ligado = false;
 
-        check("SV-969", "a consulta do terminal devolve posição, progresso de 0 a 1 e estado", sv_boss_terminal_info(0, NULL, &progresso, &ligado, NULL) && ligado && progresso > 0.85f && progresso < 1.0f && !sv_boss_terminal_info(3, NULL, NULL, NULL, NULL));
+        check("SV-969", "a consulta do terminal devolve posição, progresso de 0 a 1 e estado; são 4 terminais (3 reais e 1 falso) e o 5º não existe",
+              sv_boss_terminal_info(0, NULL, &progresso, &ligado, NULL) && ligado && progresso == 0.0f && sv_boss_terminal_count() == 4 && sv_boss_terminal_info(3, NULL, NULL, NULL, NULL) && !sv_boss_terminal_info(4, NULL, NULL, NULL, NULL) && sv_boss_terminal_fake(3) && !sv_boss_terminal_fake(0));
     }
     {
         Vector2 onde;
+        float progresso = 0.0f;
 
-        boss_passos(20);
-        check("SV-970", "aos 2 s o terminal desconecta e abre a janela de 3 s (IARA trava: 150% de dano)", !b->terminals[0].on && sv_boss_window_open() && sv_boss_window_left() > 2.7f && fabsf(sv_boss_window_total() - 3.0f) < 0.001f && sv_boss_damage_mult_now() == 1.5f && sv_boss_terminals_down() == 1);
+        iara_puxa_cabo(0);
+        sv_boss_terminal_info(0, NULL, &progresso, NULL, NULL);
+        check("SV-970a", "um cabo puxado: o progresso vai a 50%, faltam 1 cabo, os cabos se embaralham e o terminal segue ligado", sv_boss_cables_left(0) == 1 && fabsf(progresso - 0.5f) < 0.01f && b->terminals[0].on && !sv_boss_window_open() && sv_boss_terminal_pulled(0) > 0.0f);
+        iara_puxa_cabo(0);
+        check("SV-970", "o segundo cabo desconecta o terminal e abre a janela de 8 s, travada para 20% da vida máxima (IARA trava: o dano passa a valer mais)",
+              !b->terminals[0].on && sv_boss_window_open() && sv_boss_window_left() > 7.0f && fabsf(sv_boss_window_total() - 8.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f &&
+              sv_boss_damage_mult_now() > sv_boss_damage_mult(BOSS_IARA, false) && sv_boss_terminals_down() == 1);
         onde = b->pos;   // A posição vale a partir do instante em que a janela abre (antes disso ela ainda andava)
         b->cooldown[1] = 0.0f;
         boss_passos(60);
         check("SV-971", "na janela a IARA não anda nem lança golpe novo", Vector2Distance(onde, b->pos) < 0.5f && iara_hz(HZ_CIRCLE, SPR_bp_canto) == 0 && b->scheduled <= 0.0f);
     }
-    boss_passos(130);
-    check("SV-972", "a janela fecha depois de 3 s", !sv_boss_window_open());
+    boss_passos(60 * 8);
+    check("SV-972", "a janela fecha depois de 8 s se ninguém bate nela", !sv_boss_window_open());
 
-    // Parado de verdade: andar não conta
+    // Passar pelo terminal sem ir à tomada não faz nada; sem ninguém por perto o puzzle fecha e recomeça
     b = boss_pronto(BOSS_IARA, 4, -1);
-    sv_run.player.pos = b->terminals[1].pos;
-    sv_run.player.moving = true;
-    boss_passos(150);
-    check("SV-973", "quem passa andando por cima não desconecta (o terminal exige ficar parado)", b->terminals[1].on && b->terminals[1].progress == 0.0f);
-    sv_run.player.moving = false;
-    boss_passos(60);
-    sv_run.player.pos = Vector2Add(b->terminals[1].pos, (Vector2){300.0f, 0.0f});
-    boss_passos(30);
-    check("SV-974", "sair de cima faz o progresso cair depressa", b->terminals[1].progress == 0.0f && b->terminals[1].on);
+    iara_fica(1);
+    boss_passos(200);
+    check("SV-973", "ficar em cima do terminal sem ir à tomada não desconecta nada (o puzzle exige seguir o cabo)", b->terminals[1].on && sv_boss_cables_left(1) == 2 && sv_boss_terminal_engaged(1));
+    sv_run.player.pos = Vector2Add(b->terminals[1].pos, (Vector2){400.0f, 0.0f});
+    boss_passos(120);
+    check("SV-974", "sem ninguém por perto por 1,5 s o puzzle fecha e recomeça do zero", !sv_boss_terminal_engaged(1) && b->terminals[1].on && b->terminals[1].progress == 0.0f);
 
-    // Um golpe interrompe e zera o progresso
+    // Um golpe zera o que a tomada tinha enchido
     b = boss_pronto(BOSS_IARA, 4, -1);
     sv_run.cheats[CHEAT_GOD] = false;
-    iara_fica(2);
-    boss_passos(90);
-    check("SV-975", "1,5 s parado: progresso de 1,5 s", b->terminals[2].progress > 1.4f);
-    sv_run.player.invulnerable = 0.0f;
-    sv_hurt_player(5.0f, EFF_NONE, 0.0f);
-    check("SV-976", "levar um golpe interrompe: o progresso zera e a interface vê o aviso", b->terminals[2].progress == 0.0f && sv_boss_terminal_flash(2) > 0.0f && sv_run.player.hp < sv_run.player.max_hp);
+    iara_abre(2);
+    {
+        Vector2 onde;
+        float cheio = 0.0f;
+
+        iara_tomada_certa(2, &onde);
+        sv_run.player.pos = onde;
+        boss_passos(20);
+        for (int s = 0; s < 3; s++)
+        {
+            Vector2 tomada;
+            float hold;
+
+            if (sv_boss_socket_info(2, s, &tomada, &hold) && Vector2Distance(tomada, onde) < 1.0f) cheio = hold;
+        }
+        check("SV-975", "0,33 s na tomada certa: ela está enchendo (cerca de 66% do 0,5 s) e nada saiu ainda", cheio > 0.55f && cheio < 0.8f && sv_boss_cables_left(2) == 2);
+        sv_run.player.invulnerable = 0.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        cheio = 1.0f;
+        for (int s = 0; s < 3; s++)
+        {
+            Vector2 tomada;
+            float hold;
+
+            if (sv_boss_socket_info(2, s, &tomada, &hold) && Vector2Distance(tomada, onde) < 1.0f) cheio = hold;
+        }
+        check("SV-976", "levar um golpe zera o que a tomada tinha enchido e a interface vê o aviso", cheio == 0.0f && sv_boss_terminal_flash(2) > 0.0f && sv_run.player.hp < sv_run.player.max_hp);
+    }
     sv_run.player.hp = sv_run.player.max_hp;
-    boss_passos(70);
-    check("SV-977", "mais 1,1 s parado não basta (começa do zero)", b->terminals[2].on && !sv_boss_window_open());
-    boss_passos(55);
-    check("SV-978", "só 2 s seguidos desde o golpe desconectam", !b->terminals[2].on && sv_boss_window_open());
+    boss_passos(20);
+    check("SV-977", "mais 0,33 s na tomada não basta (começou do zero)", sv_boss_cables_left(2) == 2);
+    boss_passos(14);
+    check("SV-978", "0,5 s seguidos depois do golpe puxam o cabo", sv_boss_cables_left(2) == 1);
 
-    // Golpe anulado (jogador invulnerável) não interrompe
+    // Golpe anulado (jogador invulnerável) não zera nada
     b = boss_pronto(BOSS_IARA, 4, -1);
     sv_run.cheats[CHEAT_GOD] = false;
-    iara_fica(0);
-    boss_passos(60);
-    sv_run.player.invulnerable = 1.0f;
-    sv_hurt_player(5.0f, EFF_NONE, 0.0f);
-    check("SV-979", "golpe que não acertou de verdade (jogador invulnerável) não interrompe o terminal", b->terminals[0].progress > 0.9f);
+    iara_abre(0);
+    {
+        Vector2 onde;
+        float cheio = 0.0f;
+
+        iara_tomada_certa(0, &onde);
+        sv_run.player.pos = onde;
+        boss_passos(20);
+        sv_run.player.invulnerable = 1.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        for (int s = 0; s < 3; s++)
+        {
+            Vector2 tomada;
+            float hold;
+
+            if (sv_boss_socket_info(0, s, &tomada, &hold) && Vector2Distance(tomada, onde) < 1.0f) cheio = hold;
+        }
+        check("SV-979", "golpe que não acertou de verdade (jogador invulnerável) não zera a tomada", cheio > 0.55f);
+    }
     sv_run.player.invulnerable = 0.0f;
     sv_run.player.hp = sv_run.player.max_hp;
     sv_run.cheats[CHEAT_GOD] = true;
@@ -9719,11 +9823,23 @@ static void test_iara_furia_dupla_hora_extra(void)
     b = &sv_run.boss;
     sv_run.cheats[CHEAT_GOD] = true;
     for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+    iara_falsos_no_fim();
     sv_duo_player(0)->pos = b->terminals[0].pos;
     sv_duo_player(1)->pos = b->terminals[1].pos;
     sv_duo_player(0)->moving = sv_duo_player(1)->moving = false;
-    boss_passos(126);
-    check("SV-1021", "dupla: dois terminais desconectados juntos (menos de 1 s de diferença) dão a janela de 4,5 s", sv_boss_terminals_down() == 2 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 4.5f) < 0.001f);
+    boss_passos(2);
+    for (int n = 0; n < 3; n++)
+    {
+        for (int k = 0; k < 2; k++)
+        {
+            Vector2 onde;
+
+            if (iara_tomada_certa(k, &onde)) sv_duo_player(k)->pos = onde;
+        }
+        boss_passos(33);
+    }
+    check("SV-1021", "dupla: cada um segue o cabo do seu terminal e os dois desconectam juntos (menos de 1 s de diferença): janela de 8 s e 30% da vida máxima",
+          sv_boss_terminals_down() == 2 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 8.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 30.0f) < 0.01f);
     check("SV-1022", "o par desconecta dois terminais e deixa o terceiro ligado", !b->terminals[0].on && !b->terminals[1].on && b->terminals[2].on);
     sv_duo_player(0)->pos = Vector2Add(b->terminals[0].pos, (Vector2){-500.0f, 0.0f});
     sv_duo_player(1)->pos = Vector2Add(sv_duo_player(0)->pos, (Vector2){300.0f, 0.0f});
@@ -9740,20 +9856,17 @@ static void test_iara_furia_dupla_hora_extra(void)
     iara_desconecta(0);
     sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){500.0f, 0.0f});
     boss_passos(100);
-    b->terminals[1].progress = 1.99f;
-    iara_fica(1);
-    boss_passos(3);
-    check("SV-1025", "terminais com mais de 1 s de diferença não formam par: janela normal de 3 s", fabsf(sv_boss_window_total() - 3.0f) < 0.001f && sv_boss_terminals_down() == 2);
+    iara_falta_um(1);
+    iara_puxa_cabo(1);
+    check("SV-1025", "terminais com mais de 1 s de diferença não formam par: janela normal (20% da vida máxima)", fabsf(sv_boss_window_total() - 8.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f && sv_boss_terminals_down() == 2);
     b = boss_pronto(BOSS_IARA, 4, -1);
-    b->terminals[0].progress = 1.99f;
-    iara_fica(0);
-    boss_passos(3);
+    iara_falta_um(0);
+    iara_puxa_cabo(0);
     sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){500.0f, 0.0f});
-    boss_passos(30);
-    b->terminals[1].progress = 1.99f;
-    iara_fica(1);
-    boss_passos(3);
-    check("SV-1026", "solo: o segundo terminal até 1 s depois do primeiro também dá o par (4,5 s)", sv_boss_terminals_down() == 2 && sv_boss_window_left() > 4.2f);
+    boss_passos(2);
+    iara_falta_um(1);
+    iara_puxa_cabo(1);
+    check("SV-1026", "solo: o segundo terminal até 1 s depois do primeiro também dá o par (30% da vida máxima)", sv_boss_terminals_down() == 2 && fabsf(sv_boss_window_damage_left() - 30.0f) < 0.01f);
 
     // Hora Extra: mais um terminal a cada ciclo, janela curta, IARA já na fase 2
     b = boss_pronto(BOSS_IARA, 9, -1);
@@ -9764,17 +9877,17 @@ static void test_iara_furia_dupla_hora_extra(void)
     boss_passos(100);
     check("SV-1028", "um terminal só não abre a janela no ciclo 2", sv_boss_terminals_down() == 1 && !sv_boss_window_open());
     iara_desconecta(1);
-    check("SV-1029", "sem par (3,7 s entre os dois), os dois terminais abrem a janela normal de 2,55 s", sv_boss_window_open() && fabsf(sv_boss_window_total() - 2.55f) < 0.01f);
+    check("SV-1029", "sem par (mais de 1 s entre os dois), os dois terminais abrem a janela normal de 8 s e 20%", sv_boss_window_open() && fabsf(sv_boss_window_total() - 8.0f) < 0.01f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f);
+    check("SV-1029a", "Hora Extra: 3 cabos para puxar entre 4 cabos e 4 tomadas, e a arena tem 5 terminais (3 reais e 2 falsos)",
+          sv_iara_cables_to_pull(2) == 3 && sv_iara_cables_shown(2) == 4 && b->terminal_count == 5 && sv_boss_terminal_fake(3) && sv_boss_terminal_fake(4) && !sv_boss_terminal_fake(2));
     b = boss_pronto(BOSS_IARA, 9, -1);
-    b->terminals[0].progress = 1.99f;
-    iara_fica(0);
-    boss_passos(3);
+    iara_falta_um(0);
+    iara_puxa_cabo(0);
     sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){500.0f, 0.0f});
-    boss_passos(30);
-    b->terminals[1].progress = 1.99f;
-    iara_fica(1);
-    boss_passos(3);
-    check("SV-1029b", "com par (menos de 1 s) a janela do ciclo 2 é 2,55 s x 1,5 = 3,825 s", sv_boss_window_open() && fabsf(sv_boss_window_total() - 3.825f) < 0.01f);
+    boss_passos(2);
+    iara_falta_um(1);
+    iara_puxa_cabo(1);
+    check("SV-1029b", "com par (menos de 1 s) a janela do ciclo 2 vale 30% da vida máxima", sv_boss_window_open() && fabsf(sv_boss_window_damage_left() - 30.0f) < 0.01f);
     b = boss_pronto(BOSS_IARA, 14, -1);
     check("SV-1030", "ciclo 3: exige 3 terminais", sv_boss_terminals_needed() == 3 && b->cycle == 3);
     for (int i = 0; i < 3; i++)
@@ -9796,7 +9909,7 @@ static void test_iara_furia_dupla_hora_extra(void)
     iara_desconecta(1);
     check("SV-1032f", "e dois terminais desligados na fúria abrem a janela", sv_boss_window_open());
     b = boss_pronto(BOSS_IARA, 29, -1);
-    check("SV-1032b", "ciclo 6: o teto de terminais exigidos é 3 e a janela está no piso de 1,5 s", sv_boss_terminals_needed() == 3 && sv_iara_window_seconds(b->cycle, false) == 1.5f);
+    check("SV-1032b", "ciclo 6: o teto de terminais exigidos é 3 e a janela segue em 8 s e 20% (não encolhe com o ciclo)", sv_boss_terminals_needed() == 3 && b->cycle == 6 && SV_IARA_WINDOW_SECONDS == 8.0f && sv_iara_window_cap_percent(false) == 20.0f);
 
     // A IARA pode ser derrotada, e a vitória continua
     b = boss_pronto(BOSS_IARA, 4, -1);
@@ -9953,6 +10066,207 @@ static void test_iara_passo20(void)
     sv_cheat_clear_toggles();
 }
 
+// -----------------------------------------------------------------------------
+// Passo 21: janela de 20%, terminais falsos e o puzzle dos cabos
+// -----------------------------------------------------------------------------
+
+static void test_iara_passo21(void)
+{
+    SvBoss *b;
+    float hp0, queda;
+
+    // Regras puras
+    {
+        int perm[4], nunca_identidade = 1;
+        float rolls[4];
+        float x, y;
+
+        for (int n = 0; n < 200; n++)
+        {
+            for (int i = 0; i < 4; i++) rolls[i] = (float)((n * 7 + i * 13) % 100) / 100.0f;
+            sv_iara_cable_shuffle(perm, 3, rolls);
+            for (int i = 0; i < 3; i++)
+            {
+                if (perm[i] < 0 || perm[i] > 2) nunca_identidade = 0;
+            }
+            if (perm[0] == 0 && perm[1] == 1 && perm[2] == 2) nunca_identidade = 0;
+            if (perm[0] + perm[1] + perm[2] != 3) nunca_identidade = 0;
+            sv_iara_cable_shuffle(perm, 4, rolls);
+            if (perm[0] == 0 && perm[1] == 1 && perm[2] == 2 && perm[3] == 3) nunca_identidade = 0;
+        }
+        sv_iara_socket_pos(1000.0f, 500.0f, 0.7f, 2, 3, &x, &y);
+        check("SV-1368", "regras: janela de 8 s com teto de 20% (30% no par), 1 falso (2 na Hora Extra), 2 cabos para puxar entre 3 (3 entre 4), tomada a 90 px e cabos nunca na ordem de saída",
+              SV_IARA_WINDOW_SECONDS == 8.0f && sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f &&
+              sv_iara_false_terminals(1) == 1 && sv_iara_false_terminals(2) == 2 && sv_iara_false_terminals(9) == 2 &&
+              sv_iara_cables_to_pull(1) == 2 && sv_iara_cables_to_pull(2) == 3 && sv_iara_cables_shown(1) == 3 && sv_iara_cables_shown(2) == 4 &&
+              fabsf(hypotf(x - 1000.0f, y - 500.0f) - 90.0f) < 0.01f && nunca_identidade && SV_IARA_SOCKET_HOLD == 0.5f && SV_IARA_SPARK_PERCENT == 5.0f);
+        check("SV-1369", "a cura do terminal falso é de 10% da vida máxima e nunca passa dela",
+              fabsf(sv_iara_false_heal(500.0f, 1000.0f) - 600.0f) < 0.001f && sv_iara_false_heal(950.0f, 1000.0f) == 1000.0f && sv_iara_false_heal(1000.0f, 1000.0f) == 1000.0f);
+    }
+
+    // A arena: 3 reais e 1 falso (2 na Hora Extra), sorteado entre as vagas
+    {
+        bool contagem_ok = true;
+        int onde_o_falso[5] = {0, 0, 0, 0, 0};
+
+        for (unsigned seed = 1; seed <= 40; seed++)
+        {
+            int falsos = 0, falsos_he = 0;
+
+            sv_meta_reset();
+            sv_game_start(seed * 31u);
+            sv_cheat_clear_toggles();
+            sv_run.act_number = 4;
+            sv_cheat_spawn_boss(BOSS_IARA);
+            for (int i = 0; i < sv_run.boss.terminal_count; i++)
+            {
+                if (sv_run.boss.terminals[i].fake)
+                {
+                    falsos++;
+                    onde_o_falso[i]++;
+                }
+            }
+            if (sv_run.boss.terminal_count != 4 || falsos != 1) contagem_ok = false;
+            sv_meta_reset();
+            sv_game_start(seed * 31u);
+            sv_cheat_clear_toggles();
+            sv_run.act_number = 9;
+            sv_cheat_spawn_boss(BOSS_IARA);
+            for (int i = 0; i < sv_run.boss.terminal_count; i++) falsos_he += sv_run.boss.terminals[i].fake ? 1 : 0;
+            if (sv_run.boss.terminal_count != 5 || falsos_he != 2) contagem_ok = false;
+        }
+        check("SV-1370", "em 40 partidas a arena tem 4 terminais com 1 falso (5 com 2 falsos na Hora Extra) e o falso cai em vagas diferentes", contagem_ok && (onde_o_falso[0] > 0) + (onde_o_falso[1] > 0) + (onde_o_falso[2] > 0) + (onde_o_falso[3] > 0) >= 3);
+    }
+
+    // Desligar o terminal falso: cura, "ACESSO NEGADO", some e renasce em outro lugar; não conta como real
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    b->hp = b->max_hp * 0.5f;
+    hp0 = b->hp;
+    {
+        Vector2 antes = b->terminals[3].pos;
+        float tide = b->tide;
+
+        iara_desconecta(3);
+        check("SV-1371", "o terminal falso desligado cura a IARA em 10% da vida máxima, mostra ACESSO NEGADO e não abre a janela",
+              fabsf(b->hp - (hp0 + b->max_hp * 0.1f)) < 0.5f && sv_run.banner_text && strcmp(sv_run.banner_text, "ACESSO NEGADO") == 0 && !sv_boss_window_open() && !b->terminals[3].on);
+        check("SV-1372", "o falso não conta como terminal desligado nem baixa a maré", sv_boss_terminals_down() == 0 && b->tide == tide);
+        sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){500.0f, 0.0f});
+        boss_passos(60 * 4);
+        check("SV-1373", "4 s depois ele ainda não voltou", !b->terminals[3].on);
+        boss_passos(90);
+        check("SV-1374", "em 5 s ele renasce, ligado, em outro lugar (dentro do mínimo seco)",
+              b->terminals[3].on && Vector2Distance(b->terminals[3].pos, antes) > 1.0f && b->terminals[3].pos.x >= b->min_dry.x && b->terminals[3].pos.x <= b->min_dry.x + b->min_dry.w &&
+              b->terminals[3].pos.y >= b->min_dry.y && b->terminals[3].pos.y <= b->min_dry.y + b->min_dry.h && b->terminals[3].fake);
+    }
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    b->hp = b->max_hp * 0.95f;
+    iara_desconecta(3);
+    check("SV-1375", "a cura nunca passa da vida máxima", b->hp == b->max_hp);
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    b->hp = b->max_hp * 0.60f;
+    boss_passos(2);
+    iara_desconecta(3);
+    boss_passos(2);
+    check("SV-1376", "curar a IARA não desfaz a fase em que ela está (60% é fase 2 e 70% continua fase 2)", sv_boss_phase() == 2 && b->hp > b->max_hp * 0.69f);
+
+    // O puzzle: tomada errada, tomada certa por pouco tempo e a vez de cada cabo
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    sv_run.cheats[CHEAT_GOD] = false;
+    iara_abre(0);
+    {
+        Vector2 certa, errada = {0.0f, 0.0f};
+        bool achou = false;
+        float vida = sv_run.player.max_hp;
+
+        iara_tomada_certa(0, &certa);
+        for (int s = 0; s < 3 && !achou; s++)
+        {
+            Vector2 tomada;
+
+            if (sv_boss_socket_info(0, s, &tomada, NULL) && Vector2Distance(tomada, certa) > 1.0f)
+            {
+                errada = tomada;
+                achou = true;
+            }
+        }
+        sv_run.player.pos = certa;
+        boss_passos(24);   // 0,4 s: menos que 0,5 s
+        check("SV-1377", "menos de 0,5 s na tomada certa não puxa o cabo", sv_boss_cables_left(0) == 2);
+        sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){0.0f, 0.0f});
+        boss_passos(60);
+        iara_tomada_certa(0, &certa);
+        for (int s = 0; s < 3; s++)
+        {
+            Vector2 tomada;
+
+            if (sv_boss_socket_info(0, s, &tomada, NULL) && Vector2Distance(tomada, certa) > 1.0f)
+            {
+                errada = tomada;
+                break;
+            }
+        }
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.pos = errada;
+        boss_passos(33);
+        queda = vida - sv_run.player.hp;
+        check("SV-1378", "0,5 s numa tomada errada dá faísca de 5% da vida máxima (6 de 100 com a escala da IARA), embaralha os cabos e não puxa nada",
+              queda > 4.0f && queda < 8.0f && sv_boss_cables_left(0) == 2 && sv_boss_terminal_spark(0) > 0.0f);
+    }
+    sv_run.cheats[CHEAT_GOD] = true;
+
+    // A janela: fecha com 20% da vida máxima, o que passa disso não conta
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    iara_desconecta(0);
+    hp0 = b->hp;
+    sv_damage_boss(b->max_hp * 10.0f);
+    check("SV-1379", "dano enorme na janela tira só 20% da vida máxima (o resto não conta) e a janela fecha", fabsf((hp0 - b->hp) - b->max_hp * 0.2f) < 0.5f && !sv_boss_window_open());
+    check("SV-1380", "com a janela fechada a IARA volta a ficar protegida (25% do dano)", sv_boss_damage_mult_now() == sv_boss_damage_mult(BOSS_IARA, false));
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    iara_desconecta(0);
+    hp0 = b->hp;
+    sv_damage_boss(b->max_hp * 0.07f);   // com a resistência de janela isso é uns 10% a 14%, de acordo com o multiplicador
+    {
+        float primeiro = hp0 - b->hp;
+        bool aberta = sv_boss_window_open();
+
+        sv_damage_boss(b->max_hp * 10.0f);
+        queda = hp0 - b->hp;
+        check("SV-1381", "dois golpes na mesma janela somam até 20% da vida máxima (o segundo só leva o que falta)", primeiro > 0.0f && aberta && fabsf(queda - b->max_hp * 0.2f) < 0.5f && !sv_boss_window_open());
+    }
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    iara_falta_um(0);
+    iara_puxa_cabo(0);
+    sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){500.0f, 0.0f});
+    boss_passos(2);
+    iara_falta_um(1);
+    iara_puxa_cabo(1);
+    hp0 = b->hp;
+    sv_damage_boss(b->max_hp * 10.0f);
+    check("SV-1382", "o par vale 30% da vida máxima", fabsf((hp0 - b->hp) - b->max_hp * 0.3f) < 0.5f);
+    check("SV-1383", "o número de dano na janela fica forte e o de fora dela, fraco (o teto não mexe no tom)", iara_textos_com_tom(1) == 1);
+
+    // Cinco terminais reais bastam para vencer (5 x 20% = 100%)
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    for (int n = 0; n < 5 && sv_run.boss.active; n++)
+    {
+        b->fight += 1.0f;
+        iara_desconecta(0);
+        sv_damage_boss(b->max_hp * 10.0f);
+        b->terminals[0].on = true;   // o terminal volta (aqui, sem esperar 20 s)
+        sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){500.0f, 0.0f});
+        boss_passos(2);
+    }
+    check("SV-1384", "só com as janelas dos terminais são precisos 5 terminais reais para derrotar a IARA", !sv_run.boss.active || sv_run.boss.hp < sv_run.boss.max_hp * 0.001f);
+    sv_cheat_clear_toggles();
+}
+
 static void test_passo8b(void)
 {
     printf("\nPasso 8b: IARA, \"Desligar a IARA\" (terminais, fases, maré, Canto, Onda, Mãos, fúria, dupla e Hora Extra) e a prova obrigatória do Renê\n");
@@ -9963,6 +10277,7 @@ static void test_passo8b(void)
     test_iara_furia_dupla_hora_extra();
     test_iara_dano_por_poder();
     test_iara_passo20();
+    test_iara_passo21();
     sv_cheat_clear_toggles();
     sv_meta_reset();
 }

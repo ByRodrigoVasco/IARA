@@ -4852,6 +4852,7 @@ void sv_cheat_kill_boss(void)
     sv_run.cheated = true;
     sv_run.boss.invulnerable = 0.0f;
     sv_run.boss.shields = 0;   // O cheat também derruba os escudos do Renê (sem eles não há piso de vida)
+    sv_run.boss.window_cap = 0.0f;   // e o teto de 20% da janela da IARA (o cheat mata de uma vez)
     sv_damage_boss(sv_run.boss.max_hp * 8.0f);   // Folga para a resistência (25% no pior caso)
 }
 

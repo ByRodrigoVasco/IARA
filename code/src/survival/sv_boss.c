@@ -537,9 +537,10 @@ static void cast_chain_between_plates(SvBoss *b)
 // IARA, "Desligar a IARA": terminais, fases, maré, cópias da fúria e golpes
 // -----------------------------------------------------------------------------
 
-#define TERMINAL_RADIUS 36.0f        // Quem está a menos disto do terminal (e parado) o desconecta
-#define TERMINAL_HIT_REACH 70.0f     // Um golpe em quem está a menos disto do terminal o interrompe
-#define TERMINAL_DECAY 2.0f          // Sem ninguém parado em cima, o progresso cai nesta velocidade (em vezes o tempo)
+#define TERMINAL_RADIUS 36.0f        // Quem entra a menos disto do terminal abre o puzzle dos cabos
+#define TERMINAL_HIT_REACH 110.0f    // Um golpe em quem está a menos disto do terminal (e das tomadas) zera o que a tomada tinha enchido
+#define PUZZLE_LEAVE 170.0f          // Ninguém a menos disto do terminal por PUZZLE_LEAVE_TIME: o puzzle fecha e recomeça do zero
+#define PUZZLE_LEAVE_TIME 1.5f
 #define TERMINAL_INSET_X 300.0f      // Os terminais nascem longe das bordas da arena: assim a maré nunca os alcança
 #define TERMINAL_INSET_Y 260.0f
 #define TERMINAL_DRY_MARGIN 100.0f   // Folga do mínimo seco em volta dos terminais
@@ -618,7 +619,7 @@ static void iara_setup(SvBoss *b)
 {
     Vector2 center = {0.0f, 0.0f};
     float x0, x1, y0, y1, lo_x = 1.0e9f, lo_y = 1.0e9f, hi_x = -1.0e9f, hi_y = -1.0e9f;
-    int alive = 0;
+    int alive = 0, total;
     SvAreaRect r;
 
     for (int k = 0; k < sv_target_count(); k++)
@@ -641,7 +642,8 @@ static void iara_setup(SvBoss *b)
     y1 = b->arena.y + b->arena.h - TERMINAL_INSET_Y;
     reach_build(sv_player_pos());
 
-    for (int i = 0; i < SV_IARA_MAX_TERMINALS; i++)
+    total = SV_IARA_MAX_TERMINALS + sv_iara_false_terminals(b->cycle);
+    for (int i = 0; i < total; i++)
     {
         Vector2 pick = {(x0 + x1) / 2.0f, (y0 + y1) / 2.0f};
         bool found = false;
@@ -686,12 +688,26 @@ static void iara_setup(SvBoss *b)
                 }
             }
         }
-        b->terminals[i] = (SvTerminal){.pos = pick, .on = true, .alive = true};
+        b->terminals[i] = (SvTerminal){.pos = pick, .on = true, .alive = true, .base = -PI / 2.0f};
         b->terminal_count = i + 1;
         lo_x = fminf(lo_x, pick.x);
         hi_x = fmaxf(hi_x, pick.x);
         lo_y = fminf(lo_y, pick.y);
         hi_y = fmaxf(hi_y, pick.y);
+    }
+
+    // Os falsos: sorteados entre as vagas, sem repetir. Só o desenho diz qual é qual (o rosto da IARA e os cabos azuis)
+    for (int f = 0; f < sv_iara_false_terminals(b->cycle); f++)
+    {
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            int pick = (int)(sv_rand() * (float)total);
+
+            if (pick >= total) pick = total - 1;
+            if (b->terminals[pick].fake) continue;
+            b->terminals[pick].fake = true;
+            break;
+        }
     }
 
     // O mínimo seco contém os terminais com folga e tem pelo menos o tamanho de SV_IARA_DRY_MIN_*, sempre dentro da arena
@@ -721,45 +737,199 @@ static int iara_needed(const SvBoss *b)
     return b->rage && needed > 2 ? 2 : needed;
 }
 
-// O terminal foi desconectado: trava a IARA (a janela) se já há terminais desligados o bastante; o par (até 1 s de diferença) dá a janela maior
+// Terminais reais desconectados agora
+static int real_terminals_down(const SvBoss *b)
+{
+    int down = 0;
+
+    for (int j = 0; j < b->terminal_count; j++)
+    {
+        if (!b->terminals[j].fake && !b->terminals[j].on) down++;
+    }
+    return down;
+}
+
+// O terminal real foi desconectado: trava a IARA (a janela) se já há terminais desligados o bastante. A janela fecha quando ela perde 20%
+// da vida máxima (30% no par: dois terminais desligados com até 1 s de diferença) ou em 8 s, o que vier primeiro
 static void terminal_disconnect(SvBoss *b, int index)
 {
     SvTerminal *t = &b->terminals[index];
     bool paired = false;
-    int down = 0, needed = iara_needed(b);
+    int down, needed = iara_needed(b);
 
     t->on = false;
+    t->engaged = false;
     t->progress = 0.0f;
     t->back = sv_iara_terminal_back(b->rage);
     t->down_at = b->fight;
+    down = real_terminals_down(b);
     for (int j = 0; j < b->terminal_count; j++)
     {
-        if (b->terminals[j].on) continue;
-        down++;
+        if (b->terminals[j].fake || b->terminals[j].on) continue;
         if (j != index && sv_iara_pair_ok(b->fight - b->terminals[j].down_at)) paired = true;
     }
-    b->tide = sv_iara_tide_after_disconnect(b->tide);   // Desconectar um terminal baixa a maré
+    b->tide = sv_iara_tide_after_disconnect(b->tide);   // Desconectar um terminal real baixa a maré
     sv_spawn_fx(FX_FLASH, t->pos, 0.4f, 1.6f);
     sv_sfx(SND_reneEscudoCai);   // Sem som próprio de terminal desconectado, o do escudo que cai serve
 
-    if (down >= needed) open_window_for(b, sv_iara_window_seconds(b->cycle, paired), paired ? "PAR DESCONECTADO" : "IARA TRAVADA");
-    else sv_banner("TERMINAL DESCONECTADO", 1.2f);
+    if (down >= needed)
+    {
+        b->window_cap = sv_iara_window_cap_percent(paired) / 100.0f * b->max_hp;
+        b->window_taken = 0.0f;
+        open_window_for(b, SV_IARA_WINDOW_SECONDS, paired ? "PAR DESCONECTADO" : "IARA TRAVADA");
+    }
+    else
+    {
+        sv_banner("TERMINAL DESCONECTADO", 1.2f);
+    }
 }
 
-// Cada terminal: quem está parado em cima o enche em 2 s; sem ninguém ele esvazia; desconectado, volta depois de 20 s (10 s na fúria)
+// Onde o terminal falso renasce: dentro do mínimo seco (a maré nunca chega lá), longe dos outros terminais e dos jogadores
+static void respawn_fake_terminal(SvBoss *b, int index)
+{
+    SvAreaRect r = b->min_dry;
+
+    for (int attempt = 0; attempt < 200; attempt++)
+    {
+        float relax = attempt < 100 ? 1.0f : attempt < 160 ? 0.6f : 0.3f;
+        Vector2 p = {sv_rand_range(r.x + 60.0f, r.x + r.w - 60.0f), sv_rand_range(r.y + 60.0f, r.y + r.h - 60.0f)};
+        bool far = terminal_clear(p);
+
+        for (int j = 0; j < b->terminal_count && far; j++)
+        {
+            if (j != index && Vector2Distance(p, b->terminals[j].pos) < 160.0f * relax) far = false;
+        }
+        for (int k = 0; k < sv_target_count() && far; k++)
+        {
+            if (sv_target_alive(k) && Vector2Distance(p, sv_target_pos(k)) < 120.0f * relax) far = false;
+        }
+        if (far)
+        {
+            b->terminals[index].pos = p;
+            return;
+        }
+    }
+}
+
+// O terminal falso foi desligado: "ACESSO NEGADO", a IARA se cura em 10% da vida máxima e o terminal some, para renascer em outro lugar
+static void fake_terminal_disconnect(SvBoss *b, int index)
+{
+    SvTerminal *t = &b->terminals[index];
+
+    t->on = false;
+    t->engaged = false;
+    t->progress = 0.0f;
+    t->back = SV_IARA_FALSE_BACK;
+    b->hp = sv_iara_false_heal(b->hp, b->max_hp);
+    sv_spawn_fx(FX_FLASH, t->pos, 0.5f, 2.0f);
+    sv_spawn_fx(FX_WAVE, t->pos, 0.5f, 2.5f);
+    sv_banner("ACESSO NEGADO", 1.5f);
+    sv_sfx(SND_iaraMentira);
+}
+
+// A posição da tomada do terminal
+static Vector2 socket_pos(const SvTerminal *t, int socket, int count)
+{
+    float x, y;
+
+    sv_iara_socket_pos(t->pos.x, t->pos.y, t->base, socket, count, &x, &y);
+    return (Vector2){x, y};
+}
+
+// Embaralha os cabos de novo: quem termina em qual tomada, qual cabo pisca e a curvatura de cada um
+static void cables_shuffle(SvBoss *b, SvTerminal *t)
+{
+    int shown = sv_iara_cables_shown(b->cycle);
+    float rolls[SV_IARA_CABLES_MAX];
+
+    for (int i = 0; i < SV_IARA_CABLES_MAX; i++)
+    {
+        rolls[i] = sv_rand();
+        t->wobble[i] = sv_rand_range(-1.0f, 1.0f);
+        t->sock_hold[i] = 0.0f;
+    }
+    sv_iara_cable_shuffle(t->perm, shown, rolls);
+    t->blink = (int)(sv_rand() * (float)shown);
+    if (t->blink >= shown) t->blink = shown - 1;
+}
+
+// Alguém entrou no terminal: saem os cabos. As tomadas ficam onde há chão livre (testa 12 ângulos)
+static void puzzle_start(SvBoss *b, SvTerminal *t)
+{
+    int shown = sv_iara_cables_shown(b->cycle);
+
+    t->engaged = true;
+    t->disengage = 0.0f;
+    t->cables_left = sv_iara_cables_to_pull(b->cycle);
+    t->base = -PI / 2.0f;
+    for (int a = 0; a < 12; a++)
+    {
+        float base = -PI / 2.0f + (float)a * (2.0f * PI / 12.0f);
+        bool ok = true;
+
+        t->base = base;
+        for (int j = 0; j < shown && ok; j++)
+        {
+            Vector2 p = socket_pos(t, j, shown);
+
+            if (sv_map_point_blocked(p, 24.0f) || sv_nav_cell_blocked((int)(p.x / SV_NAV_CELL), (int)(p.y / SV_NAV_CELL))) ok = false;
+        }
+        if (ok) break;
+        if (a == 11) t->base = -PI / 2.0f;
+    }
+    cables_shuffle(b, t);
+}
+
+// Quem ficou 0,5 s numa tomada: se é a do cabo que pisca, o cabo sai; se não, faísca (5% da vida máxima) e os cabos se embaralham
+static void socket_done(SvBoss *b, int index, int socket, int holder)
+{
+    SvTerminal *t = &b->terminals[index];
+    int shown = sv_iara_cables_shown(b->cycle);
+    Vector2 where = socket_pos(t, socket, shown);
+
+    if (socket == t->perm[t->blink])
+    {
+        t->cables_left--;
+        t->pulled = 0.5f;
+        sv_spawn_fx(FX_FLASH, where, 0.3f, 1.2f);
+        if (t->cables_left <= 0)
+        {
+            if (t->fake) fake_terminal_disconnect(b, index);
+            else terminal_disconnect(b, index);
+            return;
+        }
+        cables_shuffle(b, t);
+        return;
+    }
+    t->spark = 0.6f;
+    sv_spawn_fx(FX_FLASH, where, 0.4f, 1.6f);
+    cables_shuffle(b, t);
+    sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, b->id);
+    sv_hit_cause(SV_HIT_BOSS, b->id);
+    hurt_target_boss(holder, boss_hit(SV_IARA_SPARK_PERCENT), EFF_NONE, 0.0f);
+}
+
+// Cada terminal ligado: entrar nele abre o puzzle dos cabos (o jogador segue o cabo que pisca até a tomada e fica 0,5 s). Sem ninguém por
+// perto o puzzle fecha. Desconectado, o real volta depois de 20 s (10 s na fúria) e o falso renasce em outro lugar depois de 5 s
 static void terminals_update(SvBoss *b, float dt)
 {
+    int shown = sv_iara_cables_shown(b->cycle);
+
     for (int i = 0; i < b->terminal_count; i++)
     {
         SvTerminal *t = &b->terminals[i];
-        bool still = false, near_moving = false;
+        bool entered = false, close = false;
+        float done;
 
         if (t->interrupted > 0.0f) t->interrupted -= dt;
+        if (t->spark > 0.0f) t->spark -= dt;
+        if (t->pulled > 0.0f) t->pulled -= dt;
         if (!t->on)
         {
             t->back -= dt;
             if (t->back <= 0.0f)
             {
+                if (t->fake) respawn_fake_terminal(b, i);
                 t->on = true;
                 t->progress = 0.0f;
                 sv_spawn_fx(FX_FLASH, t->pos, 0.3f, 1.0f);
@@ -768,24 +938,58 @@ static void terminals_update(SvBoss *b, float dt)
         }
         for (int k = 0; k < sv_target_count(); k++)
         {
-            if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), t->pos) >= TERMINAL_RADIUS) continue;
-            if (sv_target_still(k)) still = true;
-            else near_moving = true;
+            float d;
+
+            if (!sv_target_alive(k)) continue;
+            d = Vector2Distance(sv_target_pos(k), t->pos);
+            if (d < TERMINAL_RADIUS) entered = true;
+            if (d < PUZZLE_LEAVE) close = true;
         }
-        if (still && !near_moving)
+        if (!t->engaged)
         {
-            t->progress += dt;
-            if (t->progress >= SV_IARA_TERMINAL_HOLD) terminal_disconnect(b, i);
+            if (!entered) continue;
+            puzzle_start(b, t);
         }
-        else
+        if (close) t->disengage = 0.0f;
+        else t->disengage += dt;
+        if (t->disengage >= PUZZLE_LEAVE_TIME)
         {
-            t->progress -= dt * TERMINAL_DECAY;   // Saiu de cima ou se mexeu: perde o progresso depressa
-            if (t->progress < 0.0f) t->progress = 0.0f;
+            t->engaged = false;   // Ninguém por perto: os cabos recolhem e o terminal recomeça do zero
+            t->progress = 0.0f;
+            continue;
+        }
+
+        // As tomadas: quem fica nelas enche o 0,5 s; ao completar, o cabo sai (tomada certa) ou faísca (errada)
+        done = 0.0f;
+        for (int j = 0; j < shown; j++)
+        {
+            int holder = -1;
+            Vector2 p = socket_pos(t, j, shown);
+
+            for (int k = 0; k < sv_target_count() && holder < 0; k++)
+            {
+                if (sv_target_alive(k) && Vector2Distance(sv_target_pos(k), p) < SV_IARA_SOCKET_RADIUS) holder = k;
+            }
+            if (holder >= 0) t->sock_hold[j] += dt;
+            else t->sock_hold[j] = fmaxf(t->sock_hold[j] - dt * 2.0f, 0.0f);
+            if (j == t->perm[t->blink]) done = fminf(t->sock_hold[j] / SV_IARA_SOCKET_HOLD, 1.0f);
+            if (holder >= 0 && t->sock_hold[j] >= SV_IARA_SOCKET_HOLD)
+            {
+                socket_done(b, i, j, holder);
+                done = 0.0f;
+                break;
+            }
+        }
+        if (t->engaged)
+        {
+            int total = sv_iara_cables_to_pull(b->cycle);
+
+            t->progress = ((float)(total - t->cables_left) + done) / (float)total;
         }
     }
 }
 
-// Um golpe acertou o jogador de verdade: o terminal em que ele estava volta a zero
+// Um golpe acertou o jogador de verdade: o que a tomada tinha enchido volta a zero e o terminal pisca
 void sv_boss_player_hit(int index)
 {
     SvBoss *b = &sv_run.boss;
@@ -794,10 +998,15 @@ void sv_boss_player_hit(int index)
     for (int i = 0; i < b->terminal_count; i++)
     {
         SvTerminal *t = &b->terminals[i];
+        bool any = false;
 
-        if (!t->on || t->progress <= 0.0f || Vector2Distance(sv_target_pos(index), t->pos) >= TERMINAL_HIT_REACH) continue;
-        t->progress = 0.0f;
-        t->interrupted = 0.6f;
+        if (!t->on || !t->engaged || Vector2Distance(sv_target_pos(index), t->pos) >= TERMINAL_HIT_REACH) continue;
+        for (int j = 0; j < SV_IARA_CABLES_MAX; j++)
+        {
+            if (t->sock_hold[j] > 0.0f) any = true;
+            t->sock_hold[j] = 0.0f;
+        }
+        if (any) t->interrupted = 0.6f;
     }
 }
 
@@ -1148,7 +1357,7 @@ static void iara_update(SvBoss *b, float dt)
 {
     int phase = sv_iara_phase(b->max_hp > 0.0f ? b->hp / b->max_hp : 0.0f, b->cycle);
 
-    if (phase != b->iara_phase) iara_enter_phase(b, phase);
+    if (phase > b->iara_phase) iara_enter_phase(b, phase);   // Curar a IARA (terminal falso) não desfaz a fase
     if (b->copy_cd > 0.0f) b->copy_cd -= dt;
     if (b->copy_cast_flash > 0.0f) b->copy_cast_flash -= dt;
     if (b->answer_warn > 0.0f) b->answer_warn -= dt;
@@ -1272,11 +1481,22 @@ bool sv_damage_boss(float amount)
     if (sv_run.cheats[CHEAT_ONE_HIT]) amount *= 1000.0f;
     // A prova é obrigatória: enquanto o Renê tem escudo, a vida não desce do piso; o dano que passaria dele se perde
     if (b->id == BOSS_RENE && b->shields > 0) amount = fminf(amount, fmaxf(b->hp - sv_boss_hp_floor(), 0.0f));
+    // IARA (passo 21): a janela de cada terminal vale até 20% da vida máxima (30% no par); o que passa disso não conta e a janela fecha
+    if (b->id == BOSS_IARA && b->window > 0.0f && b->window_cap > 0.0f) amount = fminf(amount, fmaxf(b->window_cap - b->window_taken, 0.0f));
     sv_credit_damage(fminf(amount, fmaxf(b->hp, 0.0f)));   // Dupla: quem está em cena é o dono do golpe
     sv_spawn_damage_text(b->pos, fminf(amount, fmaxf(b->hp, 0.0f)), -1, false);
     b->hp -= amount;
     b->hurt_flash = 0.08f;
     sv_sfx(SND_acertaInimigo);
+    if (b->id == BOSS_IARA && b->window > 0.0f && b->window_cap > 0.0f)
+    {
+        b->window_taken += amount;
+        if (b->window_taken >= b->window_cap - 0.001f)
+        {
+            b->window = 0.0f;   // Tomou os 20%: a água fecha de novo
+            if (b->hp > 0.0f) sv_banner("IARA PROTEGIDA DE NOVO", 1.2f);
+        }
+    }
 
     // Os escudos do Renê não caem por dano: só a prova (Q.E.D.) derruba um escudo
 
@@ -1465,10 +1685,78 @@ bool sv_boss_terminal_info(int index, Vector2 *pos, float *progress, bool *conne
     if (index < 0 || index >= sv_boss_terminal_count()) return false;
     t = &sv_run.boss.terminals[index];
     if (pos) *pos = t->pos;
-    if (progress) *progress = t->progress / SV_IARA_TERMINAL_HOLD;
+    if (progress) *progress = t->progress;
     if (connected) *connected = t->on;
     if (back_in) *back_in = t->on ? 0.0f : t->back;
     return true;
+}
+
+bool sv_boss_terminal_fake(int index)
+{
+    return index >= 0 && index < sv_boss_terminal_count() && sv_run.boss.terminals[index].fake;
+}
+
+bool sv_boss_terminal_engaged(int index)
+{
+    return index >= 0 && index < sv_boss_terminal_count() && sv_run.boss.terminals[index].on && sv_run.boss.terminals[index].engaged;
+}
+
+int sv_boss_cable_count(int index)
+{
+    return sv_boss_terminal_count() > 0 ? sv_iara_cables_shown(sv_run.boss.cycle) : 0;
+}
+
+int sv_boss_cables_left(int index)
+{
+    return sv_boss_terminal_engaged(index) ? sv_run.boss.terminals[index].cables_left : 0;
+}
+
+bool sv_boss_cable_info(int index, int slot, Vector2 *start, Vector2 *end, bool *blink, float *wobble)
+{
+    const SvTerminal *t;
+    int shown;
+
+    if (!sv_boss_terminal_engaged(index)) return false;
+    shown = sv_iara_cables_shown(sv_run.boss.cycle);
+    if (slot < 0 || slot >= shown) return false;
+    t = &sv_run.boss.terminals[index];
+    if (start) *start = (Vector2){t->pos.x + (-14.0f + 28.0f * (float)slot / (float)(shown - 1)), t->pos.y - 4.0f};
+    if (end) *end = socket_pos(t, t->perm[slot], shown);
+    if (blink) *blink = slot == t->blink;
+    if (wobble) *wobble = t->wobble[slot];
+    return true;
+}
+
+bool sv_boss_socket_info(int index, int socket, Vector2 *pos, float *hold)
+{
+    const SvTerminal *t;
+    int shown;
+
+    if (!sv_boss_terminal_engaged(index)) return false;
+    shown = sv_iara_cables_shown(sv_run.boss.cycle);
+    if (socket < 0 || socket >= shown) return false;
+    t = &sv_run.boss.terminals[index];
+    if (pos) *pos = socket_pos(t, socket, shown);
+    if (hold) *hold = fminf(t->sock_hold[socket] / SV_IARA_SOCKET_HOLD, 1.0f);
+    return true;
+}
+
+float sv_boss_terminal_spark(int index)
+{
+    return index >= 0 && index < sv_boss_terminal_count() && sv_run.boss.terminals[index].spark > 0.0f ? sv_run.boss.terminals[index].spark : 0.0f;
+}
+
+float sv_boss_terminal_pulled(int index)
+{
+    return index >= 0 && index < sv_boss_terminal_count() && sv_run.boss.terminals[index].pulled > 0.0f ? sv_run.boss.terminals[index].pulled : 0.0f;
+}
+
+float sv_boss_window_damage_left(void)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    if (!b->active || b->id != BOSS_IARA || b->window <= 0.0f || b->window_cap <= 0.0f || b->max_hp <= 0.0f) return 0.0f;
+    return fmaxf(b->window_cap - b->window_taken, 0.0f) / b->max_hp * 100.0f;
 }
 
 int sv_boss_terminals_needed(void)
@@ -1480,7 +1768,7 @@ int sv_boss_terminals_down(void)
 {
     int n = 0;
 
-    for (int i = 0; i < sv_boss_terminal_count(); i++) n += sv_run.boss.terminals[i].on ? 0 : 1;
+    for (int i = 0; i < sv_boss_terminal_count(); i++) n += (sv_run.boss.terminals[i].on || sv_run.boss.terminals[i].fake) ? 0 : 1;
     return n;
 }
 

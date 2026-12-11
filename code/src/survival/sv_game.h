@@ -214,15 +214,27 @@ typedef struct
     bool alive;
 } SvPlate;
 
-// IARA, "Desligar a IARA" (passo 8b): terminal que o jogador desconecta ficando parado em cima
+// IARA, "Desligar a IARA" (passos 8b e 21): terminal que o jogador desconecta resolvendo o puzzle dos cabos. Ao entrar nele saem
+// cabos emaranhados até as tomadas em volta; um cabo pisca e o jogador fica na tomada onde ele termina para puxá-lo.
 typedef struct
 {
     Vector2 pos;
-    bool on;               // Ligado (falso = desconectado, esperando voltar)
-    float progress;        // Segundos parado em cima (de 0 a SV_IARA_TERMINAL_HOLD)
+    bool on;               // Ligado (falso = desconectado, esperando voltar; o falso desligado some)
+    bool fake;             // Terminal falso: desligar cura a IARA (passo 21)
+    float progress;        // Fração do puzzle resolvida, de 0 a 1 (cabos puxados mais o que a tomada certa já encheu)
     float back;            // Desconectado: segundos até voltar
     float down_at;         // Segundo da luta em que foi desconectado (para o par, com até 1 s de diferença)
-    float interrupted;     // Aceso por um instante quando um golpe zera o progresso
+    float interrupted;     // Aceso por um instante quando um golpe zera o que a tomada tinha enchido
+    bool engaged;          // O puzzle está aberto (alguém entrou no terminal)
+    float disengage;       // Segundos sem ninguém por perto: passado o limite, o puzzle fecha e recomeça
+    int cables_left;       // Cabos que faltam puxar
+    int perm[SV_IARA_CABLES_MAX];       // perm[cabo] = tomada onde o cabo termina (o emaranhado)
+    int blink;             // O cabo que pisca na ponta do terminal: o jogador segue o fio até a tomada dele
+    float wobble[SV_IARA_CABLES_MAX];   // Curvatura de cada cabo (só o desenho)
+    float sock_hold[SV_IARA_CABLES_MAX];   // Segundos que alguém está em cada tomada
+    float base;            // Ângulo da primeira tomada
+    float spark;           // Aceso por um instante quando alguém puxou a tomada errada
+    float pulled;          // Aceso por um instante quando um cabo saiu
     bool alive;
 } SvTerminal;
 
@@ -283,7 +295,7 @@ typedef struct
     float wrong_flash;     // A sequência acabou de ser zerada (o quadro pisca)
     // Passo 8b: "Desligar a IARA"
     int iara_phase;        // 1 Assistente, 2 Treinamento, 3 Maré (0 até a primeira conta)
-    SvTerminal terminals[SV_IARA_MAX_TERMINALS];
+    SvTerminal terminals[SV_IARA_TERMINAL_SLOTS];
     int terminal_count;
     SvAreaRect arena;      // A arena da luta: a maré avança dela para dentro
     SvAreaRect min_dry;    // O mínimo seco: sempre contém os terminais e cabe o jogador
@@ -299,6 +311,8 @@ typedef struct
     Vector2 answer_safe, answer_fake;   // Resposta Confiante: o centro da zona verdadeira e o da falsa
     float answer_warn;     // Resposta Confiante: segundos que faltam do aviso (0 = não há)
     float answer_flash;    // O pulso acabou de sair (o desenho clareia a tela)
+    float window_cap;      // IARA: dano que ela ainda pode levar nesta janela antes de fechar (vida absoluta); 0 = sem teto
+    float window_taken;    // IARA: dano já tomado nesta janela
 } SvBoss;
 
 // Números de um jogador na partida, para a tabela do fim da partida em dupla (veja sv_duo.h)
@@ -740,6 +754,15 @@ int sv_boss_phase(void);               // 1 Assistente, 2 Treinamento, 3 Maré
 const char *sv_boss_phase_name(void);  // Nome da fase em maiúsculas
 int sv_boss_terminal_count(void);
 bool sv_boss_terminal_info(int index, Vector2 *pos, float *progress, bool *connected, float *back_in);   // progress de 0 a 1; falso se não existe
+bool sv_boss_terminal_fake(int index);        // O terminal é falso (a interface desenha o rosto da IARA e os cabos azuis)
+bool sv_boss_terminal_engaged(int index);     // O puzzle dos cabos está aberto neste terminal
+int sv_boss_cable_count(int index);           // Cabos (e tomadas) à vista neste terminal
+int sv_boss_cables_left(int index);           // Cabos que faltam puxar
+bool sv_boss_cable_info(int index, int slot, Vector2 *start, Vector2 *end, bool *blink, float *wobble);   // O cabo slot, da ponta do terminal até a tomada
+bool sv_boss_socket_info(int index, int socket, Vector2 *pos, float *hold);   // A tomada: posição e fração do 0,5 s já cumprido
+float sv_boss_terminal_spark(int index);      // > 0 por um instante depois de uma tomada errada
+float sv_boss_terminal_pulled(int index);     // > 0 por um instante depois de um cabo puxado
+float sv_boss_window_damage_left(void);       // IARA: % da vida máxima que ela ainda pode perder nesta janela (0 sem janela)
 int sv_boss_terminals_needed(void);    // Quantos precisam estar desconectados ao mesmo tempo para abrir a janela (Hora Extra: 2, 3)
 int sv_boss_terminals_down(void);      // Quantos estão desconectados agora
 float sv_boss_terminal_flash(int index);   // > 0 por um instante depois que um golpe interrompe o terminal

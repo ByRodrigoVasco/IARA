@@ -4,7 +4,8 @@ Uso, na raiz do repositório (precisa do Pillow):
     python tools/sprites/gerar_iara.py
 
 Saída em code/assets/sprites/sobrevivencia:
-  bp_terminal.png  2 quadros 48x56: ligado (tela ciano acesa) e desconectado (tela apagada, cabo solto)
+  bp_terminal.png  4 quadros 48x56: ligado (tela ciano acesa), desconectado (tela apagada, cabo solto) e os dois do terminal FALSO (passo 21):
+                   a tela com o rosto da IARA, olhos abertos e olhos fechados (pisca), moldura e cabos azuis da água em vez dos cinza
   bp_agua.png      4 quadros 64x32: a crista da onda na beira da maré (o jogo repete ao longo da borda)
   bp_reflexo.png   4 quadros 96x32: a mancha d'água sob a IARA verdadeira (o jogo desenha o sprite dela espelhado em cima)
   bp_ondafaixa.png 4 quadros 64x48: a faixa da Onda (passo 20). Emenda dos dois lados (o jogo estica uma faixa só por cima de todas as gotas);
@@ -77,6 +78,33 @@ def terminal(ligado):
         d.rectangle([34, 38, 38, 40], fill=VERMELHO)    # led vermelho
         d.line([(24, 50), (22, 54)], fill=METAL_CLARO)  # cabo solto
         d.rectangle([29, 53, 33, 55], fill=METAL_CLARO)
+    return contornar(img)
+
+
+def terminal_falso(piscando):
+    """O terminal falso: o mesmo monitor, mas com moldura e cabos azuis da água e o rosto da IARA na tela, que pisca."""
+    img = Image.new("RGBA", (48, 56))
+    d = ImageDraw.Draw(img)
+    d.rectangle([12, 44, 36, 50], fill=AGUA_ESCURA)
+    d.rectangle([12, 44, 36, 45], fill=AGUA_CLARA)
+    d.rectangle([21, 36, 27, 44], fill=AGUA_ESCURA)
+    d.rectangle([5, 6, 43, 37], fill=AGUA)
+    d.rectangle([5, 6, 43, 8], fill=AGUA_CLARA)
+    d.rectangle([8, 10, 40, 33], fill=(10, 40, 70, 255))
+    d.rectangle([8, 10, 40, 33], outline=AGUA_CLARA)
+    # O rosto: uma mancha clara, cabelo de onda, olhos e um sorriso
+    d.ellipse([15, 13, 33, 31], fill=(150, 220, 235, 255))
+    d.arc([12, 10, 36, 28], 190, 350, fill=AGUA_CLARA, width=2)
+    if piscando:
+        d.line([(19, 21), (22, 21)], fill=AGUA_ESCURA)
+        d.line([(26, 21), (29, 21)], fill=AGUA_ESCURA)
+    else:
+        d.rectangle([19, 19, 21, 22], fill=AGUA_ESCURA)
+        d.rectangle([27, 19, 29, 22], fill=AGUA_ESCURA)
+    d.arc([19, 22, 29, 29], 20, 160, fill=AGUA_ESCURA)
+    d.rectangle([34, 38, 38, 40], fill=AGUA_CLARA)     # led
+    d.line([(24, 50), (24, 54), (34, 54)], fill=AGUA_CLARA)   # cabo azul
+    d.line([(24, 50), (14, 54), (8, 52)], fill=AGUA_CLARA)    # um segundo cabo azul solto
     return contornar(img)
 
 
@@ -176,7 +204,7 @@ def tira(quadros, nome):
 
 
 if __name__ == "__main__":
-    tira([terminal(True), terminal(False)], "bp_terminal.png")
+    tira([terminal(True), terminal(False), terminal_falso(False), terminal_falso(True)], "bp_terminal.png")
     tira([crista(q) for q in range(4)], "bp_agua.png")
     tira([reflexo(q) for q in range(4)], "bp_reflexo.png")
     tira([faixa_onda(q) for q in range(4)], "bp_ondafaixa.png")
