@@ -4374,7 +4374,7 @@ static void update_player(float dt, Vector2 move)
 {
     SvPlayer *p = &sv_run.player;
     float length = Vector2Length(move);
-    float speed = 78.0f * p->speed_mult;
+    float speed = SV_PLAYER_BASE_SPEED * p->speed_mult;
 
     if (p->invert > 0.0f) move = Vector2Negate(move);
     if (length > 1.0f) move = Vector2Scale(move, 1.0f / length);

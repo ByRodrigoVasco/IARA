@@ -259,7 +259,7 @@ typedef struct
     float window;          // Segundos que faltam da janela aberta (0 = fechada); dentro dela o chefe toma 100% (dano normal)
     float window_total;    // Duração da última janela aberta (a interface usa para encher a barra)
     bool rage;             // Fúria: acontece uma vez por chefe
-    int rage_count;        // Impressora na fúria: quantos Leques já saíram (a cada três ela atola)
+    int rage_count;        // Sem uso desde o passo 12 (a Impressora na fúria não atola mais)
     int combo_left;        // Golpes combinados que ainda faltam sair (Hora Extra)
     float combo_timer;     // Tempo até o próximo golpe combinado
     int combo_from;        // O golpe que originou o combo

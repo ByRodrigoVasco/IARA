@@ -43,8 +43,9 @@ static const float pattern_cooldown[BOSS_COUNT][4] = {
     {16.0f, 12.0f, 9.0f, 7.0f},   // resposta confiante, canto, onda, mãos
 };
 
-// Recarga do golpe agora: na fúria alguns golpes saem bem mais rápido (a fúria muda o jeito de lutar)
-static float cooldown_of(const SvBoss *b, int k)
+// Recarga do golpe agora: na fúria alguns golpes saem bem mais rápido (a fúria muda o jeito de lutar).
+// Impressora e Modelo ainda têm a recarga 30% menor por cima (passo 12)
+static float cooldown_base_of(const SvBoss *b, int k)
 {
     float base = pattern_cooldown[b->id][k];
 
@@ -73,6 +74,11 @@ static float cooldown_of(const SvBoss *b, int k)
         if (k == 3) return 4.5f;   // Pelas Costas a cada poucos segundos
     }
     return base;
+}
+
+static float cooldown_of(const SvBoss *b, int k)
+{
+    return sv_boss_rage_cooldown((SvBossId)b->id, b->rage, cooldown_base_of(b, k));
 }
 
 // Os golpes combinados da Hora Extra saem destes dois, por chefe (nenhum deles usa a ação marcada nem abre janela)
@@ -197,6 +203,7 @@ static void hurt_target_boss(int index, float hit, int effect, float effect_time
 static void open_window_for(SvBoss *b, float seconds, const char *text)
 {
     if (!sv_boss_has_window((SvBossId)b->id)) return;
+    if (b->rage && sv_boss_rage_no_window((SvBossId)b->id)) return;   // Fúria da Impressora e da Modelo: só ataca, nunca abre a janela (passo 12)
     if (seconds > b->window) b->window = seconds;
     b->window_total = b->window;
     b->combo_left = 0;   // Um golpe combinado pendente cai: o chefe está parado
@@ -1315,6 +1322,7 @@ static void enter_rage(SvBoss *b)
     static const char *names[BOSS_COUNT] = {"FILA DE IMPRESSÃO", "OVERFITTING TOTAL", "PLANTÃO DAS 03:12", "PROVA FINAL", "ALUCINAÇÃO TOTAL"};
 
     b->rage = true;
+    if (sv_boss_rage_no_window((SvBossId)b->id)) b->window = 0.0f;   // Uma janela aberta na hora de entrar na fúria fecha
     if (b->id == BOSS_RENE)
     {
         // Prova Final: o quadro embaralha a cadeia e as placas começam a girar de lugar
@@ -1665,6 +1673,7 @@ static void cast_overfit(SvBoss *b)
     Vector2 target;
     Vector2 aim;
     float aim_degrees, speed;
+    float area = sv_boss_rage_area((SvBossId)b->id, b->rage);   // Fúria: tiros e marca 30% maiores, leque 30% mais aberto
 
     if (shift_length > 240.0f) shift = Vector2Scale(shift, 240.0f / shift_length);
     target = clamp_world(Vector2Add(player, shift));
@@ -1674,11 +1683,11 @@ static void cast_overfit(SvBoss *b)
 
     for (int i = -1; i <= 1; i++)
     {
-        float a = (aim_degrees + 9.0f * (float)i) * DEG2RAD;
+        float a = (aim_degrees + 9.0f * area * (float)i) * DEG2RAD;
 
-        add_projectile(b->pos, (Vector2){cosf(a) * speed, sinf(a) * speed}, 9.0f, lead + 0.8f, 6.0f, SPR_bp_sobreajuste);
+        add_projectile(b->pos, (Vector2){cosf(a) * speed, sinf(a) * speed}, 9.0f * area, lead + 0.8f, 6.0f, SPR_bp_sobreajuste);
     }
-    add_circle(target, 30.0f, lead, 0.05f, 0.0f, EFF_NONE, 0.0f, SPR_bp_sobreajuste);   // Marca onde ela previu que o jogador estaria
+    add_circle(target, 30.0f * area, lead, 0.05f, 0.0f, EFF_NONE, 0.0f, SPR_bp_sobreajuste);   // Marca onde ela previu que o jogador estaria
 
     b->pred_pos = target;
     b->pred_target = k;
@@ -1692,13 +1701,14 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
     Vector2 player = sv_player_pos();
     Vector2 aim = unit_toward(b->pos, player);
     float aim_degrees = atan2f(aim.y, aim.x) * RAD2DEG;
+    float area = sv_boss_rage_area((SvBossId)b->id, b->rage);   // 1,3 na fúria da Impressora e da Modelo (o aviso cresce junto)
 
     switch (b->id)
     {
     case BOSS_IMPRESSORA:
         if (pattern == 0) // Justa Causa
         {
-            add_circle(player, 55.0f, 1.5f, 0.3f, 20.0f, EFF_NONE, 0.0f, SPR_bp_justa);
+            add_circle(player, 55.0f * area, 1.5f, 0.3f, 20.0f, EFF_NONE, 0.0f, SPR_bp_justa);
             sv_sfx(SND_impressoraJustaCausa);
         }
         else if (pattern == 1) // Papelada
@@ -1706,11 +1716,11 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
             if (b->rage)
             {
                 // Fila de impressão: a papelada cobre metade da arena
-                for (int i = 0; i < 10; i++) add_circle(around_player(40.0f, 280.0f), 55.0f, 0.7f, 8.0f, 0.0f, EFF_SLOW, 0.5f, SPR_bp_papelada);
+                for (int i = 0; i < 10; i++) add_circle(around_player(40.0f, 280.0f), 55.0f * area, 0.7f, 8.0f, 0.0f, EFF_SLOW, 0.5f, SPR_bp_papelada);
             }
             else
             {
-                for (int i = 0; i < 4; i++) add_circle(around_player(60.0f, 150.0f), 40.0f, 0.7f, 5.0f, 0.0f, EFF_SLOW, 0.5f, SPR_bp_papelada);
+                for (int i = 0; i < 4; i++) add_circle(around_player(60.0f, 150.0f), 40.0f * area, 0.7f, 5.0f, 0.0f, EFF_SLOW, 0.5f, SPR_bp_papelada);
             }
             sv_sfx(SND_impressoraPapelada);
         }
@@ -1718,14 +1728,14 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
         {
             for (int i = -2; i <= 2; i++)
             {
-                float a = (aim_degrees + 12.0f * (float)i) * DEG2RAD;
+                float a = (aim_degrees + 12.0f * area * (float)i) * DEG2RAD;   // Na fúria o leque abre 30% mais e os papéis são maiores
 
-                add_projectile(b->pos, (Vector2){cosf(a) * 150.0f, sinf(a) * 150.0f}, 8.0f, 4.0f, 8.0f, -1);
+                add_projectile(b->pos, (Vector2){cosf(a) * 150.0f, sinf(a) * 150.0f}, 8.0f * area, 4.0f, 8.0f, -1);
             }
             sv_sfx(SND_impressoraLeque);
 
-            // Depois do Leque o papel atola e a Impressora fica parada: é a janela. Na fúria o Leque sai sem pausa e só atola a cada três
-            if (!combo && (!b->rage || ++b->rage_count % 3 == 0)) open_window(b, "PAPEL ATOLADO");
+            // Depois do Leque o papel atola e a Impressora fica parada: é a janela. Na fúria ela não abre mais (open_window ignora): o Leque só sai, sem pausa
+            if (!combo) open_window(b, "PAPEL ATOLADO");
         }
         break;
 
@@ -1736,13 +1746,13 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
         }
         else if (pattern == 1) // Olhar Treinado
         {
-            add_beam(b->pos, aim_degrees, 460.0f, 14.0f, 1.0f, 1.5f, 2.5f, 0.25f, SPR_bp_olhar);
+            add_beam(b->pos, aim_degrees, 460.0f, 14.0f * area, 1.0f, 1.5f, 2.5f, 0.25f, SPR_bp_olhar);
             sv_sfx(SND_modeloOlhar);
         }
         else // Viés: marca o caminho percorrido
         {
             // Overfitting total (fúria): o rastro do Viés não some mais
-            for (int i = 1; i < SV_TRAIL; i += 3) add_circle(sv_run.trail[i], 26.0f, 1.5f, b->rage ? 8.0f : 0.3f, 12.0f, EFF_NONE, 0.0f, SPR_bp_rastro);
+            for (int i = 1; i < SV_TRAIL; i += 3) add_circle(sv_run.trail[i], 26.0f * area, 1.5f, b->rage ? 8.0f : 0.3f, 12.0f, EFF_NONE, 0.0f, SPR_bp_rastro);
             sv_sfx(SND_modeloMarca);
         }
         break;
@@ -1915,7 +1925,7 @@ void sv_boss_update(float dt)
         // Prova Final: a cadeira do Renê desliza devagar atrás do jogador
         bool slide = b->id == BOSS_RENE && b->rage;
 
-        speed = slide ? PROVA_SLIDE_SPEED : stats->speed;
+        speed = slide ? PROVA_SLIDE_SPEED : sv_boss_rage_speed((SvBossId)b->id, b->rage, stats->speed);   // Impressora e Modelo na fúria: +25%, até a velocidade do jogador
         hold = slide ? PROVA_SLIDE_HOLD : stats->hold_distance;
     }
     if (speed > 0.0f && b->attack_anim <= 0.0f && b->window <= 0.0f)   // Na janela ele fica parado (atolado, recalibrando, exposto)

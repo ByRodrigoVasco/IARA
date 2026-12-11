@@ -7344,7 +7344,7 @@ static void test_chefes_impressora(void)
     b = boss_pronto(BOSS_IMPRESSORA, 0, 1);
     b->rage = true;
     boss_passos(1);
-    check("SV-632", "Fila de impressão: a Papelada cobre metade da arena (10 áreas de 55 px, contra 4 de 40 px)", hazards_com_raio(55.0f) == 10 && hazards_com_raio(40.0f) == 0);
+    check("SV-632", "Fila de impressão: a Papelada cobre metade da arena (10 áreas de 55 x 1,3 = 71,5 px na fúria, contra 4 de 40 px)", hazards_com_raio(71.5f) == 10 && hazards_com_raio(40.0f) == 0);
 
     {
         bool janelas[3];
@@ -7359,7 +7359,7 @@ static void test_chefes_impressora(void)
             boss_passos(1);
             janelas[i] = sv_boss_window_open();
         }
-        check("SV-633", "na fúria o Leque sai a cada 2,2 s e só atola de três em três (as duas primeiras não abrem janela)", !janelas[0] && !janelas[1] && janelas[2] && fabsf(b->cooldown[2] - 2.2f) < 0.1f);
+        check("SV-633", "na fúria o Leque sai a cada 2,2 x 0,7 = 1,54 s e nenhum dos três atola (passo 12: sem janela)", !janelas[0] && !janelas[1] && !janelas[2] && fabsf(b->cooldown[2] - 1.54f) < 0.1f);
     }
 }
 
@@ -7441,7 +7441,7 @@ static void test_chefes_modelo(void)
     jogador_anda(b, 40, leste);
     b->cooldown[0] = 0.0f;
     sv_boss_update(BOSS_DT);
-    check("SV-647", "Overfitting total: a recarga do Sobreajuste passa a 11 s", fabsf(b->cooldown[0] - 11.0f) < 0.1f);
+    check("SV-647", "Overfitting total: a recarga do Sobreajuste passa a 11 x 0,7 = 7,7 s (passo 12)", fabsf(b->cooldown[0] - 7.7f) < 0.1f);
     guarda = 0;
     while (b->scheduled > 0.0f && !b->prediction_chain && guarda++ < 400) jogador_anda(b, 1, leste);
     check("SV-648", "e quando o primeiro chega sem erro o segundo Sobreajuste sai logo atrás", b->scheduled > 0.0f && b->scheduled_id == 4 && b->prediction_chain);
@@ -7476,7 +7476,7 @@ static void test_chefes_modelo(void)
         boss_passos(1);
         for (int i = 0; i < SV_MAX_HAZARDS; i++)
         {
-            if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_CIRCLE && fabsf(sv_run.hazards[i].radius - 26.0f) < 0.01f) vida_furia = sv_run.hazards[i].max_life;
+            if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_CIRCLE && fabsf(sv_run.hazards[i].radius - 33.8f) < 0.01f) vida_furia = sv_run.hazards[i].max_life;
         }
         check("SV-650", "Overfitting total: o rastro do Viés dura 8 s em vez de 0,3 s", fabsf(vida_normal - 0.3f) < 0.01f && fabsf(vida_furia - 8.0f) < 0.01f);
     }
@@ -10268,6 +10268,156 @@ static void test_passo11(void)
     check("SV-1154", "Renê na janela: 10 de dano tiram 10, e o piso de vida por escudo continua valendo", fabsf((antes - b->hp) - 10.0f) < 0.001f && b->hp >= sv_boss_hp_floor() - 0.001f);
 }
 
+// Passo 12: fúria sem janela na Impressora e na Modelo
+static float anda_um_segundo(SvBoss *b, Vector2 chefe, Vector2 jogador)
+{
+    b->pos = chefe;
+    sv_run.player.pos = jogador;
+    for (int f = 0; f < 60; f++)
+    {
+        sv_run.player.pos = jogador;
+        sv_boss_update(BOSS_DT);
+    }
+    return Vector2Distance(b->pos, chefe);
+}
+
+static void test_passo12(void)
+{
+    SvBoss *b;
+    const Vector2 leste = {2.0f, 0.0f}, sul = {0.0f, 2.0f};
+    int guarda;
+    float andou_normal, andou_furia;
+
+    printf("\nPasso 12: fúria sem janela na Impressora e na Modelo\n");
+
+    check("SV-1160", "só a Impressora e a Modelo ficam sem janela na fúria",
+          sv_boss_rage_no_window(BOSS_IMPRESSORA) && sv_boss_rage_no_window(BOSS_MODELO) && !sv_boss_rage_no_window(BOSS_DIEGO) && !sv_boss_rage_no_window(BOSS_RENE) && !sv_boss_rage_no_window(BOSS_IARA));
+    check("SV-1161", "recarga 30% menor, área 30% maior e andar 25% mais rápido, só na fúria da Impressora e da Modelo",
+          fabsf(sv_boss_rage_cooldown(BOSS_IMPRESSORA, true, 10.0f) - 7.0f) < 0.001f && sv_boss_rage_cooldown(BOSS_IMPRESSORA, false, 10.0f) == 10.0f && sv_boss_rage_cooldown(BOSS_DIEGO, true, 10.0f) == 10.0f &&
+          sv_boss_rage_cooldown(BOSS_IARA, true, 10.0f) == 10.0f && fabsf(sv_boss_rage_area(BOSS_MODELO, true) - 1.3f) < 0.001f && sv_boss_rage_area(BOSS_MODELO, false) == 1.0f && sv_boss_rage_area(BOSS_RENE, true) == 1.0f &&
+          fabsf(sv_boss_rage_speed(BOSS_IMPRESSORA, true, 34.0f) - 42.5f) < 0.001f && fabsf(sv_boss_rage_speed(BOSS_MODELO, true, 38.0f) - 47.5f) < 0.001f &&
+          sv_boss_rage_speed(BOSS_IMPRESSORA, false, 34.0f) == 34.0f && sv_boss_rage_speed(BOSS_DIEGO, true, 58.0f) == 58.0f);
+    check("SV-1162", "a velocidade da fúria nunca passa da do jogador (78) e nunca fica abaixo da que o chefe já tinha",
+          sv_boss_rage_speed(BOSS_IMPRESSORA, true, 70.0f) == SV_PLAYER_BASE_SPEED && sv_boss_rage_speed(BOSS_MODELO, true, 120.0f) == 120.0f && sv_boss_rage_speed(BOSS_MODELO, true, 0.0f) == 0.0f &&
+          sv_boss_rage_speed(BOSS_IMPRESSORA, true, 34.0f) <= SV_PLAYER_BASE_SPEED && sv_boss_rage_speed(BOSS_MODELO, true, 38.0f) <= SV_PLAYER_BASE_SPEED);
+
+    // Impressora: o Leque sai e a janela não abre, mesmo no terceiro (antes atolava a cada três)
+    b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    b->rage = true;
+    guarda = 0;
+    for (int k = 0; k < 4; k++)
+    {
+        b->cooldown[2] = 0.0f;
+        boss_passos(1);
+        if (sv_boss_window_open()) guarda++;
+    }
+    check("SV-1163", "Impressora em fúria: quatro Leques seguidos e a janela nunca abre; ela toma 50% o tempo todo",
+          guarda == 0 && !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.5f && sv_boss_in_rage());
+    b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
+    boss_passos(1);
+    check("SV-1164", "fora da fúria o Leque continua atolando a Impressora (janela de 3 s e dano normal)", sv_boss_window_open() && sv_boss_damage_mult_now() == 1.0f);
+    b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
+    b->rage = true;
+    boss_passos(1);
+    check("SV-1165", "Impressora em fúria: o Leque volta em 2,2 x 0,7 = 1,54 s",
+          fabsf(b->cooldown[2] - 1.54f) < 0.05f);
+    b = boss_pronto(BOSS_IMPRESSORA, 0, 1);
+    b->rage = true;
+    boss_passos(1);
+    check("SV-1166", "Impressora em fúria: depois da Papelada a recarga é 4,2 s", fabsf(b->cooldown[1] - 4.2f) < 0.05f);
+
+    // Áreas: a Justa Causa nasce com 55 px (71,5 na fúria); a Papelada da fúria já tinha 55 px e vai a 71,5
+    b = boss_pronto(BOSS_IMPRESSORA, 0, 0);
+    boss_passos(1);
+    guarda = hazards_com_raio(55.0f);
+    b = boss_pronto(BOSS_IMPRESSORA, 0, 0);
+    b->rage = true;
+    boss_passos(1);
+    check("SV-1167", "a Justa Causa vai de 55 para 71,5 px na fúria (o aviso cresce junto, porque é o mesmo círculo)", guarda == 1 && hazards_com_raio(71.5f) == 1 && hazards_com_raio(55.0f) == 0);
+    b = boss_pronto(BOSS_IMPRESSORA, 0, 1);
+    b->rage = true;
+    boss_passos(1);
+    check("SV-1168", "a Papelada da fúria (10 manchas) sai com 55 x 1,3 = 71,5 px", hazards_com_raio(71.5f) == 10);
+    {
+        SvHazard *maior = NULL;
+        float spread_normal = 0.0f, spread_furia = 0.0f;
+
+        for (int modo = 0; modo < 2; modo++)
+        {
+            float min_a = 1e9f, max_a = -1e9f, raio = 0.0f;
+
+            b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
+            b->rage = modo == 1;
+            sv_run.player.pos = (Vector2){b->pos.x + 300.0f, b->pos.y};
+            boss_passos(1);
+            for (int i = 0; i < SV_MAX_HAZARDS; i++)
+            {
+                SvHazard *h = &sv_run.hazards[i];
+
+                if (!h->alive || h->kind != HZ_PROJ) continue;
+                if (h->angle < min_a) min_a = h->angle;
+                if (h->angle > max_a) max_a = h->angle;
+                raio = h->radius;
+                maior = h;
+            }
+            if (modo == 0) spread_normal = max_a - min_a; else spread_furia = max_a - min_a;
+            if (modo == 0) check("SV-1169", "o Leque normal tem 5 papéis de 8 px abertos em 48 graus", maior && fabsf(raio - 8.0f) < 0.01f && fabsf(spread_normal - 48.0f) < 1.5f);
+            else check("SV-1170", "o Leque da fúria abre 30% mais (62 graus) e os papéis têm 10,4 px", maior && fabsf(raio - 10.4f) < 0.01f && fabsf(spread_furia - 62.4f) < 1.5f);
+        }
+    }
+
+    // Modelo: errar a previsão na fúria não abre a janela
+    b = boss_pronto(BOSS_MODELO, 1, -1);
+    b->rage = true;
+    sv_run.player.pos = (Vector2){600.0f, 600.0f};
+    b->pos = (Vector2){600.0f, 900.0f};
+    jogador_anda(b, 40, leste);
+    b->cooldown[0] = 0.0f;
+    sv_boss_update(BOSS_DT);
+    guarda = 0;
+    while (b->scheduled > 0.0f && guarda++ < 400) jogador_anda(b, 1, sul);
+    check("SV-1171", "Modelo em fúria: o jogador vira 90 graus, ela erra a previsão e a janela não abre (50% o tempo todo)",
+          !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.5f);
+    b = boss_pronto(BOSS_MODELO, 1, 0);
+    b->rage = true;
+    sv_run.player.pos = (Vector2){600.0f, 600.0f};
+    b->pos = (Vector2){600.0f, 900.0f};
+    boss_passos(1);
+    check("SV-1172", "Modelo em fúria: o Sobreajuste volta em 11 x 0,7 = 7,7 s", fabsf(b->cooldown[0] - 7.7f) < 0.05f);
+    b = boss_pronto(BOSS_MODELO, 1, 2);
+    b->rage = true;
+    sv_run.player.pos = (Vector2){600.0f, 600.0f};
+    b->pos = (Vector2){600.0f, 900.0f};
+    boss_passos(1);
+    check("SV-1173", "Modelo em fúria: o rastro do Viés tem 26 x 1,3 = 33,8 px e a recarga é 6 x 0,7 = 4,2 s", hazards_com_raio(33.8f) > 0 && fabsf(b->cooldown[2] - 4.2f) < 0.05f);
+
+    // Velocidade: +25% na fúria
+    b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    andou_normal = anda_um_segundo(b, (Vector2){500.0f, 900.0f}, (Vector2){1200.0f, 900.0f});
+    b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    b->rage = true;
+    andou_furia = anda_um_segundo(b, (Vector2){500.0f, 900.0f}, (Vector2){1200.0f, 900.0f});
+    check("SV-1174", "a Impressora anda 34 px/s e, na fúria, 42,5 px/s (o caminho livre é aberto)", fabsf(andou_normal - 34.0f) < 3.0f && fabsf(andou_furia - 42.5f) < 3.0f && andou_furia > andou_normal * 1.15f);
+    b = boss_pronto(BOSS_MODELO, 1, -1);
+    andou_normal = anda_um_segundo(b, (Vector2){500.0f, 900.0f}, (Vector2){1200.0f, 900.0f});
+    b = boss_pronto(BOSS_MODELO, 1, -1);
+    b->rage = true;
+    andou_furia = anda_um_segundo(b, (Vector2){500.0f, 900.0f}, (Vector2){1200.0f, 900.0f});
+    check("SV-1175", "a Modelo anda 38 px/s e, na fúria, 47,5 px/s, sempre abaixo dos 78 do jogador", fabsf(andou_normal - 38.0f) < 3.0f && fabsf(andou_furia - 47.5f) < 3.0f && andou_furia < SV_PLAYER_BASE_SPEED);
+
+    // Entrar na fúria com a janela aberta: ela fecha na Impressora e na Modelo, e continua no Diego
+    b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    b->window = 2.0f;
+    b->fight = SV_BOSS_RAGE_SECONDS - 0.01f;
+    boss_passos(2);
+    check("SV-1176", "a Impressora que entra na fúria com a janela aberta fecha a janela", b->rage && !sv_boss_window_open());
+    b = boss_pronto(BOSS_DIEGO, 2, -1);
+    b->window = 2.0f;
+    b->fight = SV_BOSS_RAGE_SECONDS - 0.01f;
+    boss_passos(2);
+    check("SV-1177", "o Diego que entra na fúria com a janela aberta continua com ela (Diego, Renê e IARA não mudam)", b->rage && sv_boss_window_open());
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10307,6 +10457,7 @@ int main(void)
     test_passo9();
     test_passo17();
     test_passo11();
+    test_passo12();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

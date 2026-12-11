@@ -403,6 +403,31 @@ bool sv_boss_rage_due(float fight_seconds)
     return fight_seconds >= SV_BOSS_RAGE_SECONDS;
 }
 
+bool sv_boss_rage_no_window(SvBossId boss)
+{
+    return boss == BOSS_IMPRESSORA || boss == BOSS_MODELO;
+}
+
+float sv_boss_rage_cooldown(SvBossId boss, bool rage, float cooldown)
+{
+    return rage && sv_boss_rage_no_window(boss) ? cooldown * SV_FURY_COOLDOWN_MULT : cooldown;
+}
+
+float sv_boss_rage_area(SvBossId boss, bool rage)
+{
+    return rage && sv_boss_rage_no_window(boss) ? SV_FURY_AREA_MULT : 1.0f;
+}
+
+float sv_boss_rage_speed(SvBossId boss, bool rage, float speed)
+{
+    float fast;
+
+    if (!rage || !sv_boss_rage_no_window(boss)) return speed;
+    fast = speed * SV_FURY_SPEED_MULT;
+    if (fast > SV_PLAYER_BASE_SPEED) fast = SV_PLAYER_BASE_SPEED;
+    return fast > speed ? fast : speed;
+}
+
 bool sv_boss_prediction_missed(float distance_to_prediction)
 {
     return distance_to_prediction > SV_SOBREAJUSTE_TOLERANCE;

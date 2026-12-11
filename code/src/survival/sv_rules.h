@@ -177,6 +177,28 @@ float sv_boss_window_seconds_for(SvBossId boss, int cycle);
 // A luta passou dos 180 s? (gatilho da fúria)
 bool sv_boss_rage_due(float fight_seconds);
 
+/*
+ * Fúria da Impressora e da Modelo (passo 12): nos atos I e II a fúria não abre mais janela, só ataca.
+ * Eles tomam a resistência de 50% o tempo todo, atacam mais rápido, com a área maior, e andam mais rápido
+ * (sem passar da velocidade base do jogador, para ainda dar para fugir).
+ */
+#define SV_FURY_COOLDOWN_MULT 0.7f   // Recarga dos golpes 30% menor
+#define SV_FURY_AREA_MULT 1.3f       // Área dos golpes (e do aviso) 30% maior
+#define SV_FURY_SPEED_MULT 1.25f     // Velocidade de movimento 25% maior
+#define SV_PLAYER_BASE_SPEED 78.0f   // Velocidade base do jogador em px/s (sem bônus); teto da velocidade do chefe na fúria
+
+// A fúria deste chefe só ataca, sem janela de vulnerabilidade? (Impressora e Modelo)
+bool sv_boss_rage_no_window(SvBossId boss);
+
+// Recarga de um golpe na fúria: a do chefe vezes 0,7 na Impressora e na Modelo; igual nos outros ou fora da fúria.
+float sv_boss_rage_cooldown(SvBossId boss, bool rage, float cooldown);
+
+// Multiplicador da área dos golpes: 1,3 na fúria da Impressora e da Modelo, 1,0 no resto.
+float sv_boss_rage_area(SvBossId boss, bool rage);
+
+// Velocidade de movimento do chefe: na fúria da Impressora e da Modelo vale 1,25x, nunca acima da velocidade base do jogador (nem abaixo da que ele já tinha).
+float sv_boss_rage_speed(SvBossId boss, bool rage, float speed);
+
 // Sobreajuste da Modelo: ela mira onde o jogador estará. Se ele chega ao alvo previsto a mais de SV_SOBREAJUSTE_TOLERANCE px
 // de distância (mudou de direção no último instante), ela errou e fica recalibrando (abre a janela).
 #define SV_SOBREAJUSTE_TOLERANCE 48.0f
