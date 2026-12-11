@@ -124,7 +124,7 @@ int sv_spawn_weight(int act, int type, float seconds_in_act)
     return 0;
 }
 
-static const char *weapon_names[W_COUNT] = {"Grampeador", "Aviso Prévio", "Caneca Arremessada", "Post-its Orbitais", "Não Perturbe", "Deploy em Produção", "Nota Fiscal", "Modus Ponens", "Tabela-Verdade", "Colega de Plantão", "Nova Conversa", "Prompt da IARA", "Vera Fischer", "Fibra Óptica", "Mapa de Calor", "Negação", "Recursão", "Elástico", "Corretivo"};
+static const char *weapon_names[W_COUNT] = {"Grampeador", "Aviso Prévio", "Caneca Arremessada", "Post-its Orbitais", "Não Perturbe", "Deploy em Produção", "Nota Fiscal", "Modus Ponens", "Tabela-Verdade", "Colega de Plantão", "Nova Conversa", "Prompt da IARA", "Vera Fischer", "Fibra Óptica", "Mapa de Calor", "Negação", "Recursão", "Elástico", "Marca-texto"};
 static const char *weapon_descriptions[W_COUNT] = {
     "Tiros retos no inimigo mais próximo.",
     "Um avião de papel voa até o inimigo mais distante e carimba a demissão em área.",
@@ -144,7 +144,7 @@ static const char *weapon_descriptions[W_COUNT] = {
     "Um ¬ gigante cai sobre o maior grupo de inimigos: eles levam dano e ficam negados, andando para longe de você.",
     "Dispara um f() no inimigo mais próximo. Ao acertar, ele chama a si mesmo: divide-se em duas cópias menores que buscam outros inimigos, até chegar ao caso base.",
     "Atira um elástico no inimigo mais próximo, que ricocheteia para o vizinho mais próximo, de inimigo em inimigo.",
-    "Pinta o chão com uma faixa contínua de corretivo por onde você anda: quem pisa nela leva dano e fica mais lento."};
+    "Pinta o chão com uma faixa de marca-texto por onde você anda: quem pisa na tinta leva dano e fica mais lento."};
 static const SvSpriteId weapon_icons[W_COUNT] = {SPR_ic_grampeador, SPR_ic_aviso, SPR_ic_caneca, SPR_ic_postits, SPR_ic_naoperturbe, SPR_ic_deploy, SPR_ic_nota, SPR_ic_modus, SPR_ic_tabela, SPR_ic_colega, SPR_ic_novaconversa, SPR_ic_prompt, SPR_ps_cracha, SPR_ic_fibra, SPR_ic_calor, SPR_ic_negacao, SPR_ic_recursao, SPR_ic_elastico, SPR_ic_corretivo};
 
 static const char *passive_names[P_COUNT] = {"Café", "Manual", "Colinha", "Ergonomia", "Crachá", "Plano de Saúde", "Network", "Hora Extra", "Marmita Térmica", "Sorte de Principiante", "Espinhos Corporativos", "Foco", "Lanterna do Celular"};
@@ -198,8 +198,8 @@ static const WeaponDef weapon_defs[W_COUNT] = {
     [W_RECURSAO]     = {{11, 11.7f, 12.3f, 13, 13.7f, 14.4f, 15.3f, 16.2f, 17.1f, 18}, {1.7f, 1.65f, 1.6f, 1.55f, 1.5f, 1.45f, 1.4f, 1.33f, 1.27f, 1.2f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {300, 307, 313, 320, 327, 333, 340, 347, 353, 360}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
     // Elástico (passo 24): dano, recarga, quantos ricochetes, alcance de cada salto (px) e (sem uso)
     [W_ELASTICO]     = {{7, 7.6f, 8.2f, 8.9f, 9.6f, 10.4f, 11.4f, 12.5f, 13.7f, 15}, {1.2f, 1.16f, 1.12f, 1.08f, 1.04f, 1.0f, 0.95f, 0.9f, 0.85f, 0.8f}, {2, 2, 3, 3, 3, 4, 4, 5, 5, 6}, {220, 220, 220, 220, 220, 220, 220, 220, 220, 220}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    // Corretivo (passo 24): dano a cada SV_CORRETIVO_TICK s, intervalo entre poças, lentidão em % (a contagem guarda o percentual), raio da poça e quanto ela dura
-    [W_CORRETIVO]    = {{3, 3.4f, 3.8f, 4.3f, 4.8f, 5.3f, 5.8f, 6.3f, 6.7f, 7}, {0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f}, {35, 37, 38, 40, 42, 43, 45, 47, 48, 50}, {16, 17, 18, 19, 20, 21, 22.5f, 24, 25, 26}, {2.5f, 2.7f, 2.9f, 3.1f, 3.3f, 3.5f, 3.7f, 3.8f, 3.9f, 4.0f}},
+    // Marca-texto, antes Corretivo (passos 24 e 33b): dano a cada SV_CORRETIVO_TICK s, intervalo entre poças, lentidão em % (a contagem guarda o percentual), raio da poça e quanto ela dura
+    [W_CORRETIVO]    = {{3, 3.4f, 3.8f, 4.3f, 4.8f, 5.3f, 5.8f, 6.3f, 6.7f, 7}, {0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f}, {35, 37, 38, 40, 42, 43, 45, 47, 48, 50}, {16, 17, 18, 19, 20, 21, 22.5f, 24, 25, 26}, {3.5f, 3.7f, 3.9f, 4.1f, 4.3f, 4.5f, 4.7f, 4.8f, 4.9f, 5.0f}},   // Passo 33b: o rastro dura 1 s a mais em todos os níveis
 };
 
 static const WeaponInfo weapon_infos[W_COUNT] = {
