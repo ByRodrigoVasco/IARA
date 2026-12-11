@@ -17,8 +17,11 @@
  * Regras da dupla:
  *  - Cada jogador tem os seus poderes, a sua vida e o seu personagem. A XP é dividida: um chip pego
  *    por qualquer um sobe a barra dos dois, e cada um escolhe a sua carta (primeiro o 1, depois o 2).
+ *    Quem está caído não ganha XP nem o nível do baú enquanto não levantar.
  *  - Quem fica sem vida cai. O parceiro levanta quem caiu ficando parado ao lado por SV_DUO_REVIVE_TIME.
  *    A partida só acaba quando os dois caem.
+ *  - Quem caiu espera no máximo SV_DUO_DOWN_TIME. O relógio para enquanto o parceiro está ao lado; se
+ *    o tempo acaba, quem caiu fica fora da partida e o outro segue sozinho até cair também.
  *  - Os dois ficam sempre na mesma tela: um não consegue se afastar demais do outro. Com um caído, a câmera
  *    segue quem está de pé, como no solo, e uma seta na borda mostra onde ficou quem caiu.
  *  - Mais inimigos e chefes mais fortes, para a dupla não atravessar o jogo fácil demais.
@@ -33,9 +36,10 @@
 #define SV_DUO_XP_MULT 0.5f          // Valor de cada chip de XP: com 1,6x de inimigos, cada um sobe a 0,8x do ritmo do solo
 
 // Levantar o parceiro
+#define SV_DUO_DOWN_TIME 30.0f       // Segundos que quem caiu espera o parceiro; depois fica fora da partida
 #define SV_DUO_REVIVE_TIME 3.0f      // Segundos ao lado de quem caiu
 #define SV_DUO_REVIVE_RANGE 40.0f    // Distância para contar como "ao lado"
-#define SV_DUO_REVIVE_HP 0.5f        // Vida com que volta (fração da máxima)
+#define SV_DUO_REVIVE_HP 0.2f        // Vida com que volta (fração da máxima): 20 com a vida inicial de 100
 #define SV_DUO_REVIVE_INVULNERABLE 3.0f  // Segundos invencível depois de levantar; o sprite pisca enquanto isso
 
 // Distância máxima entre os dois (a câmera mostra 1280 x 720 de mundo numa tela 16:9)
@@ -77,5 +81,14 @@ bool sv_duo_all_down(void);
 
 /** @brief Quanto já foi feito para levantar o jogador index, de 0 a 1 (0 se ninguém está ao lado). */
 float sv_duo_revive_progress(int index);
+
+/** @brief Quanto ainda resta do tempo de espera de quem caiu, de 1 (acabou de cair) a 0 (0 também para quem está de pé ou já está fora). */
+float sv_duo_down_left(int index);
+
+/** @brief O jogador index caiu e o tempo dele acabou: está fora da partida. */
+bool sv_duo_out(int index);
+
+/** @brief Levanta o jogador index na hora (mesmo fora), com a vida e a invencibilidade de quem é levantado; helper é quem ajudou. */
+void sv_duo_raise(int index, int helper);
 
 #endif // SV_DUO_H

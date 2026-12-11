@@ -18,9 +18,6 @@
 /** @brief Limpa a tela e desenha o fundo escuro com a vinheta roxa do menu. */
 void style_backdrop(void);
 
-/** @brief Título grande no alto da tela e, se houver, uma linha menor embaixo. */
-void style_title(const char *title, const char *subtitle);
-
 /** @brief Título centralizado no alto da tela e, se houver, uma linha menor embaixo. */
 void style_title_centered(const char *title, const char *subtitle);
 
@@ -32,15 +29,6 @@ void style_card_frame(Rectangle bounds, bool selected, bool accent);
 
 /** @brief Texto com quebra de linha, cada linha centralizada na largura. Devolve a altura usada. */
 float style_wrapped_text_centered(const char *text, float x, float y, float width, float size, Color color);
-
-/** @brief Altura que uma linha de lista ocupa (com o espaço entre elas), no tamanho atual da janela. */
-float style_row_height(void);
-
-/** @brief Primeiro y da lista, abaixo do título. */
-float style_list_top(void);
-
-/** @brief Linha de lista: nome, uma linha de detalhe e a seta quando está escolhida. Devolve a área clicável. */
-Rectangle style_row(float y, const char *label, const char *detail, bool selected);
 
 /** @brief Dica de teclas no rodapé da tela. */
 void style_hint(const char *text);

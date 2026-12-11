@@ -31,11 +31,6 @@ void sv_ranking_set_path(const char *path)
     snprintf(ranking_path, sizeof(ranking_path), "%s", (path != NULL && path[0] != '\0') ? path : SV_RANKING_PATH);
 }
 
-const char *sv_ranking_path(void)
-{
-    return ranking_path;
-}
-
 SvScoreInput sv_ranking_score_input(const SvRankEntry *e)
 {
     SvScoreInput in = {0};

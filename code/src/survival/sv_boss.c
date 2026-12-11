@@ -1393,6 +1393,7 @@ bool sv_damage_boss(float amount)
     // A prova é obrigatória: enquanto o Renê tem escudo, a vida não desce do piso; o dano que passaria dele se perde
     if (b->id == BOSS_RENE && b->shields > 0) amount = fminf(amount, fmaxf(b->hp - sv_boss_hp_floor(), 0.0f));
     sv_credit_damage(fminf(amount, fmaxf(b->hp, 0.0f)));   // Dupla: quem está em cena é o dono do golpe
+    sv_spawn_damage_text(b->pos, fminf(amount, fmaxf(b->hp, 0.0f)), -1, false);
     b->hp -= amount;
     b->hurt_flash = 0.08f;
     sv_sfx(SND_acertaInimigo);
@@ -1953,6 +1954,7 @@ void sv_boss_update(float dt)
     {
         if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), b->pos) >= b->radius + 8.0f) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_CONTATO, b->id);
+        sv_hit_cause(SV_HIT_BOSS, b->id);
         hurt_target_boss(k, sv_boss_hit_damage(10.0f), EFF_NONE, 0.0f);
     }
 
@@ -2084,6 +2086,7 @@ static void hurt_targets_in_circle(Vector2 pos, float radius, float damage, int 
     {
         if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), pos) >= radius) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+        sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
         hurt_target_boss(k, damage, effect, effect_time);
     }
 }
@@ -2113,6 +2116,7 @@ static void hurt_targets_in_beam(const SvHazard *h)
     {
         if (!sv_target_alive(k) || distance_to_segment(sv_target_pos(k), h->pos, h->angle, h->length) >= h->radius + 6.0f) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+        sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
         hurt_target_boss(k, h->damage, EFF_NONE, 0.0f);
     }
 }
@@ -2154,6 +2158,7 @@ void sv_hazards_update(float dt)
             if (hit >= 0)
             {
                 sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+                sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
                 hurt_target_boss(hit, h->damage, h->effect, h->effect_time);
                 h->alive = false;
             }

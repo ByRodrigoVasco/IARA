@@ -10,8 +10,9 @@
 #define SETTINGS_EFFECTS_VOLUME 3
 #define SETTINGS_FULLSCREEN 4
 #define SETTINGS_MAXIMIZED 5
-#define SETTINGS_BACK 6
-#define SETTINGS_OPTION_COUNT 7
+#define SETTINGS_DAMAGE_NUMBERS 6
+#define SETTINGS_BACK 7
+#define SETTINGS_OPTION_COUNT 8
 
 // Passo dos sliders de volume pelo teclado.
 #define VOLUME_STEP 0.1f

@@ -57,9 +57,6 @@ typedef enum
 /** @brief Muda a pasta raiz dos saves (os testes usam uma pasta temporária). NULL volta ao padrão. */
 void save_slots_set_root(const char *root);
 
-/** @brief Pasta raiz dos saves. */
-const char *save_slots_root(void);
-
 /** @brief Nome da pasta do modo ("normal", "sobrevivencia" ou "dupla"). */
 const char *save_mode_folder(save_mode mode);
 

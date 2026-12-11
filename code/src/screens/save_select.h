@@ -30,7 +30,4 @@ save_name_check save_select_create_named(const char *name);
 /** @brief Apaga um save da lista, como se o jogador tivesse confirmado a exclusão. */
 bool save_select_delete_named(const char *name);
 
-/** @brief Volta à escolha do modo, como se o jogador tivesse escolhido VOLTAR. Usado pelos testes. */
-void save_select_go_back(void);
-
 #endif // SAVE_SELECT_H
