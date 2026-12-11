@@ -9,13 +9,15 @@
 #include <stdbool.h>
 
 #define SV_CURVA_SECONDS 600.0f // Referência da curva de dificuldade de um ciclo (atos I a V); não é mais o fim da partida
-#define SV_ACT_SECONDS 150.0f   // Cada ato tem 2:30 de ondas, e então surge o chefe do ato
+#define SV_ACT_SECONDS 150.0f   // O ato I tem 2:30 de ondas (começo mais calmo); os outros têm SV_ACT_SECONDS_LATER. Depois surge o chefe do ato
+#define SV_ACT_SECONDS_LATER 120.0f   // Passo 37: do ato II em diante (e em cada ciclo da Hora Extra) o ato tem 2:00 de ondas
 #define SV_ACT_COUNT 5          // Atos de um ciclo (I a V); na Hora Extra a contagem continua (VI, VII...)
 #define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, as ondas somam +50% sobre a base (a vida dos chefes tem a própria regra, sv_boss_hp_mult)
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
 #define SV_PLAYER_DAMAGE_MULT 1.12f  // Passo 28: +12% de dano para todos os personagens, por cima do bônus de cada um
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
+#define SV_CHIP_XP_MULT 1.25f   // Passo 37: o XP de cada chip de inimigo (comum e Chamado) sobe 25% para compensar os atos de 2:00
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
 #define SV_WEAK_CHIP_PERCENT 75 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
@@ -27,7 +29,7 @@ typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, B
 float sv_boss_hp(SvBossId boss);
 
 /*
- * Atos. O ato (contado de 0: ato I = 0, VI = 5...) dura 2:30 de ondas, e então surge o chefe dele. O ato seguinte só
+ * Atos. O ato (contado de 0: ato I = 0, VI = 5...) dura 2:30 de ondas no ato I e 2:00 nos outros (passo 37), e então surge o chefe dele. O ato seguinte só
  * começa quando o chefe morre. O fim do jogo é derrotar a IARA (chefe do ato V); depois vem a Hora Extra, que repete
  * os 5 chefes em ciclos cada vez mais fortes.
  */
@@ -59,6 +61,9 @@ float sv_boss_hp_for_act(int act);
 // Segundo da partida em que o ato começa se os chefes anteriores caíssem sem luta (só para a bancada do debug).
 float sv_act_nominal_start(int act);
 
+// Segundos de ondas do ato antes de o chefe surgir: SV_ACT_SECONDS no ato I (act 0) e SV_ACT_SECONDS_LATER nos demais (passo 37).
+float sv_act_seconds(int act);
+
 // Texto do ato: "ATO I", "ATO VI"... (act contado de 0). O texto cabe em 24 bytes.
 void sv_act_label(int act, char *out, int size);
 
@@ -73,7 +78,7 @@ float sv_spawn_rate(int act, float seconds_in_act);
 
 // Calmaria antes da IARA (passo 22): nos últimos SV_IARA_CALM_SECONDS do ato da IARA (o V e, na Hora Extra, o de cada ciclo) não nasce
 // inimigo novo; ficam só os eventos do ato, para o jogador limpar o que sobrou. Depois que a IARA surge o fluxo é 25%, como antes.
-#define SV_IARA_CALM_SECONDS 30.0f
+#define SV_IARA_CALM_SECONDS 24.0f   // Passo 37: era 30 s dos 150 s do ato (20%); com 120 s o mesmo quinto são 24 s
 bool sv_calm_before_iara(int act, float seconds_in_act);
 
 /*
@@ -583,8 +588,10 @@ typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_
 // O evento corta o fluxo base pela metade? Só os que soltam inimigos; a Tabela-Verdade só muda o chão e não solta ninguém, então o fluxo fica inteiro.
 bool sv_event_cuts_flux(int id);
 
-// Segundo do ato em que o evento de índice 0 ou 1 dispara (1:00 e 2:00, antes do aviso de 2 s e do jitter).
+// Segundo do ato em que o evento de índice 0 ou 1 dispara no ato I (1:00 e 2:00, antes do aviso de 2 s e do jitter).
 float sv_event_trigger_time(int index);
+// Passo 37: nos atos de 2:00 os eventos disparam nas mesmas frações do ato (48 s e 96 s), para o segundo não cair em cima do chefe.
+float sv_event_trigger_time_for_act(int act, int index);
 
 // Nome do evento, em maiúsculas, para o aviso na tela.
 const char *sv_event_title(SvEventId event);

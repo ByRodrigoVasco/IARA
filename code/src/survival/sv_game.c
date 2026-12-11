@@ -1240,7 +1240,7 @@ static void act_spawns_reset(void)
     sv_run.event_last = -1;
     for (int i = 0; i < SV_EVENTS_PER_ACT; i++)
     {
-        sv_run.event_time[i] = sv_event_trigger_time(i) + sv_rand_range(-SV_EVENT_JITTER, SV_EVENT_JITTER);
+        sv_run.event_time[i] = sv_event_trigger_time_for_act(sv_run.act_number, i) + sv_rand_range(-SV_EVENT_JITTER, SV_EVENT_JITTER);
     }
     for (int k = 0; k < SV_SPECIAL_COUNT; k++)
     {
@@ -1443,7 +1443,7 @@ static void kill_enemy(SvEnemy *e)
     if (e->type == EN_CHAMADO) sv_sfx(SND_chamadoMorre);
     // Cada chip vale o dobro do XP do inimigo; os mais fracos nem sempre soltam um
     if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY || (int)(sv_rand() * 100.0f) < SV_WEAK_CHIP_PERCENT)
-        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * (e->type == EN_CHAMADO ? sv_chamado_xp_mult(e->tier) : 1.0f));
+        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * SV_CHIP_XP_MULT * (e->type == EN_CHAMADO ? sv_chamado_xp_mult(e->tier) : 1.0f));   // Passo 37: +25% de XP por chip (atos de 2:00)
 
     if (e->type == EN_AUTORESPOSTA)
     {
@@ -4913,8 +4913,8 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     if (sv_run.banner > 0.0f) sv_run.banner -= dt;
     if (sv_run.shake > 0.0f) sv_run.shake -= dt;
 
-    // Chefe do ato: surge depois de 2:30 de ondas. O ato seguinte só começa quando ele morre (sv_act_advance)
-    if (sv_run.boss_pending && !sv_run.boss.active && sv_act_elapsed() >= SV_ACT_SECONDS)
+    // Chefe do ato: surge depois de 2:30 de ondas no ato I e 2:00 nos outros. O ato seguinte só começa quando ele morre (sv_act_advance)
+    if (sv_run.boss_pending && !sv_run.boss.active && sv_act_elapsed() >= sv_act_seconds(sv_run.act_number))
     {
         sv_run.boss_pending = false;
         sv_boss_spawn(sv_act_boss(sv_run.act_number));
@@ -5228,7 +5228,7 @@ void sv_cheat_bancada(int act, int build)
     }
     sv_duo_use(active);
 
-    // A bancada começa no início do ato: os chefes dos atos anteriores já caíram e o do ato surge 2:30 depois
+    // A bancada começa no início do ato: os chefes dos atos anteriores já caíram e o do ato surge depois das ondas do ato
     sv_run.time = sv_act_nominal_start(act);
     sv_run.act_number = act;
     sv_run.act = sv_act_slot(act);
@@ -5325,7 +5325,7 @@ void sv_cheat_jump_time(float seconds)
 
 void sv_cheat_jump_to_boss(float lead_seconds)
 {
-    float target = SV_ACT_SECONDS - lead_seconds;
+    float target = sv_act_seconds(sv_run.act_number) - lead_seconds;
 
     if (!sv_run.boss_pending || sv_act_elapsed() >= target) return;
     sv_cheat_jump_time(target - sv_act_elapsed());

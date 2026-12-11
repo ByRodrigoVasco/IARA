@@ -523,7 +523,7 @@ static void apply_row(void)
         else if (cursor == 1) sv_cheat_jump_time(60.0f);
         else if (cursor == 2)
         {
-            if (sv_run.boss_pending && sv_act_elapsed() < SV_ACT_SECONDS - 4.0f) sv_cheat_jump_to_boss(4.0f);
+            if (sv_run.boss_pending && sv_act_elapsed() < sv_act_seconds(sv_run.act_number) - 4.0f) sv_cheat_jump_to_boss(4.0f);
             else show_message("Esse momento já passou.");
         }
         else if (cursor == 3) sv_cheat_toggle(CHEAT_NO_SPAWN);

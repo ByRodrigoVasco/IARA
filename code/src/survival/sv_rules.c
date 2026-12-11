@@ -54,7 +54,12 @@ float sv_boss_hp_for_act(int act)
 
 float sv_act_nominal_start(int act)
 {
-    return act > 0 ? (float)act * SV_ACT_SECONDS : 0.0f;
+    return act > 0 ? SV_ACT_SECONDS + (float)(act - 1) * SV_ACT_SECONDS_LATER : 0.0f;
+}
+
+float sv_act_seconds(int act)
+{
+    return act > 0 ? SV_ACT_SECONDS_LATER : SV_ACT_SECONDS;
 }
 
 void sv_act_label(int act, char *out, int size)
@@ -81,7 +86,7 @@ void sv_act_label(int act, char *out, int size)
 float sv_curve_seconds(int act, float seconds_in_act)
 {
     int slot = sv_act_slot(act);
-    float fraction = seconds_in_act / SV_ACT_SECONDS;
+    float fraction = seconds_in_act / sv_act_seconds(act);
 
     // Hora Extra (ato VI em diante): as ondas ficam no nível do fim do ato V, sem voltar ao início, e só o ciclo as multiplica
     if (act >= SV_ACT_COUNT) return SV_CURVA_SECONDS;
@@ -142,7 +147,7 @@ float sv_afogado_warn_progress(float timer)
 
 bool sv_calm_before_iara(int act, float seconds_in_act)
 {
-    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= SV_ACT_SECONDS - SV_IARA_CALM_SECONDS && seconds_in_act < SV_ACT_SECONDS;
+    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= sv_act_seconds(act) - SV_IARA_CALM_SECONDS && seconds_in_act < sv_act_seconds(act);
 }
 
 float sv_enemy_hp_scale(int act, float seconds_in_act)
@@ -1045,6 +1050,11 @@ int sv_bancada_player_level(int build)
 float sv_event_trigger_time(int index)
 {
     return index <= 0 ? 60.0f : 120.0f;
+}
+
+float sv_event_trigger_time_for_act(int act, int index)
+{
+    return sv_event_trigger_time(index) * sv_act_seconds(act) / SV_ACT_SECONDS;
 }
 
 static const char *const event_titles[EV_COUNT] = {
