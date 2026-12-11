@@ -133,7 +133,7 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
   <img src="../assets/conquista.png" alt="Notificação de conquista ao liberar a Laura" width="420">
 </p>
 
-Os poderes **Caneca Arremessada** e **Tabela-Verdade** não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
+Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Corretivo** (deixa um rastro de poças que machuca e deixa lento quem pisa) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
 
 | Poder | Como liberar |
 |---|---|
@@ -141,7 +141,7 @@ Os poderes **Caneca Arremessada** e **Tabela-Verdade** não são de ninguém e v
 | Fibra Óptica | Elimine 900 inimigos em uma partida |
 | Aviso Prévio | Derrote 4 chefes em uma partida |
 
-Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
+Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico, Corretivo), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
 
 A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 0,4% a 0,9% ao longo da curva da partida. As regras ficam em `code/src/survival/sv_rules.c`.
 

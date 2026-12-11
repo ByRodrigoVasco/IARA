@@ -353,6 +353,17 @@ static void draw_zones(void)
             continue;
         }
 
+        if (z->kind == ZK_CORRETIVO)
+        {
+            // A poça de corretivo no chão: nasce crescendo, ondula e some nos últimos 0,6 s
+            float born = fminf(1.0f, (z->max_life - z->life) / 0.15f);
+            float fade = fminf(1.0f, z->life / 0.6f);
+            float scale = z->radius * 2.0f / 28.0f * (0.5f + 0.5f * born);
+
+            sv_draw(SPR_fx_corretivo, anim_frame(sv_run.time + z->pos.x * 0.01f, 3.0f) % 4, z->pos, scale, 0.0f, false, (Color){255, 255, 255, (unsigned char)(235.0f * fade)});
+            continue;
+        }
+
         if (z->kind == ZK_AVISO)
         {
             // O carimbo: o anel vermelho se abre, os pedaços de papel voam e a palavra fica um instante
@@ -891,6 +902,15 @@ static void draw_shots(void)
             }
             continue;
         }
+        if (s->kind == 5)
+        {
+            // Elástico: o laço rosa gira no ar, com um rastro esticado atrás
+            Vector2 tail = Vector2Subtract(s->pos, Vector2Scale(Vector2Normalize(s->vel), 16.0f));
+
+            DrawLineEx(tail, s->pos, 2.0f, (Color){255, 150, 170, 110});
+            sv_draw(SPR_fx_elastico, 0, s->pos, 1.0f, atan2f(s->vel.y, s->vel.x) * RAD2DEG + s->life * 720.0f, false, WHITE);
+            continue;
+        }
         if (s->kind == 4)
         {
             // Aviso prévio: o avião de papel, com um rastro tracejado
@@ -1102,6 +1122,15 @@ static void draw_fx(void)
             float angle = atan2f(fx->pos2.y - fx->pos.y, fx->pos2.x - fx->pos.x) * RAD2DEG;
 
             sv_draw_stretched(SPR_fx_modus, (int)(progress * 8.0f) % 4, mid, length, 20.0f, angle, WHITE);
+            break;
+        }
+        case FX_BAND:
+        {
+            // O elástico esticado até o próximo alvo: fino e tenso, que afina e some
+            float width = 4.0f * (1.0f - progress) + 1.0f;
+
+            DrawLineEx(fx->pos, fx->pos2, width + 2.0f, (Color){120, 30, 60, (unsigned char)(200 * (1.0f - progress))});
+            DrawLineEx(fx->pos, fx->pos2, width, (Color){255, 140, 170, (unsigned char)(255 * (1.0f - progress))});
             break;
         }
         case FX_WAVE:

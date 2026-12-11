@@ -1054,7 +1054,8 @@ int sv_iara_copy_for_weapon(int weapon)
     {
     case W_AVISO:
     case W_MODUS:
-    case W_PROMPT: return ICOPY_HOMING;           // Poderes que perseguem o alvo
+    case W_PROMPT:
+    case W_ELASTICO: return ICOPY_HOMING;         // Poderes que perseguem o alvo (o elástico vai de alvo em alvo)
     case W_NOTA:
     case W_FIBRA:
     case W_RECURSAO: return ICOPY_FAN;            // Leque de tiros
@@ -1065,6 +1066,7 @@ int sv_iara_copy_for_weapon(int weapon)
     case W_CANECA:
     case W_DEPLOY:
     case W_TABELA:
+    case W_CORRETIVO:
     case W_CALOR: return ICOPY_ZONES;             // Áreas no chão
     case W_POSTITS:
     case W_COLEGA: return ICOPY_SPIRAL;           // Orbitais e ajudantes

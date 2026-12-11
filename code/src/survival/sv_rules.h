@@ -676,4 +676,11 @@ bool sv_start_guarantee_due(int level_ups_before);
 // Vagas de passiva em uso: as passivas que o jogador tem menos a Lanterna, que é um espaço extra (5 passivas + a Lanterna)
 int sv_passive_slots(int passive_count, bool has_lanterna);
 
+/*
+ * Poderes novos do passo 24: Elástico (ricocheteia entre inimigos) e Corretivo (rastro que machuca e atola). Os dois são do tier C,
+ * sem dono e sem conquista: valem desde a primeira partida. Os números por nível ficam na tabela de poderes de sv_game.c.
+ */
+#define SV_CORRETIVO_TICK 0.5f          // Segundos entre uma queimadura e a próxima de quem está na poça
+#define SV_CORRETIVO_SLOW_TIME 0.2f     // Segundos de lentidão que cada quadro dentro da poça renova
+
 #endif // SV_RULES_H

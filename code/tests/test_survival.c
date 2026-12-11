@@ -6486,6 +6486,7 @@ static void test_build_cura(void)
 
             // Os abates dão XP: se subiu de nível, escolhe a primeira carta antes de medir (a escolha não entra no ganho do quadro)
             if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+            if (sv_run.player.max_hp > max_hp) max_hp = sv_run.player.max_hp;   // A carta pode ser o Plano de Saúde: o teto de 2% segue a vida máxima de agora
 
             // Cai pouca vida e muitos inimigos fracos morrem ao lado do jogador
             if (frame % 6 == 0) for (int i = 0; i < 4; i++) sv_spawn_enemy_at(EN_CHAMADO, Vector2Add(sv_run.player.pos, (Vector2){(float)(i * 12 - 18), 14.0f}), false);
@@ -11974,6 +11975,345 @@ static void test_passo23(void)
     sv_cheat_clear_toggles();
 }
 
+// Passo 24: uma partida limpa com só um poder (no nível pedido), os inimigos parados e nada nascendo
+static void partida_so_com_poder(unsigned semente, int poder, int nivel)
+{
+    sv_debug_mode = false;
+    sv_meta_reset();
+    sv_game_start(semente);
+    sv_cheat_clear_toggles();
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    sv_cheat_toggle(CHEAT_FREEZE);
+    sv_cheat_toggle(CHEAT_GOD);
+    sv_run.player.weapon_count = 0;
+    sv_cheat_set_weapon(poder, nivel);
+    sv_run.player.weapons[0].cooldown = 0.0f;
+    clear_enemies();
+    sv_debug_mode = true;          // Só para desligar o desvio de objetos: os inimigos nascem exatamente onde o teste pede
+    sv_nav_set_enabled(false);
+}
+
+// Um tiro só: deixa o poder atirar no primeiro quadro e trava a recarga, para contar só os acertos desse tiro
+static void um_tiro_so(int quadros)
+{
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    for (int f = 1; f < quadros; f++)
+    {
+        sv_run.player.weapons[0].cooldown = 99.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    }
+}
+
+// Inimigo de vida enorme e parado, para contar quantas vezes ele foi ferido
+static SvEnemy *alvo_parado(float dx, float dy)
+{
+    int antes = sv_run.enemy_count;
+    SvEnemy *achado = NULL;
+
+    sv_spawn_enemy_at(EN_ESVAZIADO, (Vector2){sv_run.player.pos.x + dx, sv_run.player.pos.y + dy}, false);
+    if (sv_run.enemy_count == antes) return NULL;
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        SvEnemy *e = &sv_run.enemies[i];
+
+        if (e->alive && e->id == sv_run.next_enemy_id) achado = e;   // O último que nasceu
+    }
+    if (achado) achado->hp = achado->max_hp = 1.0e6f;
+    return achado;
+}
+
+static int feridos(SvEnemy *const *alvos, int n)
+{
+    int total = 0;
+
+    for (int i = 0; i < n; i++) if (alvos[i] && alvos[i]->hp < alvos[i]->max_hp - 0.01f) total++;
+    return total;
+}
+
+static bool arquivo_existe(const char *caminho)
+{
+    FILE *f = fopen(caminho, "rb");
+
+    if (!f) return false;
+    fclose(f);
+    return true;
+}
+
+static void test_passo24(void)
+{
+    SvProgress novo = {0};
+
+    printf("\nPasso 24: Elástico e Corretivo, poderes básicos liberados desde o começo\n");
+
+    // Tabela, tier, dono e conquista
+    check("SV-1610", "os dois entram depois dos 17 antigos (ids 17 e 18), com nome, ícone, tier C (peso 10), sem dono e sem conquista, e os valores de partida do plano",
+          W_COUNT == 19 && W_RECURSAO == 16 && W_ELASTICO == 17 && W_CORRETIVO == 18 &&
+          strcmp(sv_weapon_name(W_ELASTICO), "Elástico") == 0 && strcmp(sv_weapon_name(W_CORRETIVO), "Corretivo") == 0 &&
+          sv_weapon_weight(W_ELASTICO) == 10 && sv_weapon_weight(W_CORRETIVO) == 10 && sv_weapon_weight(W_GRAMPEADOR) == 10 && sv_weapon_weight(W_TABELA) == 10 &&
+          sv_weapon_owner(W_ELASTICO) == -1 && sv_weapon_owner(W_CORRETIVO) == -1 &&
+          sv_weapon_unlock_text(W_ELASTICO) == NULL && sv_weapon_unlock_text(W_CORRETIVO) == NULL &&
+          sv_weapon_unlocked(W_ELASTICO, novo) && sv_weapon_unlocked(W_CORRETIVO, novo) &&
+          sv_weapon_icon(W_ELASTICO) == SPR_ic_elastico && sv_weapon_icon(W_CORRETIVO) == SPR_ic_corretivo &&
+          sv_weapon_stat(W_ELASTICO, WSTAT_DAMAGE, 1) == 7.0f && sv_weapon_stat(W_ELASTICO, WSTAT_DAMAGE, 10) == 15.0f &&
+          sv_weapon_stat(W_ELASTICO, WSTAT_COOLDOWN, 1) == 1.2f && sv_weapon_stat(W_ELASTICO, WSTAT_COOLDOWN, 10) == 0.8f &&
+          sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 1) == 2.0f && sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 10) == 6.0f && sv_weapon_stat(W_ELASTICO, WSTAT_AREA, 1) == 220.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 1) == 3.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) == 7.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_COOLDOWN, 1) == 0.4f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 1) == 16.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 10) == 26.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) == 2.5f && sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 10) == 4.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 1) == 35.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 10) == 50.0f);
+
+    // Todo poder tem nome, ícone e as linhas da carta (nível 1 e subida)
+    {
+        bool tudo = true;
+
+        passo4_partida_limpa(3000);
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            char linhas[SV_CHOICE_LINES][96];
+            SvChoice nova = {0, w};
+
+            if (!sv_weapon_name(w) || sv_weapon_name(w)[0] == '\0' || sv_weapon_icon(w) < 0) tudo = false;
+            if (sv_choice_lines(&nova, linhas) < 2) tudo = false;   // Pelo menos o dano e mais um atributo
+        }
+        check("SV-1611", "os 19 poderes têm nome, ícone e pelo menos duas linhas de atributo na carta (inclui Elástico: Dano, Intervalo, Ricochetes; e Corretivo: Dano, Intervalo, Lentidão, Raio, Duração)", tudo);
+    }
+
+    // Save novo: 5 poderes liberados (Grampeador, Caneca, Tabela-Verdade, Elástico e Corretivo) e as cartas sorteiam os dois novos
+    {
+        int liberados = 0;
+        bool elastico_saiu = false, corretivo_saiu = false;
+
+        sv_meta_reset();
+        sv_game_start(3010);
+        for (int w = 0; w < W_COUNT; w++) if (sv_weapon_available(w)) liberados++;
+        for (unsigned s = 0; s < 200; s++)
+        {
+            sv_meta_reset();
+            sv_game_start(3100 + s);
+            sv_cheat_clear_toggles();
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.player.level_ups = SV_START_GUARANTEE_LEVEL_UPS;
+            subir_nivel_tem_poder();
+            for (int c = 0; c < sv_run.choice_count; c++)
+            {
+                if (sv_run.choices[c].kind == 0 && sv_run.choices[c].id == W_ELASTICO) elastico_saiu = true;
+                if (sv_run.choices[c].kind == 0 && sv_run.choices[c].id == W_CORRETIVO) corretivo_saiu = true;
+            }
+        }
+        check("SV-1612", "num save novo há 5 poderes liberados (antes 3) e as cartas de poder novo trazem o Elástico e o Corretivo", liberados == 5 && elastico_saiu && corretivo_saiu);
+    }
+
+    // Elástico: ricocheteia de inimigo em inimigo, um acerto por salto
+    {
+        SvEnemy *linha[9] = {0};
+        int antes_dano = 0, nivel1, nivel10, curto;
+        float perda1 = 0.0f;
+
+        partida_so_com_poder(3200, W_ELASTICO, 1);
+        for (int i = 0; i < 9; i++) linha[i] = alvo_parado(60.0f + 60.0f * (float)i, 0.0f);
+        um_tiro_so(90);
+        nivel1 = feridos(linha, 9);
+        perda1 = linha[0] ? linha[0]->max_hp - linha[0]->hp : 0.0f;
+        (void)antes_dano;
+        check("SV-1613", "Elástico nível 1: um elástico atinge o mais próximo e ricocheteia 2 vezes (3 inimigos feridos, em cadeia pela linha), cada acerto com 7 de dano",
+              nivel1 == 3 && linha[0]->hp < linha[0]->max_hp && linha[1]->hp < linha[1]->max_hp && linha[2]->hp < linha[2]->max_hp && linha[3]->hp >= linha[3]->max_hp &&
+              fabsf(perda1 - 7.0f * sv_run.player.dmg_mult) < 0.1f);
+
+        partida_so_com_poder(3201, W_ELASTICO, 10);
+        for (int i = 0; i < 9; i++) linha[i] = alvo_parado(60.0f + 60.0f * (float)i, 0.0f);
+        um_tiro_so(90);
+        nivel10 = feridos(linha, 9);
+        check("SV-1614", "Elástico nível 10: 6 ricochetes (7 inimigos feridos numa linha de 9), 15 de dano em cada um",
+              nivel10 == 7 && fabsf((linha[0]->max_hp - linha[0]->hp) - 15.0f * sv_run.player.dmg_mult) < 0.1f &&
+              sv_run.player.stats.weapon_damage[W_ELASTICO] > 7.0f * 15.0f * sv_run.player.dmg_mult * 0.98f);
+
+        // Sem ninguém a menos de 220 px do acertado, o elástico acaba ali
+        partida_so_com_poder(3202, W_ELASTICO, 10);
+        linha[0] = alvo_parado(100.0f, 0.0f);
+        linha[1] = alvo_parado(100.0f + 300.0f, 0.0f);   // Longe demais para o salto
+        um_tiro_so(120);
+        curto = feridos(linha, 2);
+        check("SV-1615", "Elástico: com o vizinho a 300 px (acima dos 220 px do salto) só o primeiro inimigo é ferido",
+              curto == 1 && linha[0]->hp < linha[0]->max_hp && linha[1]->hp >= linha[1]->max_hp);
+
+        // Um elástico por vez: o salto não volta para um dos últimos 4 acertados (dois inimigos: acerta os dois uma vez cada, sem pingue-pongue)
+        partida_so_com_poder(3203, W_ELASTICO, 10);
+        linha[0] = alvo_parado(80.0f, 0.0f);
+        linha[1] = alvo_parado(150.0f, 0.0f);
+        um_tiro_so(50);
+        check("SV-1616", "Elástico: com dois inimigos, cada um leva um acerto do mesmo elástico (sem pingue-pongue entre os dois)",
+              fabsf((linha[0]->max_hp - linha[0]->hp) - 15.0f * sv_run.player.dmg_mult) < 0.1f && fabsf((linha[1]->max_hp - linha[1]->hp) - 15.0f * sv_run.player.dmg_mult) < 0.1f);
+    }
+
+    // Elástico no chefe: o chefe também é alvo do salto e do primeiro tiro
+    {
+        float antes;
+
+        partida_so_com_poder(3210, W_ELASTICO, 10);
+        sv_boss_spawn(BOSS_IMPRESSORA);
+        sv_run.boss.pos = (Vector2){sv_run.player.pos.x + 120.0f, sv_run.player.pos.y};
+        sv_run.boss.shields = 0;
+        sv_run.boss.invulnerable = 0.0f;
+        sv_run.boss.window = 5.0f;   // A janela aberta: o chefe toma o dano inteiro
+        antes = sv_run.boss.hp;
+        for (int f = 0; f < 60; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1617", "Elástico acerta o chefe (a vida dele cai) e o dano entra no relatório do poder", sv_run.boss.hp < antes && sv_run.player.stats.weapon_damage[W_ELASTICO] > 0.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Corretivo: rastro de poças enquanto anda
+    {
+        int vivas = 0, max_vivas = 0;
+        Vector2 inicio;
+
+        partida_so_com_poder(3220, W_CORRETIVO, 1);
+        sv_run.player.weapons[0].cooldown = 0.0f;
+        inicio = sv_run.player.pos;
+        for (int f = 0; f < 60 * 3; f++)
+        {
+            vivas = 0;
+            sv_game_update(1.0f / 60.0f, (Vector2){1.0f, 0.0f});
+            for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vivas++;
+            if (vivas > max_vivas) max_vivas = vivas;
+        }
+        printf("      Corretivo andando 3 s (%.0f px): no máximo %d poças ao mesmo tempo\n", sv_run.player.pos.x - inicio.x, max_vivas);
+        check("SV-1618", "Corretivo nível 1: andando, deixa uma poça a cada 0,4 s (de 5 a 8 ao mesmo tempo, já que cada uma dura 2,5 s) e o jogador anda sem travar", max_vivas >= 5 && max_vivas <= 8 && sv_run.player.pos.x > inicio.x + 100.0f);
+
+        // Parado: uma poça só, que é reposta quando acaba
+        partida_so_com_poder(3221, W_CORRETIVO, 1);
+        max_vivas = 0;
+        for (int f = 0; f < 60 * 8; f++)
+        {
+            vivas = 0;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vivas++;
+            if (vivas > max_vivas) max_vivas = vivas;
+        }
+        check("SV-1619", "Corretivo parado: uma poça só debaixo dos pés, reposta quando a anterior acaba (nunca duas ao mesmo tempo, e há uma no fim dos 8 s)", max_vivas == 1 && vivas == 1);
+    }
+
+    // Corretivo: dano a cada 0,5 s e lentidão
+    {
+        SvEnemy *dentro, *fora;
+        int golpes;
+        float perda, andou_lento = 0.0f, andou_normal = 0.0f;
+        Vector2 a, b;
+
+        partida_so_com_poder(3230, W_CORRETIVO, 1);
+        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // A primeira poça cai debaixo dos pés
+        dentro = alvo_parado(4.0f, 0.0f);
+        fora = alvo_parado(200.0f, 0.0f);
+        for (int f = 0; f < 60 * 2; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        perda = dentro->max_hp - dentro->hp;
+        golpes = (int)(perda / (3.0f * sv_run.player.dmg_mult) + 0.5f);
+        printf("      Corretivo nível 1: 2 s numa poça = %d golpes de 3 (%.1f de dano); fora da poça %.1f\n", golpes, perda, fora->max_hp - fora->hp);
+        check("SV-1620", "Corretivo: 2 s dentro da poça levam de 3 a 4 golpes de 3 de dano (a cada 0,5 s) e quem está fora não sofre nada; a lentidão fica em 35% e dura só enquanto está na poça",
+              golpes >= 3 && golpes <= 4 && fora->hp >= fora->max_hp && dentro->slowed > 0.0f && fabsf(dentro->slow_pct - 0.35f) < 0.001f && fora->slowed <= 0.0f);
+
+        // A lentidão corta a velocidade de verdade: dois Chamados soltos andam atrás do jogador, o atolado anda 35% menos
+        partida_so_com_poder(3231, W_GRAMPEADOR, 1);
+        sv_cheat_toggle(CHEAT_FREEZE);   // Desliga o congelamento: os dois andam
+        sv_run.player.weapon_count = 0;
+        clear_enemies();
+        sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 500.0f, sv_run.player.pos.y - 300.0f}, false);
+        sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 500.0f, sv_run.player.pos.y + 300.0f}, false);
+        {
+            SvEnemy *x = NULL, *y = NULL;
+
+            for (int i = 0; i < SV_MAX_ENEMIES; i++)
+            {
+                if (!sv_run.enemies[i].alive) continue;
+                if (!x) x = &sv_run.enemies[i];
+                else y = &sv_run.enemies[i];
+            }
+            a = x->pos;
+            b = y->pos;
+            for (int f = 0; f < 30; f++)
+            {
+                x->slowed = 1.0f;
+                x->slow_pct = 0.35f;
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            }
+            andou_lento = Vector2Distance(a, x->pos);
+            andou_normal = Vector2Distance(b, y->pos);
+        }
+        printf("      Chamado em 0,5 s: %.1f px atolado e %.1f px solto (razão %.2f)\n", andou_lento, andou_normal, andou_normal > 0.0f ? andou_lento / andou_normal : 0.0f);
+        check("SV-1621", "a lentidão de 35% corta a velocidade do inimigo (anda cerca de 65% do que o outro anda)", andou_normal > 5.0f && fabsf(andou_lento / andou_normal - 0.65f) < 0.08f);
+    }
+
+    // Corretivo no nível 10: poça maior, mais tempo, mais dano e lentidão de 50%
+    {
+        SvEnemy *dentro;
+        float vida_poca = 0.0f, raio = 0.0f, lento = 0.0f;
+
+        partida_so_com_poder(3240, W_CORRETIVO, 10);
+        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        dentro = alvo_parado(20.0f, 0.0f);   // Só cabe na poça de raio 26 px (a de nível 1 tem 16 px e o Esvaziado tem raio próprio)
+        for (int f = 0; f < 10; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ZONES; i++)
+        {
+            if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO)
+            {
+                vida_poca = sv_run.zones[i].max_life;
+                raio = sv_run.zones[i].radius;
+                lento = sv_run.zones[i].slow;
+            }
+        }
+        check("SV-1622", "Corretivo nível 10: poça de 26 px, que dura 4 s e deixa 50% mais lento, com 7 de dano por golpe",
+              fabsf(raio - 26.0f * sv_run.player.area_mult) < 0.01f && fabsf(vida_poca - 4.0f * sv_run.player.duration_mult) < 0.01f && fabsf(lento - 0.5f) < 0.001f &&
+              dentro->slowed > 0.0f && dentro->hp < dentro->max_hp && fabsf(sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) - 7.0f) < 0.001f);
+        check("SV-1623", "o dano do Corretivo vai para o relatório do poder", sv_run.player.stats.weapon_damage[W_CORRETIVO] > 0.0f);
+    }
+
+    // IARA da fase 2: o Elástico persegue (como o Modus) e o Corretivo vira áreas no chão (como o Mapa de Calor)
+    {
+        sv_game_start(3250);
+        sv_run.player.stats.weapon_damage[W_ELASTICO] = 500.0f;
+        sv_run.player.stats.weapon_damage[W_CORRETIVO] = 100.0f;
+        check("SV-1624", "a IARA da fase 2 imita o Elástico como golpe que persegue o alvo e o Corretivo como áreas no chão; com o Elástico de maior dano, é ele que ela copia",
+              sv_iara_copy_for_weapon(W_ELASTICO) == ICOPY_HOMING && sv_iara_copy_for_weapon(W_CORRETIVO) == ICOPY_ZONES && sv_iara_best_weapon() == W_ELASTICO);
+        sv_run.player.stats.weapon_damage[W_ELASTICO] = 50.0f;
+        check("SV-1625", "e com o Corretivo de maior dano é o Corretivo", sv_iara_best_weapon() == W_CORRETIVO);
+    }
+
+    // Dupla: cada jogador com o seu poder novo; as poças são de quem as deixou
+    {
+        bool poca_do_dois = false, poca_do_um = false;
+
+        start_duo(3260);
+        sv_cheat_toggle(CHEAT_GOD);
+        sv_duo_player(0)->weapon_count = 0;
+        sv_duo_player(1)->weapon_count = 0;
+        sv_cheat_set_weapon(W_ELASTICO, 1);
+        sv_duo_use(1);
+        sv_run.player.weapon_count = 0;
+        sv_run.player.weapons[sv_run.player.weapon_count++] = (SvWeapon){W_CORRETIVO, 1, 0.0f, 0.0f};
+        sv_duo_use(0);
+        for (int f = 0; f < 60; f++) step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        for (int i = 0; i < SV_MAX_ZONES; i++)
+        {
+            if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO)
+            {
+                if (sv_run.zones[i].owner == 1) poca_do_dois = true;
+                else poca_do_um = true;
+            }
+        }
+        check("SV-1626", "dupla: a poça de Corretivo do jogador 2 é dele (e o jogador 1, só com o Elástico, não deixa poça nenhuma)", poca_do_dois && !poca_do_um);
+        sv_cheat_clear_toggles();
+    }
+
+    // Os arquivos novos existem: arte e som
+    check("SV-1627", "a arte (ic_ e fx_) e o som dos dois poderes existem nas pastas do jogo",
+          arquivo_existe("code/assets/sprites/sobrevivencia/ic_elastico.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_elastico.png") &&
+          arquivo_existe("code/assets/sprites/sobrevivencia/ic_corretivo.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_corretivo.png") &&
+          arquivo_existe("code/assets/audio/elastico.wav") && arquivo_existe("code/assets/audio/corretivo.wav"));
+
+    sv_nav_set_enabled(true);
+    sv_debug_mode = false;
+    sv_meta_reset();
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -12020,6 +12360,7 @@ int main(void)
     test_integracao_19_22();
     test_lote_testador_8_5_a_22();
     test_passo23();
+    test_passo24();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

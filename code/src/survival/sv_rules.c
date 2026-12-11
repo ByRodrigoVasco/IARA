@@ -662,14 +662,14 @@ bool sv_weapon_unlocked(int weapon, SvProgress progress)
 }
 
 // Tiers, pela dificuldade de liberar e pela força (peso no sorteio: quanto maior, mais aparece):
-//   C (10): Grampeador, Caneca, Tabela-Verdade
+//   C (10): Grampeador, Caneca, Tabela-Verdade, Elástico, Corretivo
 //   B  (8): Nova Conversa, Post-its, Vera Fischer, Deploy
 //   A  (6): Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA
 //   S  (4): Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens
 int sv_weapon_weight(int weapon)
 {
-    //                           0  1  2  3  4  5  6  7   8  9 10 11 12 13 14 15 16
-    static const int weights[] = {10, 4, 10, 8, 4, 8, 4, 4, 10, 6, 8, 6, 8, 6, 4, 6, 6};
+    //                           0  1  2  3  4  5  6  7   8  9 10 11 12 13 14 15 16  17  18
+    static const int weights[] = {10, 4, 10, 8, 4, 8, 4, 4, 10, 6, 8, 6, 8, 6, 4, 6, 6, 10, 10};
 
     return weapon >= 0 && weapon < (int)(sizeof(weights) / sizeof(weights[0])) ? weights[weapon] : 10;
 }
