@@ -1065,11 +1065,15 @@ static void draw_bar(float x, float y, float w, float h, float fraction, Color f
     DrawRectangle((int)x, (int)y, (int)(w * fraction), (int)h, fill);
 }
 
+// Seta do chefe fora da tela (passo 10): grande, com contorno escuro e borda clara para não sumir
+// contra nenhum fundo, pulsando em tamanho e brilho, com o nome do chefe logo atrás dela.
+// Fica afastada da borda de cima, para não cair debaixo da barra de XP e da linha de poderes.
 static void draw_offscreen_boss_arrow(Camera2D camera)
 {
     SvBoss *b = &sv_run.boss;
     Vector2 screen;
-    float margin = 30.0f * sv_ui();
+    float ui = sv_ui();
+    float margin_x = 70.0f * ui, margin_top = 120.0f * ui, margin_bottom = 80.0f * ui;
     float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
 
     if (!b->active) return;
@@ -1079,14 +1083,32 @@ static void draw_offscreen_boss_arrow(Camera2D camera)
     {
         Vector2 center = {w / 2.0f, h / 2.0f};
         Vector2 direction = Vector2Normalize(Vector2Subtract(screen, center));
-        Vector2 arrow = {Clamp(center.x + direction.x * w, margin, w - margin), Clamp(center.y + direction.y * h, margin, h - margin)};
+        Vector2 arrow = {Clamp(center.x + direction.x * w, margin_x, w - margin_x), Clamp(center.y + direction.y * h, margin_top, h - margin_bottom)};
         float angle = atan2f(direction.y, direction.x);
-        float size = 16.0f * sv_ui();
+        float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 6.0f);
+        float size = (28.0f + 3.0f * pulse) * ui;
         Vector2 a = {arrow.x + cosf(angle) * size, arrow.y + sinf(angle) * size};
         Vector2 c = {arrow.x + cosf(angle + 2.5f) * size, arrow.y + sinf(angle + 2.5f) * size};
         Vector2 d = {arrow.x + cosf(angle - 2.5f) * size, arrow.y + sinf(angle - 2.5f) * size};
+        Vector2 ea = {arrow.x + cosf(angle) * size * 1.35f, arrow.y + sinf(angle) * size * 1.35f};
+        Vector2 ec = {arrow.x + cosf(angle + 2.5f) * size * 1.35f, arrow.y + sinf(angle + 2.5f) * size * 1.35f};
+        Vector2 ed = {arrow.x + cosf(angle - 2.5f) * size * 1.35f, arrow.y + sinf(angle - 2.5f) * size * 1.35f};
+        Color fill = {(unsigned char)(220 + 35 * pulse), (unsigned char)(30 + 40 * pulse), (unsigned char)(40 + 30 * pulse), 255};
+        const char *name = sv_boss_name(b->id);
+        float lx = Clamp(arrow.x - cosf(angle) * size * 2.6f, 90.0f * ui, w - 90.0f * ui);
+        float ly = Clamp(arrow.y - sinf(angle) * size * 2.2f - 11.0f * ui, margin_top - 20.0f * ui, h - 50.0f * ui);
 
-        DrawTriangle(a, d, c, (Color){230, 30, 40, 255});
+        // Contorno escuro maior, borda clara no meio, miolo vermelho pulsando por cima
+        DrawTriangle(ea, ed, ec, (Color){10, 6, 14, 230});
+        DrawTriangle(a, d, c, (Color){250, 235, 220, 255});
+        {
+            Vector2 ia = {arrow.x + cosf(angle) * size * 0.78f, arrow.y + sinf(angle) * size * 0.78f};
+            Vector2 ic = {arrow.x + cosf(angle + 2.5f) * size * 0.72f, arrow.y + sinf(angle + 2.5f) * size * 0.72f};
+            Vector2 id = {arrow.x + cosf(angle - 2.5f) * size * 0.72f, arrow.y + sinf(angle - 2.5f) * size * 0.72f};
+            DrawTriangle(ia, id, ic, fill);
+        }
+        sv_text_centered(name ? name : "CHEFE", lx + 2.0f * ui, ly + 2.0f * ui, 22.0f * ui, (Color){0, 0, 0, 230});
+        sv_text_centered(name ? name : "CHEFE", lx, ly, 22.0f * ui, (Color){255, 220, 210, 255});
     }
 }
 
