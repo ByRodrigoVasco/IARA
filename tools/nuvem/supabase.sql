@@ -336,7 +336,7 @@ begin
        or p_segundos is null or p_segundos not between 0 and 14400
        or p_segundos_extra is null or p_segundos_extra not between 0 and p_segundos
        or p_chefes is null or p_chefes not between 0 and 120
-       or p_segundos < p_chefes * 140                       -- cada ato dura pelo menos 2:30 de ondas
+       or p_segundos < p_chefes * 110                       -- cada ato dura pelo menos 2:00 de ondas (ato I 2:30); folga para arredondamento
        or p_nivel is null or p_nivel not between 0 and 1000
        or p_personagem is null or p_personagem not between 0 and 255
        or p_venceu is null or p_bonus is null or p_bonus < 0
