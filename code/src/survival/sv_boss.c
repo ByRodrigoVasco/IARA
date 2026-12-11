@@ -14,7 +14,7 @@
  * vida MÁXIMA de quem apanha (sv_boss_hit_on_max_hp), aplicado antes da armadura.
  *
  * Todos os chefes têm resistência (só 50% ou 25% do dano fora da janela), uma janela de vulnerabilidade
- * aberta pela mecânica de cada um (dano normal, sem resistência), fúria depois de 3 min de luta e, na Hora Extra, golpes combinados.
+ * aberta pela mecânica de cada um (dano normal, sem resistência), fúria depois de 2 min de luta e, na Hora Extra, golpes combinados.
  * O Renê abre a janela pela prova (placas de premissa acesas na ordem) e, enquanto tem escudo, a vida dele não desce do piso de escudos x 25%.
  * A IARA abre a janela pelos terminais que o jogador desconecta (passo 8b).
  */

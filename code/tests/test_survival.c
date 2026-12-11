@@ -7179,7 +7179,7 @@ static void test_chefes_regras(void)
               fabsf(sv_boss_window_seconds(1) - 3.0f) < 0.001f && fabsf(sv_boss_window_seconds(2) - 2.55f) < 0.001f && fabsf(sv_boss_window_seconds(3) - 2.1f) < 0.001f &&
               fabsf(sv_boss_window_seconds(4) - 1.65f) < 0.001f && sv_boss_window_seconds(5) == 1.5f && sv_boss_window_seconds(50) == 1.5f && sv_boss_window_seconds(0) == 3.0f && nao_cresce);
     }
-    check("SV-602", "a fúria vem aos 180 s de luta: 179,9 s ainda não, 180 s sim", !sv_boss_rage_due(0.0f) && !sv_boss_rage_due(179.9f) && sv_boss_rage_due(180.0f) && sv_boss_rage_due(500.0f));
+    check("SV-602", "a fúria vem aos 120 s de luta (2 min, passo 15): 119,9 s ainda não, 120 s sim", SV_BOSS_RAGE_SECONDS == 120.0f && !sv_boss_rage_due(0.0f) && !sv_boss_rage_due(119.9f) && sv_boss_rage_due(120.0f) && sv_boss_rage_due(500.0f));
     check("SV-603", "golpe de chefe é percentual da vida máxima: 20% de 100 = 20, de 200 = 40, de 180 = 36; o teto de 30% vale para a vida alta; vida inválida usa a base",
           fabsf(sv_boss_hit_on_max_hp(20.0f, 100.0f) - 20.0f) < 0.001f && fabsf(sv_boss_hit_on_max_hp(20.0f, 200.0f) - 40.0f) < 0.001f && fabsf(sv_boss_hit_on_max_hp(20.0f, 180.0f) - 36.0f) < 0.001f &&
           fabsf(sv_boss_hit_on_max_hp(80.0f, 150.0f) - 45.0f) < 0.001f && sv_boss_hit_on_max_hp(-5.0f, 100.0f) == 0.0f && fabsf(sv_boss_hit_on_max_hp(20.0f, 0.0f) - 20.0f) < 0.001f);
@@ -7231,7 +7231,7 @@ static void test_chefes_dano(void)
         b = boss_pronto(BOSS_IARA, BOSS_IARA, 0);
         b->fight = 500.0f;
         boss_passos(120);
-        check("SV-614", "a IARA entra em fúria depois de 180 s de luta (Alucinação Total) e não tem golpes combinados", sv_boss_in_rage() && sv_boss_copy_count() == 2 && b->combo_left == 0);
+        check("SV-614", "a IARA entra em fúria depois de 120 s de luta (Alucinação Total) e não tem golpes combinados", sv_boss_in_rage() && sv_boss_copy_count() == 2 && b->combo_left == 0);
     }
 
     // Dupla: o dano do chefe é um só, a janela vale para os dois jogadores
@@ -7336,10 +7336,10 @@ static void test_chefes_impressora(void)
 
     // Fúria: Fila de impressão
     b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
-    b->fight = 179.95f;
+    b->fight = SV_BOSS_RAGE_SECONDS - 0.05f;
     check("SV-630", "antes da fúria faltam alguns instantes", sv_boss_rage_left() > 0.0f && sv_boss_rage_left() < 0.1f && !sv_boss_in_rage());
     boss_passos(10);
-    check("SV-631", "aos 180 s de luta a Impressora entra em fúria, uma vez só", sv_boss_in_rage() && sv_boss_rage_left() == 0.0f);
+    check("SV-631", "aos 120 s de luta a Impressora entra em fúria, uma vez só", sv_boss_in_rage() && sv_boss_rage_left() == 0.0f);
 
     b = boss_pronto(BOSS_IMPRESSORA, 0, 1);
     b->rage = true;
@@ -7583,7 +7583,7 @@ static void test_chefes_interface(void)
     check("SV-680", "sem chefe em cena as consultas da interface devolvem tudo fechado", !sv_boss_window_open() && sv_boss_window_left() == 0.0f && sv_boss_window_total() == 0.0f && !sv_boss_in_rage() && sv_boss_rage_left() == 0.0f && sv_boss_damage_mult_now() == 1.0f);
     b = boss_pronto(BOSS_MODELO, 1, -1);
     b->fight = 100.0f;
-    check("SV-681", "com a luta aos 100 s faltam 80 s para a fúria; fora da janela o multiplicador é 0,5", fabsf(sv_boss_rage_left() - 80.0f) < 0.01f && sv_boss_damage_mult_now() == 0.5f && !sv_boss_window_open());
+    check("SV-681", "com a luta aos 100 s faltam 20 s para a fúria; fora da janela o multiplicador é 0,5", fabsf(sv_boss_rage_left() - 20.0f) < 0.01f && sv_boss_damage_mult_now() == 0.5f && !sv_boss_window_open());
     b->window = 1.2f;
     b->window_total = 3.0f;
     check("SV-682", "janela aberta: quanto falta, o total e o multiplicador de 1", sv_boss_window_open() && fabsf(sv_boss_window_left() - 1.2f) < 0.001f && sv_boss_window_total() == 3.0f && sv_boss_damage_mult_now() == 1.0f);
@@ -7596,7 +7596,7 @@ static void test_chefes_interface(void)
     // A luta de verdade: o fight conta o tempo e a fúria entra sozinha
     b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
     boss_passos(60 * 5);
-    check("SV-685", "o relógio da luta anda com o chefe em cena (5 s depois, fight perto de 5) e a fúria não chega antes dos 180 s", fabsf(b->fight - 5.0f) < 0.2f && !sv_boss_in_rage());
+    check("SV-685", "o relógio da luta anda com o chefe em cena (5 s depois, fight perto de 5) e a fúria não chega antes dos 120 s", fabsf(b->fight - 5.0f) < 0.2f && !sv_boss_in_rage());
     sv_cheat_clear_toggles();
     sv_meta_reset();
 }
@@ -8813,7 +8813,7 @@ static void test_prova_furia_dupla_hora_extra(void)
     sv_run.player.pos = Vector2Add(b->pos, (Vector2){400.0f, 0.0f});
     b->fight = SV_BOSS_RAGE_SECONDS + 1.0f;
     boss_passos(2);
-    check("SV-933", "aos 180 s a Prova Final começa e o quadro mostra a cadeia embaralhada", sv_boss_in_rage() && sv_boss_chain_scrambled());
+    check("SV-933", "aos 120 s a Prova Final começa e o quadro mostra a cadeia embaralhada", sv_boss_in_rage() && sv_boss_chain_scrambled());
     {
         char l0[16], l1[16], l2[16];
         bool d;
@@ -9559,9 +9559,9 @@ static void test_iara_furia_dupla_hora_extra(void)
 
     // Fúria: duas cópias
     b = boss_pronto(BOSS_IARA, 4, -1);
-    b->fight = 179.9f;
+    b->fight = SV_BOSS_RAGE_SECONDS - 0.1f;
     boss_passos(30);
-    check("SV-1014", "aos 180 s a fúria Alucinação Total começa e surgem 2 cópias da IARA", sv_boss_in_rage() && sv_boss_copy_count() == 2 && sv_boss_copy_info(0, NULL) && sv_boss_copy_info(1, NULL) && !sv_boss_copy_info(2, NULL));
+    check("SV-1014", "aos 120 s a fúria Alucinação Total começa e surgem 2 cópias da IARA", sv_boss_in_rage() && sv_boss_copy_count() == 2 && sv_boss_copy_info(0, NULL) && sv_boss_copy_info(1, NULL) && !sv_boss_copy_info(2, NULL));
     hp = b->hp;
     sv_damage_boss(10.0f);
     check("SV-1015", "só a verdadeira toma dano: 10 de dano tiram 2,5 da vida dela e as cópias continuam em cena", fabsf((hp - b->hp) - 2.5f) < 0.001f && sv_boss_copy_count() == 2);
@@ -9669,7 +9669,7 @@ static void test_iara_furia_dupla_hora_extra(void)
     iara_desconecta(0);
     sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){600.0f, 0.0f});
     check("SV-1032c", "antes da fúria o terminal desligado volta em 20 s e o ciclo 3 exige 3", b->terminals[0].back > 15.0f && sv_boss_terminals_needed() == 3);
-    b->fight = 179.9f;
+    b->fight = SV_BOSS_RAGE_SECONDS - 0.1f;
     boss_passos(30);
     check("SV-1032d", "quando a fúria começa o terminal que ia voltar em mais de 10 s passa a voltar em no máximo 10 s", sv_boss_in_rage() && b->terminals[0].back <= 10.0f && !b->terminals[0].on);
     check("SV-1032e", "na fúria o ciclo 3 exige no máximo 2 terminais ao mesmo tempo", sv_boss_terminals_needed() == 2);
@@ -10418,6 +10418,44 @@ static void test_passo12(void)
     check("SV-1177", "o Diego que entra na fúria com a janela aberta continua com ela (Diego, Renê e IARA não mudam)", b->rage && sv_boss_window_open());
 }
 
+// Passo 15: fúria aos 2 min de luta
+static void test_passo15(void)
+{
+    SvBoss *b;
+    int ok_cheat = 0;
+
+    printf("\nPasso 15: fúria aos 2 min de luta\n");
+
+    check("SV-1180", "a fúria vem aos 120 s para todos os chefes (constante e regra pura)",
+          SV_BOSS_RAGE_SECONDS == 120.0f && !sv_boss_rage_due(119.99f) && sv_boss_rage_due(120.0f) && !sv_boss_rage_due(0.0f));
+
+    // A luta de verdade: o relógio do chefe anda e a fúria entra sozinha, uma vez só, aos 120 s
+    b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    boss_passos(60 * 119);
+    check("SV-1181", "aos 119 s de luta a Impressora ainda não está em fúria e faltam cerca de 1 s", !sv_boss_in_rage() && sv_boss_rage_left() > 0.5f && sv_boss_rage_left() < 1.5f);
+    boss_passos(60 * 2);
+    check("SV-1182", "aos 121 s ela entrou em fúria, uma vez só", sv_boss_in_rage() && sv_boss_rage_left() == 0.0f && fabsf(b->fight - 121.0f) < 0.2f);
+
+    // O cheat do debug adianta o relógio para o valor da constante e a fúria entra pelo caminho normal em todos os chefes
+    for (int id = 0; id < BOSS_COUNT; id++)
+    {
+        b = boss_pronto(id, id, -1);
+        b->fight = 5.0f;
+        if (sv_cheat_boss_rage() == 1 && fabsf(b->fight - 120.0f) < 0.001f)
+        {
+            boss_passos(2);
+            if (sv_boss_in_rage()) ok_cheat++;
+        }
+    }
+    check("SV-1183", "o cheat de fúria adianta a luta para 120 s e os 5 chefes entram em fúria", ok_cheat == BOSS_COUNT);
+
+    // O Diego (que não mudou no passo 12) também entra aos 120 s
+    b = boss_pronto(BOSS_DIEGO, 2, -1);
+    b->fight = SV_BOSS_RAGE_SECONDS - 0.5f;
+    boss_passos(60);
+    check("SV-1184", "o Diego entra em fúria aos 120 s e o contador de quanto falta para a fúria some", sv_boss_in_rage() && sv_boss_rage_left() == 0.0f);
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10458,6 +10496,7 @@ int main(void)
     test_passo17();
     test_passo11();
     test_passo12();
+    test_passo15();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

@@ -155,7 +155,7 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
 #define SV_BOSS_WINDOW_SECONDS 3.0f     // Duração da janela no primeiro ciclo
 #define SV_BOSS_WINDOW_CUT 0.15f        // A cada ciclo da Hora Extra a janela encurta 15% da duração base
 #define SV_BOSS_WINDOW_MIN 1.5f         // Piso da duração da janela
-#define SV_BOSS_RAGE_SECONDS 180.0f     // Depois de 3 min de luta o chefe entra em fúria (uma vez só)
+#define SV_BOSS_RAGE_SECONDS 120.0f     // Depois de 2 min de luta o chefe entra em fúria (uma vez só; eram 3 min até o passo 15)
 #define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
 
 // O chefe usa resistência, janela, fúria e golpes extras? (Todos, desde o passo 8b.)
@@ -174,7 +174,7 @@ float sv_boss_window_seconds(int cycle);
 #define SV_BOSS_WINDOW_SECONDS_RENE 5.0f
 float sv_boss_window_seconds_for(SvBossId boss, int cycle);
 
-// A luta passou dos 180 s? (gatilho da fúria)
+// A luta passou dos 120 s? (gatilho da fúria)
 bool sv_boss_rage_due(float fight_seconds);
 
 /*

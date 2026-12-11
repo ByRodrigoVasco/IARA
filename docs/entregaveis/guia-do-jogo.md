@@ -47,10 +47,10 @@ Cada ato apresenta inimigos novos, e os antigos perdem espaço no fluxo base. Os
 
 Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, o dano normal (100%), por cerca de 3 s (5 s no Renê). Cada chefe abre a janela de um jeito:
 
-| Chefe | Como abrir a janela | Fúria (depois de 3 min de luta) |
+| Chefe | Como abrir a janela | Fúria (depois de 2 min de luta) |
 |---|---|---|
-| Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 3 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena |
-| Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais |
+| Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 3 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena; ela não atola mais (sem janela, sempre com 50% de resistência), ataca mais rápido, com a área 30% maior, e anda 25% mais rápido |
+| Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais; ela não recalibra mais (sem janela, sempre com 50% de resistência), ataca mais rápido, com a área 30% maior, e anda 25% mais rápido |
 | Diego (ato III) | Atrair o Diego para atravessar a porta aberta, ou o Pelas Costas, que o deixa exposto | Duas portas abertas ao mesmo tempo e Pelas Costas a cada poucos segundos |
 | Renê (ato IV) | A prova: acenda as placas de premissa na ordem da cadeia (P, P -> Q, Q) até dar "Q.E.D." | Prova Final: as placas trocam de lugar a cada 5 s, o quadro embaralha a cadeia e a cadeira desliza devagar atrás de você |
 | IARA (ato V) | Desligar os terminais: fique parado 2 s em cima de um terminal sem levar golpe; a IARA trava por 3 s | Alucinação Total: duas cópias repetem o Canto, as Mãos e o golpe imitado, com metade do dano; só a verdadeira toma dano |
