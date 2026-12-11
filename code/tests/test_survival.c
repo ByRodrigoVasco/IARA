@@ -9566,11 +9566,11 @@ static void test_iara_fases_e_golpes(void)
                   segura && falsa && segura->damage == 0.0f && falsa->damage > 0.0f && falsa->tick > 0.0f && fabsf(segura->warn_total - 2.0f) < 0.001f && Vector2Distance(segura->pos, falsa->pos) >= segura->radius + falsa->radius);
         }
         if (!segura || !falsa) break;
-        onde = cenario == 0 ? segura->pos : cenario == 1 ? falsa->pos : Vector2Add(segura->pos, (Vector2){0.0f, 300.0f});
+        onde = cenario == 0 ? segura->pos : cenario == 1 ? falsa->pos : Vector2Add(segura->pos, (Vector2){0.0f, 250.0f});
         if (cenario == 2)
         {
-            // Um ponto fora das duas zonas (com folga) e ao alcance delas
-            static const Vector2 saltos[4] = {{0.0f, 300.0f}, {0.0f, -300.0f}, {300.0f, 0.0f}, {-300.0f, 0.0f}};
+            // Um ponto fora das duas zonas (com folga) e ao alcance delas (menos de 296 px)
+            static const Vector2 saltos[4] = {{0.0f, 250.0f}, {0.0f, -250.0f}, {250.0f, 0.0f}, {-250.0f, 0.0f}};
 
             for (int s = 0; s < 4; s++)
             {
@@ -10044,7 +10044,7 @@ static void test_iara_passo20(void)
     sv_duo_player(0)->hp = sv_duo_player(0)->max_hp;
     sv_duo_player(1)->hp = sv_duo_player(1)->max_hp;
     boss_passos(130);
-    check("SV-1363", "dupla: o pulso machuca quem está ao alcance das zonas e deixa passar quem estava a mais de 600 px delas",
+    check("SV-1363", "dupla: o pulso machuca quem está ao alcance das zonas e deixa passar quem estava longe demais para alcançá-las (mais de 296 px)",
           sv_duo_player(0)->hp < sv_duo_player(0)->max_hp && sv_duo_player(1)->hp == sv_duo_player(1)->max_hp);
     sv_cheat_clear_toggles();
 
@@ -11707,6 +11707,97 @@ static void test_lote_testador_8_5_a_22(void)
     sv_meta_reset();
 }
 
+// Fluxo base em um quadro depois de 2,1 s do ato 3 (o aviso de 2 s já passou), com o evento pedido (-1 = nenhum)
+static float fluxo_com_evento(int evento, unsigned semente)
+{
+    float antes;
+
+    sim_prepara(3, semente, false);
+    sv_cheat_clear_toggles();
+    sv_run.act_start = sv_run.time - 30.0f;
+    for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
+    clear_enemies();
+    if (evento >= 0) sv_cheat_event(evento);
+    for (int f = 0; f < 126; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    sv_run.spawn_accumulator = 0.0f;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    antes = sv_run.spawn_accumulator;
+    return antes;
+}
+
+// Ajustes do auditor sobre os passos 19 a 21 (SV-1520 em diante)
+static void test_ajustes_do_auditor_19_a_21(void)
+{
+    SvBoss *b;
+
+    // Resposta Confiante: o alcance sai do que o jogador anda no aviso
+    check("SV-1520", "regra: alcance da Resposta = velocidade base x aviso + raio da zona + folga (78 x 2 + 110 + 30 = 296 px)",
+          fabsf(sv_iara_answer_reach() - (SV_PLAYER_BASE_SPEED * SV_IARA_ANSWER_WARN + SV_IARA_ANSWER_RADIUS + SV_IARA_ANSWER_REACH_SLACK)) < 0.01f && fabsf(sv_iara_answer_reach() - 296.0f) < 0.01f);
+
+    start_duo(1520u);
+    clear_enemies();
+    sv_cheat_spawn_boss(BOSS_IARA);
+    b = &sv_run.boss;
+    sv_run.cheats[CHEAT_GOD] = false;
+    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+    b->cooldown[0] = 0.0f;
+    sv_duo_player(0)->pos = (Vector2){3000.0f, 2000.0f};
+    sv_duo_player(1)->pos = (Vector2){3000.0f, 500.0f};
+    boss_passos(3);
+    {
+        Vector2 eixo = Vector2Normalize(Vector2Subtract(b->answer_fake, b->answer_safe));
+        Vector2 perp = {-eixo.y, eixo.x};
+        float perto, longe;
+
+        // A 250 px da zona verdadeira (fora dela, dentro do alcance) e a 350 px (fora do alcance), ambos de lado para não encostar na outra zona
+        sv_duo_player(0)->pos = Vector2Add(b->answer_safe, Vector2Scale(perp, 250.0f));
+        sv_duo_player(1)->pos = Vector2Add(b->answer_safe, Vector2Scale(perp, -350.0f));
+        perto = fminf(Vector2Distance(sv_duo_player(0)->pos, b->answer_safe), Vector2Distance(sv_duo_player(0)->pos, b->answer_fake));
+        longe = fminf(Vector2Distance(sv_duo_player(1)->pos, b->answer_safe), Vector2Distance(sv_duo_player(1)->pos, b->answer_fake));
+        sv_duo_player(0)->hp = sv_duo_player(0)->max_hp;
+        sv_duo_player(1)->hp = sv_duo_player(1)->max_hp;
+        sv_duo_player(0)->invulnerable = 0.0f;
+        sv_duo_player(1)->invulnerable = 0.0f;
+        boss_passos(130);
+        check("SV-1521", "dupla: a 250 px da zona (alcançável em 2 s) leva o pulso; a 350 px (não alcançaria) escapa",
+              perto < sv_iara_answer_reach() && longe > sv_iara_answer_reach() && sv_duo_player(0)->hp < sv_duo_player(0)->max_hp && sv_duo_player(1)->hp == sv_duo_player(1)->max_hp);
+    }
+    sv_cheat_clear_toggles();
+
+    // Renê na dupla: a primeira cor só exige as duas casas gêmeas com os dois de pé
+    check("SV-1522", "regra: a primeira cor exige as duas casas só na dupla, com 2 jogadores de pé e na cor 0",
+          sv_prova_need_both(true, 2, 0) && !sv_prova_need_both(true, 1, 0) && !sv_prova_need_both(false, 1, 0) && !sv_prova_need_both(false, 2, 0) && !sv_prova_need_both(true, 2, 1) && !sv_prova_need_both(true, 0, 0));
+
+    start_duo(1521u);
+    clear_enemies();
+    sv_run.act_number = 3;
+    sv_cheat_spawn_boss(BOSS_RENE);
+    b = &sv_run.boss;
+    sv_run.cheats[CHEAT_GOD] = true;
+    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+    boss_passos(80);
+    sv_duo_fall(1);
+    sv_duo_player(0)->pos = b->plates[prova_casa(b->seq[0], 0)].pos;
+    boss_passos(70);
+    check("SV-1523", "dupla com o parceiro caído: um jogador numa só das duas casas gêmeas acende a primeira cor", b->chain_next == 1 && b->plates[prova_casa(b->seq[0], 0)].state == PLATE_LIT);
+    sv_cheat_clear_toggles();
+
+    // Tabela-Verdade não solta inimigos: não corta o fluxo
+    check("SV-1524", "regra: só a Tabela-Verdade deixa o fluxo inteiro (os outros 6 eventos o cortam)",
+          !sv_event_cuts_flux(EV_TABELA) && sv_event_cuts_flux(EV_CAIXA) && sv_event_cuts_flux(EV_PAREDE) && sv_event_cuts_flux(EV_ALUCINACOES) && sv_event_cuts_flux(EV_CRACHAS) &&
+          sv_event_cuts_flux(EV_RESPOSTA) && sv_event_cuts_flux(EV_MARE));
+    {
+        float base = fluxo_com_evento(-1, 1522u);
+        float tabela = fluxo_com_evento(EV_TABELA, 1522u);
+        float caixa = fluxo_com_evento(EV_CAIXA, 1522u);
+
+        check("SV-1525", "com a Tabela-Verdade ativa o fluxo é o mesmo de sem evento; com a Caixa de entrada (que solta Chamados) cai para a metade",
+              base > 0.0f && fabsf(tabela - base) < base * 0.02f && fabsf(caixa - base * SV_EVENT_FLUX) < base * 0.02f);
+    }
+    sv_cheat_clear_toggles();
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -11752,6 +11843,7 @@ int main(void)
     test_passo13();
     test_integracao_19_22();
     test_lote_testador_8_5_a_22();
+    test_ajustes_do_auditor_19_a_21();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
