@@ -31,7 +31,8 @@
 #define SV_DAMAGE_TEXT_LIFE 0.7f    // Segundos que um número fica subindo até sumir
 #define SV_DAMAGE_TEXT_MERGE 0.25f  // Golpes no mesmo alvo dentro desse tempo somam no mesmo número
 #define SV_MAX_WEAPONS 5          // Vagas de poderes (eram 6)
-#define SV_MAX_PASSIVES 5         // Vagas de passivas (eram 6)
+#define SV_MAX_PASSIVES 5         // Vagas de passivas (eram 6). A Lanterna não ocupa vaga: é um espaço extra (passo 23)
+#define SV_PASSIVE_SLOTS (SV_MAX_PASSIVES + 1)   // Tamanho da lista de passivas: as 5 vagas mais a Lanterna
 #define SV_WEAPON_MAX_LEVEL 10    // Nível máximo de cada poder (era 5, com os mesmos valores máximos)
 #define SV_PASSIVE_MAX_LEVEL 10   // Nível máximo de cada passiva (era 5, com os mesmos valores máximos)
 #define SV_TRAIL 16
@@ -376,8 +377,9 @@ typedef struct
     SvPlayerStats stats;   // Números da partida, zerados no começo junto com o resto de sv_run
     SvWeapon weapons[SV_MAX_WEAPONS];
     int weapon_count;
-    SvPassive passives[SV_MAX_PASSIVES];
-    int passive_count;
+    SvPassive passives[SV_PASSIVE_SLOTS];
+    int passive_count;     // Quantas passivas tem, contando a Lanterna (veja sv_passive_slots_used para as vagas)
+    int level_ups;         // Subidas de nível já oferecidas a este jogador (as 5 primeiras garantem uma carta de poder: passo 23)
 } SvPlayer;
 
 // Dupla: o que é de cada jogador e fica guardado enquanto o outro está "em cena" (veja sv_duo.c)
@@ -507,6 +509,10 @@ SvProgress sv_progress_now(void);
 
 // Se o poder pode sair nas cartas: com o debug ligado todos podem.
 bool sv_weapon_available(int weapon);
+
+// Passo 23: vagas de passiva em uso (a Lanterna é espaço extra e não conta) e se uma passiva ainda cabe
+int sv_passive_slots_used(const SvPlayer *p);
+bool sv_passive_has_room(const SvPlayer *p, int passive);
 
 // O progresso já gravado no save, sem a partida em andamento.
 SvProgress sv_progress_saved(void);

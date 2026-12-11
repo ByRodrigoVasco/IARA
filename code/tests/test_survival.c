@@ -980,7 +980,8 @@ static void test_level_up(void)
     }
     sv_run.player.weapons[0].level = SV_WEAPON_MAX_LEVEL;
     for (int i = 0; i < SV_MAX_PASSIVES; i++) sv_run.player.passives[i] = (SvPassive){i, SV_PASSIVE_MAX_LEVEL};
-    sv_run.player.passive_count = SV_MAX_PASSIVES;
+    sv_run.player.passives[SV_MAX_PASSIVES] = (SvPassive){P_LANTERNA, SV_PASSIVE_MAX_LEVEL};   // A Lanterna é um espaço extra: também precisa estar no máximo (passo 23)
+    sv_run.player.passive_count = SV_MAX_PASSIVES + 1;
     sv_run.player.xp = (float)sv_run.player.xp_needed;
     sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
     {
@@ -6204,7 +6205,7 @@ static void passo4_partida_limpa(unsigned seed)
     sv_cheat_toggle(CHEAT_NO_SPAWN);
 }
 
-// Poderes no nível máximo e passivas no nível máximo, nas 5 vagas de cada
+// Poderes no nível máximo e passivas no nível máximo, nas 5 vagas de cada (e a Lanterna, o espaço extra)
 static void passo4_build_cheia(SvPlayer *p, int first_weapon, int first_passive)
 {
     static const int weapons[SV_MAX_WEAPONS] = {W_VERA, W_COLEGA, W_PROMPT, W_FIBRA, W_NOVACONVERSA};
@@ -6214,6 +6215,7 @@ static void passo4_build_cheia(SvPlayer *p, int first_weapon, int first_passive)
     p->passive_count = 0;
     for (int i = 0; i < SV_MAX_WEAPONS; i++) p->weapons[p->weapon_count++] = (SvWeapon){weapons[(i + first_weapon) % SV_MAX_WEAPONS], SV_WEAPON_MAX_LEVEL, 0.3f, 0.0f};
     for (int i = 0; i < SV_MAX_PASSIVES; i++) p->passives[p->passive_count++] = (SvPassive){passives[(i + first_passive) % SV_MAX_PASSIVES], SV_PASSIVE_MAX_LEVEL};
+    p->passives[p->passive_count++] = (SvPassive){P_LANTERNA, SV_PASSIVE_MAX_LEVEL};   // A Lanterna é o espaço extra (passo 23)
 }
 
 static bool passo4_tem_carta(int kind)
@@ -6862,7 +6864,7 @@ static void test_build_vagas(void)
         for (int w = 0; w < W_COUNT && sv_run.player.weapon_count < SV_MAX_WEAPONS; w++) if (!sv_cheat_set_weapon(w, 1)) aceitou_5 = false;
         for (int p = 0; p < P_COUNT && sv_run.player.passive_count < SV_MAX_PASSIVES; p++) if (!sv_cheat_set_passive(p, 1)) aceitou_5 = false;
         for (int w = 0; w < W_COUNT; w++) if (sv_cheat_weapon_level(w) == 0 && !sv_cheat_set_weapon(w, 1)) recusou_poder = true;
-        for (int p = 0; p < P_COUNT; p++) if (sv_cheat_passive_level(p) == 0 && !sv_cheat_set_passive(p, 1)) recusou_passiva = true;
+        for (int p = 0; p < P_COUNT; p++) if (p != P_LANTERNA && sv_cheat_passive_level(p) == 0 && !sv_cheat_set_passive(p, 1)) recusou_passiva = true;   // A Lanterna é o espaço extra e entra (SV-1601)
         check("SV-549", "cheat: os 5 poderes e as 5 passivas entram; o sexto poder e a sexta passiva são recusados e as contagens ficam em 5",
               aceitou_5 && recusou_poder && recusou_passiva && sv_run.player.weapon_count == 5 && sv_run.player.passive_count == 5);
         check("SV-550", "cheat: nível acima do máximo (11) vira o máximo (10) e o nível 10 é aceito num poder que já tem",
@@ -6880,7 +6882,8 @@ static void test_build_vagas(void)
             sv_run.player.weapon_count = 0;
             sv_run.player.passive_count = 0;
             for (int w = 0; w < SV_MAX_WEAPONS; w++) sv_run.player.weapons[sv_run.player.weapon_count++] = (SvWeapon){(w + (int)seed) % W_COUNT, 3 + (int)(seed % 6), 0.3f, 0.0f};
-            for (int p = 0; p < SV_MAX_PASSIVES; p++) sv_run.player.passives[sv_run.player.passive_count++] = (SvPassive){(p + (int)seed) % P_COUNT, 2 + (int)(seed % 7)};
+            for (int p = 0; p < SV_MAX_PASSIVES; p++) sv_run.player.passives[sv_run.player.passive_count++] = (SvPassive){(p + (int)seed) % (P_COUNT - 1), 2 + (int)(seed % 7)};   // As 5 vagas, sem a Lanterna
+            sv_run.player.passives[sv_run.player.passive_count++] = (SvPassive){P_LANTERNA, 2 + (int)(seed % 7)};      // A Lanterna fica no espaço extra
             passo4_subir_nivel_cheio(1.0f);
             if (passo4_tem_carta(0)) nunca_novo_poder = false;
             if (passo4_tem_carta(2)) nunca_nova_passiva = false;
@@ -11707,6 +11710,270 @@ static void test_lote_testador_8_5_a_22(void)
     sv_meta_reset();
 }
 
+// Passo 23: mede o nível do poder inicial (o Grampeador da Estagiária) aos 60 s e aos 150 s (a Impressora), com o bot da simulação
+static void medir_poder_inicial(int sementes, float *aos_60, float *aos_150, float *cartas_poder_5, int *dead)
+{
+    float soma60 = 0.0f, soma150 = 0.0f;
+    int mortos = 0, subidas = 0, com_poder = 0;
+
+    for (int s = 0; s < sementes; s++)
+    {
+        bool anotou60 = false;
+        int lv60 = 1;
+
+        sv_meta_reset();
+        sv_game_start(2300u + (unsigned)s);
+        while (sv_run.time < 150.0f && sv_run.phase != SV_DEAD && sv_run.phase != SV_WON)
+        {
+            if (sv_run.phase == SV_LEVELUP)
+            {
+                int pick = 0, best_score = -1;
+                bool poder = false;
+
+                for (int c = 0; c < sv_run.choice_count; c++)
+                {
+                    int kind = sv_run.choices[c].kind;
+                    int score = kind == 1 ? 5 : kind == 0 ? 4 : kind == 3 ? 3 : kind == 2 ? 2 : 1;
+
+                    if (kind == 0 || kind == 1) poder = true;
+                    if (score > best_score) { best_score = score; pick = c; }
+                }
+                if (sv_run.player.level <= 6) { subidas++; if (poder) com_poder++; }
+                sv_game_choose(pick);
+                continue;
+            }
+            sv_game_update(1.0f / 60.0f, bot_move());
+            if (!anotou60 && sv_run.time >= 60.0f)
+            {
+                anotou60 = true;
+                lv60 = sv_run.player.weapons[0].level;
+            }
+        }
+        if (sv_run.phase == SV_DEAD) mortos++;
+        if (!anotou60) lv60 = sv_run.player.weapons[0].level;
+        soma60 += (float)lv60;
+        soma150 += (float)sv_run.player.weapons[0].level;
+    }
+    *aos_60 = soma60 / (float)sementes;
+    *aos_150 = soma150 / (float)sementes;
+    *cartas_poder_5 = subidas > 0 ? (float)com_poder / (float)subidas : 0.0f;
+    *dead = mortos;
+    sv_meta_reset();
+}
+
+// Passo 23: sobe um nível sem inimigos em volta e devolve se alguma das cartas é de poder (nova ou de subir um que já tem)
+static bool subir_nivel_tem_poder(void)
+{
+    sv_run.phase = SV_PLAYING;
+    sv_run.player.xp = (float)sv_run.player.xp_needed;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    return sv_run.phase == SV_LEVELUP && (passo4_tem_carta(0) || passo4_tem_carta(1));
+}
+
+static void test_passo23(void)
+{
+    printf("\nPasso 23: cartas do começo com mais poder e a Lanterna como espaço extra\n");
+
+    check("SV-1600", "regras: a carta do poder inicial pesa 40 nos níveis 1 a 4 e 10 do 5 em diante; a garantia vale nas 5 primeiras subidas; a Lanterna não conta vaga",
+          sv_start_card_weight(10, 1) == 40 && sv_start_card_weight(10, 4) == 40 && sv_start_card_weight(10, 5) == 10 && sv_start_card_weight(10, 10) == 10 && sv_start_card_weight(10, 0) == 10 &&
+          sv_start_guarantee_due(0) && sv_start_guarantee_due(4) && !sv_start_guarantee_due(5) && !sv_start_guarantee_due(-1) &&
+          sv_passive_slots(6, true) == 5 && sv_passive_slots(5, false) == 5 && sv_passive_slots(1, true) == 0 && sv_passive_slots(0, false) == 0);
+
+    // Lanterna: 5 passivas e mais a Lanterna
+    {
+        bool lanterna_veio = false, so_lanterna_nova = true, nunca_repete = true;
+
+        passo4_partida_limpa(2310);
+        sv_run.player.weapon_count = 0;
+        sv_run.player.passive_count = 0;
+        for (int i = 0; i < SV_MAX_PASSIVES; i++) sv_cheat_set_passive(i, 1);
+        check("SV-1601", "5 passivas ocupam as 5 vagas; a Lanterna ainda cabe como espaço extra (6 passivas na lista), e uma sexta passiva comum não",
+              sv_passive_slots_used(&sv_run.player) == 5 && !sv_passive_has_room(&sv_run.player, P_FOCO) && sv_passive_has_room(&sv_run.player, P_LANTERNA) &&
+              !sv_cheat_set_passive(P_FOCO, 1) && sv_cheat_set_passive(P_LANTERNA, 3) && sv_run.player.passive_count == 6 &&
+              sv_passive_slots_used(&sv_run.player) == 5 && sv_cheat_passive_level(P_LANTERNA) == 3 && sv_run.player.vision_mult > 1.2f);
+
+        for (unsigned seed = 0; seed < 80; seed++)
+        {
+            passo4_partida_limpa(2320 + seed);
+            for (int i = 0; i < SV_MAX_PASSIVES; i++) sv_cheat_set_passive(i, 5);
+            sv_run.player.level_ups = 10;
+            subir_nivel_tem_poder();
+            for (int c = 0; c < sv_run.choice_count; c++)
+            {
+                if (sv_run.choices[c].kind == 2)
+                {
+                    if (sv_run.choices[c].id == P_LANTERNA) lanterna_veio = true;
+                    else so_lanterna_nova = false;
+                }
+            }
+            sv_game_choose(passo4_indice_da_carta(2) >= 0 ? passo4_indice_da_carta(2) : 0);
+            if (sv_cheat_passive_level(P_LANTERNA) > 0)
+            {
+                // Com a Lanterna na mão ela só volta como evolução (kind 3), nunca como carta nova
+                sv_run.player.level_ups = 10;
+                subir_nivel_tem_poder();
+                if (passo4_tem_carta(2)) nunca_repete = false;
+            }
+        }
+        check("SV-1602", "com as 5 vagas cheias a única passiva nova que sai é a Lanterna (a carta dela continua disponível) e, depois de pegá-la, ela só volta como evolução",
+              lanterna_veio && so_lanterna_nova && nunca_repete);
+    }
+
+    // As 5 primeiras subidas de nível de cada um dos 12 personagens sempre trazem carta de poder (o jogador foge dos poderes quando pode)
+    {
+        bool todas = true;
+        int fugidas = 0;
+
+        for (int ch = 0; ch < CH_COUNT; ch++)
+        {
+            for (unsigned seed = 0; seed < 6; seed++)
+            {
+                sv_debug_mode = false;
+                sv_meta_reset();
+                unlock_everything();
+                sv_meta.character = ch;
+                sv_duo_mode = false;
+                sv_game_start(2400u + (unsigned)ch * 10u + seed);
+                sv_cheat_clear_toggles();
+                sv_cheat_toggle(CHEAT_NO_SPAWN);
+                for (int up = 0; up < SV_START_GUARANTEE_LEVEL_UPS; up++)
+                {
+                    int fuga = -1;
+
+                    if (!subir_nivel_tem_poder()) { todas = false; break; }
+                    // Foge da carta de poder quando dá: pega uma passiva ou os pontos
+                    for (int c = 0; c < sv_run.choice_count; c++) if (sv_run.choices[c].kind != 0 && sv_run.choices[c].kind != 1 && fuga < 0) fuga = c;
+                    if (fuga >= 0) fugidas++;
+                    sv_game_choose(fuga >= 0 ? fuga : 0);
+                }
+            }
+        }
+        check("SV-1603", "os 12 personagens (6 partidas cada) recebem carta de poder nas 5 primeiras subidas, mesmo fugindo delas sempre que há outra carta", todas && fugidas > 100);
+    }
+
+    // A garantia termina na 6a subida e é de verdade necessária (sem ela, parte das mãos viria sem poder)
+    {
+        int sem_poder_sem_garantia = 0, sem_poder_com_garantia = 0;
+
+        for (unsigned seed = 0; seed < 300; seed++)
+        {
+            sv_debug_mode = false;
+            sv_meta_reset();
+            sv_game_start(2500u + seed);
+            sv_cheat_clear_toggles();
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.player.level_ups = SV_START_GUARANTEE_LEVEL_UPS;
+            if (!subir_nivel_tem_poder()) sem_poder_sem_garantia++;
+            sv_meta_reset();
+            sv_game_start(2500u + seed);
+            sv_cheat_clear_toggles();
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            if (!subir_nivel_tem_poder()) sem_poder_com_garantia++;
+        }
+        printf("      Estagiária em save novo: mãos sem carta de poder em 300 sorteios: %d com a garantia e %d sem ela (6a subida em diante)\n", sem_poder_com_garantia, sem_poder_sem_garantia);
+        check("SV-1604", "na 6a subida de nível a garantia acabou (há mãos sem poder) e nas 5 primeiras nenhuma mão vem sem poder", sem_poder_sem_garantia > 10 && sem_poder_com_garantia == 0);
+    }
+
+    // Peso: no nível 1 a carta do Grampeador aparece bem mais que no nível 5 (save novo, sem garantia)
+    {
+        int nivel1 = 0, nivel5 = 0;
+
+        for (unsigned seed = 0; seed < 600; seed++)
+        {
+            for (int nivel = 1; nivel <= 5; nivel += 4)
+            {
+                sv_debug_mode = false;
+                sv_meta_reset();
+                sv_game_start(2600u + seed);
+                sv_cheat_clear_toggles();
+                sv_cheat_toggle(CHEAT_NO_SPAWN);
+                sv_run.player.weapons[0].level = nivel;
+                sv_run.player.level_ups = SV_START_GUARANTEE_LEVEL_UPS;
+                subir_nivel_tem_poder();
+                if (passo4_tem_carta(1)) { if (nivel == 1) nivel1++; else nivel5++; }
+            }
+        }
+        printf("      carta de subir o Grampeador em 600 mãos: %d no nível 1 (x4) e %d no nível 5\n", nivel1, nivel5);
+        check("SV-1605", "a carta de subir o poder inicial sai ao menos 2x mais no nível 1 que no nível 5 (peso 40 contra 10)", nivel1 > 2 * nivel5 && nivel1 > 120);
+    }
+
+    // O poder inicial no máximo: a carta garantida é de um poder novo (e nunca a de subir o que já está no 10)
+    {
+        bool sempre_novo = true, nunca_sobe_maximo = true, cheio_nao_forca = true;
+
+        for (unsigned seed = 0; seed < 60; seed++)
+        {
+            sv_debug_mode = false;
+            sv_meta_reset();
+            sv_game_start(2700u + seed);
+            sv_cheat_clear_toggles();
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.player.weapons[0].level = SV_WEAPON_MAX_LEVEL;
+            if (!subir_nivel_tem_poder() || !passo4_tem_carta(0)) sempre_novo = false;
+            if (passo4_tem_carta(1)) nunca_sobe_maximo = false;
+
+            // Os 5 poderes no máximo e nada novo para trazer: a mão sai como o sorteio fez, sem poder
+            passo4_partida_limpa(2800u + seed);
+            passo4_build_cheia(&sv_run.player, 0, 0);
+            sv_run.player.level_ups = 0;
+            subir_nivel_tem_poder();
+            if (passo4_tem_carta(0) || passo4_tem_carta(1)) cheio_nao_forca = false;
+        }
+        check("SV-1606", "com o poder inicial no máximo a mão garantida traz um poder novo; com os 5 poderes cheios e no máximo, ela não inventa carta de poder", sempre_novo && nunca_sobe_maximo && cheio_nao_forca);
+    }
+
+    // Dupla: cada um com o seu poder inicial
+    {
+        bool os_dois_recebem = true, cada_um_o_seu = true;
+        int p1_inicial, p2_inicial;
+
+        sv_meta_reset();
+        unlock_everything();
+        sv_meta.character = CH_LUCAS;
+        sv_meta.character2 = CH_ANDERSON;
+        sv_duo_mode = true;
+        sv_game_start(2900);
+        sv_duo_mode = false;
+        sv_cheat_clear_toggles();
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        p1_inicial = sv_duo_player(0)->weapons[0].id;
+        p2_inicial = sv_duo_player(1)->weapons[0].id;
+        for (int up = 0; up < SV_START_GUARANTEE_LEVEL_UPS; up++)
+        {
+            for (int k = 0; k < SV_DUO_PLAYERS; k++) sv_duo_player(k)->xp = (float)sv_duo_player(k)->xp_needed;
+            step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+            for (int quem = 0; quem < SV_DUO_PLAYERS && sv_run.phase == SV_LEVELUP; quem++)
+            {
+                int dono = sv_run.chooser;
+
+                if (!(passo4_tem_carta(0) || passo4_tem_carta(1))) os_dois_recebem = false;
+                for (int c = 0; c < sv_run.choice_count; c++)
+                {
+                    const SvChoice *ch = &sv_run.choices[c];
+
+                    // A carta de subir poder é de um poder que o dono já tem: ele só tem o inicial, e o dele é o do personagem dele
+                    if (ch->kind == 1 && ch->id != sv_duo_player(dono)->weapons[0].id) cada_um_o_seu = false;
+                }
+                sv_game_choose(passo4_indice_da_carta(2) >= 0 ? passo4_indice_da_carta(2) : 0);
+            }
+        }
+        check("SV-1607", "dupla: os dois jogadores recebem carta de poder nas 5 primeiras subidas e a de subir o inicial é a do poder de cada um (Prompt e Vera Fischer)",
+              p1_inicial == W_PROMPT && p2_inicial == W_VERA && os_dois_recebem && cada_um_o_seu && sv_duo_player(0)->level_ups >= 5 && sv_duo_player(1)->level_ups >= 5);
+    }
+
+    // Medida no bot: nível do poder inicial aos 60 s e na Impressora (150 s)
+    {
+        float aos_60, aos_150, com_poder;
+        int mortos;
+
+        medir_poder_inicial(12, &aos_60, &aos_150, &com_poder, &mortos);
+        printf("      bot, 12 partidas: Grampeador no nível médio %.2f aos 60 s e %.2f na Impressora (antes do passo 23: 1,05 e 1,15); %d morreram antes dos 150 s\n", aos_60, aos_150, mortos);
+        check("SV-1608", "no bot o poder inicial chega a pelo menos o nível 1,4 aos 60 s e 2,5 na Impressora (antes: 1,05 e 1,15)", aos_60 >= 1.4f && aos_150 >= 2.5f && com_poder > 0.95f);
+    }
+    sv_meta_reset();
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -11752,6 +12019,7 @@ int main(void)
     test_passo13();
     test_integracao_19_22();
     test_lote_testador_8_5_a_22();
+    test_passo23();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

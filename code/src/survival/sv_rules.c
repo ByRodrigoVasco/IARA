@@ -674,6 +674,23 @@ int sv_weapon_weight(int weapon)
     return weapon >= 0 && weapon < (int)(sizeof(weights) / sizeof(weights[0])) ? weights[weapon] : 10;
 }
 
+int sv_start_card_weight(int base_weight, int power_level)
+{
+    return power_level >= 1 && power_level < SV_START_POWER_LEVEL ? base_weight * SV_START_POWER_WEIGHT_MULT : base_weight;
+}
+
+bool sv_start_guarantee_due(int level_ups_before)
+{
+    return level_ups_before >= 0 && level_ups_before < SV_START_GUARANTEE_LEVEL_UPS;
+}
+
+int sv_passive_slots(int passive_count, bool has_lanterna)
+{
+    int used = passive_count - (has_lanterna ? 1 : 0);
+
+    return used < 0 ? 0 : used;
+}
+
 // De 0,4% no começo a 0,9% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes)
 int sv_heal_drop_chance(float seconds, int luck)
 {

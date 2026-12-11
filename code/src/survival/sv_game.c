@@ -3782,10 +3782,36 @@ static void update_gems(float dt)
 
 static void check_level_up_duo(void);
 
+// Passo 23: a carta de subir o poder inicial do personagem pesa 4x enquanto ele está abaixo do nível 5
 static int choice_weight(const SvChoice *c)
 {
     if (c->kind == 0) return sv_weapon_weight(c->id);
+    if (c->kind == 1)
+    {
+        SvWeapon *owned = find_weapon(c->id);
+
+        if (owned && c->id == sv_character(sv_run.player.character)->start_weapon) return sv_start_card_weight(CARD_WEIGHT, owned->level);
+        return CARD_WEIGHT;
+    }
     return (c->kind == 2 || c->kind == 3) && c->id == P_LANTERNA ? LANTERNA_WEIGHT : CARD_WEIGHT;
+}
+
+int sv_passive_slots_used(const SvPlayer *p)
+{
+    bool lanterna = false;
+
+    for (int i = 0; i < p->passive_count; i++)
+    {
+        if (p->passives[i].id == P_LANTERNA) lanterna = true;
+    }
+    return sv_passive_slots(p->passive_count, lanterna);
+}
+
+// A Lanterna é um espaço extra: cabe sempre (uma só); as outras passivas disputam as 5 vagas
+bool sv_passive_has_room(const SvPlayer *p, int passive)
+{
+    if (passive == P_LANTERNA) return p->passive_count < SV_PASSIVE_SLOTS;
+    return sv_passive_slots_used(p) < SV_MAX_PASSIVES;
 }
 
 static int max_int(int a, int b)
@@ -3835,6 +3861,55 @@ bool sv_weapon_available(int weapon)
     return sv_debug_mode || sv_weapon_unlocked(weapon, sv_progress_now());
 }
 
+// Passo 23: se nenhuma carta é de poder (nova ou de subir um poder que já tem), a última vira a de subir o poder inicial do
+// personagem; com ele no máximo (ou sem ele), vira a de um poder novo sorteado com o peso do tier. Sem nenhum dos dois, fica como está.
+static void guarantee_power_card(SvPlayer *p)
+{
+    int start = sv_character(p->character)->start_weapon;
+    SvWeapon *own = find_weapon(start);
+    SvChoice card = {-1, 0};
+    int last = sv_run.choice_count - 1;
+
+    for (int i = 0; i < sv_run.choice_count; i++)
+    {
+        if (sv_run.choices[i].kind == 0 || sv_run.choices[i].kind == 1) return;
+    }
+    if (last < 0) return;
+
+    if (own && own->level < SV_WEAPON_MAX_LEVEL) card = (SvChoice){1, start};
+    else if (p->weapon_count < SV_MAX_WEAPONS)
+    {
+        int total = 0;
+
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            if (!find_weapon(w) && sv_weapon_available(w)) total += sv_weapon_weight(w);
+        }
+        if (total > 0)
+        {
+            float roll = sv_rand() * (float)total;
+
+            for (int w = 0; w < W_COUNT && card.kind < 0; w++)
+            {
+                if (find_weapon(w) || !sv_weapon_available(w)) continue;
+                roll -= (float)sv_weapon_weight(w);
+                if (roll < 0.0f) card = (SvChoice){0, w};
+            }
+            if (card.kind < 0)
+            {
+                for (int w = W_COUNT - 1; w >= 0 && card.kind < 0; w--)
+                {
+                    if (!find_weapon(w) && sv_weapon_available(w)) card = (SvChoice){0, w};
+                }
+            }
+        }
+    }
+    if (card.kind < 0) return;
+
+    while (last > 0 && sv_run.choices[last].kind == 7) last--;   // O Socorro da dupla fica onde está
+    sv_run.choices[last] = card;
+}
+
 static void build_choices(void)
 {
     SvChoice pool[32];
@@ -3854,7 +3929,7 @@ static void build_choices(void)
         int level = passive_level(i);
 
         if (level > 0 && level < SV_PASSIVE_MAX_LEVEL) pool[count++] = (SvChoice){3, i};
-        else if (level == 0 && p->passive_count < SV_MAX_PASSIVES) pool[count++] = (SvChoice){2, i};
+        else if (level == 0 && sv_passive_has_room(p, i)) pool[count++] = (SvChoice){2, i};
     }
 
     // Sorteia até 3 cartas sem repetir. A Lanterna pesa mais que as outras: no escuro ela faz falta
@@ -3892,6 +3967,10 @@ static void build_choices(void)
         sv_run.choices[0] = (SvChoice){7, 1 - sv_run.chooser};
         if (sv_run.choice_count < 3) sv_run.choice_count++;
     }
+
+    // Passo 23: nas primeiras subidas de nível uma das cartas é de poder (o resto do sorteio fica como saiu)
+    if (sv_start_guarantee_due(p->level_ups)) guarantee_power_card(p);
+    p->level_ups++;
 }
 
 // -----------------------------------------------------------------------------
@@ -4246,7 +4325,7 @@ bool sv_stat_preview(const SvChoice *c, SvStat stat, char *out, size_t size)
 
         for (i = 0; i < p->passive_count && p->passives[i].id != c->id; i++) { }
         if (i < p->passive_count) p->passives[i].level++;
-        else if (p->passive_count < SV_MAX_PASSIVES) p->passives[p->passive_count++] = (SvPassive){c->id, 1};
+        else if (sv_passive_has_room(p, c->id)) p->passives[p->passive_count++] = (SvPassive){c->id, 1};
         recompute_stats();
     }
     sv_stat_value(stat, out, size);
@@ -4860,7 +4939,7 @@ static bool set_passive_on_active(int passive, int level)
     }
     else
     {
-        if (p->passive_count >= SV_MAX_PASSIVES) return false;
+        if (!sv_passive_has_room(p, passive)) return false;
         sv_run.cheated = true;
         p->passives[p->passive_count++] = (SvPassive){passive, level};
     }
@@ -4906,7 +4985,7 @@ static void apply_bancada_build(int build)
         p->weapons[p->weapon_count++] = (SvWeapon){bancada_weapon_list[i], b->level, 0.3f, 0.0f};
     }
     p->passive_count = 0;
-    for (int i = 0; i < b->passives && i < (int)(sizeof(bancada_passive_list) / sizeof(bancada_passive_list[0])) && p->passive_count < SV_MAX_PASSIVES; i++)
+    for (int i = 0; i < b->passives && i < (int)(sizeof(bancada_passive_list) / sizeof(bancada_passive_list[0])) && sv_passive_has_room(p, bancada_passive_list[i]); i++)
     {
         p->passives[p->passive_count++] = (SvPassive){bancada_passive_list[i], b->level};
     }

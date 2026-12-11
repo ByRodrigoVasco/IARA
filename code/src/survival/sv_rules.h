@@ -658,4 +658,22 @@ bool sv_score_better(int score_a, int acts_a, int seconds_a, long order_a, int s
 // Teto plausível dos pontos de cartas do nível máximo: 100 x o ciclo do ato alcançado x o número de cartas possíveis.
 int sv_score_bonus_limit(int acts, int cards_possible);
 
+/*
+ * Cartas do começo (passo 23). A carta de subir o poder inicial do personagem pesa 4x no sorteio enquanto ele está abaixo do
+ * nível 5, e nas 5 primeiras subidas de nível de cada jogador, se o sorteio não trouxe nenhuma carta de poder, a última carta
+ * vira a do poder inicial (ou a de um poder novo, se o inicial já está no máximo).
+ */
+#define SV_START_POWER_LEVEL 5          // O poder inicial pesa mais enquanto estiver abaixo deste nível
+#define SV_START_POWER_WEIGHT_MULT 4    // Quantas vezes mais ele pesa
+#define SV_START_GUARANTEE_LEVEL_UPS 5  // Quantas subidas de nível, desde o começo da partida, garantem uma carta de poder
+
+// Peso no sorteio da carta de subir o poder inicial (nível 1 a 4: x4; do 5 em diante, o peso comum)
+int sv_start_card_weight(int base_weight, int power_level);
+
+// A subida de nível de número level_ups_before + 1 (contando do 1) ainda está nas que garantem carta de poder?
+bool sv_start_guarantee_due(int level_ups_before);
+
+// Vagas de passiva em uso: as passivas que o jogador tem menos a Lanterna, que é um espaço extra (5 passivas + a Lanterna)
+int sv_passive_slots(int passive_count, bool has_lanterna);
+
 #endif // SV_RULES_H
