@@ -285,6 +285,7 @@ typedef struct
     int cycle;             // Ciclo do ato em que ele surgiu (1 = primeiro; define janela mais curta e golpes extras)
     float window;          // Segundos que faltam da janela aberta (0 = fechada); dentro dela o chefe toma 100% (dano normal)
     float window_total;    // Duração da última janela aberta (a interface usa para encher a barra)
+    float window_rearm;    // Passo 31: segundos até o chefe poder abrir outra janela (começa quando a janela fecha); enquanto > 0 a mecânica que abre a janela fica travada
     bool rage;             // Fúria: acontece uma vez por chefe
     int rage_count;        // Sem uso desde o passo 12 (a Impressora na fúria não atola mais)
     int combo_left;        // Golpes combinados que ainda faltam sair (Hora Extra)
@@ -757,6 +758,7 @@ bool sv_damage_boss(float amount);   // O dano já passa pela resistência/janel
 bool sv_boss_window_open(void);       // A janela de vulnerabilidade está aberta?
 float sv_boss_window_left(void);      // Segundos que faltam da janela (0 = fechada)
 float sv_boss_window_total(void);     // Duração da janela atual (para a fração restante: left / total)
+float sv_boss_window_rearm_left(void); // Passo 31: segundos que faltam para o chefe poder ficar vulnerável de novo (0 = livre, com janela aberta ou sem recarga)
 bool sv_boss_in_rage(void);           // O chefe está em fúria?
 float sv_boss_rage_left(void);        // Segundos até a fúria (0 se já está nela ou se o chefe não tem fúria)
 float sv_boss_damage_mult_now(void);  // O multiplicador de dano que o chefe aplica agora (1,5 na janela; 0,5 ou 0,25 fora)

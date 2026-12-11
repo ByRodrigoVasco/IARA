@@ -1664,13 +1664,15 @@ static void draw_hud(Camera2D camera)
         if (b->id == BOSS_RENE)
         {
             // Indicador mínimo; a interface nova redesenha a barra com escudos, cadeia, janela e fúria (sv_boss_shields, sv_boss_chain_*)
-            snprintf(text, sizeof(text), "ESCUDOS %d%s%s", b->shields, sv_boss_window_open() ? "  VULNERÁVEL" : "", sv_boss_in_rage() ? "  FÚRIA" : "");
+            if (sv_boss_window_rearm_left() > 0.0f) snprintf(text, sizeof(text), "ESCUDOS %d  VULNERÁVEL DE NOVO EM %d s%s", b->shields, (int)ceilf(sv_boss_window_rearm_left()), sv_boss_in_rage() ? "  FÚRIA" : "");
+            else snprintf(text, sizeof(text), "ESCUDOS %d%s%s", b->shields, sv_boss_window_open() ? "  VULNERÁVEL" : "", sv_boss_in_rage() ? "  FÚRIA" : "");
             sv_text_centered(text, w / 2.0f, top + 56.0f * ui, 20.0f * ui, sv_boss_window_open() ? (Color){120, 240, 150, 255} : (Color){190, 200, 255, 255});
         }
-        else if (b->id != BOSS_IARA && (sv_boss_window_open() || sv_boss_in_rage()))
+        else if (b->id != BOSS_IARA && (sv_boss_window_open() || sv_boss_in_rage() || sv_boss_window_rearm_left() > 0.0f))
         {
             // Indicador mínimo; a interface nova redesenha a barra com a janela e a fúria (sv_boss_window_left, sv_boss_in_rage)
             if (sv_boss_window_open()) snprintf(text, sizeof(text), "VULNERÁVEL %.1fs%s", sv_boss_window_left(), sv_boss_in_rage() ? "  FÚRIA" : "");
+            else if (sv_boss_window_rearm_left() > 0.0f) snprintf(text, sizeof(text), "VULNERÁVEL DE NOVO EM %d s%s", (int)ceilf(sv_boss_window_rearm_left()), sv_boss_in_rage() ? "  FÚRIA" : "");
             else snprintf(text, sizeof(text), "FÚRIA");
             sv_text_centered(text, w / 2.0f, top + 56.0f * ui, 20.0f * ui, sv_boss_window_open() ? (Color){120, 240, 150, 255} : (Color){255, 140, 80, 255});
         }

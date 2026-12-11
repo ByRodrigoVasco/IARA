@@ -537,6 +537,17 @@ float sv_boss_window_seconds_for(SvBossId boss, int cycle)
     return seconds < SV_BOSS_WINDOW_MIN ? SV_BOSS_WINDOW_MIN : seconds;
 }
 
+bool sv_boss_window_can_open(float rearm)
+{
+    return rearm <= 0.0f;
+}
+
+float sv_boss_window_rearm_tick(float rearm, float dt)
+{
+    rearm -= dt;
+    return rearm > 0.0f ? rearm : 0.0f;
+}
+
 bool sv_boss_rage_due(float fight_seconds)
 {
     return fight_seconds >= SV_BOSS_RAGE_SECONDS;

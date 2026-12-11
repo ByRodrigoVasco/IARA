@@ -62,6 +62,7 @@ static int nearest_connected_terminal(void)
     float best = 1.0e9f;
     int found = -1;
 
+    if (sv_boss_window_rearm_left() > 0.0f) return -1;   // Passo 31: na recarga os terminais estão travados, nenhum chama
     for (int i = 0; i < sv_boss_terminal_count(); i++)
     {
         Vector2 pos;
@@ -146,6 +147,7 @@ static void draw_terminals(void)
     int count = sv_boss_terminal_count();
     int nearest = nearest_connected_terminal();
     float t = (float)GetTime();
+    float locked = sv_boss_window_rearm_left();   // Passo 31: > 0 na recarga da vulnerabilidade, todos os terminais desligados e sem puzzle
 
     for (int i = 0; i < count; i++)
     {
@@ -155,6 +157,15 @@ static void draw_terminals(void)
         char text[16];
 
         if (!sv_boss_terminal_info(i, &pos, &progress, &connected, &back_in)) continue;
+        if (locked > 0.0f && connected)
+        {
+            // Travado: sprite apagado (o falso também, sem entregar qual é) e a contagem; sem aro, feixe, cabos nem barra
+            DrawEllipse((int)pos.x, (int)pos.y + 22, 22, 7, (Color){0, 0, 0, 90});
+            sv_draw(SPR_bp_terminal, 1, pos, 1.0f, 0.0f, false, (Color){200, 200, 215, 255});
+            snprintf(text, sizeof(text), "AGUARDE %d s", (int)ceilf(locked));
+            sv_text_centered(text, pos.x, pos.y - 56.0f, 15.0f, (Color){190, 200, 255, 255});
+            continue;
+        }
         if (connected)
         {
             // Aro forte e pulsante (marca onde ficar parado), com um brilho no chão; só os terminais ligados chamam
@@ -232,6 +243,7 @@ void sv_draw_iara_bar(float w, float ui, float y)
 
     // O estado do escudo de água, em palavras: protegida (o dano mal pega) ou travada (o dano vale muito)
     if (open) snprintf(text, sizeof(text), "TRAVADA: ATAQUE AGORA!  %.1fs  (RESTAM %.0f%%)", sv_boss_window_left(), sv_boss_window_damage_left());
+    else if (sv_boss_window_rearm_left() > 0.0f) snprintf(text, sizeof(text), "PROTEGIDA: VULNERÁVEL DE NOVO EM %d s", (int)ceilf(sv_boss_window_rearm_left()));
     else snprintf(text, sizeof(text), "PROTEGIDA: DESLIGUE OS TERMINAIS");
     sv_text_centered(text, w / 2.0f, y + 24.0f * ui, 20.0f * ui, open ? (Color){255, 226, 110, 255} : (Color){120, 200, 255, 255});
 
@@ -290,7 +302,7 @@ void sv_draw_iara_arrows(Camera2D camera)
     Vector2 boss_arrow = {0.0f, 0.0f};
     bool boss_off = sv_run.boss.active && sv_offscreen_arrow(camera, sv_run.boss.pos, &boss_arrow, NULL);
 
-    if (sv_boss_phase() <= 0) return;
+    if (sv_boss_phase() <= 0 || sv_boss_window_rearm_left() > 0.0f) return;   // Na recarga (passo 31) os terminais estão travados: sem setas
     for (int i = 0; i < sv_boss_terminal_count(); i++)
     {
         Vector2 pos, arrow;
