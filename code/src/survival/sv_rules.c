@@ -764,6 +764,31 @@ bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phas
     return sv_tabela_cell_hot(gx, gy, phase);
 }
 
+float sv_ponto_segmento_dist(float px, float py, float ax, float ay, float bx, float by)
+{
+    float dx = bx - ax, dy = by - ay;
+    float len2 = dx * dx + dy * dy;
+    float t = 0.0f;
+
+    if (len2 > 0.0001f)
+    {
+        t = ((px - ax) * dx + (py - ay) * dy) / len2;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+    }
+    return hypotf(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+bool sv_corretivo_atinge(float px, float py, float ax, float ay, float bx, float by, float raio, float folga)
+{
+    return sv_ponto_segmento_dist(px, py, ax, ay, bx, by) < raio + folga;
+}
+
+bool sv_corretivo_liga(float ax, float ay, bool anterior_vivo, float bx, float by)
+{
+    return anterior_vivo && hypotf(bx - ax, by - ay) <= SV_CORRETIVO_LIGACAO_MAX;
+}
+
 int sv_passive_slots(int passive_count, bool has_lanterna)
 {
     int used = passive_count - (has_lanterna ? 1 : 0);

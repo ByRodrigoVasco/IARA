@@ -722,6 +722,16 @@ int sv_passive_slots(int passive_count, bool has_lanterna);
  */
 #define SV_CORRETIVO_TICK 0.5f          // Segundos entre uma queimadura e a próxima de quem está na poça
 #define SV_CORRETIVO_SLOW_TIME 0.2f     // Segundos de lentidão que cada quadro dentro da poça renova
+#define SV_CORRETIVO_LIGACAO_MAX 160.0f // Passo 33: o trecho ligado a um ponto anterior do rastro não passa disso (um salto de longe não vira faixa)
+
+/*
+ * Passo 33: o rastro do Corretivo é uma faixa contínua. Cada trecho vai do ponto anterior (ax, ay) ao atual (bx, by) com a largura do
+ * raio, e o efeito vale em qualquer ponto a até (raio + folga) do segmento, que é o que se desenha (faixa com pontas redondas). Sem lacuna
+ * entre pontos, ande o jogador devagar ou rápido.
+ */
+float sv_ponto_segmento_dist(float px, float py, float ax, float ay, float bx, float by);   // Distância do ponto ao segmento AB (A == B vira a distância ao ponto)
+bool sv_corretivo_atinge(float px, float py, float ax, float ay, float bx, float by, float raio, float folga);   // O ponto (com folga = raio do inimigo) toca a faixa?
+bool sv_corretivo_liga(float ax, float ay, bool anterior_vivo, float bx, float by);   // O trecho novo se liga ao ponto anterior? Só se ele ainda vive e está a no máximo SV_CORRETIVO_LIGACAO_MAX
 
 /*
  * Tabela-Verdade (poder, passo 25): um tabuleiro de casas de 32 px preso à grade do mundo e centrado na casa em que o jogador está. As

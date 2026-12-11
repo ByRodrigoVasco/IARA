@@ -327,8 +327,55 @@ static void draw_heatmap(const SvZone *z, float strength)
     }
 }
 
+// Passo 33: o rastro do Corretivo é uma faixa de tinta contínua: cada trecho é um segmento grosso com pontas redondas, ligado ao anterior.
+// Duas passadas (borda cinza e depois o branco) para as emendas não aparecerem; a borda e o brilho seguem o pixel art, sem suavização.
+static void draw_corretivo_trail(void)
+{
+    for (int pass = 0; pass < 3; pass++)
+    {
+        for (int i = 0; i < SV_MAX_ZONES; i++)
+        {
+            const SvZone *z = &sv_run.zones[i];
+            float born, fade, r;
+            unsigned char alpha;
+            Color c;
+
+            if (!z->alive || z->kind != ZK_CORRETIVO) continue;
+            born = fminf(1.0f, (z->max_life - z->life) / 0.15f);   // O trecho novo nasce engordando
+            fade = fminf(1.0f, z->life / 0.8f);                    // E vai desbotando nas pontas mais velhas
+            r = z->radius * (0.55f + 0.45f * born);
+            alpha = (unsigned char)(245.0f * fade);
+            if (pass == 0)
+            {
+                r += 2.0f;   // Borda levemente acinzentada
+                c = (Color){176, 180, 188, (unsigned char)(alpha * 0.9f)};
+            }
+            else if (pass == 1)
+            {
+                c = (Color){250, 250, 247, alpha};
+            }
+            else
+            {
+                // Brilho do líquido: um fio mais claro e mais fino, deslocado para cima
+                Vector2 up = {0.0f, -r * 0.28f};
+
+                r *= 0.38f;
+                c = (Color){255, 255, 255, (unsigned char)(alpha * 0.9f)};
+                DrawLineEx(Vector2Add(z->from, up), Vector2Add(z->pos, up), r * 2.0f, c);
+                DrawCircleV(Vector2Add(z->from, up), r, c);
+                DrawCircleV(Vector2Add(z->pos, up), r, c);
+                continue;
+            }
+            DrawLineEx(z->from, z->pos, r * 2.0f, c);
+            DrawCircleV(z->from, r, c);
+            DrawCircleV(z->pos, r, c);
+        }
+    }
+}
+
 static void draw_zones(void)
 {
+    draw_corretivo_trail();
     for (int i = 0; i < SV_MAX_ZONES; i++)
     {
         SvZone *z = &sv_run.zones[i];
@@ -353,16 +400,7 @@ static void draw_zones(void)
             continue;
         }
 
-        if (z->kind == ZK_CORRETIVO)
-        {
-            // A poça de corretivo no chão: nasce crescendo, ondula e some nos últimos 0,6 s
-            float born = fminf(1.0f, (z->max_life - z->life) / 0.15f);
-            float fade = fminf(1.0f, z->life / 0.6f);
-            float scale = z->radius * 2.0f / 28.0f * (0.5f + 0.5f * born);
-
-            sv_draw(SPR_fx_corretivo, anim_frame(sv_run.time + z->pos.x * 0.01f, 3.0f) % 4, z->pos, scale, 0.0f, false, (Color){255, 255, 255, (unsigned char)(235.0f * fade)});
-            continue;
-        }
+        if (z->kind == ZK_CORRETIVO) continue;   // Passo 33: o rastro é desenhado todo de uma vez, em draw_corretivo_trail
 
         if (z->kind == ZK_AVISO)
         {

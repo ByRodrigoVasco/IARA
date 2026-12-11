@@ -144,7 +144,7 @@ static const char *weapon_descriptions[W_COUNT] = {
     "Um ¬ gigante cai sobre o maior grupo de inimigos: eles levam dano e ficam negados, andando para longe de você.",
     "Dispara um f() no inimigo mais próximo. Ao acertar, ele chama a si mesmo: divide-se em duas cópias menores que buscam outros inimigos, até chegar ao caso base.",
     "Atira um elástico no inimigo mais próximo, que ricocheteia para o vizinho mais próximo, de inimigo em inimigo.",
-    "Deixa um rastro de corretivo por onde você anda: quem pisa nas poças leva dano e fica mais lento."};
+    "Pinta o chão com uma faixa contínua de corretivo por onde você anda: quem pisa nela leva dano e fica mais lento."};
 static const SvSpriteId weapon_icons[W_COUNT] = {SPR_ic_grampeador, SPR_ic_aviso, SPR_ic_caneca, SPR_ic_postits, SPR_ic_naoperturbe, SPR_ic_deploy, SPR_ic_nota, SPR_ic_modus, SPR_ic_tabela, SPR_ic_colega, SPR_ic_novaconversa, SPR_ic_prompt, SPR_ps_cracha, SPR_ic_fibra, SPR_ic_calor, SPR_ic_negacao, SPR_ic_recursao, SPR_ic_elastico, SPR_ic_corretivo};
 
 static const char *passive_names[P_COUNT] = {"Café", "Manual", "Colinha", "Ergonomia", "Crachá", "Plano de Saúde", "Network", "Hora Extra", "Marmita Térmica", "Sorte de Principiante", "Espinhos Corporativos", "Foco", "Lanterna do Celular"};
@@ -2744,6 +2744,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
                     z->shape = ZONE_CIRCLE;
                     z->kind = ZK_CORRETIVO;
                     z->pos = p->pos;
+                    z->from = sv_corretivo_liga(w->mark.x, w->mark.y, w->flash > 0.0f, p->pos.x, p->pos.y) ? w->mark : p->pos;   // Passo 33: faixa contínua até a poça anterior
                     z->radius = WS(W_CORRETIVO, WSTAT_AREA, level) * p->area_mult;
                     z->damage = WS(W_CORRETIVO, WSTAT_DAMAGE, level);
                     z->slow = WS(W_CORRETIVO, WSTAT_COUNT, level) / 100.0f;
@@ -2807,7 +2808,8 @@ static void apply_zone(SvZone *z)
 
         if (z->shape == ZONE_CIRCLE)
         {
-            inside = Vector2Distance(e->pos, z->pos) < z->radius + enemy_radius;
+            inside = z->kind == ZK_CORRETIVO ? sv_corretivo_atinge(e->pos.x, e->pos.y, z->from.x, z->from.y, z->pos.x, z->pos.y, z->radius, enemy_radius)
+                                             : Vector2Distance(e->pos, z->pos) < z->radius + enemy_radius;
         }
         else
         {
@@ -2829,7 +2831,8 @@ static void apply_zone(SvZone *z)
 
         if (z->shape == ZONE_CIRCLE)
         {
-            inside = Vector2Distance(sv_run.boss.pos, z->pos) < z->radius + sv_run.boss.radius;
+            inside = z->kind == ZK_CORRETIVO ? sv_corretivo_atinge(sv_run.boss.pos.x, sv_run.boss.pos.y, z->from.x, z->from.y, z->pos.x, z->pos.y, z->radius, sv_run.boss.radius)
+                                             : Vector2Distance(sv_run.boss.pos, z->pos) < z->radius + sv_run.boss.radius;
         }
         else
         {
@@ -2851,7 +2854,7 @@ static void corretivo_slow(const SvZone *z)
     {
         SvEnemy *e = &sv_run.enemies[i];
 
-        if (!e->alive || Vector2Distance(e->pos, z->pos) >= z->radius + enemy_stats[e->type].radius) continue;
+        if (!e->alive || !sv_corretivo_atinge(e->pos.x, e->pos.y, z->from.x, z->from.y, z->pos.x, z->pos.y, z->radius, enemy_stats[e->type].radius)) continue;
         if (e->slowed <= 0.0f || z->slow >= e->slow_pct)
         {
             e->slowed = SV_CORRETIVO_SLOW_TIME;

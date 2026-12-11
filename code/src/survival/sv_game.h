@@ -131,6 +131,7 @@ typedef struct
     float damage;
     float confuse;
     float slow;            // Corretivo: fração da velocidade que o inimigo na poça perde
+    Vector2 from;          // Corretivo (passo 33): início do trecho do rastro (a poça vai de from até pos; sem ligação, from == pos)
     int shape, kind;
     unsigned target_id;    // Prompt da IARA: o inimigo que recebe o comando (0xB055 é o chefe)
     bool target_boss;
