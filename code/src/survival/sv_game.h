@@ -358,6 +358,7 @@ typedef struct
     int direction;         // Índice de direção do personagem (EAST, SOUTH...)
     float walk_time;
     float hp, max_hp;
+    float hp_adj;          // Ajustes remotos (sv_ajustes.h): o fator de vida que já está dentro de max_hp (0 = ainda sem, vale 1)
     float invulnerable;
     float hurt_flash;
     float slow, root, invert;

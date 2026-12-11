@@ -537,6 +537,22 @@ float sv_boss_window_seconds_for(SvBossId boss, int cycle)
     return seconds < SV_BOSS_WINDOW_MIN ? SV_BOSS_WINDOW_MIN : seconds;
 }
 
+float sv_boss_window_seconds_custom(float base_seconds, int cycle)
+{
+    float seconds;
+    float floor_seconds = SV_BOSS_WINDOW_MIN * (base_seconds / SV_BOSS_WINDOW_SECONDS);   // 60% da base (3 s para 5 s)
+
+    if (cycle < 1) cycle = 1;
+    seconds = base_seconds * (1.0f - SV_BOSS_WINDOW_CUT * (float)(cycle - 1));
+    return seconds < floor_seconds ? floor_seconds : seconds;
+}
+
+float sv_boss_damage_mult_adj(SvBossId boss, bool window_open, float window_mult)
+{
+    if (!sv_boss_has_window(boss)) return 1.0f;
+    return window_open ? window_mult : sv_boss_resist(boss);
+}
+
 bool sv_boss_window_can_open(float rearm)
 {
     return rearm <= 0.0f;

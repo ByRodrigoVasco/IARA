@@ -208,6 +208,29 @@ bool cj_read_long(cj_reader *reader, long long *value)
     return true;
 }
 
+bool cj_read_double(cj_reader *reader, double *value)
+{
+    char *end = NULL;
+
+    *value = 0.0;
+    if (reader->error) return false;
+    if (consume_word(reader, "null")) return true;
+    skip_spaces(reader);
+    if (*reader->at != '-' && (*reader->at < '0' || *reader->at > '9'))
+    {
+        reader->error = true;
+        return false;
+    }
+    *value = strtod(reader->at, &end);
+    if (end == reader->at)
+    {
+        reader->error = true;
+        return false;
+    }
+    reader->at = end;
+    return true;
+}
+
 bool cj_read_bool(cj_reader *reader, bool *value)
 {
     *value = false;

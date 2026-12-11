@@ -4,6 +4,7 @@
 #include "raylib.h"
 #include "cloud.h"
 #include "sv_ranking_cloud.h"
+#include "sv_ajustes.h"
 
 #define REFRESH_SECONDS 20.0
 
@@ -71,6 +72,7 @@ void sv_ranking_cloud_submit(const char *name, const SvScoreInput *in, int level
     match.bosses = in->acts < 0 ? 0 : in->acts;
     match.bonus = in->bonus < 0 ? 0 : in->bonus;
     match.rules = SV_RANK_RULES;
+    snprintf(match.difficulty, sizeof(match.difficulty), "%s", sv_ajustes_run_label());   // Só o admin vê
     match.character = character;
     match.won = won;
     position = 0;
