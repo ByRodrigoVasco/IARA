@@ -176,13 +176,13 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
  * Fora da janela o chefe toma só uma fração do dano; dentro dela, 100% (o dano normal). A janela é aberta jogando a mecânica do chefe.
  * Valem para todos os chefes: a Impressora e a Modelo com resistência leve, Diego, Renê (a prova dele abre a janela) e IARA (os terminais abrem a janela) com resistência cheia.
  */
-#define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela (150%; o passo 11 baixou para 1,0 e o passo 31 devolveu)
+#define SV_BOSS_WINDOW_MULT 1.0f        // Dano dentro da janela (100%; o passo 11 baixou para 1,0, o passo 31 subiu para 1,5 e o passo 32 voltou a 1,0)
 #define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
 #define SV_BOSS_RESIST_LIGHT 0.50f      // Dano fora da janela da Impressora e da Modelo (o começo do jogo já está bom)
-#define SV_BOSS_WINDOW_SECONDS 10.0f    // Duração da janela no primeiro ciclo (passo 31: eram 3 s)
+#define SV_BOSS_WINDOW_SECONDS 5.0f     // Duração da janela no primeiro ciclo (passo 31: 10 s; passo 32: 5 s)
 #define SV_BOSS_WINDOW_CUT 0.15f        // A cada ciclo da Hora Extra a janela encurta 15% da duração base
-#define SV_BOSS_WINDOW_MIN 6.0f         // Piso da duração da janela (passo 31: eram 1,5 s)
-#define SV_BOSS_WINDOW_REARM 10.0f      // Passo 31: depois que a janela fecha, o chefe só pode ficar vulnerável de novo 10 s depois
+#define SV_BOSS_WINDOW_MIN 3.0f         // Piso da duração da janela (passo 31: 6 s; passo 32: 3 s)
+#define SV_BOSS_WINDOW_REARM 20.0f      // Passo 31 (10 s) e passo 32 (20 s): depois que a janela fecha, o chefe só pode ficar vulnerável de novo 20 s depois
 #define SV_BOSS_RAGE_SECONDS 120.0f     // Depois de 2 min de luta o chefe entra em fúria (uma vez só; eram 3 min até o passo 15)
 #define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
 
@@ -195,14 +195,14 @@ float sv_boss_resist(SvBossId boss);
 // Multiplicador de dano do chefe agora: 1,0 (dano normal) com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
 float sv_boss_damage_mult(SvBossId boss, bool window_open);
 
-// Duração de cada janela no ciclo: 10 s no ciclo 1, -15% da base por ciclo (8,5; 7; 5,5), com piso de 6 s.
+// Duração de cada janela no ciclo: 5 s no ciclo 1, -15% da base por ciclo (4,25; 3,5; depois o piso de 3 s).
 float sv_boss_window_seconds(int cycle);
 
-// Desde o passo 31 a janela do Renê também parte de 10 s (eram 5 s). Cada ciclo encurta 15% da base, com piso de 6 s.
-#define SV_BOSS_WINDOW_SECONDS_RENE 10.0f
+// A janela do Renê também parte de 5 s (passo 31 subiu para 10 s, passo 32 voltou a 5 s). Cada ciclo encurta 15% da base, com piso de 3 s.
+#define SV_BOSS_WINDOW_SECONDS_RENE 5.0f
 float sv_boss_window_seconds_for(SvBossId boss, int cycle);
 
-// Recarga da vulnerabilidade (passo 31): com "rearm" segundos ainda por passar desde que a janela fechou, o chefe pode abrir outra janela?
+// Recarga da vulnerabilidade (passos 31 e 32): com "rearm" segundos ainda por passar desde que a janela fechou, o chefe pode abrir outra janela?
 bool sv_boss_window_can_open(float rearm);
 
 // Passa dt segundos da recarga (nunca abaixo de 0).
@@ -306,8 +306,8 @@ float sv_truth_flip_in(float elapsed);
 #define SV_IARA_TERMINAL_BACK 20.0f      // Segundos até um terminal desconectado voltar
 #define SV_IARA_TERMINAL_BACK_RAGE 10.0f // O mesmo na fúria
 #define SV_IARA_PAIR_SECONDS 1.0f        // Dois terminais desconectados com até 1 s de diferença dão a janela maior (dupla)
-// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 10 s
-#define SV_IARA_WINDOW_SECONDS 10.0f     // Tempo limite da janela, para quem não acerta não ficar preso nela (passo 31: eram 8 s)
+// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 5 s
+#define SV_IARA_WINDOW_SECONDS 5.0f      // Tempo limite da janela, para quem não acerta não ficar preso nela (passo 31: 10 s; passo 32: 5 s)
 #define SV_IARA_WINDOW_PERCENT 20.0f     // Quanto da vida máxima ela perde na janela antes de fechar (o que passa disso não conta)
 #define SV_IARA_PAIR_PERCENT 30.0f       // O mesmo para o par (dois terminais desligados com até 1 s de diferença)
 #define SV_IARA_FALSE_HEAL_PERCENT 10.0f // Desligar um terminal falso cura a IARA em 10% da vida máxima (nunca acima dela)
