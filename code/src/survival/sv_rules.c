@@ -702,16 +702,62 @@ bool sv_weapon_unlocked(int weapon, SvProgress progress)
 }
 
 // Tiers, pela dificuldade de liberar e pela força (peso no sorteio: quanto maior, mais aparece):
-//   C (10): Grampeador, Caneca, Tabela-Verdade
+//   C (10): Grampeador, Caneca, Tabela-Verdade, Elástico, Corretivo
 //   B  (8): Nova Conversa, Post-its, Vera Fischer, Deploy
 //   A  (6): Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA
 //   S  (4): Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens
 int sv_weapon_weight(int weapon)
 {
-    //                           0  1  2  3  4  5  6  7   8  9 10 11 12 13 14 15 16
-    static const int weights[] = {10, 4, 10, 8, 4, 8, 4, 4, 10, 6, 8, 6, 8, 6, 4, 6, 6};
+    //                           0  1  2  3  4  5  6  7   8  9 10 11 12 13 14 15 16  17  18
+    static const int weights[] = {10, 4, 10, 8, 4, 8, 4, 4, 10, 6, 8, 6, 8, 6, 4, 6, 6, 10, 10};
 
     return weapon >= 0 && weapon < (int)(sizeof(weights) / sizeof(weights[0])) ? weights[weapon] : 10;
+}
+
+int sv_start_card_weight(int base_weight, int power_level)
+{
+    return power_level >= 1 && power_level < SV_START_POWER_LEVEL ? base_weight * SV_START_POWER_WEIGHT_MULT : base_weight;
+}
+
+bool sv_start_guarantee_due(int level_ups_before)
+{
+    return level_ups_before >= 0 && level_ups_before < SV_START_GUARANTEE_LEVEL_UPS;
+}
+
+int sv_tabela_cells(float base_cells, float area_mult)
+{
+    int n = (int)floorf(base_cells * area_mult + 0.5f);
+
+    if (n % 2 == 0) n++;   // Sempre ímpar: o jogador fica na casa do meio
+    if (n < SV_TABELA_MIN_CELLS) n = SV_TABELA_MIN_CELLS;
+    if (n > SV_TABELA_MAX_CELLS) n = SV_TABELA_MAX_CELLS;
+    return n;
+}
+
+void sv_tabela_board(float px, float py, int cells, int *gx0, int *gy0)
+{
+    *gx0 = (int)floorf(px / SV_TABELA_CELL) - cells / 2;
+    *gy0 = (int)floorf(py / SV_TABELA_CELL) - cells / 2;
+}
+
+bool sv_tabela_cell_hot(int gx, int gy, int phase)
+{
+    return (((gx + gy) % 2) + 2) % 2 == (phase & 1);
+}
+
+bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phase)
+{
+    int gx = (int)floorf(x / SV_TABELA_CELL), gy = (int)floorf(y / SV_TABELA_CELL);
+
+    if (gx < gx0 || gy < gy0 || gx >= gx0 + cells || gy >= gy0 + cells) return false;
+    return sv_tabela_cell_hot(gx, gy, phase);
+}
+
+int sv_passive_slots(int passive_count, bool has_lanterna)
+{
+    int used = passive_count - (has_lanterna ? 1 : 0);
+
+    return used < 0 ? 0 : used;
 }
 
 // De 0,4% no começo a 0,9% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes)

@@ -124,7 +124,7 @@ int sv_spawn_weight(int act, int type, float seconds_in_act)
     return 0;
 }
 
-static const char *weapon_names[W_COUNT] = {"Grampeador", "Aviso Prévio", "Caneca Arremessada", "Post-its Orbitais", "Não Perturbe", "Deploy em Produção", "Nota Fiscal", "Modus Ponens", "Tabela-Verdade", "Colega de Plantão", "Nova Conversa", "Prompt da IARA", "Vera Fischer", "Fibra Óptica", "Mapa de Calor", "Negação", "Recursão"};
+static const char *weapon_names[W_COUNT] = {"Grampeador", "Aviso Prévio", "Caneca Arremessada", "Post-its Orbitais", "Não Perturbe", "Deploy em Produção", "Nota Fiscal", "Modus Ponens", "Tabela-Verdade", "Colega de Plantão", "Nova Conversa", "Prompt da IARA", "Vera Fischer", "Fibra Óptica", "Mapa de Calor", "Negação", "Recursão", "Elástico", "Corretivo"};
 static const char *weapon_descriptions[W_COUNT] = {
     "Tiros retos no inimigo mais próximo.",
     "Um avião de papel voa até o inimigo mais distante e carimba a demissão em área.",
@@ -142,8 +142,10 @@ static const char *weapon_descriptions[W_COUNT] = {
     "Feixe de luz muito forte em linha reta, que atravessa todos os inimigos no caminho.",
     "Como num teste de usabilidade: marca onde os inimigos mais se juntam com um mapa de calor que queima quem fica dentro.",
     "Um ¬ gigante cai sobre o maior grupo de inimigos: eles levam dano e ficam negados, andando para longe de você.",
-    "Dispara um f() no inimigo mais próximo. Ao acertar, ele chama a si mesmo: divide-se em duas cópias menores que buscam outros inimigos, até chegar ao caso base."};
-static const SvSpriteId weapon_icons[W_COUNT] = {SPR_ic_grampeador, SPR_ic_aviso, SPR_ic_caneca, SPR_ic_postits, SPR_ic_naoperturbe, SPR_ic_deploy, SPR_ic_nota, SPR_ic_modus, SPR_ic_tabela, SPR_ic_colega, SPR_ic_novaconversa, SPR_ic_prompt, SPR_ps_cracha, SPR_ic_fibra, SPR_ic_calor, SPR_ic_negacao, SPR_ic_recursao};
+    "Dispara um f() no inimigo mais próximo. Ao acertar, ele chama a si mesmo: divide-se em duas cópias menores que buscam outros inimigos, até chegar ao caso base.",
+    "Atira um elástico no inimigo mais próximo, que ricocheteia para o vizinho mais próximo, de inimigo em inimigo.",
+    "Deixa um rastro de corretivo por onde você anda: quem pisa nas poças leva dano e fica mais lento."};
+static const SvSpriteId weapon_icons[W_COUNT] = {SPR_ic_grampeador, SPR_ic_aviso, SPR_ic_caneca, SPR_ic_postits, SPR_ic_naoperturbe, SPR_ic_deploy, SPR_ic_nota, SPR_ic_modus, SPR_ic_tabela, SPR_ic_colega, SPR_ic_novaconversa, SPR_ic_prompt, SPR_ps_cracha, SPR_ic_fibra, SPR_ic_calor, SPR_ic_negacao, SPR_ic_recursao, SPR_ic_elastico, SPR_ic_corretivo};
 
 static const char *passive_names[P_COUNT] = {"Café", "Manual", "Colinha", "Ergonomia", "Crachá", "Plano de Saúde", "Network", "Hora Extra", "Marmita Térmica", "Sorte de Principiante", "Espinhos Corporativos", "Foco", "Lanterna do Celular"};
 static const char *passive_descriptions[P_COUNT] = {
@@ -181,7 +183,8 @@ static const WeaponDef weapon_defs[W_COUNT] = {
     [W_DEPLOY]       = {{28, 29.8f, 31.6f, 33.3f, 35.1f, 37.3f, 40, 42.7f, 45.3f, 48}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {38, 39, 41, 42, 43, 45, 46, 47, 49, 50}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_NOTA]         = {{11, 11.9f, 12.8f, 13.7f, 14.6f, 15.7f, 17, 18.3f, 19.7f, 21}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {210, 217, 223, 230, 240, 250, 260, 270, 280, 290}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_MODUS]        = {{14, 14.9f, 15.8f, 16.7f, 17.6f, 18.7f, 20, 21.3f, 22.7f, 24}, {1.8f, 1.75f, 1.7f, 1.65f, 1.58f, 1.52f, 1.45f, 1.4f, 1.35f, 1.3f}, {3, 3, 3, 4, 4, 4, 4, 5, 5, 5}, {170, 175, 180, 185, 190, 195, 200, 207, 213, 220}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    [W_TABELA]       = {{6, 6.7f, 7.3f, 8, 8.7f, 9.4f, 10.3f, 11.2f, 12.1f, 13}, {0.6f, 0.58f, 0.57f, 0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {50, 52, 54, 56, 59, 61, 64, 67, 69, 72}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    // Tabela-Verdade (passo 25): a área é o lado do tabuleiro em casas de 32 px (3x3 a 7x7); o dano subiu de 6 para 8 no nível 1 (curva antiga x 4/3), já que agora acerta só quem está na casa V
+    [W_TABELA]       = {{8, 8.9f, 9.7f, 10.7f, 11.6f, 12.5f, 13.7f, 14.9f, 16.1f, 17.3f}, {0.6f, 0.58f, 0.57f, 0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {3, 3, 3, 5, 5, 5, 5, 7, 7, 7}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_COLEGA]       = {{13, 14.1f, 15.2f, 16.3f, 17.4f, 18.9f, 20.7f, 22.4f, 24.2f, 26}, {0.75f, 0.72f, 0.68f, 0.65f, 0.62f, 0.58f, 0.55f, 0.53f, 0.52f, 0.5f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {28, 29, 29, 30, 31, 33, 34, 35, 37, 38}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
     [W_NOVACONVERSA] = {{8, 8.9f, 9.8f, 10.7f, 11.6f, 12.7f, 14, 15.3f, 16.7f, 18}, {15.0f, 14.5f, 14.0f, 13.5f, 13.0f, 12.5f, 12.0f, 11.33f, 10.67f, 10.0f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {240, 250, 260, 270, 280, 290, 300, 310, 320, 330}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_PROMPT]       = {{60, 64.4f, 68.9f, 73.3f, 77.8f, 83.9f, 91.7f, 99.4f, 107.2f, 115}, {3.0f, 2.9f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.27f, 2.13f, 2.0f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {72, 74, 76, 78, 81, 85, 88, 91, 95, 98}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -192,6 +195,10 @@ static const WeaponDef weapon_defs[W_COUNT] = {
     // Negação: dano no impacto, recarga, quantos ¬ caem, raio e quantos segundos os inimigos ficam negados (confusos)
     [W_NEGACAO]      = {{14, 14.9f, 15.8f, 16.7f, 17.6f, 18.9f, 20.7f, 22.4f, 24.2f, 26}, {3.0f, 2.93f, 2.87f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.3f, 2.2f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {58, 60, 62, 64, 67, 69, 72, 75, 79, 82}, {1.6f, 1.7f, 1.8f, 1.9f, 2.03f, 2.17f, 2.3f, 2.47f, 2.63f, 2.8f}},
     [W_RECURSAO]     = {{11, 11.7f, 12.3f, 13, 13.7f, 14.4f, 15.3f, 16.2f, 17.1f, 18}, {1.7f, 1.65f, 1.6f, 1.55f, 1.5f, 1.45f, 1.4f, 1.33f, 1.27f, 1.2f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {300, 307, 313, 320, 327, 333, 340, 347, 353, 360}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
+    // Elástico (passo 24): dano, recarga, quantos ricochetes, alcance de cada salto (px) e (sem uso)
+    [W_ELASTICO]     = {{7, 7.6f, 8.2f, 8.9f, 9.6f, 10.4f, 11.4f, 12.5f, 13.7f, 15}, {1.2f, 1.16f, 1.12f, 1.08f, 1.04f, 1.0f, 0.95f, 0.9f, 0.85f, 0.8f}, {2, 2, 3, 3, 3, 4, 4, 5, 5, 6}, {220, 220, 220, 220, 220, 220, 220, 220, 220, 220}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    // Corretivo (passo 24): dano a cada SV_CORRETIVO_TICK s, intervalo entre poças, lentidão em % (a contagem guarda o percentual), raio da poça e quanto ela dura
+    [W_CORRETIVO]    = {{3, 3.4f, 3.8f, 4.3f, 4.8f, 5.3f, 5.8f, 6.3f, 6.7f, 7}, {0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f}, {35, 37, 38, 40, 42, 43, 45, 47, 48, 50}, {16, 17, 18, 19, 20, 21, 22.5f, 24, 25, 26}, {2.5f, 2.7f, 2.9f, 3.1f, 3.3f, 3.5f, 3.7f, 3.8f, 3.9f, 4.0f}},
 };
 
 static const WeaponInfo weapon_infos[W_COUNT] = {
@@ -203,7 +210,7 @@ static const WeaponInfo weapon_infos[W_COUNT] = {
     [W_DEPLOY]       = {"Recarga", "Raios", "Raio", NULL, false, true, false},
     [W_NOTA]         = {"Recarga", "Notas", "Alcance", NULL, false, true, false},
     [W_MODUS]        = {"Recarga", "Saltos", "Alcance do salto", NULL, false, false, false},
-    [W_TABELA]       = {"Intervalo", NULL, "Lado", NULL, false, true, false},
+    [W_TABELA]       = {"Intervalo", NULL, "Lado (casas)", NULL, false, false, false},
     [W_COLEGA]       = {"Intervalo", "Colegas", "Alcance", "Cura da enfermeira", false, false, false},
     [W_NOVACONVERSA] = {"Recarga", NULL, "Raio", NULL, false, true, false},
     [W_PROMPT]       = {"Recarga", "Comandos", "Raio da onda", NULL, false, true, false},
@@ -212,6 +219,8 @@ static const WeaponInfo weapon_infos[W_COUNT] = {
     [W_CALOR]        = {"Recarga", "Mapas", "Raio", "Duração", true, true, false},
     [W_NEGACAO]      = {"Recarga", "Negações", "Raio", "Confusão", true, true, false},
     [W_RECURSAO]     = {"Recarga", "Chamadas", "Alcance", "Profundidade", false, false, false},
+    [W_ELASTICO]     = {"Intervalo", "Ricochetes", NULL, NULL, false, false, false},
+    [W_CORRETIVO]    = {"Intervalo", "Lentidão (%)", "Raio", "Duração", true, true, false},
 };
 
 float sv_weapon_stat(int weapon, int stat, int level)
@@ -463,6 +472,25 @@ void sv_spawn_fx(int kind, Vector2 pos, float life, float scale)
         fx->pos = pos;
         fx->life = life;
         fx->scale = scale;
+        return;
+    }
+}
+
+// O elástico esticado entre o inimigo que acabou de acertar e o próximo
+static void spawn_band(Vector2 a, Vector2 b)
+{
+    for (int i = 0; i < SV_MAX_FX; i++)
+    {
+        SvFx *fx = &sv_run.fx[i];
+
+        if (fx->alive) continue;
+        memset(fx, 0, sizeof(*fx));
+        fx->alive = true;
+        fx->kind = FX_BAND;
+        fx->pos = a;
+        fx->pos2 = b;
+        fx->life = 0.22f;
+        fx->scale = 1.0f;
         return;
     }
 }
@@ -1926,6 +1954,8 @@ static Vector2 aim_vector(float max_distance)
 #define RECURSAO_SPEED 330.0f     // Velocidade do f()
 #define RECURSAO_SPLIT 0.65f      // Cada chamada recursiva leva esta fração do dano e do tamanho da anterior
 
+#define ELASTICO_SPEED 440.0f      // Velocidade do elástico
+#define ELASTICO_AIM_RANGE 380.0f  // Até onde o primeiro tiro procura o inimigo
 #define NOTA_SPEED 360.0f          // Velocidade da nota fiscal, na ida
 #define NOTA_AIM_RANGE 380.0f     // Até onde procura o inimigo para mirar
 #define NOTA_RETURN_MARGIN 3.0f   // Folga de vida na volta: ela só some ao chegar ao jogador
@@ -2265,6 +2295,31 @@ static void fire_weapon(SvWeapon *w)
         sv_sfx(SND_grampeador);
         break;
     }
+    case W_ELASTICO:
+    {
+        // Elástico: sai no inimigo mais próximo e, a cada acerto, ricocheteia para o vizinho mais próximo (veja elastico_ricochet)
+        Target t = nearest_target(p->pos, ELASTICO_AIM_RANGE, NULL, 0);
+        SvShot *s;
+
+        base_cd = WS(W_ELASTICO, WSTAT_COOLDOWN, level);
+        if (!t.found)
+        {
+            base_cd = 0.25f;   // Ninguém por perto: tenta de novo logo, sem gastar a recarga
+            break;
+        }
+        s = new_shot();
+        if (!s) break;
+        s->kind = 5;
+        s->pos = p->pos;
+        s->vel = Vector2Scale(direction_of(p->pos, t.pos), ELASTICO_SPEED);
+        s->damage = WS(W_ELASTICO, WSTAT_DAMAGE, level);
+        s->radius = 7.0f;
+        s->pierce = 1;
+        s->depth = (int)WS(W_ELASTICO, WSTAT_COUNT, level);
+        s->life = (ELASTICO_AIM_RANGE / ELASTICO_SPEED + 0.25f) * p->duration_mult;
+        sv_sfx(SND_elastico);
+        break;
+    }
     case W_FIBRA:
     {
         Vector2 aim = aim_vector(420.0f);
@@ -2569,6 +2624,9 @@ static void update_colegas(SvWeapon *w, float dt)
     }
 }
 
+#define CORRETIVO_STEP 14.0f         // Corretivo: quanto o jogador anda para ganhar uma poça nova (parado, a poça só volta quando a última acaba)
+#define CORRETIVO_FIRST_TICK 0.15f   // Corretivo: a primeira queimadura da poça vem logo depois dela cair
+
 static void update_continuous_weapon(SvWeapon *w, float dt)
 {
     SvPlayer *p = &sv_run.player;
@@ -2633,9 +2691,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
     }
     else if (w->id == W_TABELA)
     {
-        float radius = WS(W_TABELA, WSTAT_AREA, level) * p->area_mult;
-
-        w->angle += dt;
+        if (w->flash > 0.0f) w->flash -= dt;
         if (w->cooldown > 0.0f)
         {
             w->cooldown -= dt;
@@ -2644,24 +2700,60 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
         w->cooldown = WS(W_TABELA, WSTAT_COOLDOWN, level) * p->cooldown_mult;
         w->level = level;
         {
-            // As casas acendem em xadrez e trocam de cor a cada pulso
-            int phase = (int)(w->angle / WS(W_TABELA, WSTAT_COOLDOWN, level)) % 2;
+            // O tabuleiro do pulso: preso à grade do mundo, centrado na casa do jogador (o desenho usa o mesmo, guardado em mark).
+            // As casas V do xadrez machucam e o pulso seguinte inverte: quem está numa casa F espera o próximo
+            int cells = sv_tabela_cells(WS(W_TABELA, WSTAT_AREA, level), p->area_mult);
+            int phase = w->pulse & 1;
+            int gx0, gy0;
+            float damage = WS(W_TABELA, WSTAT_DAMAGE, level);
 
+            sv_tabela_board(p->pos.x, p->pos.y, cells, &gx0, &gy0);
+            w->mark = (Vector2){(float)gx0, (float)gy0};
+            w->flash = SV_TABELA_FLASH;
+            w->pulse++;
             for (int i = 0; i < SV_MAX_ENEMIES; i++)
             {
                 SvEnemy *e = &sv_run.enemies[i];
-                int cell;
 
-                if (!e->alive || fabsf(e->pos.x - p->pos.x) > radius || fabsf(e->pos.y - p->pos.y) > radius) continue;
-                cell = (int)floorf(e->pos.x / 18.0f) + (int)floorf(e->pos.y / 18.0f);
-                if (((cell % 2) + 2) % 2 == phase) damage_enemy(e, WS(W_TABELA, WSTAT_DAMAGE, level), p->pos, 0.0f);
+                if (e->alive && sv_tabela_point_hot(e->pos.x, e->pos.y, gx0, gy0, cells, phase)) damage_enemy(e, damage, p->pos, 0.0f);
             }
-            if (sv_run.boss.active && fabsf(sv_run.boss.pos.x - p->pos.x) < radius && fabsf(sv_run.boss.pos.y - p->pos.y) < radius)
+            // O chefe só toma se o centro dele estiver numa casa V
+            if (sv_run.boss.active && sv_tabela_point_hot(sv_run.boss.pos.x, sv_run.boss.pos.y, gx0, gy0, cells, phase))
             {
-                sv_damage_boss(WS(W_TABELA, WSTAT_DAMAGE, level) * p->dmg_mult);
+                sv_damage_boss(damage * p->dmg_mult);
             }
         }
         sv_sfx(SND_tabela);
+    }
+    else if (w->id == W_CORRETIVO)
+    {
+        // Rastro de corretivo: uma poça a cada intervalo, onde o jogador está. Parado, só repõe a poça quando a última acaba
+        w->cooldown -= dt;
+        w->flash -= dt;
+        if (w->cooldown <= 0.0f)
+        {
+            w->cooldown = WS(W_CORRETIVO, WSTAT_COOLDOWN, level) * p->cooldown_mult;
+            if (Vector2Distance(w->mark, p->pos) >= CORRETIVO_STEP || w->flash <= 0.0f)
+            {
+                SvZone *z = new_zone();
+
+                if (z)
+                {
+                    z->shape = ZONE_CIRCLE;
+                    z->kind = ZK_CORRETIVO;
+                    z->pos = p->pos;
+                    z->radius = WS(W_CORRETIVO, WSTAT_AREA, level) * p->area_mult;
+                    z->damage = WS(W_CORRETIVO, WSTAT_DAMAGE, level);
+                    z->slow = WS(W_CORRETIVO, WSTAT_COUNT, level) / 100.0f;
+                    z->life = z->max_life = WS(W_CORRETIVO, WSTAT_EXTRA, level) * p->duration_mult;
+                    z->tick = CORRETIVO_FIRST_TICK;
+                    z->fired = true;
+                    w->mark = p->pos;
+                    w->flash = z->life;
+                    sv_sfx(SND_corretivo);
+                }
+            }
+        }
     }
     else if (w->id == W_COLEGA)
     {
@@ -2684,7 +2776,7 @@ static void update_weapons(float dt)
         SvWeapon *w = &p->weapons[i];
 
         damage_source = w->id;
-        if (w->id == W_POSTITS || w->id == W_NAOPERTURBE || w->id == W_TABELA || w->id == W_COLEGA)
+        if (w->id == W_POSTITS || w->id == W_NAOPERTURBE || w->id == W_TABELA || w->id == W_COLEGA || w->id == W_CORRETIVO)
         {
             update_continuous_weapon(w, dt);
             continue;
@@ -2726,7 +2818,7 @@ static void apply_zone(SvZone *z)
 
         if (!inside) continue;
         if (z->confuse > 0.0f) e->confused = z->confuse;
-        damage_enemy(e, z->kind == ZK_PROMPT && e->id != z->target_id ? z->damage * PROMPT_SPLASH : z->damage, z->pos, z->kind == ZK_VERA ? 130.0f : z->kind == ZK_CANECA ? 70.0f : z->kind == ZK_PROMPT ? 50.0f : z->kind == ZK_CALOR ? 0.0f : z->kind == ZK_NEGACAO ? 40.0f : z->kind == ZK_AVISO ? 90.0f : 30.0f);
+        damage_enemy(e, z->kind == ZK_PROMPT && e->id != z->target_id ? z->damage * PROMPT_SPLASH : z->damage, z->pos, z->kind == ZK_VERA ? 130.0f : z->kind == ZK_CANECA ? 70.0f : z->kind == ZK_PROMPT ? 50.0f : z->kind == ZK_CALOR || z->kind == ZK_CORRETIVO ? 0.0f : z->kind == ZK_NEGACAO ? 40.0f : z->kind == ZK_AVISO ? 90.0f : 30.0f);
     }
 
     if (sv_run.boss.active)
@@ -2748,6 +2840,22 @@ static void apply_zone(SvZone *z)
         if (inside) sv_damage_boss((z->kind == ZK_PROMPT && !z->target_boss ? z->damage * PROMPT_SPLASH : z->damage) * sv_run.player.dmg_mult);
     }
 
+}
+
+// Corretivo: quem está na poça fica mais lento (a lentidão dura um instante depois de sair, renovada a cada quadro lá dentro)
+static void corretivo_slow(const SvZone *z)
+{
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        SvEnemy *e = &sv_run.enemies[i];
+
+        if (!e->alive || Vector2Distance(e->pos, z->pos) >= z->radius + enemy_stats[e->type].radius) continue;
+        if (e->slowed <= 0.0f || z->slow >= e->slow_pct)
+        {
+            e->slowed = SV_CORRETIVO_SLOW_TIME;
+            e->slow_pct = z->slow;
+        }
+    }
 }
 
 static void update_zones(float dt)
@@ -2794,6 +2902,18 @@ static void update_zones(float dt)
             if (z->tick <= 0.0f && z->life > CALOR_FADE)
             {
                 z->tick += CALOR_TICK;
+                apply_zone(z);
+            }
+        }
+
+        // Corretivo: machuca de tempos em tempos e atola quem está na poça a cada quadro
+        if (z->kind == ZK_CORRETIVO)
+        {
+            corretivo_slow(z);
+            z->tick -= dt;
+            if (z->tick <= 0.0f)
+            {
+                z->tick += SV_CORRETIVO_TICK;
                 apply_zone(z);
             }
         }
@@ -2886,6 +3006,24 @@ static void recursao_split(const SvShot *parent)
     }
 }
 
+// Elástico: depois de acertar, vai para o vizinho mais próximo (até o alcance do salto) que ainda não levou nenhum dos últimos 4 acertos.
+// Devolve false quando não há mais ricochete ou ninguém ao alcance: o elástico acaba ali.
+static bool elastico_ricochet(SvShot *s)
+{
+    Target t;
+    float hop = WS(W_ELASTICO, WSTAT_AREA, 1);   // O alcance do salto é o mesmo em todos os níveis
+
+    if (s->depth <= 0) return false;
+    t = nearest_target(s->pos, hop, s->hit_ids, 4);
+    if (!t.found) return false;
+    s->depth--;
+    s->vel = Vector2Scale(direction_of(s->pos, t.pos), ELASTICO_SPEED);
+    s->life = (hop / ELASTICO_SPEED + 0.25f) * sv_run.player.duration_mult;
+    spawn_band(s->pos, t.pos);
+    sv_sfx(SND_elastico);
+    return true;
+}
+
 // O avião chegou (ou ficou sem fôlego): o carimbo de demissão fere todo mundo em volta
 static void aviso_carimbar(SvShot *s)
 {
@@ -2958,6 +3096,8 @@ static void update_shots(float dt)
     {
         SvShot *s = &sv_run.shots[i];
 
+        bool bounced = false;
+
         if (!s->alive) continue;
         sv_duo_use(s->owner);   // Dupla: o tiro usa os bônus de quem atirou, e a nota volta para ele
         damage_source = s->weapon;
@@ -2991,7 +3131,7 @@ static void update_shots(float dt)
             }
         }
 
-        for (int j = 0; j < SV_MAX_ENEMIES && s->alive; j++)
+        for (int j = 0; j < SV_MAX_ENEMIES && s->alive && !bounced; j++)
         {
             SvEnemy *e = &sv_run.enemies[j];
 
@@ -3002,11 +3142,17 @@ static void update_shots(float dt)
                 s->hit_ids[0] = e->id;
                 damage_enemy(e, s->kind == 4 ? s->damage * AVISO_RASPAO : s->damage, Vector2Subtract(s->pos, s->vel), 30.0f);
                 if (s->kind == 3) recursao_split(s);
-                if (--s->pierce <= 0) s->alive = false;
+                if (s->kind == 5)
+                {
+                    // O elástico acerta um por vez: ricocheteia ou acaba (um quadro só acerta um inimigo)
+                    bounced = true;
+                    if (!elastico_ricochet(s)) s->alive = false;
+                }
+                else if (--s->pierce <= 0) s->alive = false;
             }
         }
 
-        if (s->alive && sv_run.boss.active && !id_listed(0xB055u, s->hit_ids, 4))
+        if (s->alive && !bounced && sv_run.boss.active && !id_listed(0xB055u, s->hit_ids, 4))
         {
             if (Vector2Distance(s->pos, sv_run.boss.pos) < s->radius + sv_run.boss.radius)
             {
@@ -3014,7 +3160,11 @@ static void update_shots(float dt)
                 s->hit_ids[0] = 0xB055u;
                 sv_damage_boss((s->kind == 4 ? s->damage * AVISO_RASPAO : s->damage) * sv_run.player.dmg_mult);
                 if (s->kind == 3) recursao_split(s);
-                if (--s->pierce <= 0) s->alive = false;
+                if (s->kind == 5)
+                {
+                    if (!elastico_ricochet(s)) s->alive = false;
+                }
+                else if (--s->pierce <= 0) s->alive = false;
             }
         }
     }
@@ -3387,6 +3537,7 @@ static void update_enemies(float dt)
         e->timer += dt;
         if (e->hurt_flash > 0.0f) e->hurt_flash -= dt;
         if (e->confused > 0.0f) e->confused -= dt;
+        if (e->slowed > 0.0f) e->slowed -= dt;
         for (int w = 0; w < W_COUNT; w++)
         {
             if (e->wcd[w] > 0.0f) e->wcd[w] -= dt * recharge_pace();
@@ -3442,7 +3593,7 @@ static void update_enemies(float dt)
             }
         }
 
-        e->pos = Vector2Add(e->pos, Vector2Scale(desired, stats->speed * dt));
+        e->pos = Vector2Add(e->pos, Vector2Scale(desired, stats->speed * (e->slowed > 0.0f ? 1.0f - e->slow_pct : 1.0f) * dt));
         e->pos = Vector2Add(e->pos, Vector2Scale(e->vel, dt));
         e->vel = Vector2Scale(e->vel, expf(-8.0f * dt));
 
@@ -3799,10 +3950,36 @@ static void update_gems(float dt)
 
 static void check_level_up_duo(void);
 
+// Passo 23: a carta de subir o poder inicial do personagem pesa 4x enquanto ele está abaixo do nível 5
 static int choice_weight(const SvChoice *c)
 {
     if (c->kind == 0) return sv_weapon_weight(c->id);
+    if (c->kind == 1)
+    {
+        SvWeapon *owned = find_weapon(c->id);
+
+        if (owned && c->id == sv_character(sv_run.player.character)->start_weapon) return sv_start_card_weight(CARD_WEIGHT, owned->level);
+        return CARD_WEIGHT;
+    }
     return (c->kind == 2 || c->kind == 3) && c->id == P_LANTERNA ? LANTERNA_WEIGHT : CARD_WEIGHT;
+}
+
+int sv_passive_slots_used(const SvPlayer *p)
+{
+    bool lanterna = false;
+
+    for (int i = 0; i < p->passive_count; i++)
+    {
+        if (p->passives[i].id == P_LANTERNA) lanterna = true;
+    }
+    return sv_passive_slots(p->passive_count, lanterna);
+}
+
+// A Lanterna é um espaço extra: cabe sempre (uma só); as outras passivas disputam as 5 vagas
+bool sv_passive_has_room(const SvPlayer *p, int passive)
+{
+    if (passive == P_LANTERNA) return p->passive_count < SV_PASSIVE_SLOTS;
+    return sv_passive_slots_used(p) < SV_MAX_PASSIVES;
 }
 
 static int max_int(int a, int b)
@@ -3852,6 +4029,55 @@ bool sv_weapon_available(int weapon)
     return sv_debug_mode || sv_weapon_unlocked(weapon, sv_progress_now());
 }
 
+// Passo 23: se nenhuma carta é de poder (nova ou de subir um poder que já tem), a última vira a de subir o poder inicial do
+// personagem; com ele no máximo (ou sem ele), vira a de um poder novo sorteado com o peso do tier. Sem nenhum dos dois, fica como está.
+static void guarantee_power_card(SvPlayer *p)
+{
+    int start = sv_character(p->character)->start_weapon;
+    SvWeapon *own = find_weapon(start);
+    SvChoice card = {-1, 0};
+    int last = sv_run.choice_count - 1;
+
+    for (int i = 0; i < sv_run.choice_count; i++)
+    {
+        if (sv_run.choices[i].kind == 0 || sv_run.choices[i].kind == 1) return;
+    }
+    if (last < 0) return;
+
+    if (own && own->level < SV_WEAPON_MAX_LEVEL) card = (SvChoice){1, start};
+    else if (p->weapon_count < SV_MAX_WEAPONS)
+    {
+        int total = 0;
+
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            if (!find_weapon(w) && sv_weapon_available(w)) total += sv_weapon_weight(w);
+        }
+        if (total > 0)
+        {
+            float roll = sv_rand() * (float)total;
+
+            for (int w = 0; w < W_COUNT && card.kind < 0; w++)
+            {
+                if (find_weapon(w) || !sv_weapon_available(w)) continue;
+                roll -= (float)sv_weapon_weight(w);
+                if (roll < 0.0f) card = (SvChoice){0, w};
+            }
+            if (card.kind < 0)
+            {
+                for (int w = W_COUNT - 1; w >= 0 && card.kind < 0; w--)
+                {
+                    if (!find_weapon(w) && sv_weapon_available(w)) card = (SvChoice){0, w};
+                }
+            }
+        }
+    }
+    if (card.kind < 0) return;
+
+    while (last > 0 && sv_run.choices[last].kind == 7) last--;   // O Socorro da dupla fica onde está
+    sv_run.choices[last] = card;
+}
+
 static void build_choices(void)
 {
     SvChoice pool[32];
@@ -3871,7 +4097,7 @@ static void build_choices(void)
         int level = passive_level(i);
 
         if (level > 0 && level < SV_PASSIVE_MAX_LEVEL) pool[count++] = (SvChoice){3, i};
-        else if (level == 0 && p->passive_count < SV_MAX_PASSIVES) pool[count++] = (SvChoice){2, i};
+        else if (level == 0 && sv_passive_has_room(p, i)) pool[count++] = (SvChoice){2, i};
     }
 
     // Sorteia até 3 cartas sem repetir. A Lanterna pesa mais que as outras: no escuro ela faz falta
@@ -3909,6 +4135,10 @@ static void build_choices(void)
         sv_run.choices[0] = (SvChoice){7, 1 - sv_run.chooser};
         if (sv_run.choice_count < 3) sv_run.choice_count++;
     }
+
+    // Passo 23: nas primeiras subidas de nível uma das cartas é de poder (o resto do sorteio fica como saiu)
+    if (sv_start_guarantee_due(p->level_ups)) guarantee_power_card(p);
+    p->level_ups++;
 }
 
 // -----------------------------------------------------------------------------
@@ -4263,7 +4493,7 @@ bool sv_stat_preview(const SvChoice *c, SvStat stat, char *out, size_t size)
 
         for (i = 0; i < p->passive_count && p->passives[i].id != c->id; i++) { }
         if (i < p->passive_count) p->passives[i].level++;
-        else if (p->passive_count < SV_MAX_PASSIVES) p->passives[p->passive_count++] = (SvPassive){c->id, 1};
+        else if (sv_passive_has_room(p, c->id)) p->passives[p->passive_count++] = (SvPassive){c->id, 1};
         recompute_stats();
     }
     sv_stat_value(stat, out, size);
@@ -4879,7 +5109,7 @@ static bool set_passive_on_active(int passive, int level)
     }
     else
     {
-        if (p->passive_count >= SV_MAX_PASSIVES) return false;
+        if (!sv_passive_has_room(p, passive)) return false;
         sv_run.cheated = true;
         p->passives[p->passive_count++] = (SvPassive){passive, level};
     }
@@ -4904,7 +5134,8 @@ bool sv_cheat_set_passive(int passive, int level)
 
 // Bancada: os poderes e passivas das builds, em ordem. A build de N poderes usa os N primeiros (o poder inicial
 // do personagem sempre é um deles; se ele também está na lista, a lista pula esse). Mexa aqui e em sv_rules.c.
-static const int bancada_weapon_list[] = {W_GRAMPEADOR, W_CANECA, W_POSTITS, W_NAOPERTURBE, W_DEPLOY, W_NOTA, W_MODUS, W_TABELA};
+// Elástico e Corretivo (passo 24) entram no fim da lista: as builds de até 5 poderes não mudam, e a lista os tem se alguma build crescer.
+static const int bancada_weapon_list[] = {W_GRAMPEADOR, W_CANECA, W_POSTITS, W_NAOPERTURBE, W_DEPLOY, W_NOTA, W_MODUS, W_TABELA, W_ELASTICO, W_CORRETIVO};
 static const int bancada_passive_list[] = {P_CAFE, P_FOCO, P_SAUDE, P_CRACHA, P_ERGONOMIA, P_MANUAL};
 
 // Troca tudo o que o jogador em cena tem pela build e o leva ao nível que ela representa
@@ -4925,7 +5156,7 @@ static void apply_bancada_build(int build)
         p->weapons[p->weapon_count++] = (SvWeapon){bancada_weapon_list[i], b->level, 0.3f, 0.0f};
     }
     p->passive_count = 0;
-    for (int i = 0; i < b->passives && i < (int)(sizeof(bancada_passive_list) / sizeof(bancada_passive_list[0])) && p->passive_count < SV_MAX_PASSIVES; i++)
+    for (int i = 0; i < b->passives && i < (int)(sizeof(bancada_passive_list) / sizeof(bancada_passive_list[0])) && sv_passive_has_room(p, bancada_passive_list[i]); i++)
     {
         p->passives[p->passive_count++] = (SvPassive){bancada_passive_list[i], b->level};
     }

@@ -67,6 +67,8 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 
 **Tabela-Verdade (evento).** Do ato IV em diante, e na Hora Extra, fora da luta com o chefe, o chão do mapa inteiro vira uma grade de casas V e F em xadrez (casas grandes, de 96 px), com aviso de 2 s. Dura 9 s e as casas se invertem a cada 2 s; as casas F machucam pouco (3% da vida máxima a cada 0,7 s), depois de uma folga curta após cada inversão. Sempre há uma casa V ao lado.
 
+**Tabela-Verdade (poder).** Um tabuleiro de casas de 32 px aparece no chão em volta de você, preso à grade do mundo (3x3 casas no nível 1, até 7x7 no nível 10). A cada pulso as casas V acendem em ciano com um "V": são exatamente as que machucam, e cada inimigo nelas pisca e mostra o dano. O pulso seguinte inverte o xadrez, então em dois pulsos tudo foi atingido. Fora do pulso só um contorno fraco acompanha você. O chefe só toma dano se o centro dele estiver numa casa V. É diferente do evento de mesmo nome, que cobre o mapa e machuca o jogador nas casas F.
+
 **Desligar a IARA.** A luta tem três fases pela vida dela e uma arena marcada com terminais (3 reais e 1 falso; 2 falsos na Hora Extra), sempre alcançáveis a pé. Uma faixa avisa no começo, a barra mostra "PROTEGIDA: DESLIGUE OS TERMINAIS" e setas ciano na borda da tela apontam os terminais fora de vista (sem dizer qual é falso). Fora da janela os números de dano nela aparecem pequenos e cinza; dentro, grandes e amarelos.
 
 - **Terminais:** entre num terminal e saem dele 3 cabos emaranhados (4 na Hora Extra); um pisca na ponta do terminal. Siga o fio com os olhos e fique 0,5 s na tomada onde ele termina para puxá-lo; são 2 cabos por terminal (3 na Hora Extra). Tomada errada dá uma faísca (5% da vida) e os cabos se reembaralham. Os golpes da IARA continuam durante o puzzle. Cada terminal real desligado trava a IARA numa janela que fecha quando ela perde **20% da vida máxima** ou em 8 s (dano normal dentro dela, o que passa de 20% não conta); dois terminais desligados com menos de 1 s de diferença valem 30%. O terminal volta em 20 s (10 s na fúria). Na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
@@ -79,9 +81,10 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 
 ### Build, tetos e cartas do nível máximo
 
-- **5 poderes e 5 passivas**, cada um até o **nível 10**. O poder no nível 10 é igual ao do antigo nível 5; os ganhos de cada nível ficam menores e mais frequentes.
+- **5 poderes e 5 passivas**, cada um até o **nível 10**. A **Lanterna do Celular** não ocupa vaga de passiva: ela é um espaço extra (5 passivas mais a Lanterna), mostrado à parte da ficha, do HUD e do relatório. O poder no nível 10 é igual ao do antigo nível 5; os ganhos de cada nível ficam menores e mais frequentes.
 - **A armadura é em porcentagem do golpe.** A redução de dano somada (Banco de Horas, Crachá e personagem) tem teto de **50%**, a cura contínua somada (regeneração, Enfermeira do Colega, cura por abate) tem teto de **2% da vida máxima por segundo**, e a imunidade da Vera Fischer nunca dura mais que a recarga dela.
 - **Curva de XP:** o nível alvo é cerca de 10 na Impressora, 20 na Modelo, 30 no Diego, 40 no Renê e 50 na IARA, com cerca de um nível a cada 20 a 27 s.
+- **Cartas do começo:** a carta de subir o poder inicial do personagem pesa 4 vezes mais no sorteio enquanto ele está abaixo do nível 5, e nas **5 primeiras subidas de nível** toda mão traz pelo menos uma carta de poder (se não saiu nenhuma, a última vira a de subir o poder inicial, ou a de um poder novo se o inicial já estiver no máximo). Na dupla vale para cada jogador, com o poder inicial de cada um.
 - **Quando não há mais o que subir**, as cartas são: **Banco de Horas** (15 moedas), **Pontos** (100 vezes o ciclo, somados direto na pontuação) e a **Marmita**, que só aparece com a vida abaixo de 50% e cura 20% da vida máxima.
 
 O Banco de Horas da partida, mesmo que você perca, compra upgrades permanentes no `PLANO DE CARREIRA`. Ele vem das moedas do chão e de cada **ato concluído** (ato I 20, II 30, III 45, IV 60, V 80; na Hora Extra a tabela se repete vezes o multiplicador do ciclo), mais 300 por derrotar a IARA. O tempo de partida não rende mais moeda. Os upgrades têm primeiros níveis baratos e fortes e últimos níveis caros e pequenos (por exemplo, dano até +30% e vida até +50). Quem abre um save antigo na versão nova recebe de volta, uma vez, tudo o que gastou nos upgrades, para comprar de novo pelos valores novos. O progresso fica no save escolhido (`saves/sobrevivencia/<nome do save>/progresso.survival`). Sprites e sons vêm de `code/assets/sprites/sobrevivencia` e `code/assets/audio` (músicas e ambientes em OGG, efeitos em WAV), e o áudio segue as regras de mistura em `code/src/survival/sv_audio.h`.
@@ -132,7 +135,7 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
   <img src="../assets/conquista.png" alt="Notificação de conquista ao liberar a Laura" width="420">
 </p>
 
-Os poderes **Caneca Arremessada** e **Tabela-Verdade** não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
+Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Corretivo** (deixa um rastro de poças que machuca e deixa lento quem pisa) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
 
 | Poder | Como liberar |
 |---|---|
@@ -140,7 +143,7 @@ Os poderes **Caneca Arremessada** e **Tabela-Verdade** não são de ninguém e v
 | Fibra Óptica | Elimine 900 inimigos em uma partida |
 | Aviso Prévio | Derrote 4 chefes em uma partida |
 
-Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
+Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico, Corretivo), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
 
 A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 0,4% a 0,9% ao longo da curva da partida. As regras ficam em `code/src/survival/sv_rules.c`.
 

@@ -353,6 +353,17 @@ static void draw_zones(void)
             continue;
         }
 
+        if (z->kind == ZK_CORRETIVO)
+        {
+            // A poça de corretivo no chão: nasce crescendo, ondula e some nos últimos 0,6 s
+            float born = fminf(1.0f, (z->max_life - z->life) / 0.15f);
+            float fade = fminf(1.0f, z->life / 0.6f);
+            float scale = z->radius * 2.0f / 28.0f * (0.5f + 0.5f * born);
+
+            sv_draw(SPR_fx_corretivo, anim_frame(sv_run.time + z->pos.x * 0.01f, 3.0f) % 4, z->pos, scale, 0.0f, false, (Color){255, 255, 255, (unsigned char)(235.0f * fade)});
+            continue;
+        }
+
         if (z->kind == ZK_AVISO)
         {
             // O carimbo: o anel vermelho se abre, os pedaços de papel voam e a palavra fica um instante
@@ -584,12 +595,6 @@ static void draw_player(void)
             float radius = sv_weapon_stat(W_NAOPERTURBE, WSTAT_AREA, w->level) * p->area_mult;
 
             sv_draw(SPR_fx_naoperturbe, anim_frame(sv_run.time, 8.0f) % 4, p->pos, radius * 2.0f / 64.0f, 0.0f, false, (Color){255, 255, 255, 110});
-        }
-        else if (w->id == W_TABELA)
-        {
-            float radius = sv_weapon_stat(W_TABELA, WSTAT_AREA, w->level) * p->area_mult;
-
-            sv_draw(SPR_fx_tabela, anim_frame(sv_run.time, 3.0f) % 4, p->pos, radius * 2.0f / 61.0f, 0.0f, false, (Color){255, 255, 255, 150});
         }
     }
 
@@ -900,6 +905,15 @@ static void draw_shots(void)
             }
             continue;
         }
+        if (s->kind == 5)
+        {
+            // Elástico: o laço rosa gira no ar, com um rastro esticado atrás
+            Vector2 tail = Vector2Subtract(s->pos, Vector2Scale(Vector2Normalize(s->vel), 16.0f));
+
+            DrawLineEx(tail, s->pos, 2.0f, (Color){255, 150, 170, 110});
+            sv_draw(SPR_fx_elastico, 0, s->pos, 1.0f, atan2f(s->vel.y, s->vel.x) * RAD2DEG + s->life * 720.0f, false, WHITE);
+            continue;
+        }
         if (s->kind == 4)
         {
             // Aviso prévio: o avião de papel, com um rastro tracejado
@@ -959,6 +973,69 @@ static void draw_broken_ring(Vector2 pos, float radius, Color color)
 
 // Eventos (passo 13): durante o aviso de 2 s, e de novo 1 s antes de cada grupo seguinte, o chão mostra onde a formação vai nascer.
 // As marcas seguem quem está em cena, porque o grupo nasce onde elas estão na hora. O grupo mais próximo é forte; os de depois, fracos.
+// Tabela-Verdade (passo 25): o tabuleiro fica no chão, antes de todo inimigo e objeto, preso à grade do mundo. Fora do pulso só o contorno
+// bem fraco; no pulso as casas V acendem com um "V" (são exatamente as que machucam) e vão apagando. Cores frias, para não lembrar do
+// evento Tabela-Verdade (V verde e F vermelho, que machuca o jogador).
+static void draw_tabela_floor(void)
+{
+    for (int k = 0; k < sv_duo_count(); k++)
+    {
+        SvPlayer *p = sv_duo_player(k);
+
+        if (p->down) continue;
+        for (int i = 0; i < p->weapon_count; i++)
+        {
+            const SvWeapon *w = &p->weapons[i];
+            int cells, gx0, gy0;
+            float cell = SV_TABELA_CELL;
+
+            if (w->id != W_TABELA) continue;
+            cells = sv_tabela_cells(sv_weapon_stat(W_TABELA, WSTAT_AREA, w->level), p->area_mult);
+
+            // O contorno fraco acompanha o jogador pela grade
+            sv_tabela_board(p->pos.x, p->pos.y, cells, &gx0, &gy0);
+            {
+                Rectangle board = {(float)gx0 * cell, (float)gy0 * cell, (float)cells * cell, (float)cells * cell};
+                Color faint = {90, 230, 255, 46};
+
+                DrawRectangleLinesEx(board, 1.0f, faint);
+                for (int c = 1; c < cells; c++)
+                {
+                    DrawLineV((Vector2){board.x + (float)c * cell, board.y}, (Vector2){board.x + (float)c * cell, board.y + board.height}, (Color){90, 230, 255, 18});
+                    DrawLineV((Vector2){board.x, board.y + (float)c * cell}, (Vector2){board.x + board.width, board.y + (float)c * cell}, (Color){90, 230, 255, 18});
+                }
+            }
+
+            // O pulso: o tabuleiro de quando o pulso saiu (não anda com o jogador), com as casas V acesas
+            if (w->flash > 0.0f && w->pulse > 0)
+            {
+                float t = w->flash / SV_TABELA_FLASH;
+                int phase = (w->pulse - 1) & 1;
+                int px0 = (int)w->mark.x, py0 = (int)w->mark.y;
+
+                for (int cy = 0; cy < cells; cy++)
+                {
+                    for (int cx = 0; cx < cells; cx++)
+                    {
+                        Rectangle r = {(float)(px0 + cx) * cell, (float)(py0 + cy) * cell, cell, cell};
+
+                        if (sv_tabela_cell_hot(px0 + cx, py0 + cy, phase))
+                        {
+                            DrawRectangleRec(r, (Color){70, 235, 200, (unsigned char)(60.0f + 130.0f * t)});
+                            DrawRectangleLinesEx(r, 1.0f, (Color){170, 255, 235, (unsigned char)(90.0f + 150.0f * t)});
+                            sv_text_centered("V", r.x + cell / 2.0f, r.y + cell / 2.0f - 7.0f, 14.0f, (Color){230, 255, 250, (unsigned char)(120.0f + 135.0f * t)});
+                        }
+                        else
+                        {
+                            DrawRectangleRec(r, (Color){20, 60, 90, (unsigned char)(40.0f * t)});
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 static void draw_event_marks(void)
 {
     SvEventMark marks[40];
@@ -1111,6 +1188,15 @@ static void draw_fx(void)
             float angle = atan2f(fx->pos2.y - fx->pos.y, fx->pos2.x - fx->pos.x) * RAD2DEG;
 
             sv_draw_stretched(SPR_fx_modus, (int)(progress * 8.0f) % 4, mid, length, 20.0f, angle, WHITE);
+            break;
+        }
+        case FX_BAND:
+        {
+            // O elástico esticado até o próximo alvo: fino e tenso, que afina e some
+            float width = 4.0f * (1.0f - progress) + 1.0f;
+
+            DrawLineEx(fx->pos, fx->pos2, width + 2.0f, (Color){120, 30, 60, (unsigned char)(200 * (1.0f - progress))});
+            DrawLineEx(fx->pos, fx->pos2, width, (Color){255, 140, 170, (unsigned char)(255 * (1.0f - progress))});
             break;
         }
         case FX_WAVE:
@@ -1298,7 +1384,7 @@ static void draw_top_xp_bar(float x, float width, float fraction, bool from_righ
 // big e small: lado do espaço de uma arma e de um passivo, em pixels de tela.
 // Os espaços vazios também aparecem, apagados, para o jogador ver quantos poderes ainda cabem.
 // highlight (tela de novo nível): a carta em foco acende em verde o poder que ela sobe, com o nível
-// novo, ou mostra o poder novo no primeiro espaço livre.
+// novo, ou mostra o poder novo no primeiro espaço livre. A Lanterna fica num espaço extra, à parte das 5 vagas de passiva.
 #define COLOR_FICHA_GREEN (Color){120, 230, 140, 255}
 
 static void draw_power_slots(const SvPlayer *p, float x, float y, bool right, float big, float small, const SvChoice *highlight)
@@ -1311,24 +1397,56 @@ static void draw_power_slots(const SvPlayer *p, float x, float y, bool right, fl
     {
         float side = row == 0 ? big : small;
         float level_size = (row == 0 ? 20.0f : 17.0f) * ui * (side / ((row == 0 ? HUD_SLOT : HUD_SLOT_SMALL) * ui));
-        int count = row == 0 ? p->weapon_count : p->passive_count;
-        int slots = row == 0 ? SV_MAX_WEAPONS : SV_MAX_PASSIVES;
+        // Passo 23: a Lanterna não ocupa vaga de passiva. Ela fica à parte, num espaço extra depois das 5 vagas
+        int ids[SV_PASSIVE_SLOTS], levels[SV_PASSIVE_SLOTS], count = 0;
+        int lanterna_level = 0;
+        int slots = row == 0 ? SV_MAX_WEAPONS : SV_MAX_PASSIVES + 1;
         int new_kind = row == 0 ? 0 : 2, up_kind = row == 0 ? 1 : 3;
         float sx = right ? x - side : x;
 
+        if (row == 0)
+        {
+            for (int i = 0; i < p->weapon_count; i++) { ids[count] = p->weapons[i].id; levels[count++] = p->weapons[i].level; }
+        }
+        else
+        {
+            for (int i = 0; i < p->passive_count; i++)
+            {
+                if (p->passives[i].id == P_LANTERNA) lanterna_level = p->passives[i].level;
+                else { ids[count] = p->passives[i].id; levels[count++] = p->passives[i].level; }
+            }
+        }
+
         for (int i = 0; i < slots; i++)
         {
-            bool used = i < count;
+            bool extra = row == 1 && i == SV_MAX_PASSIVES;   // O espaço da Lanterna
+            bool used = extra ? lanterna_level > 0 : i < count;
             int id = -1, level = 0;
             bool lit = false;
 
-            if (used)
+            if (extra)
             {
-                id = row == 0 ? p->weapons[i].id : p->passives[i].id;
-                level = row == 0 ? p->weapons[i].level : p->passives[i].level;
+                sx += right ? -gap : gap;   // Um respiro a mais separa o espaço extra das 5 vagas
+                if (used)
+                {
+                    id = P_LANTERNA;
+                    level = lanterna_level;
+                    if (highlight && highlight->kind == 3 && highlight->id == P_LANTERNA) { lit = true; level++; }
+                }
+                else if (highlight && highlight->kind == 2 && highlight->id == P_LANTERNA)
+                {
+                    id = P_LANTERNA;
+                    level = 1;
+                    lit = true;
+                }
+            }
+            else if (used)
+            {
+                id = ids[i];
+                level = levels[i];
                 if (highlight && highlight->kind == up_kind && highlight->id == id) { lit = true; level++; }
             }
-            else if (i == count && highlight && highlight->kind == new_kind)
+            else if (i == count && highlight && highlight->kind == new_kind && !(row == 1 && highlight->id == P_LANTERNA))
             {
                 id = highlight->id;   // O poder novo entra no primeiro espaço livre
                 level = 1;
@@ -1336,7 +1454,7 @@ static void draw_power_slots(const SvPlayer *p, float x, float y, bool right, fl
             }
 
             DrawRectangle((int)sx, (int)y, (int)side, (int)side, lit ? (Color){20, 60, 30, 220} : (Color){0, 0, 0, used ? 185 : 90});
-            DrawRectangleLinesEx((Rectangle){sx, y, side, side}, fmaxf(1.0f, 2.0f * ui), lit ? COLOR_FICHA_GREEN : used ? (Color){120, 105, 130, 230} : (Color){70, 62, 80, 140});
+            DrawRectangleLinesEx((Rectangle){sx, y, side, side}, fmaxf(1.0f, 2.0f * ui), lit ? COLOR_FICHA_GREEN : extra ? (used ? (Color){235, 205, 110, 235} : (Color){120, 100, 60, 150}) : used ? (Color){120, 105, 130, 230} : (Color){70, 62, 80, 140});
             if (id >= 0)
             {
                 Color level_color = lit ? COLOR_FICHA_GREEN : row == 0 ? (Color){255, 220, 120, 255} : (Color){170, 230, 255, 255};
@@ -1687,6 +1805,7 @@ void sv_render_game(void)
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
     draw_event_marks();
+    draw_tabela_floor();
     sv_draw_prova_floor(camera);
     sv_draw_iara_floor();
     draw_world_objects(camera);
