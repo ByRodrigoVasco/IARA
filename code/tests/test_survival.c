@@ -11415,6 +11415,298 @@ static void test_integracao_19_22(void)
     }
 }
 
+// -----------------------------------------------------------------------------
+// Lote dos passos 8.5 e 9 a 22: lacunas encontradas na revisão do testador (SV-1500 em diante)
+// -----------------------------------------------------------------------------
+
+// Quantas Notificações estão vivas agora
+static int notificacoes_vivas(void)
+{
+    int n = 0;
+
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        if (sv_run.enemies[i].alive && sv_run.enemies[i].type == EN_NOTIFICACAO) n++;
+    }
+    return n;
+}
+
+// Roda o jogo e soma, quadro a quadro, as Notificações vistas
+static long notificacoes_vistas(int quadros)
+{
+    long soma = 0;
+
+    for (int f = 0; f < quadros; f++)
+    {
+        if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+        sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+        soma += notificacoes_vivas();
+    }
+    return soma;
+}
+
+// Inimigos que nasceram em "segundos" de jogo no ato da IARA; com o chefe ou sem ele
+static int nascidos_no_ato_v(int ato, unsigned semente, bool com_iara, float segundos)
+{
+    int vistos = 0;
+
+    sim_prepara(ato, semente, false);
+    sv_run.act_start = sv_run.time - 100.0f;
+    for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;   // Sem eventos: só o fluxo comum
+    clear_enemies();
+    if (com_iara)
+    {
+        sv_cheat_spawn_boss(BOSS_IARA);
+        sv_run.cheats[CHEAT_GOD] = true;
+        clear_enemies();
+    }
+    for (int f = 0; f < (int)(segundos * 60.0f); f++)
+    {
+        int antes = sv_run.enemy_count;
+
+        if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+        sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+        if (sv_run.enemy_count > antes) vistos += sv_run.enemy_count - antes;
+    }
+    return vistos;
+}
+
+static void test_lote_testador_8_5_a_22(void)
+{
+    SvBoss *b;
+
+    printf("\nLote dos passos 8.5 e 9 a 22: lacunas da revisão do testador\n");
+
+    // Passo 17: a Notificação não aparece em nenhum lugar do ato I (fluxo, especiais e todos os eventos), mas aparece no ato II
+    {
+        long no_ato1 = 0, no_ato2 = 0;
+
+        for (unsigned semente = 0; semente < 4; semente++)
+        {
+            sim_prepara(0, 1500u + semente, false);
+            for (int ev = 0; ev < EV_COUNT; ev++) sv_cheat_event(ev);
+            no_ato1 += notificacoes_vistas(60 * 100);
+        }
+        sim_prepara(1, 1510u, false);
+        no_ato2 += notificacoes_vistas(60 * 60);
+        check("SV-1500", "a Notificação não aparece no ato I (4 partidas de 100 s com todos os eventos disparados) e aparece no ato II", no_ato1 == 0 && no_ato2 > 0);
+    }
+
+    // Passo 16: a vida do chefe sobe sempre, em todos os atos e ciclos, e a de cada ato bate com a regra de ciclo
+    {
+        bool regra = true, sobe = true;
+
+        for (int ato = 0; ato < 60; ato++)
+        {
+            float esperado = sv_boss_hp(sv_act_boss(ato)) * sv_boss_hp_mult(sv_act_cycle(ato));
+
+            if (fabsf(sv_boss_hp_for_act(ato) - esperado) > 0.01f) regra = false;
+            if (ato >= SV_ACT_COUNT && sv_boss_hp_for_act(ato) < sv_boss_hp_for_act(ato - SV_ACT_COUNT)) sobe = false;
+        }
+        check("SV-1501", "em 60 atos a vida do chefe é a base vezes o multiplicador do ciclo e nunca desce de um ciclo para o seguinte", regra && sobe && sv_boss_hp_mult(2) == 2.0f * sv_boss_hp_mult(1) && sv_boss_hp_mult(3) == sv_boss_hp_mult(2) + 0.5f);
+    }
+
+    // Passos 15 e 16: o chefe que nasce em fúria na Hora Extra não passa por ela de novo aos 2 min (a recarga de fúria não se acumula)
+    {
+        float cedo, tarde;
+
+        g_nasce_em_furia = true;
+        b = boss_pronto(BOSS_IMPRESSORA, 5, 0);
+        for (int f = 0; f < 300 && b->cooldown[0] <= 0.0f; f++) boss_passos(1);
+        cedo = b->cooldown[0];
+        boss_passos(200);   // Deixa o golpe acabar
+        b->fight = SV_BOSS_RAGE_SECONDS + 5.0f;
+        b->cooldown[0] = 0.0f;
+        for (int f = 0; f < 300 && b->cooldown[0] <= 0.0f; f++) boss_passos(1);
+        tarde = b->cooldown[0];
+        check("SV-1502", "Impressora da Hora Extra: a recarga da Justa Causa em fúria é 14 s x 0,7 aos 0 s e aos 125 s de luta (o x0,7 entra uma vez só) e a fúria continua", b->rage && fabsf(cedo - 14.0f * SV_FURY_COOLDOWN_MULT) < 0.1f && fabsf(cedo - tarde) < 0.1f);
+        g_nasce_em_furia = false;
+        sv_cheat_clear_toggles();
+    }
+
+    // Passo 21: curar a IARA no terminal falso com a janela aberta não prolonga a janela (o teto de 20% já contado fica contado)
+    {
+        float max, tomado;
+
+        b = boss_pronto(BOSS_IARA, 4, -1);
+        boss_passos(2);
+        iara_desconecta(0);
+        max = b->max_hp;
+        sv_damage_boss(max * 0.1f);
+        tomado = b->window_taken;
+        b->hp = b->max_hp * 0.5f;   // Para a cura caber e dar para medir
+        iara_desconecta(3);
+        check("SV-1503", "terminal falso desligado com a janela aberta cura 10% mas não devolve o que o teto de 20% já contou (a janela segue aberta com 10% restantes)",
+              fabsf(b->hp - max * 0.6f) < 0.5f && sv_boss_window_open() && fabsf(b->window_taken - tomado) < 0.5f && fabsf(sv_boss_window_damage_left() - 10.0f) < 0.5f);
+    }
+
+    // Passo 21: o falso desligado com o hp no máximo não passa da vida máxima, mesmo na janela
+    b = boss_pronto(BOSS_IARA, 4, -1);
+    boss_passos(2);
+    iara_desconecta(0);
+    iara_desconecta(3);
+    check("SV-1504", "terminal falso com a IARA em vida cheia deixa a vida no máximo, sem número fora do normal", b->hp == b->max_hp && isfinite(b->hp));
+
+    // Passo 21: Hora Extra no ciclo 3: 5 terminais (2 falsos), 4 cabos e 3 por puxar, e na fúria só 2 terminais juntos
+    g_nasce_em_furia = true;
+    b = boss_pronto(BOSS_IARA, 14, -1);
+    check("SV-1505", "IARA do ciclo 3: 5 terminais com 2 falsos, 4 cabos com 3 por puxar, e na fúria o teto é de 2 terminais juntos",
+          b->terminal_count == 5 && sv_iara_false_terminals(b->cycle) == 2 && sv_iara_cables_shown(b->cycle) == 4 && sv_iara_cables_to_pull(b->cycle) == 3 && b->rage && sv_boss_terminals_needed() <= 2);
+    g_nasce_em_furia = false;
+    sv_cheat_clear_toggles();
+
+    // Passo 22: o evento do ato ainda solta inimigos durante a calmaria (só o fluxo comum para)
+    {
+        int antes, depois;
+
+        sim_prepara(4, 1520u, false);
+        sv_cheat_clear_toggles();
+        sv_run.act_start = sv_run.time - 125.0f;   // 2:05 do ato
+        for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
+        sv_run.boss_pending = true;
+        clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_cheat_event(EV_CAIXA);
+        antes = sv_run.enemy_count;
+        calmaria_passos(60 * 4, NULL);
+        depois = sv_run.enemy_count;
+        check("SV-1506", "na calmaria o evento do ato (Caixa de entrada) ainda solta Chamados, enquanto o fluxo comum fica em zero", sv_calm_before_iara(sv_run.act_number, sv_act_elapsed()) && depois > antes + 5 && sv_run.spawn_accumulator == 0.0f);
+    }
+
+    // Passo 22: com a IARA em cena o fluxo cai a perto de 25% do de antes dela
+    {
+        int sem = 0, com = 0, sem_he = 0, com_he = 0;
+
+        for (unsigned semente = 0; semente < 3; semente++)
+        {
+            sem += nascidos_no_ato_v(4, 1530u + semente, false, 10.0f);
+            com += nascidos_no_ato_v(4, 1530u + semente, true, 10.0f);
+            sem_he += nascidos_no_ato_v(9, 1530u + semente, false, 10.0f);
+            com_he += nascidos_no_ato_v(9, 1530u + semente, true, 10.0f);
+        }
+        printf("      Hora Extra (ato X): sem a IARA %d, com a IARA %d (razão %.2f)\n", sem_he, com_he, sem_he > 0 ? (float)com_he / (float)sem_he : 0.0f);
+        check("SV-1512", "o mesmo vale para a IARA da Hora Extra (ato X): fluxo em cerca de 25%", sem_he > 40 && com_he > 0 && (float)com_he / (float)sem_he > 0.12f && (float)com_he / (float)sem_he < 0.40f);
+        printf("      nascidos em 3 x 10 s no ato V: sem a IARA %d, com a IARA %d (razão %.2f)\n", sem, com, sem > 0 ? (float)com / (float)sem : 0.0f);
+        check("SV-1507", "a luta com a IARA mantém o fluxo em cerca de 25% do fluxo do ato (entre 12% e 40%)", sem > 40 && com > 0 && (float)com / (float)sem > 0.12f && (float)com / (float)sem < 0.40f);
+    }
+
+    // Passo 13 na dupla: com um jogador caído o evento vem em volta de quem está de pé, não do meio dos dois
+    {
+        Vector2 vivo;
+        float r = sv_event_ring_radius(0.0f, 0.0f);
+
+        start_duo(1540u);
+        clear_enemies();
+        sv_run.act_number = 4;
+        sv_run.act = 4;
+        sv_duo_player(0)->pos = (Vector2){2500.0f, 2000.0f};
+        sv_duo_player(1)->pos = (Vector2){3200.0f, 2000.0f};   // A 700 px do primeiro
+        sv_duo_fall(1);
+        vivo = sv_duo_player(0)->pos;
+        sv_cheat_event(EV_MARE);
+        check("SV-1508", "dupla com um caído: a origem do evento fica no anel em volta de quem está de pé (e não perto do meio dos dois)",
+              fabsf(Vector2Distance(sv_event_origin(0), vivo) - r) < 40.0f && Vector2Distance(sv_event_origin(0), sv_duo_player(1)->pos) > 400.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Passo 21 na dupla: a faísca da tomada errada só machuca quem está na tomada, e quem caiu não abre o puzzle
+    {
+        Vector2 certa, errada = {0, 0};
+        float vida0, vida1;
+        bool achou = false;
+
+        start_duo(1550u);
+        sv_run.act_number = 4;
+        sv_run.act = 4;
+        sv_cheat_spawn_boss(BOSS_IARA);
+        b = &sv_run.boss;
+        iara_falsos_no_fim();
+        clear_enemies();
+        for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+        sv_duo_player(0)->invulnerable = 0.0f;
+        sv_duo_player(1)->invulnerable = 0.0f;
+        sv_run.cheats[CHEAT_GOD] = false;
+        sv_duo_player(1)->pos = Vector2Add(b->terminals[0].pos, (Vector2){900.0f, 0.0f});
+        sv_duo_player(0)->pos = b->terminals[0].pos;
+        boss_passos(3);
+        if (iara_tomada_certa(0, &certa))
+        {
+            for (int s = 0; s < 3 && !achou; s++)
+            {
+                Vector2 tomada;
+
+                if (sv_boss_socket_info(0, s, &tomada, NULL) && Vector2Distance(tomada, certa) > 1.0f)
+                {
+                    errada = tomada;
+                    achou = true;
+                }
+            }
+        }
+        vida0 = sv_duo_player(0)->hp;
+        vida1 = sv_duo_player(1)->hp;
+        sv_duo_player(0)->pos = errada;
+        boss_passos(40);
+        check("SV-1509", "dupla: 0,5 s numa tomada errada machuca só quem estava nela (o parceiro longe não perde vida)",
+              achou && sv_duo_player(0)->hp < vida0 - 2.0f && sv_duo_player(1)->hp == vida1);
+        sv_cheat_clear_toggles();
+
+        // Quem caiu e ficou em cima do terminal não abre o puzzle
+        start_duo(1551u);
+        sv_run.act_number = 4;
+        sv_run.act = 4;
+        sv_cheat_spawn_boss(BOSS_IARA);
+        b = &sv_run.boss;
+        iara_falsos_no_fim();
+        clear_enemies();
+        sv_run.cheats[CHEAT_GOD] = true;
+        sv_duo_fall(1);
+        sv_duo_player(0)->pos = Vector2Add(b->terminals[0].pos, (Vector2){900.0f, 0.0f});
+        sv_duo_player(1)->pos = b->terminals[0].pos;
+        boss_passos(120);
+        check("SV-1510", "dupla: quem está caído em cima do terminal não abre o puzzle dos cabos", !sv_boss_terminal_engaged(0) && b->terminals[0].on);
+        sv_cheat_clear_toggles();
+    }
+
+    // Passo 19 na dupla: a casa F da Tabela-Verdade machuca só quem está nela
+    {
+        int fase = 0;
+        float aviso, vira, vida0, vida1;
+        bool folga;
+        int cx, cy;
+
+        start_duo(1560u);
+        clear_enemies();
+        sv_run.act_number = 3;
+        sv_run.act = 3;
+        sv_cheat_event(EV_TABELA);
+        for (int i = 0; i < 125; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        sv_event_truth_info(&fase, &aviso, &vira, &folga);
+        sv_duo_player(0)->invulnerable = 0.0f;
+        sv_duo_player(1)->invulnerable = 0.0f;
+        sv_run.cheats[CHEAT_GOD] = false;
+        cx = sv_truth_cell_of(1200.0f);
+        cy = sv_truth_cell_of(1200.0f);
+        if (sv_truth_cell_true(cx, cy, fase)) cx++;   // F
+        sv_duo_player(0)->pos = (Vector2){((float)cx + 0.5f) * SV_TRUTH_CELL, ((float)cy + 0.5f) * SV_TRUTH_CELL};
+        cx = sv_truth_cell_of(1200.0f);
+        cy = sv_truth_cell_of(1500.0f);
+        if (!sv_truth_cell_true(cx, cy, fase)) cx++;   // V
+        sv_duo_player(1)->pos = (Vector2){((float)cx + 0.5f) * SV_TRUTH_CELL, ((float)cy + 0.5f) * SV_TRUTH_CELL};
+        vida0 = sv_duo_player(0)->hp;
+        vida1 = sv_duo_player(1)->hp;
+        for (int i = 0; i < 60; i++)
+        {
+            sv_duo_player(0)->invulnerable = 0.0f;
+            sv_game_update_duo(1.0f / 60.0f, (Vector2){0.0f, 0.0f}, (Vector2){0.0f, 0.0f});
+        }
+        check("SV-1511", "dupla: a casa F da Tabela-Verdade machuca só o jogador que está nela (o da casa V não perde vida)", sv_duo_player(0)->hp < vida0 && sv_duo_player(1)->hp == vida1);
+        sv_cheat_clear_toggles();
+    }
+
+    sv_cheat_clear_toggles();
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -11459,6 +11751,7 @@ int main(void)
     test_passo16();
     test_passo13();
     test_integracao_19_22();
+    test_lote_testador_8_5_a_22();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
