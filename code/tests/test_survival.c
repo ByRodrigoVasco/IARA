@@ -3784,8 +3784,8 @@ static void test_spawn_por_ato(void)
     // ---- Quantidades de cada formação (sem fluxo, só o evento) ----
     {
         struct { int ev; int tipo; int ato; int esperado; } casos[] = {
-            {EV_CAIXA, EN_CHAMADO, 0, 24}, {EV_CAIXA, EN_CHAMADO, 2, 36}, {EV_CAIXA, EN_CHAMADO, 4, 48}, {EV_PAREDE, EN_DADO, 1, 14}, {EV_PAREDE, EN_DADO, 2, 21}, {EV_ALUCINACOES, EN_ALUCINACAO, 1, 12},
-            {EV_ALUCINACOES, EN_ALUCINACAO, 3, 16}, {EV_CRACHAS, EN_CRACHA, 2, 20}, {EV_RESPOSTA, EN_AUTORESPOSTA, 2, 10}, {EV_CAIXA, EN_CHAMADO, 5, 36}, {EV_CAIXA, EN_CHAMADO, 9, 72}, {EV_RESPOSTA, EN_AUTORESPOSTA, 5, 16},
+            {EV_CAIXA, EN_CHAMADO, 0, 24}, {EV_CAIXA, EN_CHAMADO, 2, 16}, {EV_CAIXA, EN_CHAMADO, 4, 12}, {EV_PAREDE, EN_DADO, 1, 14}, {EV_PAREDE, EN_DADO, 2, 21}, {EV_ALUCINACOES, EN_ALUCINACAO, 1, 12},
+            {EV_ALUCINACOES, EN_ALUCINACAO, 3, 16}, {EV_CRACHAS, EN_CRACHA, 2, 20}, {EV_RESPOSTA, EN_AUTORESPOSTA, 2, 10}, {EV_CAIXA, EN_CHAMADO, 5, 36}, {EV_CAIXA, EN_CHAMADO, 9, 18}, {EV_RESPOSTA, EN_AUTORESPOSTA, 5, 16},
         };
         bool ok = true;
 
@@ -3807,7 +3807,7 @@ static void test_spawn_por_ato(void)
                 printf("      formação %d no ato %d: esperado %d, obtido %d\n", casos[c].ev, casos[c].ato + 1, casos[c].esperado, obtido);
             }
         }
-        check("SV-338", "cada formação solta o grupo do plano: Caixa 2x12 no ato I e +3 por ato (2x24 no V), x1,5 no ciclo 2, Parede 2 (ato II) ou 3 (III em diante) de 7 Dados, Bando 3 ou 4 grupos de 4, Crachás 5x4, Resposta 2x5 (x1,5 no ciclo 2)", ok);
+        check("SV-338", "cada formação solta o grupo do plano: Caixa 2x12 no ato I e menos a cada ato (2x6 no V, passo 34), x1,5 no ciclo 2, Parede 2 (ato II) ou 3 (III em diante) de 7 Dados, Bando 3 ou 4 grupos de 4, Crachás 5x4, Resposta 2x5 (x1,5 no ciclo 2)", ok);
     }
     {
         int reais = 0, falsos_vivos = 0;
@@ -10682,7 +10682,7 @@ static void test_passo18(void)
     }
     printf("      ato I parado: pico de %d inimigos vivos, maior salto num quadro %d\n", pico, maior_salto);
     check("SV-1117", "o pico de vivos do ato I fica no teto de 60 mais a reserva dos especiais (16)", pico >= 60 && pico <= SV_START_ENEMY_CAP + 16);
-    check("SV-1118", "no ato I o Chamado nasce sozinho: nenhum quadro soma mais que 2 inimigos (grupos de até 4 só nos outros atos)", maior_salto <= 2);
+    check("SV-1118", "no ato I o Chamado nasce sozinho: nenhum quadro soma mais que 2 inimigos (grupos de até 2 só nos outros atos)", maior_salto <= 2);
 
     // Luta com o chefe e o cheat de não nascer: sem reposição
     sv_meta_reset();
@@ -10703,7 +10703,7 @@ static void test_passo18(void)
     check("SV-1120", "com o cheat de não nascer o ato I não repõe ninguém", sv_run.enemy_count == 0);
     sv_cheat_clear_toggles();
 
-    // Atos II em diante continuam como estavam: grupos de Chamado, sem mínimo
+    // Atos II em diante: grupos de Chamado (de 1 a 2, passo 34), sem mínimo
     sim_prepara(1, 1850u, false);
     sv_run.event_time[0] = 500.0f;
     sv_run.event_time[1] = 500.0f;
@@ -10715,7 +10715,7 @@ static void test_passo18(void)
         if (sv_run.enemy_count - anterior > maior_salto) maior_salto = sv_run.enemy_count - anterior;
         anterior = sv_run.enemy_count;
     }
-    check("SV-1121", "o ato II segue com grupos de Chamado (um quadro soma 3 ou mais) e sem teto de 80", maior_salto >= 3);
+    check("SV-1121", "o ato II segue com grupos de Chamado (um quadro soma 2 ou mais; os grupos são de 1 a 2 desde o passo 34) e sem teto de 80", maior_salto >= 2);
 
     // Dupla: o mínimo e o teto acompanham o fluxo maior
     start_duo(1860);
@@ -10835,9 +10835,9 @@ static void test_passo17(void)
 
     printf("\nPasso 17: Notificação só a partir do ato II\n");
 
-    check("SV-1140", "a Notificação estreia no ato II: peso 0 no ato I em qualquer segundo, 18 no ato II, 12 no III e 10 na Hora Extra",
+    check("SV-1140", "a Notificação estreia no ato II: peso 0 no ato I em qualquer segundo, 22 no ato II, 12 no III e 12 na Hora Extra",
           sv_enemy_debut(EN_NOTIFICACAO) == 1 && sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 149.0f) == 0 &&
-          sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 18 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(7, EN_NOTIFICACAO, 0.0f) == 10);
+          sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 22 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(7, EN_NOTIFICACAO, 0.0f) == 12);
     check("SV-1141", "o ato I fica com Chamado (70) e o Esvaziado do fim (10, a partir de 100 s)",
           sv_spawn_weight(0, EN_CHAMADO, 0.0f) == 70 && sv_spawn_weight(0, EN_ESVAZIADO, 99.0f) == 0 && sv_spawn_weight(0, EN_ESVAZIADO, 100.0f) == 10);
 
@@ -11809,9 +11809,9 @@ static void test_passo26(void)
     float chamado_a_vida = 0.0f, esv_ato[5];
 
     // Regras puras
-    check("SV-1550", "regra: a Caixa solta 12 Chamados no ato I e +3 por ato (15, 18, 21, 24); a Hora Extra repete pela posição no ciclo",
-          sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) == 15 && sv_caixa_base_count(2) == 18 && sv_caixa_base_count(3) == 21 && sv_caixa_base_count(4) == 24 &&
-          sv_caixa_base_count(5) == 12 && sv_caixa_base_count(9) == 24 && sv_caixa_base_count(-3) == 12);
+    check("SV-1550", "regra: a Caixa solta 12 Chamados no ato I e menos a cada ato (9, 8, 7, 6; passo 34); a Hora Extra repete pela posição no ciclo",
+          sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) == 9 && sv_caixa_base_count(2) == 8 && sv_caixa_base_count(3) == 7 && sv_caixa_base_count(4) == 6 &&
+          sv_caixa_base_count(5) == 12 && sv_caixa_base_count(9) == 6 && sv_caixa_base_count(-3) == 12);
     check("SV-1551", "regra: vida do Esvaziado x1,0 / 1,3 / 1,6 / 1,8 / 2,0 do ato I ao V, e o ato VI (Hora Extra) volta a x1,0",
           sv_esvaziado_hp_mult(0) == 1.0f && sv_esvaziado_hp_mult(1) == 1.3f && sv_esvaziado_hp_mult(2) == 1.6f && sv_esvaziado_hp_mult(3) == 1.8f && sv_esvaziado_hp_mult(4) == 2.0f &&
           sv_esvaziado_hp_mult(5) == 1.0f && sv_esvaziado_hp_mult(9) == 2.0f && sv_esvaziado_hp_mult(-1) == 1.0f);
@@ -11857,8 +11857,8 @@ static void test_passo26(void)
         sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
         for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) e = &sv_run.enemies[i];
         chamado_a_vida = e ? e->max_hp : 0.0f;
-        check("SV-1556", "o Chamado do ato III segue com 7 de vida base (só a velocidade mudou)",
-              e && fabsf(chamado_a_vida - 7.0f * sv_enemy_hp_scale(2, sv_act_elapsed())) < 0.1f);
+        check("SV-1556", "o Chamado do ato III tem 7 de vida base vezes a curva e vezes o nível 2 (x2,6, passo 34)",
+              e && fabsf(chamado_a_vida - 7.0f * sv_chamado_hp_mult(2) * sv_enemy_hp_scale(2, sv_act_elapsed())) < 0.1f);
     }
 
     // O Chamado anda a 46 px/s: sem obstáculo e sem poder, em 5 s anda perto de 230 px
@@ -11877,7 +11877,7 @@ static void test_passo26(void)
         for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
         andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
         printf("      Chamado andou %.1f px em 5 s\n", andou);
-        check("SV-1557", "em jogo o Chamado anda a cerca de 46 px/s (entre 40 e 50 px/s) e não mais os 52 de antes", e && andou > 5.0f * 40.0f && andou < 5.0f * 50.0f);
+        check("SV-1557", "em jogo o Chamado do ato III anda a cerca de 50 px/s (46 x 1,08 do nível 2, menos o que se perde desviando: entre 40 e 54 px/s) e não mais os 52 de antes", e && andou > 5.0f * 40.0f && andou < 5.0f * 54.0f);
         sv_cheat_clear_toggles();
     }
 
@@ -11897,10 +11897,10 @@ static void test_passo26(void)
             sv_cheat_event(EV_CAIXA);
             for (int i = 0; i < 60 * 20; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
             total[a] = (int)(sv_run.next_enemy_id - id_antes);
-            if (total[a] != 2 * (12 + 3 * a)) ok = false;
+            if (total[a] != 2 * sv_caixa_base_count(a)) ok = false;
             sv_cheat_clear_toggles();
         }
-        check("SV-1558", "a Caixa solta, em 2 passos, 24, 30, 36, 42 e 48 Chamados do ato I ao V", ok && total[0] == 24 && total[4] == 48);
+        check("SV-1558", "a Caixa solta, em 2 passos, 24, 18, 16, 14 e 12 Chamados do ato I ao V (passo 34)", ok && total[0] == 24 && total[1] == 18 && total[4] == 12);
     }
     sv_cheat_clear_toggles();
     sv_meta_reset();
@@ -13259,6 +13259,183 @@ static void test_passo33(void)
     }
 }
 
+// Passo 34: menos Chamados, mais fortes a cada ato e com cor própria; Notificação mais lenta e mais fraca (SV-1760 em diante)
+static SvEnemy *p34_ultimo(void)
+{
+    for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) return &sv_run.enemies[i];
+    return NULL;
+}
+
+static void test_passo34(void)
+{
+    printf("\nPasso 34: Chamados em menor número e mais fortes por ato, com cor de nível; Notificação mais branda\n");
+
+    // Regra do nível
+    check("SV-1760", "regra: o nível do Chamado é 0, 1, 2, 3, 3 do ato I ao V e 3 em toda a Hora Extra",
+          sv_chamado_tier(0) == 0 && sv_chamado_tier(1) == 1 && sv_chamado_tier(2) == 2 && sv_chamado_tier(3) == 3 && sv_chamado_tier(4) == 3 &&
+          sv_chamado_tier(5) == 3 && sv_chamado_tier(6) == 3 && sv_chamado_tier(9) == 3 && sv_chamado_tier(14) == 3);
+    check("SV-1761", "regra: vida, dano, XP e velocidade do Chamado sobem a cada nível (o nível 0 vale x1,0) e nível fora da faixa não quebra",
+          sv_chamado_hp_mult(0) == 1.0f && sv_chamado_damage_mult(0) == 1.0f && sv_chamado_xp_mult(0) == 1.0f && sv_chamado_speed_mult(0) == 1.0f &&
+          sv_chamado_hp_mult(1) > sv_chamado_hp_mult(0) && sv_chamado_hp_mult(2) > sv_chamado_hp_mult(1) && sv_chamado_hp_mult(3) > sv_chamado_hp_mult(2) &&
+          sv_chamado_damage_mult(1) > 1.0f && sv_chamado_damage_mult(2) > sv_chamado_damage_mult(1) && sv_chamado_damage_mult(3) > sv_chamado_damage_mult(2) &&
+          sv_chamado_xp_mult(1) > 1.0f && sv_chamado_xp_mult(2) > sv_chamado_xp_mult(1) && sv_chamado_xp_mult(3) > sv_chamado_xp_mult(2) &&
+          sv_chamado_speed_mult(1) > 1.0f && sv_chamado_speed_mult(2) > sv_chamado_speed_mult(1) && sv_chamado_speed_mult(3) > sv_chamado_speed_mult(2) &&
+          sv_chamado_hp_mult(-5) == sv_chamado_hp_mult(0) && sv_chamado_hp_mult(99) == sv_chamado_hp_mult(3) && sv_chamado_xp_mult(99) == sv_chamado_xp_mult(3));
+    check("SV-1762", "regra: o Chamado do último nível ainda é mais lento que o jogador (a velocidade sobe pouco) e o XP sobe mais que o dano, para compensar a menor quantidade",
+          SV_CHAMADO_SPEED * sv_chamado_speed_mult(3) < SV_PLAYER_BASE_SPEED * 0.65f && sv_chamado_xp_mult(3) > sv_chamado_damage_mult(3) &&
+          sv_chamado_hp_mult(1) >= 1.5f && sv_chamado_hp_mult(3) >= 3.0f);
+
+    // Peso de nascimento e grupos
+    check("SV-1763", "regra: o peso do Chamado no fluxo cai do ato I (70) para o II (20, metade ou menos do que era) e fica em 0 do III ao V; na Hora Extra cai de 10 para 4",
+          sv_spawn_weight(0, EN_CHAMADO, 0.0f) == 70 && sv_spawn_weight(1, EN_CHAMADO, 0.0f) == 20 && sv_spawn_weight(1, EN_CHAMADO, 0.0f) * 2 <= 40 &&
+          sv_spawn_weight(2, EN_CHAMADO, 0.0f) == 0 && sv_spawn_weight(3, EN_CHAMADO, 0.0f) == 0 && sv_spawn_weight(4, EN_CHAMADO, 0.0f) == 0 &&
+          sv_spawn_weight(5, EN_CHAMADO, 0.0f) == 4 && sv_spawn_weight(9, EN_CHAMADO, 0.0f) == 4);
+    check("SV-1764", "regra: o grupo de Chamado é de 1 a 2 (era de 1 a 4) e a Caixa de entrada solta cada vez menos: 12, 9, 8, 7 e 6 do ato I ao V",
+          SV_CHAMADO_GROUP_MAX == 2 && sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) < sv_caixa_base_count(0) && sv_caixa_base_count(2) < sv_caixa_base_count(1) &&
+          sv_caixa_base_count(3) < sv_caixa_base_count(2) && sv_caixa_base_count(4) < sv_caixa_base_count(3));
+
+    // Em jogo: vida do Chamado por ato e nível gravado no inimigo
+    {
+        float vida[5] = {0.0f}, esperado[5];
+        int nivel[5] = {-1, -1, -1, -1, -1};
+        bool vida_ok = true, nivel_ok = true;
+
+        for (int a = 0; a < 5; a++)
+        {
+            SvEnemy *e;
+
+            sim_prepara(a, 6100u + (unsigned)a, false);
+            sv_run.time = sv_run.act_start + 60.0f;
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_cheat_clear_enemies();
+            sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+            e = p34_ultimo();
+            vida[a] = e ? e->max_hp : 0.0f;
+            nivel[a] = e ? e->tier : -1;
+            esperado[a] = a == 0 ? SV_START_CHAMADO_HP : 7.0f * sv_chamado_hp_mult(sv_chamado_tier(a)) * sv_enemy_hp_scale(a, sv_act_elapsed());
+            if (fabsf(vida[a] - esperado[a]) > 0.1f) vida_ok = false;
+            if (nivel[a] != sv_chamado_tier(a)) nivel_ok = false;
+            sv_cheat_clear_toggles();
+        }
+        check("SV-1765", "em jogo o Chamado nasce com o nível do ato (0, 1, 2, 3, 3) e a vida do ato I fica em 3,5; nos outros é 7 x nível x curva", nivel_ok && vida_ok && nivel[0] == 0 && nivel[4] == 3);
+        check("SV-1766", "em jogo o Chamado do ato II tem mais vida que o do ato I mesmo no mesmo segundo do ato, e o do ato IV mais que o do II", vida[1] > vida[0] && vida[3] > vida[1]);
+    }
+    {
+        SvEnemy *e;
+
+        sim_prepara(5, 6110u, false);   // Hora Extra (ato VI): o Chamado é dourado, nível 3
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+        e = p34_ultimo();
+        check("SV-1767", "na Hora Extra o Chamado nasce no nível 3", e && e->tier == 3);
+        sv_cheat_clear_toggles();
+    }
+    {
+        SvEnemy *e;
+
+        sim_prepara(1, 6120u, false);   // Outros inimigos ficam no nível 0
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_spawn_enemy_at(EN_NOTIFICACAO, sv_run.player.pos, false);
+        e = p34_ultimo();
+        check("SV-1768", "só o Chamado recebe nível: a Notificação nasce no nível 0", e && e->tier == 0);
+        sv_cheat_clear_toggles();
+    }
+
+    // Velocidade em jogo: o Chamado do ato IV (nível 3) anda mais que o do ato I
+    {
+        float andou[2];
+        int atos[2] = {1, 3};
+
+        for (int k = 0; k < 2; k++)
+        {
+            SvEnemy *e;
+            Vector2 inicio;
+
+            sim_prepara(atos[k], 6130u + (unsigned)k, false);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_cheat_clear_enemies();
+            sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+            sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 450.0f, sv_run.player.pos.y}, false);
+            e = p34_ultimo();
+            inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+            for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            andou[k] = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+            sv_cheat_clear_toggles();
+        }
+        printf("      Chamado andou %.1f px (ato II) e %.1f px (ato IV) em 5 s\n", andou[0], andou[1]);
+        check("SV-1769", "em jogo o Chamado do ato IV (x1,12) anda mais que o do ato II (x1,04) em 5 s, e os dois seguem abaixo de 60 px/s", andou[1] > andou[0] && andou[1] < 5.0f * 60.0f && andou[0] > 5.0f * 40.0f);
+    }
+
+    // Notificação mais lenta e mais fraca
+    check("SV-1770", "regra: a Notificação passa de 68 para 56 px/s (-18%) e de 5 para 4 de dano (-20%)",
+          SV_NOTIFICACAO_SPEED == 56.0f && SV_NOTIFICACAO_DAMAGE == 4.0f && SV_NOTIFICACAO_SPEED <= 68.0f * 0.85f && SV_NOTIFICACAO_SPEED >= 68.0f * 0.80f &&
+          SV_NOTIFICACAO_DAMAGE <= 5.0f * 0.80f + 0.001f);
+    {
+        SvEnemy *e;
+        Vector2 inicio;
+        float andou;
+
+        sim_prepara(1, 6140u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_spawn_enemy_at(EN_NOTIFICACAO, (Vector2){sv_run.player.pos.x + 450.0f, sv_run.player.pos.y}, false);
+        e = p34_ultimo();
+        inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+        for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+        printf("      Notificação andou %.1f px em 5 s\n", andou);
+        check("SV-1771", "em jogo a Notificação anda perto de 56 px/s em 5 s (entre 240 e 310 px), menos que os 340 de antes", e && andou > 240.0f && andou < 310.0f);
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Dano de contato: a Notificação parada em cima do jogador tira a vida base (4) vezes a curva do ato, não os 5 de antes
+        SvEnemy *e;
+        float antes, tirou;
+
+        sim_prepara(1, 6150u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.hp = sv_run.player.max_hp = 1000.0f;
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.armor = 0.0f;
+        antes = sv_run.player.hp;
+        sv_spawn_enemy_at(EN_NOTIFICACAO, sv_run.player.pos, false);
+        e = p34_ultimo();
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        tirou = antes - sv_run.player.hp;
+        printf("      Notificação tirou %.2f de vida no primeiro golpe\n", tirou);
+        check("SV-1772", "o primeiro golpe da Notificação tira no máximo 4 x a curva de dano do ato (e não 5 x)",
+              e && tirou > 0.0f && tirou <= 4.0f * sv_enemy_damage_scale(1, sv_act_elapsed()) * 1.02f + 0.01f);
+        sv_cheat_clear_toggles();
+    }
+
+    // A contagem: Chamados em jogo no ato II, parado e sem ninguém para morrer (sim_prepara zera o dano do jogador)
+    {
+        float esperado_antes = 0.0f;
+        int chamados, todos;
+
+        sim_prepara(1, 6160u, false);
+        sv_run.event_time[0] = 500.0f;
+        sv_run.event_time[1] = 500.0f;
+        sv_cheat_clear_enemies();
+        for (int f = 0; f < 60 * 60; f++)
+        {
+            if (f % 60 == 0) esperado_antes += sv_spawn_rate(1, sv_act_elapsed());
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        chamados = sv_enemy_alive_count(EN_CHAMADO);
+        todos = sv_run.enemy_count;
+        esperado_antes *= 1.14f;   // Antes do passo 34: 40/88 dos nascimentos eram Chamado, em grupos de 2,5 em média
+        printf("      ato II, 60 s: %d Chamados de %d inimigos vivos (antes do passo 34 eram cerca de %.0f Chamados)\n", chamados, todos, esperado_antes);
+        check("SV-1773", "contagem: em 60 s do ato II há menos da metade dos Chamados de antes", (float)chamados < esperado_antes * 0.5f);
+        check("SV-1774", "contagem: os Chamados deixam de dominar a tela do ato II (menos da metade dos inimigos vivos)", chamados * 2 < todos);
+    }
+    sv_meta_reset();
+}
+
 static void test_passo28(void)
 {
     printf("\nPasso 28: jogador mais forte e começo mais leve\n");
@@ -13332,13 +13509,13 @@ static void test_passo28(void)
         for (int i = 0; i < 60 * 2; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
         andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
         printf("      Notificação andou %.1f px em 2 s\n", andou);
-        check("SV-1657", "em jogo a Notificação anda a cerca de 68 px/s (entre 60 e 72), abaixo dos 86 do jogador e não mais os 80 de antes",
-              e && andou > 2.0f * 60.0f && andou < 2.0f * 72.0f && 68.0f < SV_PLAYER_BASE_SPEED);
+        check("SV-1657", "em jogo a Notificação anda a cerca de 56 px/s (entre 46 e 62; passo 34, eram 68), abaixo dos 86 do jogador",
+              e && andou > 2.0f * 46.0f && andou < 2.0f * 62.0f && SV_NOTIFICACAO_SPEED < SV_PLAYER_BASE_SPEED);
         sv_cheat_clear_toggles();
     }
-    check("SV-1658", "regra: peso da Notificação 18 no ato II, 12 no III e 10 na Hora Extra; o ato I segue sem ela",
-          sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 18 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 &&
-          sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(6, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(3, EN_NOTIFICACAO, 0.0f) == 0);
+    check("SV-1658", "regra: peso da Notificação 22 no ato II, 12 no III e 12 na Hora Extra; o ato I segue sem ela",
+          sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 22 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 &&
+          sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(6, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(3, EN_NOTIFICACAO, 0.0f) == 0);
     sv_meta_reset();
 }
 
@@ -13461,6 +13638,7 @@ int main(void)
     test_passo28();
     test_passo30();
     test_passo33();
+    test_passo34();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
