@@ -36,9 +36,20 @@ float sv_cycle_mult(int cycle)
     return 1.0f + SV_CYCLE_STEP * (float)(cycle - 1);
 }
 
+float sv_boss_hp_mult(int cycle)
+{
+    if (cycle <= 1) return 1.0f;
+    return SV_BOSS_HP_EXTRA_FIRST + SV_CYCLE_STEP * (float)(cycle - 2);
+}
+
+bool sv_boss_born_in_rage(int cycle)
+{
+    return cycle >= 2;
+}
+
 float sv_boss_hp_for_act(int act)
 {
-    return sv_boss_hp(sv_act_boss(act)) * sv_cycle_mult(sv_act_cycle(act));
+    return sv_boss_hp(sv_act_boss(act)) * sv_boss_hp_mult(sv_act_cycle(act));
 }
 
 float sv_act_nominal_start(int act)

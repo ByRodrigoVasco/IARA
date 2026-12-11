@@ -32,7 +32,7 @@ O `MODO SOBREVIVÊNCIA`, na escolha do modo depois de `INICIAR`, é separado da 
 - **Cada ato tem 2:30 de ondas, e então surge o chefe do ato.** O ato seguinte só começa quando o chefe cai; durante a luta as ondas continuam, mais fracas (25%). O relógio do HUD conta o tempo total da partida, junto do nome do ato.
 - **A força das ondas vem do ato, não do relógio:** demorar num chefe não traz ondas piores no ato seguinte.
 - **Derrotar a IARA (ato V) vence a partida**, e o jogo pergunta se você quer **encerrar** ou **continuar na Hora Extra**. Perder durante a Hora Extra não tira a vitória.
-- **A Hora Extra repete os cinco chefes em ciclos** (ato VI é a Impressora de novo, depois VII, VIII...). A cada ciclo, a vida dos chefes e as ondas (quantidade, vida e dano dos inimigos) sobem 50% sobre a base: 1,5x no 2º ciclo, 2x no 3º, e assim por diante. O chefe repetido também ganha mais golpes em sequência e janelas de vulnerabilidade mais curtas. Não há mais "tudo em dobro".
+- **A Hora Extra repete os cinco chefes em ciclos** (ato VI é a Impressora de novo, depois VII, VIII...). A cada ciclo, as ondas (quantidade, vida e dano dos inimigos) sobem 50% sobre a base: 1,5x no 2º ciclo, 2x no 3º, e assim por diante. Os chefes repetidos têm o dobro da vida no 2º ciclo (2,5x no 3º, 3x no 4º) e **já nascem em fúria**, com a faixa do nome da fúria; também ganham mais golpes em sequência e janelas de vulnerabilidade mais curtas (a Impressora e a Modelo, em fúria, não abrem janela). Não há mais "tudo em dobro".
 
 ### Inimigos, eventos e especiais
 

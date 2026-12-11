@@ -68,9 +68,9 @@ static void test_rules(void)
         check("SV-04", "cada nível pede mais XP que o anterior", ok);
     }
 
-    check("SV-05", "a vida dos chefes só sobe e, na Hora Extra, vale a base vezes o ciclo",
-          sv_boss_hp_for_act(0) == sv_boss_hp(BOSS_IMPRESSORA) && fabsf(sv_boss_hp_for_act(5) - 1.5f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.01f &&
-          fabsf(sv_boss_hp_for_act(14) - 2.0f * sv_boss_hp(BOSS_IARA)) < 0.01f && fabsf(sv_boss_hp_for_act(19) - 2.5f * sv_boss_hp(BOSS_IARA)) < 0.01f);
+    check("SV-05", "a vida dos chefes só sobe e, na Hora Extra, vale a base vezes 2 no primeiro ciclo e +50% por ciclo depois (passo 16)",
+          sv_boss_hp_for_act(0) == sv_boss_hp(BOSS_IMPRESSORA) && fabsf(sv_boss_hp_for_act(5) - 2.0f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.01f &&
+          fabsf(sv_boss_hp_for_act(14) - 2.5f * sv_boss_hp(BOSS_IARA)) < 0.01f && fabsf(sv_boss_hp_for_act(19) - 3.0f * sv_boss_hp(BOSS_IARA)) < 0.01f);
 
     check("SV-06", "nenhum golpe de chefe passa de 30% da vida base",
           fabsf(sv_boss_hit_damage(30.0f) - 30.0f) < 0.01f && fabsf(sv_boss_hit_damage(80.0f) - 30.0f) < 0.01f && fabsf(sv_boss_hit_damage(8.0f) - 8.0f) < 0.01f && sv_boss_hit_damage(-5.0f) == 0.0f);
@@ -2004,7 +2004,7 @@ static void test_hora_extra(void)
     }
     sv_run.time = sv_run.act_start + SV_ACT_SECONDS;
     sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-    check("SV-18A", "o ato VI repete a Impressora com 1,5x a vida", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 1.5f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
+    check("SV-18A", "o ato VI repete a Impressora com 2x a vida (passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 2.0f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
     sv_damage_boss(1000000.0f);
     check("SV-18B", "matar o chefe do ato VI passa ao ato VII (Modelo) sem tela de vitória nova", sv_run.phase == SV_PLAYING && sv_run.act_number == 6 && sv_run.act == 1 && sv_run.boss_pending && !sv_run.boss.active);
     sv_run.act_number = 9;
@@ -2910,10 +2910,10 @@ static void test_atos_por_chefe(void)
             sv_run.act_start = 1000.0f;
             sv_run.boss_pending = true;
             quadro_em(1000.0f + SV_ACT_SECONDS);
-            esperado = sv_boss_hp(sv_act_boss(ato)) * sv_cycle_mult(sv_act_cycle(ato));
+            esperado = sv_boss_hp(sv_act_boss(ato)) * sv_boss_hp_mult(sv_act_cycle(ato));
             if (!sv_run.boss.active || sv_run.boss.id != (int)sv_act_boss(ato) || fabsf(sv_run.boss.max_hp - esperado) > 0.5f) ok = false;
         }
-        check("SV-272", "solo: a vida do chefe nos atos 0 a 19 é a base dele vezes o ciclo (1,0 / 1,5 / 2,0 / 2,5), e é o chefe certo de cada ato", ok);
+        check("SV-272", "solo: a vida do chefe nos atos 0 a 19 é a base dele vezes o ciclo (1,0 / 2,0 / 2,5 / 3,0, passo 16), e é o chefe certo de cada ato", ok);
     }
     {
         bool ok = true;
@@ -2980,7 +2980,7 @@ static void test_atos_por_chefe(void)
     sv_run.act_start = 0.0f;
     sv_run.boss_pending = true;
     quadro_em(SV_ACT_SECONDS);
-    check("SV-279", "ato X: surge a IARA do ciclo 2, com 1,5x a vida", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && fabsf(sv_run.boss.max_hp - 1.5f * sv_boss_hp(BOSS_IARA)) < 0.5f);
+    check("SV-279", "ato X: surge a IARA do ciclo 2, com 2x a vida (passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && fabsf(sv_run.boss.max_hp - 2.0f * sv_boss_hp(BOSS_IARA)) < 0.5f);
     {
         int vitorias = sv_meta.wins;
         float morte = sv_run.time;
@@ -2989,7 +2989,7 @@ static void test_atos_por_chefe(void)
         check("SV-280", "ato X: matar a IARA do ciclo 2 passa ao ato XI (ciclo 3) sem tela de vitória, sem nova vitória e no segundo da morte",
               sv_run.phase == SV_PLAYING && sv_run.act_number == 10 && sv_run.act == 0 && sv_run_cycle() == 3 && sv_run.act_start == morte && sv_meta.wins == vitorias && sv_run.endless);
         quadro_em(morte + SV_ACT_SECONDS);
-        check("SV-281", "ato XI: volta a Impressora, agora com 2,0x a vida (ciclo 3)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 2.0f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
+        check("SV-281", "ato XI: volta a Impressora, agora com 2,5x a vida (ciclo 3, passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 2.5f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
         check("SV-282", "ato XI: ondas no nível do fim do ato V vezes 2,0 (nascimento, vida e dano)",
               fabsf(sv_spawn_rate(10, 0.0f) - 2.0f * sv_spawn_rate(4, 150.0f)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 0.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
               fabsf(sv_enemy_damage_scale(10, 0.0f) - 2.0f * sv_enemy_damage_scale(4, 150.0f)) < 0.001f);
@@ -7124,6 +7124,10 @@ static void test_build(void)
 #define BOSS_DT (1.0f / 60.0f)
 
 // Começa uma partida limpa (sem inimigos nascendo, jogador imortal) e põe o chefe em cena, com todos os golpes em espera menos o escolhido
+// Desde o passo 16 o chefe da Hora Extra (ato VI em diante) nasce em fúria. Os testes de antes olham a luta fora da fúria,
+// então boss_pronto desfaz a fúria do nascimento, a menos que o teste peça (g_nasce_em_furia, usado só no passo 16)
+static bool g_nasce_em_furia = false;
+
 static SvBoss *boss_pronto(int boss, int ato, int golpe)
 {
     sv_meta_reset();
@@ -7132,6 +7136,17 @@ static SvBoss *boss_pronto(int boss, int ato, int golpe)
     sv_run.cheats[CHEAT_GOD] = true;
     sv_run.act_number = ato;
     sv_cheat_spawn_boss(boss);
+    if (!g_nasce_em_furia && sv_run.boss.rage)
+    {
+        SvBoss *nasceu = &sv_run.boss;
+
+        nasceu->rage = false;
+        nasceu->window = 0.0f;
+        nasceu->swap_timer = 0.0f;
+        for (int i = 0; i < SV_PROVA_MAX_CHAIN; i++) nasceu->board_order[i] = i;
+        for (int i = 0; i < SV_IARA_COPIES; i++) nasceu->clones[i].alive = false;
+        sv_banner(NULL, 0.0f);
+    }
     clear_enemies();
     for (int k = 0; k < 4; k++) sv_run.boss.cooldown[k] = 99.0f;
     if (golpe >= 0) sv_run.boss.cooldown[golpe] = 0.0f;
@@ -10456,6 +10471,70 @@ static void test_passo15(void)
     check("SV-1184", "o Diego entra em fúria aos 120 s e o contador de quanto falta para a fúria some", sv_boss_in_rage() && sv_boss_rage_left() == 0.0f);
 }
 
+// Passo 16: chefes da Hora Extra com o dobro da vida e já em fúria
+static void test_passo16(void)
+{
+    SvBoss *b;
+    bool primeiro_ciclo_normal = true, hora_extra_em_furia = true, vida_ok = true;
+
+    printf("\nPasso 16: chefes da Hora Extra com 2x a vida e já em fúria\n");
+    g_nasce_em_furia = true;
+
+    check("SV-1190", "vida do chefe por ciclo: 1x no ciclo 1, 2x no primeiro da Hora Extra (ciclo 2), 2,5x no 3 e 3x no 4; ciclo inválido vale 1x",
+          sv_boss_hp_mult(1) == 1.0f && sv_boss_hp_mult(2) == 2.0f && sv_boss_hp_mult(3) == 2.5f && sv_boss_hp_mult(4) == 3.0f && sv_boss_hp_mult(0) == 1.0f && sv_boss_hp_mult(-4) == 1.0f);
+    check("SV-1191", "só a vida do chefe mudou: o multiplicador das ondas continua 1, 1,5, 2 e a vida do chefe por ato usa a regra nova",
+          sv_cycle_mult(1) == 1.0f && sv_cycle_mult(2) == 1.5f && sv_cycle_mult(3) == 2.0f && sv_boss_hp_for_act(0) == sv_boss_hp(BOSS_IMPRESSORA) && sv_boss_hp_for_act(4) == sv_boss_hp(BOSS_IARA) &&
+          fabsf(sv_boss_hp_for_act(5) - 2.0f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.01f && fabsf(sv_boss_hp_for_act(9) - 2.0f * sv_boss_hp(BOSS_IARA)) < 0.01f && fabsf(sv_boss_hp_for_act(14) - 2.5f * sv_boss_hp(BOSS_IARA)) < 0.01f);
+    check("SV-1192", "chefe nasce em fúria a partir do ciclo 2 (Hora Extra), nunca no ciclo 1", !sv_boss_born_in_rage(1) && !sv_boss_born_in_rage(0) && sv_boss_born_in_rage(2) && sv_boss_born_in_rage(7));
+
+    // Os cinco chefes no primeiro ciclo: vida normal e fúria só depois de 2 min
+    for (int id = 0; id < BOSS_COUNT; id++)
+    {
+        b = boss_pronto(id, id, -1);
+        if (b->rage || fabsf(b->max_hp - sv_boss_hp((SvBossId)id)) > 0.01f || sv_boss_rage_left() <= 0.0f) primeiro_ciclo_normal = false;
+    }
+    check("SV-1193", "no primeiro ciclo (atos I a V) os cinco chefes nascem com a vida base e fora da fúria", primeiro_ciclo_normal);
+
+    // Os cinco chefes do primeiro ciclo da Hora Extra: 2x a vida e em fúria desde o primeiro quadro
+    for (int id = 0; id < BOSS_COUNT; id++)
+    {
+        b = boss_pronto(id, 5 + id, -1);
+        if (!b->rage || !sv_boss_in_rage() || b->cycle != 2 || fabsf(b->max_hp - 2.0f * sv_boss_hp((SvBossId)id)) > 0.5f || b->hp != b->max_hp || sv_boss_rage_left() != 0.0f) hora_extra_em_furia = false;
+    }
+    check("SV-1194", "no ato VI a X os cinco chefes nascem com o dobro da vida e já em fúria (entrou pelo caminho normal)", hora_extra_em_furia);
+
+    b = boss_pronto(BOSS_IMPRESSORA, 10, -1);
+    vida_ok = fabsf(b->max_hp - 2.5f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f && b->rage && b->cycle == 3;
+    b = boss_pronto(BOSS_IARA, 19, -1);
+    vida_ok = vida_ok && fabsf(b->max_hp - 3.0f * sv_boss_hp(BOSS_IARA)) < 0.5f && b->rage && b->cycle == 4;
+    check("SV-1195", "ciclo 3: 2,5x a vida; ciclo 4: 3x (sobe 50% da base por ciclo)", vida_ok);
+
+    // O que a fúria faz de cada chefe aparece já no nascimento
+    b = boss_pronto(BOSS_RENE, 8, -1);
+    check("SV-1196", "Renê da Hora Extra nasce na Prova Final (cadeia embaralhada) com os 3 escudos", sv_boss_chain_scrambled() && b->shields == 3);
+    b = boss_pronto(BOSS_IARA, 9, -1);
+    check("SV-1197", "IARA da Hora Extra nasce com as 2 cópias da Alucinação Total, e elas não se repetem com o tempo", sv_boss_copy_count() == 2 && (boss_passos(60 * 3), sv_boss_copy_count() == 2));
+    b = boss_pronto(BOSS_IMPRESSORA, 5, -1);
+    check("SV-1198", "Impressora da Hora Extra: fúria sem janela, 50% de resistência desde o nascimento, e a faixa mostra o nome da fúria",
+          !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.5f && sv_run.banner > 0.0f && sv_run.banner_text && strstr(sv_run.banner_text, "FILA DE IMPRESSÃO") != NULL);
+    {
+        float antes = b->hp;
+
+        sv_damage_boss(10.0f);
+        check("SV-1199", "a Impressora da Hora Extra tem 1.540 de vida (2 x 770) e 10 de dano tiram 5 dela (50% o tempo todo, sem janela)", fabsf((antes - b->hp) - 5.0f) < 0.001f && b->max_hp == 1540.0f);
+    }
+
+    // Dupla: o chefe da Hora Extra tem uma vida só, com o dobro, e já em fúria
+    start_duo(1601);
+    clear_enemies();
+    sv_run.act_number = 6;
+    sv_cheat_spawn_boss(BOSS_MODELO);
+    b = &sv_run.boss;
+    check("SV-119A", "dupla: a Modelo do ato VII nasce com 2x a vida e em fúria, uma só", sv_run.duo && b->active && sv_boss_in_rage() && fabsf(b->max_hp - 2.0f * sv_boss_hp(BOSS_MODELO)) < 0.5f && !sv_boss_window_open());
+    sv_cheat_clear_toggles();
+    g_nasce_em_furia = false;
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10497,6 +10576,7 @@ int main(void)
     test_passo11();
     test_passo12();
     test_passo15();
+    test_passo16();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

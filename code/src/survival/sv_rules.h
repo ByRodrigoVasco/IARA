@@ -11,7 +11,7 @@
 #define SV_CURVA_SECONDS 600.0f // Referência da curva de dificuldade de um ciclo (atos I a V); não é mais o fim da partida
 #define SV_ACT_SECONDS 150.0f   // Cada ato tem 2:30 de ondas, e então surge o chefe do ato
 #define SV_ACT_COUNT 5          // Atos de um ciclo (I a V); na Hora Extra a contagem continua (VI, VII...)
-#define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, vida dos chefes e ondas somam +50% sobre a base
+#define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, as ondas somam +50% sobre a base (a vida dos chefes tem a própria regra, sv_boss_hp_mult)
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
@@ -44,7 +44,15 @@ int sv_act_cycle(int act);
 // Multiplicador do ciclo: 1,0 no primeiro, 1,5 no segundo, 2,0 no terceiro...
 float sv_cycle_mult(int cycle);
 
-// Vida do chefe no ato informado (a base do chefe vezes o multiplicador do ciclo do ato).
+// Multiplicador da vida do chefe no ciclo (passo 16): 1,0 no primeiro ciclo; 2,0 no primeiro ciclo da Hora Extra (ciclo 2);
+// depois sobe 50% da base por ciclo (2,5 no ciclo 3, 3,0 no 4...). Só a vida do chefe: os inimigos comuns seguem sv_cycle_mult.
+#define SV_BOSS_HP_EXTRA_FIRST 2.0f
+float sv_boss_hp_mult(int cycle);
+
+// Na Hora Extra (ciclo 2 em diante) os chefes já nascem em fúria.
+bool sv_boss_born_in_rage(int cycle);
+
+// Vida do chefe no ato informado (a base do chefe vezes o multiplicador de vida do ciclo do ato, sv_boss_hp_mult).
 float sv_boss_hp_for_act(int act);
 
 // Segundo da partida em que o ato começa se os chefes anteriores caíssem sem luta (só para a bancada do debug).

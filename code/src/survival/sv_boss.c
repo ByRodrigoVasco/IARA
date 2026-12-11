@@ -1353,8 +1353,8 @@ void sv_boss_spawn(int id)
     memset(b, 0, sizeof(*b));
     b->active = true;
     b->id = id;
-    // A vida base do chefe vezes o multiplicador do ciclo do ato (1,5x no ato VI em diante, 2x no ato XI...)
-    b->max_hp = sv_boss_hp(id) * sv_cycle_mult(sv_act_cycle(sv_run.act_number));
+    // A vida base do chefe vezes o multiplicador de vida do ciclo (passo 16: 2x no primeiro ciclo da Hora Extra, ato VI; 2,5x no ato XI...)
+    b->max_hp = sv_boss_hp(id) * sv_boss_hp_mult(sv_act_cycle(sv_run.act_number));
     b->hp = b->max_hp;
     b->radius = boss_stats[id].radius;
     b->cycle = sv_act_cycle(sv_run.act_number);
@@ -1371,6 +1371,15 @@ void sv_boss_spawn(int id)
     sv_medicao_chefe_surgiu(id);
     sv_banner(sv_boss_name(id), 3.5f);
     sv_sfx(SND_chefeSurge);
+
+    // Hora Extra: o chefe já nasce em fúria, pelo mesmo caminho do jogo (enter_rage), com a faixa do nome da fúria
+    if (sv_boss_born_in_rage(b->cycle))
+    {
+        static const char *born_names[BOSS_COUNT] = {"IMPRESSORA: FILA DE IMPRESSÃO", "MODELO: OVERFITTING TOTAL", "DIEGO: PLANTÃO DAS 03:12", "RENÊ: PROVA FINAL", "IARA: ALUCINAÇÃO TOTAL"};
+
+        enter_rage(b);
+        sv_banner(born_names[id], 3.5f);
+    }
 }
 
 static void spawn_defeat_rewards(SvBoss *b)
