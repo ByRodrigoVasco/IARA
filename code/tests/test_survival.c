@@ -13301,42 +13301,40 @@ static void test_passo34(void)
           SV_CHAMADO_GROUP_MAX == 2 && sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) < sv_caixa_base_count(0) && sv_caixa_base_count(2) < sv_caixa_base_count(1) &&
           sv_caixa_base_count(3) < sv_caixa_base_count(2) && sv_caixa_base_count(4) < sv_caixa_base_count(3));
 
-    // Em jogo: vida do Chamado por ato e nível gravado no inimigo
+    // Em jogo (passo 34b): de cada 4 Chamados nasce 1 forte, com o nível do ato; os outros nascem no nível 0, sem multiplicador
     {
-        float vida[5] = {0.0f}, esperado[5];
-        int nivel[5] = {-1, -1, -1, -1, -1};
-        bool vida_ok = true, nivel_ok = true;
+        bool vida_ok = true, nivel_ok = true, proporcao_ok = true;
+        int fortes[5] = {0}, total = 200;
+        float media_vida_ato2 = 0.0f;
 
         for (int a = 0; a < 5; a++)
         {
-            SvEnemy *e;
-
             sim_prepara(a, 6100u + (unsigned)a, false);
             sv_run.time = sv_run.act_start + 60.0f;
             sv_cheat_toggle(CHEAT_NO_SPAWN);
             sv_cheat_clear_enemies();
-            sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
-            e = p34_ultimo();
-            vida[a] = e ? e->max_hp : 0.0f;
-            nivel[a] = e ? e->tier : -1;
-            esperado[a] = a == 0 ? SV_START_CHAMADO_HP : 7.0f * sv_chamado_hp_mult(sv_chamado_tier(a)) * sv_enemy_hp_scale(a, sv_act_elapsed());
-            if (fabsf(vida[a] - esperado[a]) > 0.1f) vida_ok = false;
-            if (nivel[a] != sv_chamado_tier(a)) nivel_ok = false;
+            for (int n = 0; n < total; n++)
+            {
+                SvEnemy *e;
+                float esperado;
+
+                sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+                e = p34_ultimo();
+                if (!e) { nivel_ok = false; continue; }
+                if (e->tier != 0 && e->tier != sv_chamado_tier(a)) nivel_ok = false;
+                if (e->tier > 0) fortes[a]++;
+                esperado = a == 0 ? SV_START_CHAMADO_HP : 7.0f * sv_chamado_hp_mult(e->tier) * sv_enemy_hp_scale(a, sv_act_elapsed());
+                if (fabsf(e->max_hp - esperado) > 0.1f) vida_ok = false;
+                if (a == 1) media_vida_ato2 += e->max_hp / (7.0f * sv_enemy_hp_scale(a, sv_act_elapsed())) / (float)total;
+            }
+            if (a == 0 && fortes[a] != 0) proporcao_ok = false;
+            if (a > 0 && (fortes[a] < total * 15 / 100 || fortes[a] > total * 35 / 100)) proporcao_ok = false;
+            printf("      ato %d: %d Chamados fortes em %d\n", a + 1, fortes[a], total);
             sv_cheat_clear_toggles();
         }
-        check("SV-1765", "em jogo o Chamado nasce com o nível do ato (0, 1, 2, 3, 3) e a vida do ato I fica em 3,5; nos outros é 7 x nível x curva", nivel_ok && vida_ok && nivel[0] == 0 && nivel[4] == 3);
-        check("SV-1766", "em jogo o Chamado do ato II tem mais vida que o do ato I mesmo no mesmo segundo do ato, e o do ato IV mais que o do II", vida[1] > vida[0] && vida[3] > vida[1]);
-    }
-    {
-        SvEnemy *e;
-
-        sim_prepara(5, 6110u, false);   // Hora Extra (ato VI): o Chamado é dourado, nível 3
-        sv_cheat_toggle(CHEAT_NO_SPAWN);
-        sv_cheat_clear_enemies();
-        sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
-        e = p34_ultimo();
-        check("SV-1767", "na Hora Extra o Chamado nasce no nível 3", e && e->tier == 3);
-        sv_cheat_clear_toggles();
+        check("SV-1765", "em jogo o Chamado nasce no nível 0 ou no nível do ato (forte), com a vida do ato I em 3,5 e, nos outros, 7 x multiplicador do nível x curva", nivel_ok && vida_ok);
+        check("SV-1766", "em jogo, cerca de 1 em cada 4 Chamados é forte do ato II em diante (entre 15% e 35% em 200 por ato) e nenhum no ato I", proporcao_ok);
+        check("SV-1767", "o bando do ato II fica mais fraco na média que antes (todos x1,7 antes): a vida média por Chamado fica em torno de 1,25 vezes a do comum (entre 1,1 e 1,45)", media_vida_ato2 > 1.1f && media_vida_ato2 < 1.45f);
     }
     {
         SvEnemy *e;
@@ -13366,13 +13364,14 @@ static void test_passo34(void)
             sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
             sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 450.0f, sv_run.player.pos.y}, false);
             e = p34_ultimo();
+            if (e) e->tier = sv_chamado_tier(atos[k]);   // O forte do ato (o nascimento sorteia; aqui a velocidade do nível é o que importa)
             inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
             for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
             andou[k] = e ? Vector2Distance(inicio, e->pos) : 0.0f;
             sv_cheat_clear_toggles();
         }
         printf("      Chamado andou %.1f px (ato II) e %.1f px (ato IV) em 5 s\n", andou[0], andou[1]);
-        check("SV-1769", "em jogo o Chamado do ato IV (x1,12) anda mais que o do ato II (x1,04) em 5 s, e os dois seguem abaixo de 60 px/s", andou[1] > andou[0] && andou[1] < 5.0f * 60.0f && andou[0] > 5.0f * 40.0f);
+        check("SV-1769", "em jogo o Chamado forte do ato IV (x1,12) anda mais que o forte do ato II (x1,04) em 5 s, e os dois seguem abaixo de 60 px/s", andou[1] > andou[0] && andou[1] < 5.0f * 60.0f && andou[0] > 5.0f * 40.0f);
     }
 
     // Notificação mais lenta e mais fraca
@@ -13440,6 +13439,45 @@ static void test_passo34(void)
         check("SV-1773", "contagem: em 60 s do ato II há menos da metade dos Chamados de antes", (float)chamados < esperado_antes * 0.5f);
         check("SV-1774", "contagem: os Chamados deixam de dominar a tela do ato II (menos da metade dos inimigos vivos)", chamados * 2 < todos);
     }
+
+    // Passo 34b: só 1 em cada 4 é forte, e o comum não tem destaque
+    check("SV-1775", "regra: a chance de um Chamado nascer forte é de 25%, nunca no ato I, e o forte leva o nível do ato (o comum, nível 0)",
+          SV_CHAMADO_FORTE_CHANCE == 0.25f && !sv_chamado_forte(0, 0.0f) && !sv_chamado_forte(0, 0.1f) && sv_chamado_forte(1, 0.0f) && sv_chamado_forte(1, 0.249f) && !sv_chamado_forte(1, 0.25f) && !sv_chamado_forte(1, 0.99f) &&
+          sv_chamado_forte(4, 0.1f) && sv_chamado_forte(5, 0.1f) && sv_chamado_forte(14, 0.1f) && !sv_chamado_forte(14, 0.5f) &&
+          sv_chamado_spawn_tier(1, 0.1f) == 1 && sv_chamado_spawn_tier(2, 0.1f) == 2 && sv_chamado_spawn_tier(3, 0.1f) == 3 && sv_chamado_spawn_tier(5, 0.1f) == 3 &&
+          sv_chamado_spawn_tier(1, 0.5f) == 0 && sv_chamado_spawn_tier(4, 0.9f) == 0 && sv_chamado_spawn_tier(0, 0.0f) == 0);
+    {
+        int fortes = 0, amostras = 4000;
+
+        sv_meta_reset();
+        sv_game_start(7340);
+        for (int n = 0; n < amostras; n++) if (sv_chamado_forte(1, sv_rand())) fortes++;
+        printf("      %d fortes em %d sorteios (semente 7340)\n", fortes, amostras);
+        check("SV-1776", "com o sorteio do jogo (semente fixa), cerca de 25% dos Chamados do ato II são fortes em 4000 amostras (entre 22% e 28%)", fortes > amostras * 22 / 100 && fortes < amostras * 28 / 100);
+    }
+    {
+        SvEnemy *comum = NULL;
+
+        sim_prepara(1, 6170u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        for (int n = 0; n < 40 && !comum; n++)
+        {
+            SvEnemy *e;
+
+            sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+            e = p34_ultimo();
+            if (e && e->tier == 0) comum = e;
+        }
+        check("SV-1777", "o Chamado comum do ato II nasce no nível 0: sem multiplicador de vida, dano, XP e velocidade, e sem variante de cor (o desenho só pinta o nível 1 a 3)",
+              comum && comum->tier == 0 && fabsf(comum->max_hp - 7.0f * sv_enemy_hp_scale(1, sv_act_elapsed())) < 0.1f &&
+              sv_chamado_hp_mult(0) == 1.0f && sv_chamado_damage_mult(0) == 1.0f && sv_chamado_xp_mult(0) == 1.0f && sv_chamado_speed_mult(0) == 1.0f);
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1778", "o forte compensa ser raro: vida x2,0 / 3,0 / 4,2 e XP x3 / 5 / 7 nos níveis 1 a 3 (passo 34b), e o XP do bando do ato II (1 forte em 4) fica em 1,5 vezes o do comum",
+          sv_chamado_hp_mult(1) == 2.0f && sv_chamado_hp_mult(2) == 3.0f && sv_chamado_hp_mult(3) == 4.2f &&
+          sv_chamado_xp_mult(1) == 3.0f && sv_chamado_xp_mult(2) == 5.0f && sv_chamado_xp_mult(3) == 7.0f &&
+          fabsf((0.75f + 0.25f * sv_chamado_xp_mult(1)) - 1.5f) < 0.001f);
     sv_meta_reset();
 }
 
