@@ -12,9 +12,9 @@
 // Mundo e interface da partida.
 void sv_render_game(void);
 
-// A prova do Renê (sv_render_prova.c): o chão (grade da Tabela-Verdade e placas) e o quadro com a cadeia, acima do chefe.
-// Os dois não desenham nada se o chefe em cena não é o Renê.
-void sv_draw_prova_floor(void);
+// A prova do Renê (sv_render_prova.c): o chão (casas coloridas do Renê e a grade do evento Tabela-Verdade, só o que a câmera vê) e o quadro
+// com a sequência de cores, acima do chefe. As casas e o quadro não desenham nada se o chefe em cena não é o Renê.
+void sv_draw_prova_floor(Camera2D camera);
 void sv_draw_prova_board(Vector2 boss_pos);
 
 // A luta da IARA (sv_render_iara.c): chão (maré e terminais), reflexo e cópias da fúria, e o texto da barra do chefe.

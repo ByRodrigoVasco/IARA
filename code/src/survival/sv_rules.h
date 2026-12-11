@@ -186,33 +186,54 @@ bool sv_boss_prediction_missed(float distance_to_prediction);
 int sv_boss_combo_count(int cycle);
 
 /*
- * Renê, "A Prova" (passo 8a). As placas de premissa formam uma cadeia lógica (modus ponens): P, P -> Q, ... , Q. Acertar as placas em
- * ordem dá "Q.E.D.": um escudo cai e a janela abre. Fora de ordem é falácia. A Tabela-Verdade é uma grade em xadrez de casas V e F
- * que se invertem; as F machucam.
+ * Renê, "A Prova" (passo 19). O quadro acima da cadeira mostra uma sequência de cores (cada cor com o seu símbolo: círculo, triângulo,
+ * quadrado, losango) e em volta da cadeira ficam casas coloridas no chão, uma por cor. O jogador fica parado em cima da casa da vez
+ * (SV_PROVA_HOLD_SECONDS) para acendê-la; acertando a sequência toda sai o "Q.E.D.": um escudo cai e a janela abre. Ficar o tempo numa casa
+ * que não é a da vez zera a sequência e o quadro sorteia outra ordem (sem outro castigo).
  */
-#define SV_PROVA_MAX_PLATES 6          // Cadeia de até 5 premissas, mais a gêmea da conjunção na dupla
-#define SV_PROVA_MAX_CHAIN 5           // Teto da cadeia na Hora Extra
-#define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as placas trocam de lugar
-#define SV_PROVA_CONJ_SECONDS 1.0f     // Dupla: as duas placas da conjunção precisam cair com menos de 1 s de diferença
+#define SV_PROVA_COLORS 4              // Cores (e símbolos) das casas: uma casa por cor
+#define SV_PROVA_MAX_PLATES 5          // As quatro casas, mais a gêmea da primeira cor na dupla
+#define SV_PROVA_MAX_CHAIN 5           // Teto da sequência na Hora Extra
+#define SV_PROVA_HOLD_SECONDS 1.0f     // Quanto ficar parado em cima da casa da vez
+#define SV_PROVA_TILE_RADIUS 34.0f     // Quem está a menos disto do centro da casa está em cima dela
+#define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as casas trocam de lugar
 #define SV_PROVA_DECISION_PERCENT 25.0f // Decisão Final: cerca de 25% da vida máxima
-#define SV_TRUTH_COLS 7                // Tabela-Verdade: casas na horizontal
-#define SV_TRUTH_ROWS 5                // e na vertical
-#define SV_TRUTH_CELL 56.0f            // Lado de cada casa, em px
-#define SV_TRUTH_FLIP_SECONDS 2.0f     // As casas V e F se invertem a cada 2 s
-#define SV_TRUTH_GRACE 0.7f            // Depois de cada inversão a casa F ainda não machuca: tempo de sair
 
-// Quantas premissas tem a cadeia no ciclo: 3 no ciclo 1 (P, P -> Q, Q), 4 no ciclo 2, 5 do ciclo 3 em diante.
+// Quantas cores tem a sequência no ciclo: 3 no ciclo 1, 4 no ciclo 2, 5 do ciclo 3 em diante.
 int sv_prova_chain_length(int cycle);
 
-// Texto da premissa de índice index numa cadeia de count premissas: "P", "P -> Q", "Q -> R"... e a conclusão por último ("Q" para 3).
-void sv_prova_label(int index, int count, char *out, int size);
+// A próxima cor da sequência: sorteada com roll (de 0 a 1), nunca igual à anterior (-1 = sem anterior). Sempre de 0 a SV_PROVA_COLORS - 1.
+int sv_prova_next_color(int previous, float roll);
 
-// As duas placas da conjunção (dupla) caíram juntas? gap é a diferença de tempo entre os acertos, em segundos.
-bool sv_prova_conjunction_ok(float gap);
+// A sequência é válida? Todas as cores no intervalo e nenhuma igual à vizinha.
+bool sv_prova_sequence_ok(const int *colors, int count);
+
+/*
+ * Tabela-Verdade (passo 19): deixou de ser golpe do Renê e virou evento do mapa inteiro (do ato IV em diante e na Hora Extra). O chão
+ * vira um xadrez de casas V e F (as casas têm o dobro do tamanho do jogador) que se invertem a cada 2 s; quem está numa F, passada a folga
+ * depois de cada inversão, perde SV_TRUTH_PERCENT da vida máxima a cada SV_TRUTH_TICK segundos.
+ */
+#define SV_TRUTH_CELL 96.0f            // Lado de cada casa, em px
+#define SV_TRUTH_FLIP_SECONDS 2.0f     // As casas V e F se invertem a cada 2 s
+#define SV_TRUTH_GRACE 0.7f            // Depois de cada inversão a casa F ainda não machuca: tempo de sair
+#define SV_TRUTH_TICK 0.7f             // A casa F machuca a cada 0,7 s em quem está nela
+#define SV_TRUTH_PERCENT 3.0f          // Dano da casa F, em % da vida máxima
 
 // A casa (col, row) da Tabela-Verdade é V na fase phase (0 ou 1)? Em xadrez: toda casa vizinha tem o valor oposto,
 // então quem está numa F sempre tem uma V ao lado.
 bool sv_truth_cell_true(int col, int row, int phase);
+
+// A casa do mundo onde o ponto está (de 0, em casas de SV_TRUTH_CELL).
+int sv_truth_cell_of(float coordinate);
+
+// Fase do xadrez depois de elapsed segundos de evento, partindo de start (0 ou 1): inverte a cada SV_TRUTH_FLIP_SECONDS.
+int sv_truth_phase(int start, float elapsed);
+
+// Estamos na folga logo depois de uma inversão (a casa F ainda não machuca)?
+bool sv_truth_in_grace(float elapsed);
+
+// Falta quanto para a próxima inversão?
+float sv_truth_flip_in(float elapsed);
 
 /*
  * IARA, "Desligar a IARA" (passo 8b). Três terminais na arena: ficar 2 s parado em cima de um o desconecta e trava a IARA (a janela).
@@ -399,7 +420,7 @@ bool sv_weapon_unlocked(int weapon, SvProgress progress);
 // -----------------------------------------------------------------------------
 
 // Eventos do ato: formações marcadas, avisadas 2 s antes. Dois por ato, perto de 1:00 e de 2:00.
-typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_MARE, EV_COUNT } SvEventId;
+typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_MARE, EV_TABELA, EV_COUNT } SvEventId;
 
 #define SV_EVENTS_PER_ACT 2       // Eventos de cada ato
 #define SV_EVENT_WARNING 2.0f     // Segundos de aviso antes de o evento soltar inimigos

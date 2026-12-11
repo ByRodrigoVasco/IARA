@@ -1567,7 +1567,7 @@ void sv_render_game(void)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
-    sv_draw_prova_floor();
+    sv_draw_prova_floor(camera);
     sv_draw_iara_floor();
     draw_world_objects(camera);
     if (sv_run.boss.active) sv_draw_prova_board(sv_run.boss.pos);

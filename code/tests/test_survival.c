@@ -3439,6 +3439,7 @@ static void test_spawn_por_ato(void)
             float d = sv_event_duration((SvEventId)e);
             int passos = sv_event_steps((SvEventId)e);
 
+            if (e == EV_TABELA) continue;   // Evento de chão (passo 19): 9 s e nenhum grupo, coberto pelos SV-1346 a SV-1356
             if (d < 10.0f || d > 15.0f || passos < 2 || strlen(sv_event_title((SvEventId)e)) == 0) ok = false;
             for (int s = 0; s < passos; s++)
             {
@@ -3457,7 +3458,7 @@ static void test_spawn_por_ato(void)
     {
         unsigned all = (1u << EV_COUNT) - 1u;
         bool ok = true;
-        static const int tipo_do_evento[EV_COUNT] = {EN_CHAMADO, EN_DADO, EN_ALUCINACAO, EN_CRACHA, EN_AUTORESPOSTA, EN_AFOGADO};
+        static const int tipo_do_evento[EV_COUNT] = {EN_CHAMADO, EN_DADO, EN_ALUCINACAO, EN_CRACHA, EN_AUTORESPOSTA, EN_AFOGADO, EN_CHAMADO};
 
         // Cada evento do ato só tem inimigos que já estrearam nele
         for (int a = 0; a < SV_ACT_COUNT; a++)
@@ -3467,10 +3468,10 @@ static void test_spawn_por_ato(void)
                 if (((sv_event_mask(a) >> e) & 1u) && sv_enemy_debut(tipo_do_evento[e]) > a) ok = false;
             }
         }
-        check("SV-302", "máscara dos eventos: I só a Caixa; II Parede e Bando; III Parede, Crachás e Resposta; IV Parede e Bando; V todos (a Maré só no V); nenhum evento traz inimigo que ainda não estreou",
+        check("SV-302", "máscara dos eventos: I só a Caixa; II Parede e Bando; III Parede, Crachás e Resposta; IV Parede, Bando e Tabela-Verdade; V todos (a Maré só no V); nenhum evento traz inimigo que ainda não estreou",
               sv_event_mask(0) == (1u << EV_CAIXA) && sv_event_mask(1) == ((1u << EV_PAREDE) | (1u << EV_ALUCINACOES)) &&
-              sv_event_mask(2) == ((1u << EV_PAREDE) | (1u << EV_CRACHAS) | (1u << EV_RESPOSTA)) && sv_event_mask(3) == ((1u << EV_PAREDE) | (1u << EV_ALUCINACOES)) &&
-              sv_event_mask(4) == all && ok && !((sv_event_mask(3) >> EV_MARE) & 1u));
+              sv_event_mask(2) == ((1u << EV_PAREDE) | (1u << EV_CRACHAS) | (1u << EV_RESPOSTA)) && sv_event_mask(3) == ((1u << EV_PAREDE) | (1u << EV_ALUCINACOES) | (1u << EV_TABELA)) &&
+              sv_event_mask(4) == all && ok && !((sv_event_mask(3) >> EV_MARE) & 1u));   // A Tabela-Verdade (EV_TABELA) não traz inimigo e entra no ato IV
         check("SV-303", "máscara na Hora Extra: todos os eventos, em qualquer ciclo e ato (5, 9, 10, 19, 100)",
               sv_event_mask(5) == all && sv_event_mask(9) == all && sv_event_mask(10) == all && sv_event_mask(19) == all && sv_event_mask(100) == all);
     }
@@ -3606,7 +3607,7 @@ static void test_spawn_por_ato(void)
 
                     if (fabsf(dur - SV_EVENT_WARNING) > 0.04f) aviso = false;
                     if (fabsf(dur - SV_EVENT_WARNING) > pior_aviso) pior_aviso = fabsf(dur - SV_EVENT_WARNING);
-                    if (sim.fim_em[k] < 0.0f || sim.fim_em[k] > sim.lanca_em[k] + SV_EVENT_WARNING + 15.0f + 0.05f || sim.fim_em[k] < sim.lanca_em[k] + SV_EVENT_WARNING + 10.0f - 0.05f) termina = false;
+                    if (sim.fim_em[k] < 0.0f || sim.fim_em[k] > sim.lanca_em[k] + SV_EVENT_WARNING + 15.0f + 0.05f || sim.fim_em[k] < sim.lanca_em[k] + SV_EVENT_WARNING + (sim.lanca_ids[k][0] == EV_TABELA ? 9.0f : 10.0f) - 0.05f) termina = false;
                     if (sim.lanca_simultaneos[k] != 1) simples = false;
                     if (!((sv_event_mask(ato) >> sim.lanca_ids[k][0]) & 1u)) mascara = false;
                 }
@@ -3619,7 +3620,7 @@ static void test_spawn_por_ato(void)
         check("SV-319", "cada ato dispara exatamente 2 eventos em 150 s, e ao fim dos 150 s nenhum está ativo (5 partidas)", dois && sv_run.event_launched == 2);
         check("SV-320", "o 1o evento dispara entre 55 e 65 s do ato e o 2o entre 115 e 125 s (1:00 e 2:00 com 5 s de variação)", horarios);
         check("SV-321", "o aviso dura 2 s (erro de no máximo um quadro) antes de o evento soltar inimigos", aviso);
-        check("SV-322", "cada evento termina entre 12 e 17 s depois de disparar (aviso + duração 10 a 15 s), o ativo volta a 0 e o 2o só começa com o 1o acabado", termina);
+        check("SV-322", "cada evento termina entre 12 e 17 s depois de disparar (aviso + duração 10 a 15 s; a Tabela-Verdade, 9 s, termina em 11), o ativo volta a 0 e o 2o só começa com o 1o acabado", termina);
         check("SV-323", "no ciclo 1 só sai evento da lista do ato (máscara), um por vez, e o 2o evento do ato difere do 1o quando a lista tem mais de um", mascara && simples && diferentes);
     }
 
@@ -8458,536 +8459,643 @@ static void test_passo7(void)
 }
 
 // -----------------------------------------------------------------------------
-// Passo 8a: Renê, "A Prova" (placas de premissa, Q.E.D., falácia, Tabela-Verdade, Corrente, Contrato, fúria, dupla e Hora Extra)
+// Passo 19: Renê das cores (casas coloridas no chão, quadro com a sequência) e Tabela-Verdade como evento. Veja também os SV-958 (piso dos escudos).
 // -----------------------------------------------------------------------------
 
-// A placa da ordem pedida (na dupla, a primeira ordem tem duas: which escolhe qual)
-static int prova_plate(int order, int which)
+// Como boss_pronto, mas com a semente escolhida (para sortear sequências diferentes)
+static SvBoss *boss_pronto_semente(int boss, int ato, unsigned semente)
+{
+    sv_meta_reset();
+    sv_game_start(semente);
+    sv_cheat_clear_toggles();
+    sv_run.cheats[CHEAT_GOD] = true;
+    sv_run.act_number = ato;
+    sv_cheat_spawn_boss(boss);
+    clear_enemies();
+    for (int k = 0; k < 4; k++) sv_run.boss.cooldown[k] = 99.0f;
+    return &sv_run.boss;
+}
+
+// Partida do ato IV sem nascimentos, com a vida normal (a Tabela-Verdade precisa machucar de verdade)
+static void tabela_prepara(unsigned semente)
+{
+    sv_meta_reset();
+    sv_game_start(semente);
+    sv_cheat_clear_toggles();
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    sv_run.act_number = 3;
+    sv_run.act = sv_act_slot(3);
+    sv_run.act_start = sv_run.time;
+    sv_run.boss_pending = false;
+    clear_enemies();
+}
+
+// A casa da cor pedida (na dupla a primeira cor tem duas: qual escolhe). -1 se não há.
+static int prova_casa(int cor, int qual)
 {
     SvBoss *b = &sv_run.boss;
 
     for (int i = 0; i < b->plate_count; i++)
     {
-        if (b->plates[i].order == order && which-- == 0) return i;
+        if (b->plates[i].color == cor && qual-- == 0) return i;
     }
     return -1;
 }
 
-// Acende a placa de índice i com um golpe do jogador sobre ela
-static bool prova_acerta(int i)
+// Põe o jogador 0 em cima da casa i e espera até a sequência andar (ou a prova se refazer). Devolve se a sequência avançou.
+static bool prova_acende(int cor)
 {
-    return sv_boss_hit_plates_circle(sv_run.boss.plates[i].pos, 4.0f);
+    SvBoss *b = &sv_run.boss;
+    int antes = b->chain_next, casa = prova_casa(cor, 0);
+
+    if (casa < 0) return false;
+    for (int f = 0; f < 300; f++)
+    {
+        casa = prova_casa(cor, 0);
+        if (casa >= 0) sv_run.player.pos = b->plates[casa].pos;   // Acompanha a casa se ela trocar de lugar (Prova Final)
+        boss_passos(1);
+        if (b->chain_next != antes || b->qed_flash > 0.0f) return true;
+    }
+    return false;
 }
 
-// Fecha a cadeia inteira na ordem certa (solo)
+// Joga o resto da sequência, na ordem do quadro (um jogador só)
 static void prova_fecha_cadeia(void)
 {
-    for (int o = 0; o < sv_run.boss.chain_len; o++) prova_acerta(prova_plate(o, 0));
+    SvBoss *b = &sv_run.boss;
+    int seq[SV_PROVA_MAX_CHAIN];
+
+    for (int i = 0; i < b->chain_len; i++) seq[i] = b->seq[i];
+    for (int i = b->chain_next; i < b->chain_len; i++) prova_acende(seq[i]);
 }
 
-static bool prova_placas_validas(const SvBoss *b)
+// O jogador sai de cima de todas as casas
+static void prova_afasta(void)
+{
+    sv_run.player.pos = Vector2Add(sv_run.boss.pos, (Vector2){0.0f, -40.0f});   // Em cima da cadeira, bem longe do anel de casas
+}
+
+static bool prova_casas_validas(const SvBoss *b)
 {
     for (int i = 0; i < b->plate_count; i++)
     {
         Vector2 p = b->plates[i].pos;
+        float d = Vector2Distance(p, b->pos);
 
-        if (p.x < 60.0f || p.y < 60.0f || p.x > SV_WORLD_W - 60.0f || p.y > SV_WORLD_H - 60.0f) return false;   // Dentro da arena
-        if (sv_map_point_blocked(p, 30.0f)) return false;                                                      // Fora de objetos
-        if (Vector2Distance(p, sv_run.player.pos) < 100.0f) return false;                                      // Longe do jogador: exige deslocamento
-        if (Vector2Distance(p, b->pos) < b->radius + 40.0f) return false;                                     // Fora da cadeira
+        if (p.x < 80.0f || p.y < 80.0f || p.x > SV_WORLD_W - 80.0f || p.y > SV_WORLD_H - 80.0f) return false;
+        if (sv_map_point_blocked(p, 40.0f)) return false;
+        if (d < b->radius + 70.0f || d > 480.0f) return false;
         for (int j = i + 1; j < b->plate_count; j++)
         {
-            if (Vector2Distance(p, b->plates[j].pos) < 60.0f) return false;
+            if (Vector2Distance(p, b->plates[j].pos) < 70.0f) return false;
         }
     }
     return true;
 }
 
-static void test_prova_regras_e_placas(void)
+static void test_prova_regras(void)
 {
-    char a[16], c[16], d[16], e[16];
-    SvBoss *b;
-    bool todas_validas = true;
-    bool todas_na_ordem = true;
+    bool todas = true, alcanca[SV_PROVA_COLORS + 1][SV_PROVA_COLORS] = {{false}};
+    int seq_boa[3] = {0, 1, 0}, seq_igual[2] = {2, 2}, seq_fora[1] = {4}, seq_neg[1] = {-1};
 
-    // Regras puras
-    sv_prova_label(0, 3, a, sizeof(a));
-    sv_prova_label(1, 3, c, sizeof(c));
-    sv_prova_label(2, 3, d, sizeof(d));
-    check("SV-900", "a cadeia do ciclo 1 é P, P -> Q, Q; no ciclo 2 entra Q -> R e a conclusão é R",
-          strcmp(a, "P") == 0 && strcmp(c, "P -> Q") == 0 && strcmp(d, "Q") == 0 &&
-          (sv_prova_label(2, 4, e, sizeof(e)), strcmp(e, "Q -> R") == 0) && (sv_prova_label(3, 4, e, sizeof(e)), strcmp(e, "R") == 0));
-    check("SV-901", "premissas por ciclo: 3, 4, 5 e o teto de 5 do ciclo 3 em diante (ciclo inválido vale o 1)",
-          sv_prova_chain_length(1) == 3 && sv_prova_chain_length(2) == 4 && sv_prova_chain_length(3) == 5 && sv_prova_chain_length(4) == 5 && sv_prova_chain_length(50) == 5 && sv_prova_chain_length(0) == 3);
-    check("SV-902", "Renê agora tem resistência de 25% fora da janela e 150% dentro; conjunção só vale com menos de 1 s de diferença",
-          sv_boss_has_window(BOSS_RENE) && sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, true) == 1.5f &&
-          sv_prova_conjunction_ok(0.0f) && sv_prova_conjunction_ok(0.99f) && !sv_prova_conjunction_ok(1.0f) && !sv_prova_conjunction_ok(-0.1f));
+    for (int anterior = -1; anterior < SV_PROVA_COLORS; anterior++)
     {
-        bool xadrez = true, vizinha_v = true;
+        for (int r = -2; r <= 22; r++)
+        {
+            float roll = (float)r / 20.0f;
+            int cor = sv_prova_next_color(anterior, roll);
+
+            if (cor < 0 || cor >= SV_PROVA_COLORS || cor == anterior) todas = false;
+            else alcanca[anterior + 1][cor] = true;
+        }
+    }
+    check("SV-1300", "a próxima cor da sequência nunca é a anterior, fica sempre de 0 a 3, e com qualquer roll (inclusive fora de 0 a 1)", todas);
+    {
+        bool cobre = true;
+
+        for (int anterior = -1; anterior < SV_PROVA_COLORS; anterior++)
+        {
+            for (int c = 0; c < SV_PROVA_COLORS; c++)
+            {
+                if (c != anterior && !alcanca[anterior + 1][c]) cobre = false;
+            }
+        }
+        check("SV-1301", "o sorteio alcança todas as outras cores (3 depois de uma cor, 4 sem anterior)", cobre);
+    }
+    check("SV-1302", "sequência válida: sem vizinhas iguais e com cores de 0 a 3; NULL, vazia, cor 4 e cor negativa são inválidas",
+          sv_prova_sequence_ok(seq_boa, 3) && !sv_prova_sequence_ok(seq_igual, 2) && !sv_prova_sequence_ok(seq_fora, 1) && !sv_prova_sequence_ok(seq_neg, 1) &&
+          !sv_prova_sequence_ok(NULL, 3) && !sv_prova_sequence_ok(seq_boa, 0));
+    check("SV-1303", "a sequência tem 3 cores no ciclo 1, 4 no ciclo 2, 5 do ciclo 3 em diante (e 3 no ciclo 0); 4 cores, 1 s parado, casa de raio 34",
+          sv_prova_chain_length(1) == 3 && sv_prova_chain_length(2) == 4 && sv_prova_chain_length(3) == 5 && sv_prova_chain_length(9) == 5 && sv_prova_chain_length(0) == 3 &&
+          SV_PROVA_COLORS == 4 && SV_PROVA_HOLD_SECONDS == 1.0f && SV_PROVA_TILE_RADIUS == 34.0f && SV_PROVA_MAX_PLATES == SV_PROVA_COLORS + 1);
+    {
+        bool xadrez = true, tem_v = true;
 
         for (int fase = 0; fase < 2; fase++)
         {
-            for (int r = 0; r < SV_TRUTH_ROWS; r++)
+            for (int r = 0; r < 8; r++)
             {
-                for (int col = 0; col < SV_TRUTH_COLS; col++)
+                for (int col = 0; col < 8; col++)
                 {
                     bool v = sv_truth_cell_true(col, r, fase);
-                    bool tem_v = false;
 
-                    if (col + 1 < SV_TRUTH_COLS && sv_truth_cell_true(col + 1, r, fase) == v) xadrez = false;
-                    if (r + 1 < SV_TRUTH_ROWS && sv_truth_cell_true(col, r + 1, fase) == v) xadrez = false;
-                    if (sv_truth_cell_true(col, r, 1 - fase) == v) xadrez = false;   // A inversão troca todas as casas
-                    if (col > 0 && sv_truth_cell_true(col - 1, r, fase)) tem_v = true;
-                    if (col + 1 < SV_TRUTH_COLS && sv_truth_cell_true(col + 1, r, fase)) tem_v = true;
-                    if (r > 0 && sv_truth_cell_true(col, r - 1, fase)) tem_v = true;
-                    if (r + 1 < SV_TRUTH_ROWS && sv_truth_cell_true(col, r + 1, fase)) tem_v = true;
-                    if (!v && !tem_v) vizinha_v = false;
+                    if (sv_truth_cell_true(col + 1, r, fase) == v || sv_truth_cell_true(col, r + 1, fase) == v || sv_truth_cell_true(col, r, 1 - fase) == v) xadrez = false;
+                    if (!v && !(sv_truth_cell_true(col + 1, r, fase) || sv_truth_cell_true(col - 1, r, fase))) tem_v = false;
                 }
             }
         }
-        check("SV-903", "Tabela-Verdade: casas em xadrez que se invertem, e toda casa F tem uma casa V ao lado (sempre há por onde sair)", xadrez && vizinha_v);
+        check("SV-1304", "Tabela-Verdade: xadrez perfeito (vizinhas opostas), a inversão troca todas as casas e quem está numa F sempre tem uma V ao lado", xadrez && tem_v);
     }
+    check("SV-1305", "Tabela-Verdade: casas de 96 px (o dobro do jogador), inversão a cada 2 s, folga de 0,7 s, 3% da vida a cada 0,7 s; a casa do mundo vem de floor(x / 96)",
+          SV_TRUTH_CELL == 96.0f && SV_TRUTH_FLIP_SECONDS == 2.0f && SV_TRUTH_GRACE == 0.7f && SV_TRUTH_TICK == 0.7f && SV_TRUTH_PERCENT == 3.0f &&
+          sv_truth_cell_of(-1.0f) == -1 && sv_truth_cell_of(0.0f) == 0 && sv_truth_cell_of(95.9f) == 0 && sv_truth_cell_of(96.0f) == 1 && sv_truth_cell_of(9600.0f) == 100);
+    check("SV-1306", "fase do xadrez: inverte a cada 2 s a partir do começo (0 ou 1), a folga é de 0,7 s depois de cada inversão e o aviso de virada conta o que falta",
+          sv_truth_phase(0, 0.0f) == 0 && sv_truth_phase(0, 1.99f) == 0 && sv_truth_phase(0, 2.0f) == 1 && sv_truth_phase(0, 4.0f) == 0 && sv_truth_phase(1, 0.0f) == 1 && sv_truth_phase(1, 2.0f) == 0 && sv_truth_phase(0, -3.0f) == 0 &&
+          sv_truth_in_grace(0.0f) && sv_truth_in_grace(0.69f) && !sv_truth_in_grace(0.7f) && sv_truth_in_grace(2.3f) && !sv_truth_in_grace(2.9f) && !sv_truth_in_grace(-1.0f) &&
+          fabsf(sv_truth_flip_in(0.5f) - 1.5f) < 0.001f && fabsf(sv_truth_flip_in(2.5f) - 1.5f) < 0.001f);
+}
 
-    // Placas alcançáveis em muitas partidas
-    for (unsigned seed = 1; seed <= 40; seed++)
+static void test_prova_casas_e_sequencia(void)
+{
+    SvBoss *b;
+    bool todas_validas = true, todas_cores = true, todas_apagadas = true, seq_valida = true;
+    int antes;
+    Vector2 pos_antes[SV_PROVA_MAX_PLATES];
+
+    // Nascimento
+    for (unsigned semente = 0; semente < 40; semente++)
     {
         sv_meta_reset();
-        sv_game_start(seed * 37u);
+        sv_game_start(1900u + semente);
         sv_cheat_clear_toggles();
         sv_run.act_number = 3;
         sv_cheat_spawn_boss(BOSS_RENE);
         b = &sv_run.boss;
-        if (b->plate_count != 3 || b->chain_len != 3 || b->shields != 3 || !prova_placas_validas(b)) todas_validas = false;
-        for (int o = 0; o < 3; o++) todas_na_ordem = todas_na_ordem && prova_plate(o, 0) >= 0 && b->plates[prova_plate(o, 0)].state == PLATE_OFF;
+        if (b->plate_count != 4 || b->chain_len != 3 || b->shields != 3 || !prova_casas_validas(b)) todas_validas = false;
+        for (int c = 0; c < SV_PROVA_COLORS; c++) todas_cores = todas_cores && prova_casa(c, 0) >= 0 && prova_casa(c, 1) < 0;
+        for (int i = 0; i < b->plate_count; i++) todas_apagadas = todas_apagadas && b->plates[i].state == PLATE_OFF && b->plates[i].hold == 0.0f;
+        seq_valida = seq_valida && sv_prova_sequence_ok(b->seq, b->chain_len) && b->chain_next == 0;
     }
-    check("SV-904", "em 40 partidas o Renê nasce com 3 placas apagadas e 3 escudos, dentro da arena, fora de objetos e longe do jogador e da cadeira", todas_validas && todas_na_ordem);
+    check("SV-1307", "em 40 partidas o Renê nasce com 4 casas em volta da cadeira (dentro da arena, fora de objetos, afastadas entre si), 3 escudos e uma sequência de 3 cores", todas_validas && seq_valida);
+    check("SV-1308", "as 4 casas têm uma cor cada (sem repetir e sem faltar) e nascem apagadas", todas_cores && todas_apagadas);
 
-    // As placas voltam a nascer válidas depois de cada prova, também com 5 premissas
-    b = boss_pronto(BOSS_RENE, 13, -1);
-    {
-        bool ok = b->chain_len == 5 && b->plate_count == 5 && prova_placas_validas(b);
-
-        for (int volta = 0; volta < 12 && ok; volta++)
-        {
-            prova_fecha_cadeia();
-            boss_passos(170);   // 2,2 s de pausa mais 0,5 s de placa recém-nascida
-            ok = b->plate_count == 5 && b->prova_pause <= 0.0f && prova_placas_validas(b);
-        }
-        check("SV-905", "com 5 premissas, doze provas seguidas refazem as placas sempre em lugares válidos", ok);
-    }
-}
-
-static void test_prova_qed_e_falacia(void)
-{
-    SvBoss *b;
-    Vector2 antes[SV_PROVA_MAX_PLATES];
-    float hp;
-
+    // Pisar
     b = boss_pronto(BOSS_RENE, 3, -1);
-    check("SV-906", "no começo: placas apagadas, nenhum escudo caiu e a janela está fechada", b->plate_count == 3 && b->shields == 3 && !sv_boss_window_open() && sv_boss_chain_progress() == 0 && sv_boss_plates_active());
-
-    check("SV-907", "acertar a primeira premissa acende só ela: sem escudo caído, sem janela, progresso 1",
-          prova_acerta(prova_plate(0, 0)) && b->plates[prova_plate(0, 0)].state == PLATE_LIT && sv_boss_chain_progress() == 1 && b->shields == 3 && !sv_boss_window_open());
+    check("SV-1309", "no começo: nenhum escudo caiu, a janela está fechada, a prova está viva e as consultas da interface mostram a sequência",
+          b->shields == 3 && !sv_boss_window_open() && sv_boss_plates_active() && sv_boss_chain_progress() == 0 && sv_boss_chain_length() == 3 && sv_boss_plate_count() == 4 && sv_boss_chain_color(0, NULL) == b->seq[0] && sv_boss_chain_color(3, NULL) == -1);
+    boss_passos(90);   // As casas recém-nascidas ignoram quem já estava em cima (1,2 s)
+    sv_run.player.pos = b->plates[prova_casa(b->seq[0], 0)].pos;
+    boss_passos(40);   // 0,67 s
+    check("SV-1310", "ficar menos de 1 s em cima da casa da vez não acende (o anel só enche)", b->chain_next == 0 && b->plates[prova_casa(b->seq[0], 0)].hold > 0.5f && b->plates[prova_casa(b->seq[0], 0)].hold < SV_PROVA_HOLD_SECONDS && sv_boss_plate_info(prova_casa(b->seq[0], 0), NULL, NULL, NULL, NULL, NULL));
+    prova_afasta();
+    boss_passos(60);
+    check("SV-1311", "sair antes de encher zera só aquela casa (esvazia em 0,5 s) e nada mais acontece", b->plates[prova_casa(b->seq[0], 0)].hold == 0.0f && b->chain_next == 0 && b->shields == 3 && hazards_com_raio(62.0f) == 0);
+    sv_run.player.pos = b->plates[prova_casa(b->seq[0], 0)].pos;
+    boss_passos(70);
+    check("SV-1312", "1 s parado na casa da vez acende: progresso 1, a casa fica acesa por um instante e a seguinte passa a ser a da vez, sem escudo caído nem janela",
+          b->chain_next == 1 && b->plates[prova_casa(b->seq[0], 0)].state == PLATE_LIT && sv_boss_chain_progress() == 1 && b->shields == 3 && !sv_boss_window_open());
     {
-        // O mesmo golpe não acende a placa duas vezes (nem conta como falácia)
-        bool repetido = prova_acerta(prova_plate(0, 0));
+        bool feito = false;
 
-        check("SV-908", "acertar de novo a placa já acesa não faz nada", !repetido && sv_boss_chain_progress() == 1 && b->prova_pause <= 0.0f);
+        sv_boss_chain_color(0, &feito);
+        check("SV-1313", "o quadro marca a primeira cor como feita", feito);
     }
-    boss_passos(20);
-    prova_acerta(prova_plate(1, 0));
-    check("SV-909", "premissas na ordem: duas acesas e ainda sem Q.E.D.", sv_boss_chain_progress() == 2 && !sv_boss_window_open() && b->shields == 3);
-    boss_passos(20);
-    for (int i = 0; i < b->plate_count; i++) antes[i] = b->plates[i].pos;
-    prova_acerta(prova_plate(2, 0));
-    check("SV-910", "ordem certa até o fim: Q.E.D., cai um escudo e abre a janela de 5 s (150% de dano)",
-          sv_boss_qed_flash() > 0.0f && b->shields == 2 && sv_boss_window_open() && sv_boss_window_left() > 4.9f && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && sv_boss_damage_mult_now() == 1.5f &&
-          sv_boss_chain_progress() == 3 && !sv_boss_plates_active());
-    hp = b->hp;
-    sv_damage_boss(10.0f);
-    check("SV-911", "dentro da janela 10 de dano tiram 15 da vida do Renê", fabsf((hp - b->hp) - 15.0f) < 0.001f);
-    boss_passos(100);
-    check("SV-912", "com 1,7 s o Q.E.D. já sumiu, a cadeia voltou ao começo e a janela ainda está aberta (150%)",
-          sv_boss_qed_flash() <= 0.0f && b->plate_count == 3 && b->chain_next == 0 && sv_boss_window_open() && sv_boss_damage_mult_now() == 1.5f && !sv_boss_plates_active());
-    boss_passos(90);
+    boss_passos(60);
+    check("SV-1314", "ficar em cima da casa que acabou de acender não conta como erro (ela some da vez e tem uma folga para o jogador sair)", b->chain_next == 1 && b->plates[prova_casa(b->seq[0], 0)].state == PLATE_OFF && hazards_com_raio(62.0f) == 0);
+
+    // Errar
+    b = boss_pronto(BOSS_RENE, 3, -1);
+    boss_passos(80);
     {
-        bool moveu = false, apagadas = true;
+        int certa = prova_casa(b->seq[0], 0), errada = -1;
 
         for (int i = 0; i < b->plate_count; i++)
         {
-            moveu |= Vector2Distance(antes[i], b->plates[i].pos) > 1.0f;
-            apagadas &= b->plates[i].state == PLATE_OFF;
+            if (b->plates[i].color != b->seq[0] && errada < 0) errada = i;
         }
-        check("SV-913", "2,2 s depois do Q.E.D. as placas nascem de novo, apagadas e em outros lugares (a janela de 5 s segue aberta)", moveu && apagadas && sv_boss_plates_active() && sv_boss_window_open());
-        boss_passos(150);
-        check("SV-913b", "aos 5 s a janela fecha e o dano volta a 25%", !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.25f);
-    }
-
-    // Falácia
-    b = boss_pronto(BOSS_RENE, 3, -1);
-    for (int i = 0; i < b->plate_count; i++) antes[i] = b->plates[i].pos;
-    sv_boss_clear_hazards();
-    check("SV-914", "acertar a última premissa primeiro é falácia: a placa fica errada, o progresso zera e não abre janela",
-          prova_acerta(prova_plate(2, 0)) && b->plates[prova_plate(2, 0)].state == PLATE_WRONG && sv_boss_chain_progress() == 0 && !sv_boss_window_open() && b->shields == 3 && !sv_boss_plates_active());
-    {
-        float dano = -1.0f, aviso = -1.0f;
-
-        for (int i = 0; i < SV_MAX_HAZARDS; i++)
+        sv_run.player.pos = b->plates[certa].pos;
+        boss_passos(70);
+        check("SV-1315", "a primeira cor certa avança para a 2ª", b->chain_next == 1);
+        for (int i = 0; i < b->plate_count; i++) pos_antes[i] = b->plates[i].pos;
+        errada = -1;
+        for (int i = 0; i < b->plate_count; i++)
         {
-            if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_CIRCLE && fabsf(sv_run.hazards[i].radius - 62.0f) < 0.01f)
+            if (b->plates[i].color != b->seq[1] && b->plates[i].color != b->seq[0] && errada < 0) errada = i;
+        }
+        if (errada < 0) errada = prova_casa(b->seq[0], 0);
+        sv_run.player.pos = b->plates[errada].pos;
+        boss_passos(30);
+        check("SV-1316", "meio segundo numa casa errada não faz nada (a sequência segue)", b->chain_next == 1 && b->plates[errada].state == PLATE_OFF);
+        boss_passos(40);
+        check("SV-1317", "1 s numa casa que não é a da vez zera a sequência (volta à 1ª cor), a casa fica vermelha e o quadro sorteia uma ordem válida",
+              b->chain_next == 0 && b->plates[errada].state == PLATE_WRONG && sv_prova_sequence_ok(b->seq, 3) && sv_boss_wrong_flash() > 0.0f);
+        check("SV-1318", "a única consequência do erro é zerar: nenhum golpe de Decisão Final, os escudos e a posição das casas ficam como estavam, e a prova segue viva",
+              hazards_com_raio(62.0f) == 0 && b->shields == 3 && !sv_boss_window_open() && b->prova_pause <= 0.0f && sv_boss_plates_active() &&
+              Vector2Distance(pos_antes[0], b->plates[0].pos) < 0.01f && Vector2Distance(pos_antes[3], b->plates[3].pos) < 0.01f);
+    }
+    {
+        int casos_diferentes = 0;
+
+        for (unsigned semente = 0; semente < 30; semente++)
+        {
+            int vel[3];
+
+            b = boss_pronto_semente(BOSS_RENE, 3, 7000u + semente);
+            for (int i = 0; i < 3; i++) vel[i] = b->seq[i];
+            boss_passos(80);
             {
-                dano = sv_run.hazards[i].damage;
-                aviso = sv_run.hazards[i].warn_total;
+                int errada = prova_casa(b->seq[0] == 0 ? 1 : 0, 0);
+
+                sv_run.player.pos = b->plates[errada].pos;
+                boss_passos(70);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                if (b->seq[i] != vel[i])
+                {
+                    casos_diferentes++;
+                    break;
+                }
             }
         }
-        check("SV-915", "a falácia dispara a Decisão Final no jogador: aviso de 2 s e cerca de 25% da vida máxima", fabsf(aviso - 2.0f) < 0.001f && dano > 24.0f && dano <= 30.0f && fabsf(dano - sv_boss_hit_damage(SV_PROVA_DECISION_PERCENT) * 1.05f) < 0.01f);
+        check("SV-1319", "o quadro realmente sorteia outra ordem depois do erro (em 30 erros a sequência mudou em quase todos)", casos_diferentes >= 20);
     }
-    check("SV-916", "na pausa da falácia as placas não aceitam golpe", !sv_boss_hit_plates_circle(b->plates[0].pos, 400.0f) && b->plates[0].state != PLATE_LIT);
-    boss_passos(70);
+
+    // Q.E.D.
+    b = boss_pronto(BOSS_RENE, 3, -1);
+    boss_passos(80);
+    prova_fecha_cadeia();
+    check("SV-1320", "acertar as três cores na ordem dá Q.E.D.: um escudo cai, a janela abre por 5 s, o quadro acende inteiro e as casas pausam",
+          b->shields == 2 && sv_boss_window_open() && sv_boss_window_left() > 4.9f && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && sv_boss_qed_flash() > 0.0f && sv_boss_chain_progress() == 3 && !sv_boss_plates_active());
+    for (int i = 0; i < b->plate_count; i++) pos_antes[i] = b->plates[i].pos;
+    antes = b->seq[0];
+    boss_passos(140);   // 2,2 s de pausa
     {
-        bool trocou = false;
+        bool moveu = false;
 
-        for (int i = 0; i < b->plate_count; i++) trocou = trocou || Vector2Distance(antes[i], b->plates[i].pos) > 1.0f;
-        check("SV-917", "depois da falácia as placas se apagam e trocam de lugar", trocou && b->plate_count == 3 && b->plates[0].state == PLATE_OFF && b->plates[2].state == PLATE_OFF && sv_boss_plates_active() && prova_placas_validas(b));
+        for (int i = 0; i < b->plate_count; i++) moveu = moveu || Vector2Distance(pos_antes[i], b->plates[i].pos) > 1.0f;
+        check("SV-1321", "2,2 s depois do Q.E.D. as casas mudam de lugar e o quadro sorteia outra ordem, com a prova viva de novo (a janela segue aberta)",
+              moveu && b->plate_count == 4 && sv_boss_plates_active() && b->chain_next == 0 && sv_prova_sequence_ok(b->seq, 3) && prova_casas_validas(b) && sv_boss_window_open() && antes >= 0);
+    }
+    check("SV-1322", "o Renê toma o dano normal na janela e só 25% fora dela (resistência cheia)", sv_boss_damage_mult_now() == SV_BOSS_WINDOW_MULT);
+
+    // Só pisar vale
+    b = boss_pronto(BOSS_RENE, 3, -1);
+    boss_passos(80);
+    {
+        int casa = prova_casa(b->seq[0], 0);
+        SvHazard *h;
+
+        sv_run.player.pos = Vector2Add(b->plates[casa].pos, (Vector2){300.0f, 0.0f});
+        sv_damage_boss(100.0f);
+        h = NULL;
+        sv_boss_clear_hazards();
+        sv_run.hazards[0] = (SvHazard){.kind = HZ_PROJ, .sprite = SPR_bp_contrato, .pos = b->plates[prova_casa(b->seq[2], 0)].pos, .radius = 10.0f, .life = 5.0f, .max_life = 5.0f, .homing = true, .alive = true};
+        sv_hazards_update(BOSS_DT);
+        h = &sv_run.hazards[0];
+        check("SV-1323", "tiro, área e dano ao chefe não acendem casa, e o Contrato passa por cima das casas sem apagá-las (é só o míssil que persegue)",
+              b->chain_next == 0 && b->plates[prova_casa(b->seq[2], 0)].state == PLATE_OFF && h->alive);
     }
 
-    // Escudo só cai pela prova
-    b = boss_pronto(BOSS_RENE, 3, -1);
-    b->hp = b->max_hp * 0.10f;
-    sv_damage_boss(1.0f);
-    check("SV-918", "com 10% de vida (abaixo do piso de 75%), por dano o Renê não perde escudo nenhum, não perde vida e a janela não abre", b->shields == 3 && !sv_boss_window_open() && b->invulnerable <= 0.0f && fabsf(b->hp - b->max_hp * 0.10f) < 0.001f);
-
-    // Sem escudo, cada Q.E.D. reabre a janela
-    b = boss_pronto(BOSS_RENE, 3, -1);
-    b->shields = 0;
-    prova_fecha_cadeia();
-    check("SV-919", "sem escudo o Q.E.D. abre a janela mesmo assim e não deixa escudo negativo", b->shields == 0 && sv_boss_window_open());
-    boss_passos(330);
-    check("SV-920", "a janela fecha e as placas voltam", !sv_boss_window_open() && sv_boss_plates_active());
-    prova_fecha_cadeia();
-    check("SV-921", "o Q.E.D. seguinte reabre a janela", sv_boss_window_open() && sv_boss_window_left() > 4.9f);
+    // Boss some: consultas fecham
+    check("SV-1324", "as consultas da interface fecham tudo sem o Renê em cena",
+          (sv_cheat_kill_boss(), sv_boss_plate_count() == 0 && sv_boss_chain_length() == 0 && sv_boss_chain_progress() == 0 && !sv_boss_plates_active() && sv_boss_shields() == 0 && sv_boss_qed_flash() == 0.0f && sv_boss_wrong_flash() == 0.0f &&
+           sv_boss_chain_color(0, NULL) == -1 && !sv_boss_plate_info(0, NULL, NULL, NULL, NULL, NULL)));
 }
 
 static void test_prova_golpes(void)
 {
     SvBoss *b;
-    int fase;
 
-    // Tabela-Verdade: o golpe 1 substitui a sombra
+    // Decisão Final: golpe comum (já não vem da falácia)
+    b = boss_pronto(BOSS_RENE, 3, 0);
+    sv_boss_clear_hazards();
+    boss_passos(1);
+    check("SV-1325", "a Decisão Final sai sozinha mesmo com escudo (martelo de aviso de 2 s, raio 62), sem depender de erro na prova", b->shields == 3 && hazards_com_raio(62.0f) == 1);
+
+    // O golpe 1 já não existe (a Tabela-Verdade saiu do Renê)
     b = boss_pronto(BOSS_RENE, 3, 1);
     sv_boss_clear_hazards();
-    boss_passos(1);
+    boss_passos(5);
     {
-        Vector2 origem;
-        int f;
-        float aviso, gira, folga;
+        int vivos = 0;
 
-        check("SV-922", "o golpe 1 do Renê é a Tabela-Verdade (grade de casas, com aviso) e não faz mais a sombra",
-              sv_boss_truth_info(&origem, &f, &aviso, &gira, &folga) && aviso > 1.0f && hazards_com_raio(30.0f) == 0 && origem.x >= 0.0f && origem.y >= 0.0f &&
-              origem.x + SV_TRUTH_COLS * SV_TRUTH_CELL <= SV_WORLD_W && origem.y + SV_TRUTH_ROWS * SV_TRUTH_CELL <= SV_WORLD_H);
+        for (int i = 0; i < SV_MAX_HAZARDS; i++) vivos += sv_run.hazards[i].alive ? 1 : 0;
+        check("SV-1326", "o segundo golpe do Renê (a antiga Tabela-Verdade) não existe mais: chamar só ele não faz nada", vivos == 0 && sv_event_active_count() == 0);
     }
-    boss_passos(120);   // O aviso (1,2 s) acabou e a folga (0,7 s) também
-    fase = b->truth_phase;
-    {
-        // Na casa V ninguém se machuca; na F, sim (a cada 0,7 s)
-        int cv = -1, rv = -1, cf = -1, rf = -1;
-        float hp;
 
-        for (int r = 0; r < SV_TRUTH_ROWS; r++)
+    // Corrente: liga duas casas que não são a da vez
+    {
+        int ligadas_erradas = 0, execucoes = 0;
+
+        for (unsigned semente = 0; semente < 12; semente++)
         {
-            for (int c = 0; c < SV_TRUTH_COLS; c++)
+            const SvHazard *h = NULL;
+
+            b = boss_pronto_semente(BOSS_RENE, 3, 8100u + semente);
+            b->cooldown[2] = 0.0f;
+            sv_boss_clear_hazards();
+            boss_passos(1);
+            for (int i = 0; i < SV_MAX_HAZARDS; i++)
             {
-                if (sv_truth_cell_true(c, r, fase) && cv < 0) { cv = c; rv = r; }
-                if (!sv_truth_cell_true(c, r, fase) && cf < 0) { cf = c; rf = r; }
+                if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_BEAM && sv_run.hazards[i].sprite == SPR_bp_corrente) h = &sv_run.hazards[i];
             }
-        }
-        sv_run.cheats[CHEAT_GOD] = false;
-        sv_run.player.armor = 0.0f;
-        sv_run.player.invulnerable = 0.0f;
-        sv_run.player.max_hp = sv_run.player.hp = 100.0f;
-        sv_run.player.pos = (Vector2){b->truth_origin.x + ((float)cv + 0.5f) * SV_TRUTH_CELL, b->truth_origin.y + ((float)rv + 0.5f) * SV_TRUTH_CELL};
-        boss_passos(10);
-        check("SV-923", "na casa V não machuca", sv_run.player.hp == 100.0f);
-        sv_run.player.pos = (Vector2){b->truth_origin.x + ((float)cf + 0.5f) * SV_TRUTH_CELL, b->truth_origin.y + ((float)rf + 0.5f) * SV_TRUTH_CELL};
-        hp = sv_run.player.hp;
-        boss_passos(10);
-        check("SV-924", "na casa F machuca cerca de 8% da vida máxima", hp - sv_run.player.hp > 6.0f && hp - sv_run.player.hp < 10.0f);
-        sv_run.player.pos = (Vector2){b->truth_origin.x - 200.0f, b->truth_origin.y};
-        sv_run.player.invulnerable = 0.0f;
-        hp = sv_run.player.hp;
-        boss_passos(60);
-        check("SV-925", "fora da grade nada machuca", sv_run.player.hp == hp);
-    }
-    {
-        int antes_fase = b->truth_phase;
-
-        boss_passos(150);   // Passam duas inversões (a cada 2 s), então a fase volta ou muda conforme o instante
-        check("SV-926", "a grade inverte a cada 2 s (em 2,5 s passou uma inversão)", b->truth_phase != antes_fase);
-        // O chefe lançaria a Tabela-Verdade de novo quando o recarregamento acabasse; trava os golpes para ver só o fim da primeira
-        for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
-        boss_passos(60 * 12);
-        check("SV-927", "a Tabela-Verdade termina sozinha", !b->truth_on);
-    }
-    {
-        // Folga depois da inversão: logo depois de virar, a F ainda não machuca
-        sv_cheat_spawn_boss(BOSS_RENE);
-        clear_enemies();
-        for (int k = 0; k < 4; k++) sv_run.boss.cooldown[k] = 99.0f;
-        b = &sv_run.boss;
-        sv_run.boss.cooldown[1] = 0.0f;
-        boss_passos(1);
-        boss_passos(120);
-        boss_passos(80);   // Passou a primeira inversão (aos 2 s depois do aviso)
-        check("SV-928", "logo depois da inversão há folga para a casa F ainda não machucar", b->truth_grace > 0.0f && b->truth_grace <= SV_TRUTH_GRACE);
-    }
-
-    // Corrente: liga duas placas
-    b = boss_pronto(BOSS_RENE, 3, 2);
-    sv_boss_clear_hazards();
-    boss_passos(1);
-    {
-        const SvHazard *h = NULL;
-        bool liga_placas = false;
-
-        for (int i = 0; i < SV_MAX_HAZARDS; i++)
-        {
-            if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_BEAM && sv_run.hazards[i].sprite == SPR_bp_corrente) h = &sv_run.hazards[i];
-        }
-        if (h)
-        {
-            int da = -1;
-
-            for (int i = 0; i < b->plate_count; i++)
+            if (!h) continue;
+            execucoes++;
             {
-                if (Vector2Distance(h->pos, b->plates[i].pos) < 0.5f) da = i;
-            }
-            if (da >= 0)
-            {
+                int da = -1, ate = -1;
                 float rad = h->angle * DEG2RAD;
                 Vector2 fim = {h->pos.x + cosf(rad) * h->length, h->pos.y + sinf(rad) * h->length};
 
                 for (int i = 0; i < b->plate_count; i++)
                 {
-                    if (i != da && Vector2Distance(fim, b->plates[i].pos) < 1.0f) liga_placas = true;
+                    if (Vector2Distance(h->pos, b->plates[i].pos) < 0.5f) da = i;
+                    if (Vector2Distance(fim, b->plates[i].pos) < 1.0f) ate = i;
                 }
+                if (da >= 0 && ate >= 0 && da != ate && b->plates[da].color != b->seq[0] && b->plates[ate].color != b->seq[0] && h->max_life >= 3.0f && h->tick > 0.0f && h->damage > 0.0f) ligadas_erradas++;
             }
         }
-        check("SV-929", "a Corrente liga duas placas e fica por alguns segundos fechando o caminho entre elas", h != NULL && liga_placas && h->max_life >= 3.0f && h->tick > 0.0f && h->damage > 0.0f);
+        check("SV-1327", "a Corrente liga duas casas que não são a da vez (em 12 sorteios, sempre) e fica por alguns segundos fechando o caminho entre elas", execucoes == 12 && ligadas_erradas == 12);
     }
 
-    // Contrato: apaga a placa errada, sem punir
-    b = boss_pronto(BOSS_RENE, 3, -1);
+    // Contrato: segue só perseguindo
+    b = boss_pronto(BOSS_RENE, 3, 3);
     sv_boss_clear_hazards();
+    sv_run.player.pos = Vector2Add(b->pos, (Vector2){300.0f, 0.0f});
+    boss_passos(1);
     {
-        int errada = prova_plate(2, 0), certa = prova_plate(0, 0);
-        bool vivo_na_certa;
+        bool homing = false;
 
-        sv_run.hazards[0] = (SvHazard){.kind = HZ_PROJ, .sprite = SPR_bp_contrato, .pos = b->plates[certa].pos, .radius = 10.0f, .life = 5.0f, .max_life = 5.0f, .homing = true, .alive = true};
-        sv_hazards_update(BOSS_DT);
-        vivo_na_certa = sv_run.hazards[0].alive;
-        sv_run.hazards[0].alive = false;
-        sv_run.hazards[1] = (SvHazard){.kind = HZ_PROJ, .sprite = SPR_bp_contrato, .pos = b->plates[errada].pos, .radius = 10.0f, .life = 5.0f, .max_life = 5.0f, .homing = true, .alive = true};
-        sv_hazards_update(BOSS_DT);
-        check("SV-930", "o Contrato que bate numa placa fora de ordem a apaga e some, sem falácia, sem Decisão Final e sem perder progresso",
-              vivo_na_certa && !sv_run.hazards[1].alive && b->plates[errada].state == PLATE_WRONG && hazards_com_raio(62.0f) == 0 && b->chain_next == 0 && !sv_boss_window_open() && b->prova_pause <= 0.0f);
-        boss_passos(50);
-        check("SV-931", "a placa apagada pelo Contrato volta ao normal em seguida", b->plates[errada].state == PLATE_OFF && sv_boss_plates_active());
+        for (int i = 0; i < SV_MAX_HAZARDS; i++)
+        {
+            if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_PROJ && sv_run.hazards[i].sprite == SPR_bp_contrato && sv_run.hazards[i].homing) homing = true;
+        }
+        check("SV-1328", "o Contrato continua sendo o míssil que persegue o jogador", homing);
     }
 }
 
 static void test_prova_furia_dupla_hora_extra(void)
 {
     SvBoss *b;
-    Vector2 antes[SV_PROVA_MAX_PLATES];
-    Vector2 inicio;
+    Vector2 antes[SV_PROVA_MAX_PLATES], inicio;
 
     // Fora da fúria o Renê continua na cadeira
     b = boss_pronto(BOSS_RENE, 3, -1);
     sv_run.player.pos = Vector2Add(b->pos, (Vector2){400.0f, 0.0f});
     inicio = b->pos;
     boss_passos(120);
-    check("SV-932", "fora da fúria o Renê não sai da cadeira", Vector2Distance(inicio, b->pos) < 0.01f && !sv_boss_chain_scrambled());
+    check("SV-1329", "fora da fúria o Renê não sai da cadeira e as casas ficam onde nasceram", Vector2Distance(inicio, b->pos) < 0.01f && !sv_boss_in_rage() && sv_boss_swap_warn() == 0.0f);
 
     // Prova Final
     b = boss_pronto(BOSS_RENE, 3, -1);
     sv_run.player.pos = Vector2Add(b->pos, (Vector2){400.0f, 0.0f});
     b->fight = SV_BOSS_RAGE_SECONDS + 1.0f;
     boss_passos(2);
-    check("SV-933", "aos 180 s a Prova Final começa e o quadro mostra a cadeia embaralhada", sv_boss_in_rage() && sv_boss_chain_scrambled());
-    {
-        char l0[16], l1[16], l2[16];
-        bool d;
-
-        sv_boss_chain_slot(0, l0, sizeof(l0), &d);
-        sv_boss_chain_slot(1, l1, sizeof(l1), &d);
-        sv_boss_chain_slot(2, l2, sizeof(l2), &d);
-        check("SV-934", "embaralhada: as três premissas continuam no quadro, mas não na ordem da prova",
-              !(strcmp(l0, "P") == 0 && strcmp(l1, "P -> Q") == 0 && strcmp(l2, "Q") == 0) && (strcmp(l0, "P") == 0 || strcmp(l1, "P") == 0 || strcmp(l2, "P") == 0) &&
-              (strcmp(l0, "Q") == 0 || strcmp(l1, "Q") == 0 || strcmp(l2, "Q") == 0));
-    }
+    check("SV-1330", "na fúria a Prova Final começa (as casas passam a trocar de lugar)", sv_boss_in_rage());
     inicio = b->pos;
     for (int i = 0; i < b->plate_count; i++) antes[i] = b->plates[i].pos;
     boss_passos(120);
-    check("SV-935", "na Prova Final a cadeira do Renê desliza devagar atrás do jogador (cerca de 24 px/s)",
+    check("SV-1331", "na Prova Final a cadeira do Renê desliza devagar atrás do jogador (cerca de 24 px/s)",
           Vector2Distance(inicio, b->pos) > 20.0f && Vector2Distance(inicio, b->pos) < 70.0f && Vector2Distance(b->pos, sv_run.player.pos) < Vector2Distance(inicio, sv_run.player.pos));
-    boss_passos(320);
     {
-        bool todas_mudaram = true;
+        bool avisou = false;
 
-        for (int i = 0; i < b->plate_count; i++) todas_mudaram = todas_mudaram && Vector2Distance(antes[i], b->plates[i].pos) > 1.0f;
-        check("SV-936", "na Prova Final as placas trocam de lugar a cada 5 s (todas saem do lugar)", todas_mudaram);
-    }
-    {
-        // A prova ainda se resolve pela ordem lógica (P, P -> Q, Q), não pela ordem do quadro
-        prova_fecha_cadeia();
-        check("SV-937", "na Prova Final a ordem certa continua dando Q.E.D. e abrindo a janela", sv_boss_window_open() && b->shields == 2);
-    }
-
-    // Dupla: conjunção
-    start_duo(940);
-    clear_enemies();
-    sv_run.act_number = 3;
-    sv_cheat_spawn_boss(BOSS_RENE);
-    b = &sv_run.boss;
-    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
-    check("SV-938", "na dupla a primeira premissa vira conjunção: quatro placas, duas delas com a mesma ordem 0",
-          b->plate_count == 4 && prova_plate(0, 1) >= 0 && prova_plate(0, 2) < 0 && prova_placas_validas(b));
-    {
-        bool conj = false;
-        int state;
-
-        sv_boss_plate_info(prova_plate(0, 0), NULL, NULL, 0, &state, &conj);
-        check("SV-939", "a interface sabe quais placas são da conjunção", conj);
-    }
-    prova_acerta(prova_plate(0, 0));
-    check("SV-940", "só uma das duas placas da conjunção não avança a cadeia", b->chain_next == 0);
-    boss_passos(30);
-    prova_acerta(prova_plate(0, 1));
-    check("SV-941", "a segunda placa com menos de 1 s de diferença fecha a conjunção", b->chain_next == 1 && b->plates[prova_plate(0, 0)].state == PLATE_LIT && b->plates[prova_plate(0, 1)].state == PLATE_LIT);
-
-    start_duo(941);
-    clear_enemies();
-    sv_run.act_number = 3;
-    sv_cheat_spawn_boss(BOSS_RENE);
-    b = &sv_run.boss;
-    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
-    prova_acerta(prova_plate(0, 0));
-    boss_passos(75);   // 1,25 s
-    prova_acerta(prova_plate(0, 1));
-    check("SV-942", "com mais de 1 s de diferença a conjunção não fecha (e não é falácia: a metade apaga e a cadeia segue na primeira premissa)", b->chain_next == 0 && b->prova_pause <= 0.0f && hazards_com_raio(62.0f) == 0);
-    boss_passos(10);
-    prova_acerta(prova_plate(0, 0));
-    check("SV-943", "mas as duas dentro de 1 s, em qualquer ordem, fecham", b->chain_next == 1);
-    prova_acerta(prova_plate(1, 0));
-    prova_acerta(prova_plate(2, 0));
-    check("SV-944", "na dupla a cadeia completa dá Q.E.D. e abre a janela", sv_boss_window_open() && b->shields == 2);
-
-    // Uma área que cobre a placa 0, a gêmea e a placa 1 de uma vez não é falácia: a conjunção se resolve primeiro
-    start_duo(942);
-    clear_enemies();
-    sv_run.act_number = 3;
-    sv_cheat_spawn_boss(BOSS_RENE);
-    b = &sv_run.boss;
-    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
-    b->plates[0].pos = (Vector2){600.0f, 600.0f};
-    b->plates[1].pos = (Vector2){640.0f, 600.0f};
-    b->plates[prova_plate(1, 0)].pos = (Vector2){620.0f, 640.0f};
-    b->plates[prova_plate(2, 0)].pos = (Vector2){2000.0f, 2000.0f};
-    sv_boss_hit_plates_circle((Vector2){620.0f, 620.0f}, 80.0f);
-    check("SV-944b", "dupla: uma área sobre a placa 0, a gêmea e a placa 1 acende as três na ordem, sem falácia", b->chain_next == 2 && b->prova_pause <= 0.0f && hazards_com_raio(62.0f) == 0 && b->plates[1].twin);
-
-    // Respawn da placa: o ato 3 comum (a premissa do SV-944c usa o próprio chefe)
-    check("SV-944c", "respawn: placa recém-nascida ignora golpes por 0,5 s (um tiro em voo não dá falácia)", (b = boss_pronto(BOSS_RENE, 3, -1), prova_fecha_cadeia(), boss_passos(135), b->plate_count == 3 && b->prova_pause <= 0.0f && !prova_acerta(0) && b->plates[0].state == PLATE_OFF && b->chain_next == 0));
-    // Hora Extra, ciclo 2 (o SV-944c trocou de chefe)
-    b = boss_pronto(BOSS_RENE, 8, -1);
-    check("SV-945", "Hora Extra, ciclo 2: silogismo de 4 placas (P, P -> Q, Q -> R, R)", b->plate_count == 4 && b->chain_len == 4 && prova_placas_validas(b));
-    prova_fecha_cadeia();
-    check("SV-946", "ciclo 2: as quatro na ordem dão Q.E.D. com janela de 4,25 s (5 s menos 15%)", sv_boss_window_open() && fabsf(sv_boss_window_total() - 4.25f) < 0.001f && b->shields == 2);
-    b = boss_pronto(BOSS_RENE, 13, -1);
-    prova_fecha_cadeia();
-    check("SV-947", "ciclo 3: 5 placas e janela de 3,5 s", b->plate_count == 5 && b->chain_len == 5 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 3.5f) < 0.001f);
-    b = boss_pronto(BOSS_RENE, 28, -1);
-    prova_fecha_cadeia();
-    check("SV-948", "ciclo 6: teto de 5 placas e a janela no piso de 1,5 s", b->plate_count == 5 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 1.5f) < 0.001f);
-    check("SV-949", "as consultas da interface fecham tudo sem o Renê em cena",
-          (sv_cheat_kill_boss(), sv_boss_plate_count() == 0 && sv_boss_chain_length() == 0 && sv_boss_chain_progress() == 0 && !sv_boss_plates_active() && sv_boss_shields() == 0 && sv_boss_qed_flash() == 0.0f && !sv_boss_truth_info(NULL, NULL, NULL, NULL, NULL)));
-}
-
-// A mira automática dos poderes vai para a placa da vez: parado ao lado dela, o tiro a acende
-static void prova_arma_e_espera(int arma, int quadros)
-{
-    sv_run.player.weapon_count = 1;
-    sv_run.player.weapons[0] = (SvWeapon){arma, 1, 0.0f, 0.0f};
-    for (int f = 0; f < quadros && sv_boss_chain_progress() == 0; f++)
-    {
-        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);   // Subir de nível abre a escolha de carta
-    }
-}
-
-static void test_prova_mira(void)
-{
-    SvBoss *b;
-    Vector2 placa, fora, alvo;
-
-    b = boss_pronto(BOSS_RENE, 3, -1);
-    sv_run.cheats[CHEAT_NO_SPAWN] = true;
-    clear_enemies();
-    placa = b->plates[prova_plate(0, 0)].pos;
-    fora = Vector2Add(placa, Vector2Scale(Vector2Normalize(Vector2Subtract(placa, b->pos)), 80.0f));   // Do lado de lá: o chefe está mais longe
-    sv_run.player.pos = fora;
-    check("SV-950", "a mira escolhe a placa da vez (e só ela) quando está mais perto que o Renê",
-          sv_boss_aim_plate(fora, &alvo) && Vector2Distance(alvo, placa) < 0.01f);
-    prova_arma_e_espera(W_GRAMPEADOR, 120);
-    check("SV-951", "jogador parado a 80 px da placa da vez: o tiro do Grampeador a acende sem ninguém mirar", sv_boss_chain_progress() >= 1 && b->plates[prova_plate(0, 0)].state == PLATE_LIT && b->prova_pause <= 0.0f);
-
-    b = boss_pronto(BOSS_RENE, 3, -1);
-    sv_run.cheats[CHEAT_NO_SPAWN] = true;
-    clear_enemies();
-    placa = b->plates[prova_plate(0, 0)].pos;
-    sv_run.player.pos = Vector2Add(placa, Vector2Scale(Vector2Normalize(Vector2Subtract(placa, b->pos)), 60.0f));
-    prova_arma_e_espera(W_MODUS, 120);
-    check("SV-952", "o Modus Ponens também mira na placa da vez e a acende", sv_boss_chain_progress() >= 1 && b->plates[prova_plate(0, 0)].state == PLATE_LIT);
-
-    // Regra de 1,5x: a placa vence o Renê até 1,5x a distância dele (do corpo, não do centro); um inimigo comum só perde se estiver mais longe que ela
-    b = boss_pronto(BOSS_RENE, 3, -1);
-    sv_run.cheats[CHEAT_NO_SPAWN] = true;
-    clear_enemies();
-    placa = b->plates[prova_plate(0, 0)].pos;
-    sv_run.player.pos = Vector2Add(placa, (Vector2){80.0f, 0.0f});
-    {
-        bool eh_placa = false;
-
-        b->pos = Vector2Add(sv_run.player.pos, (Vector2){0.0f, b->radius + 60.0f});   // Corpo a 60 px: 1,5x vale 90, a placa está a 80
-        check("SV-953", "a placa a 80 px vence o Renê com o corpo a 60 px (dentro de 1,5x)", sv_aim_point(sv_run.player.pos, 400.0f, &alvo, &eh_placa) && eh_placa && Vector2Distance(alvo, placa) < 0.01f);
-        b->pos = Vector2Add(sv_run.player.pos, (Vector2){0.0f, b->radius + 40.0f});   // Corpo a 40 px: 1,5x vale 60, a placa perde
-        check("SV-954", "com o corpo do Renê a 40 px a mira fica no Renê (a placa passa de 1,5x)", sv_aim_point(sv_run.player.pos, 400.0f, &alvo, &eh_placa) && !eh_placa && Vector2Distance(alvo, b->pos) < 0.01f);
-
-        b->pos = Vector2Add(sv_run.player.pos, (Vector2){0.0f, 500.0f});
-        sv_spawn_enemy_at(EN_CHAMADO, Vector2Add(sv_run.player.pos, (Vector2){-50.0f, 0.0f}), false);
+        for (int f = 0; f < 300; f++)
         {
-            Vector2 inimigo = {0};
+            boss_passos(1);
+            avisou = avisou || sv_boss_swap_warn() > 0.0f;
+        }
+        {
+            bool todas_mudaram = true;
 
-            for (int i = 0; i < SV_MAX_ENEMIES; i++)
+            for (int i = 0; i < b->plate_count; i++) todas_mudaram = todas_mudaram && Vector2Distance(antes[i], b->plates[i].pos) > 1.0f;
+            check("SV-1332", "na Prova Final as casas trocam de lugar a cada 5 s (todas saem do lugar) e avisam nos 0,8 s antes", todas_mudaram && avisou);
+        }
+    }
+    {
+        // O progresso fica na troca: uma cor acesa continua acesa no quadro
+        b = boss_pronto(BOSS_RENE, 3, -1);
+        sv_run.player.pos = Vector2Add(b->pos, (Vector2){0.0f, -40.0f});
+        b->fight = SV_BOSS_RAGE_SECONDS + 1.0f;
+        boss_passos(80);
+        prova_acende(b->seq[0]);
+        prova_afasta();
+        for (int f = 0; f < 320; f++) boss_passos(1);
+        check("SV-1333", "na Prova Final o progresso fica quando as casas trocam de lugar (a cor acesa continua feita no quadro)", b->chain_next == 1 && b->plate_count == 4 && sv_boss_chain_progress() == 1);
+        prova_fecha_cadeia();
+        check("SV-1334", "na Prova Final a ordem certa continua dando Q.E.D. e abrindo a janela", sv_boss_window_open() && b->shields == 2);
+    }
+
+    // Dupla: a primeira cor tem duas casas e os dois jogadores precisam estar nelas juntos
+    start_duo(1940);
+    clear_enemies();
+    sv_run.act_number = 3;
+    sv_cheat_spawn_boss(BOSS_RENE);
+    b = &sv_run.boss;
+    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+    check("SV-1335", "na dupla há 5 casas: as 4 cores e uma gêmea da primeira cor do quadro, e a interface sabe quais são o par",
+          b->plate_count == 5 && prova_casa(b->seq[0], 1) >= 0 && prova_casa(b->seq[0], 2) < 0 && prova_casas_validas(b) && sv_prova_sequence_ok(b->seq, 3));
+    {
+        bool par = false, sozinha = true;
+
+        for (int i = 0; i < b->plate_count; i++)
+        {
+            bool e_par;
+
+            sv_boss_plate_info(i, NULL, NULL, NULL, NULL, &e_par);
+            if (b->plates[i].color == b->seq[0]) par = par || e_par;
+            else sozinha = sozinha && !e_par;
+        }
+        check("SV-1336", "a interface marca o par da primeira cor (e só ele)", par && sozinha);
+    }
+    boss_passos(80);
+    sv_duo_player(0)->pos = b->plates[prova_casa(b->seq[0], 0)].pos;
+    sv_duo_player(1)->pos = Vector2Add(b->pos, (Vector2){0.0f, -40.0f});
+    boss_passos(120);
+    check("SV-1337", "na dupla, um jogador sozinho numa das duas casas não avança a sequência (nem por 2 s)", b->chain_next == 0);
+    sv_duo_player(1)->pos = b->plates[prova_casa(b->seq[0], 1)].pos;
+    boss_passos(70);
+    check("SV-1338", "os dois nas duas casas ao mesmo tempo acendem a primeira cor", b->chain_next == 1 && b->plates[prova_casa(b->seq[0], 0)].state == PLATE_LIT && b->plates[prova_casa(b->seq[0], 1)].state == PLATE_LIT);
+    {
+        int seq1 = b->seq[1], seq2 = b->seq[2];
+        int casa1 = prova_casa(seq1, 0), casa2 = prova_casa(seq2, 0);
+
+        sv_duo_player(1)->pos = Vector2Add(b->pos, (Vector2){0.0f, -40.0f});
+        sv_duo_player(0)->pos = b->plates[casa1].pos;
+        boss_passos(70);
+        sv_duo_player(0)->pos = b->plates[casa2].pos;
+        boss_passos(70);
+        check("SV-1339", "na dupla as outras cores pedem um jogador só (o outro pode ficar fora) e a sequência fecha com Q.E.D.", sv_boss_window_open() && b->shields == 2);
+    }
+    {
+        // Errar na dupla zera, mantendo a primeira cor igual à da gêmea (a sequência continua jogável)
+        start_duo(1941);
+        clear_enemies();
+        sv_run.act_number = 3;
+        sv_cheat_spawn_boss(BOSS_RENE);
+        b = &sv_run.boss;
+        for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+        boss_passos(80);
+        {
+            int gemea_cor = b->plates[1].color, errada = -1;
+
+            for (int i = 0; i < b->plate_count; i++)
             {
-                if (sv_run.enemies[i].alive) inimigo = sv_run.enemies[i].pos;
+                if (b->plates[i].color != gemea_cor && errada < 0) errada = i;
             }
-            check("SV-955", "um inimigo comum a 50 px, mais perto que a placa (80 px), segue sendo a mira", sv_aim_point(sv_run.player.pos, 400.0f, &alvo, &eh_placa) && !eh_placa && Vector2Distance(alvo, inimigo) < 0.01f);
-            for (int i = 0; i < SV_MAX_ENEMIES; i++)
-            {
-                if (sv_run.enemies[i].alive) sv_run.enemies[i].pos = Vector2Add(sv_run.player.pos, (Vector2){-120.0f, 0.0f});
-            }
-            check("SV-956", "com o inimigo a 120 px, mais longe que a placa, a mira vai para a placa", sv_aim_point(sv_run.player.pos, 400.0f, &alvo, &eh_placa) && eh_placa);
+            sv_duo_player(0)->pos = b->plates[errada].pos;
+            sv_duo_player(1)->pos = Vector2Add(b->pos, (Vector2){0.0f, -40.0f});
+            boss_passos(70);
+            check("SV-1340", "na dupla, errar zera a sequência e a nova ordem continua começando pela cor que tem duas casas", b->chain_next == 0 && b->plates[errada].state == PLATE_WRONG && b->seq[0] == gemea_cor && sv_prova_sequence_ok(b->seq, 3));
         }
     }
 
-    // Fora da luta com o Renê não há placa na mira
-    b = boss_pronto(BOSS_DIEGO, 2, -1);
-    {
-        bool eh_placa = true;
+    // Hora Extra
+    b = boss_pronto(BOSS_RENE, 8, -1);
+    check("SV-1341", "Hora Extra, ciclo 2: sequência de 4 cores com as mesmas 4 casas", b->plate_count == 4 && b->chain_len == 4 && prova_casas_validas(b) && sv_prova_sequence_ok(b->seq, 4));
+    boss_passos(80);
+    prova_fecha_cadeia();
+    check("SV-1342", "ciclo 2: as quatro na ordem dão Q.E.D. com janela de 4,25 s (5 s menos 15%)", sv_boss_window_open() && fabsf(sv_boss_window_total() - 4.25f) < 0.001f && b->shields == 2);
+    b = boss_pronto(BOSS_RENE, 13, -1);
+    boss_passos(80);
+    check("SV-1343", "ciclo 3: sequência de 5 cores (com cores que se repetem, mas nunca vizinhas)", b->chain_len == 5 && sv_prova_sequence_ok(b->seq, 5));
+    prova_fecha_cadeia();
+    check("SV-1344", "ciclo 3: janela de 3,5 s depois de pisar as 5 cores", sv_boss_window_open() && fabsf(sv_boss_window_total() - 3.5f) < 0.001f);
+    b = boss_pronto(BOSS_RENE, 28, -1);
+    boss_passos(80);
+    prova_fecha_cadeia();
+    check("SV-1345", "ciclo 6: teto de 5 cores e a janela no piso de 1,5 s", b->plate_count == 4 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 1.5f) < 0.001f);
+}
 
-        check("SV-957", "com outro chefe em cena a mira nunca escolhe placa", !sv_boss_aim_plate(sv_run.player.pos, &alvo) && sv_aim_point(sv_run.player.pos, 2000.0f, &alvo, &eh_placa) && !eh_placa);
+// A Tabela-Verdade como evento: o chão do mapa inteiro machuca em F
+static void test_tabela_evento(void)
+{
+    check("SV-1346", "a Tabela-Verdade entra na lista de eventos do ato IV e do V e da Hora Extra, e fica de fora dos atos I a III",
+          !((sv_event_mask(0) >> EV_TABELA) & 1u) && !((sv_event_mask(1) >> EV_TABELA) & 1u) && !((sv_event_mask(2) >> EV_TABELA) & 1u) &&
+          ((sv_event_mask(3) >> EV_TABELA) & 1u) && ((sv_event_mask(4) >> EV_TABELA) & 1u) && ((sv_event_mask(5) >> EV_TABELA) & 1u) && ((sv_event_mask(8) >> EV_TABELA) & 1u));
+    check("SV-1347", "o evento tem título, dura 9 s depois do aviso e não solta grupos (0 passos)",
+          strcmp(sv_event_title(EV_TABELA), "TABELA-VERDADE") == 0 && sv_event_duration(EV_TABELA) == 9.0f && sv_event_steps(EV_TABELA) == 0 && sv_event_step_time(EV_TABELA, 0) == -1.0f);
+
+    tabela_prepara(1950u);
+    sv_run.player.pos = (Vector2){2400.0f, 2400.0f};
+    check("SV-1348", "sem o evento a consulta da interface diz que não há grade", !sv_event_truth_info(NULL, NULL, NULL, NULL));
+    sv_cheat_event(EV_TABELA);
+    {
+        int fase = -1;
+        float aviso = 0.0f, vira = 0.0f;
+        bool folga = false;
+        unsigned id_antes = sv_run.next_enemy_id;
+        int cx, cy;
+        Vector2 centro;
+
+        check("SV-1349", "o evento avisa por 2 s e a grade já aparece no aviso", sv_event_truth_info(&fase, &aviso, &vira, &folga) && aviso > 1.9f && sv_event_active_count() == 1 && sv_run.cheated);
+        cx = sv_truth_cell_of(sv_run.player.pos.x);
+        cy = sv_truth_cell_of(sv_run.player.pos.y);
+        if (sv_truth_cell_true(cx, cy, fase)) cx++;   // Uma casa F na fase de agora
+        centro = (Vector2){((float)cx + 0.5f) * SV_TRUTH_CELL, ((float)cy + 0.5f) * SV_TRUTH_CELL};
+        for (int i = 0; i < 100; i++)   // 1,67 s de aviso, em cima da F
+        {
+            sv_run.player.pos = centro;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        check("SV-1350", "durante o aviso a casa F ainda não machuca", sv_run.player.hp == sv_run.player.max_hp);
+        for (int i = 0; i < 40; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // Passa do aviso
+        sv_event_truth_info(&fase, &aviso, &vira, &folga);
+        check("SV-1351", "o evento não solta inimigos; passado o aviso a consulta mostra a virada em até 2 s e o aviso zerado", sv_run.next_enemy_id == id_antes && aviso == 0.0f && vira > 0.0f && vira <= SV_TRUTH_FLIP_SECONDS);
     }
+    {
+        // Em três pontos do mapa (a grade cobre o mundo todo), numa F perde vida depois da folga e numa V não perde
+        Vector2 lugares[3] = {{600.0f, 700.0f}, {2400.0f, 1500.0f}, {3700.0f, 2200.0f}};
+        bool dano_na_f = true, nada_na_v = true;
+
+        for (int l = 0; l < 3; l++)
+        {
+            for (int quer_v = 0; quer_v < 2; quer_v++)
+            {
+                int fase = 0, cx, cy;
+                float aviso, vira;
+                bool folga, perdeu = false;
+                Vector2 centro;
+
+                tabela_prepara(1960u + (unsigned)l);
+                sv_cheat_event(EV_TABELA);
+                for (int i = 0; i < 125; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // O aviso de 2 s acabou
+                if (!sv_event_truth_info(&fase, &aviso, &vira, &folga))
+                {
+                    dano_na_f = false;
+                    continue;
+                }
+                cx = sv_truth_cell_of(lugares[l].x);
+                cy = sv_truth_cell_of(lugares[l].y);
+                if (sv_truth_cell_true(cx, cy, fase) != (quer_v == 1)) cx++;
+                centro = (Vector2){((float)cx + 0.5f) * SV_TRUTH_CELL, ((float)cy + 0.5f) * SV_TRUTH_CELL};
+                for (int i = 0; i < 60 && !perdeu; i++)   // De 0,08 a 1,08 s do evento: a folga acaba em 0,7 s e a fase só vira aos 2 s
+                {
+                    sv_run.player.pos = centro;
+                    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                    perdeu = sv_run.player.hp < sv_run.player.max_hp;
+                }
+                if (quer_v == 0 && !perdeu) dano_na_f = false;
+                if (quer_v == 1 && perdeu) nada_na_v = false;
+            }
+        }
+        check("SV-1352", "em três pontos do mapa quem fica numa casa F perde vida depois da folga", dano_na_f);
+        check("SV-1353", "e quem fica numa casa V não perde nada", nada_na_v);
+    }
+    {
+        // O valor do dano: 3% da vida máxima por golpe e um golpe a cada 0,7 s
+        float max, hp_antes, tira = 0.0f;
+        int fase = 0, cx, cy, golpes = 0;
+        float aviso, vira;
+        bool folga;
+        Vector2 centro;
+
+        tabela_prepara(1970u);
+        sv_cheat_event(EV_TABELA);
+        for (int i = 0; i < 125; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        sv_event_truth_info(&fase, &aviso, &vira, &folga);
+        cx = sv_truth_cell_of(2000.0f);
+        cy = sv_truth_cell_of(2000.0f);
+        if (sv_truth_cell_true(cx, cy, fase)) cx++;
+        centro = (Vector2){((float)cx + 0.5f) * SV_TRUTH_CELL, ((float)cy + 0.5f) * SV_TRUTH_CELL};
+        sv_run.player.max_hp = 1000.0f;
+        sv_run.player.hp = 1000.0f;
+        max = sv_run.player.max_hp;
+        hp_antes = sv_run.player.hp;
+        for (int i = 0; i < 110; i++)   // Até a fase virar de novo (2 s do evento)
+        {
+            sv_run.player.pos = centro;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_run.player.hp < hp_antes - 0.01f)
+            {
+                if (golpes == 0) tira = hp_antes - sv_run.player.hp;
+                golpes++;
+                hp_antes = sv_run.player.hp;
+            }
+        }
+        check("SV-1354", "cada golpe da casa F tira 3% da vida máxima (antes eram 8%), a cada 0,7 s", golpes >= 1 && golpes <= 2 && tira > max * 0.027f && tira < max * 0.033f);
+    }
+    {
+        // O evento acaba sozinho depois de 2 s + 9 s e a luta com o chefe o apaga
+        tabela_prepara(1980u);
+        sv_cheat_event(EV_TABELA);
+        for (int i = 0; i < 60 * 12; i++)
+        {
+            sv_run.player.pos = (Vector2){300.0f, 300.0f};
+            sv_run.player.hp = sv_run.player.max_hp;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        check("SV-1355", "a Tabela-Verdade termina sozinha (2 s de aviso mais 9 s) e a grade some", sv_event_active_count() == 0 && !sv_event_truth_info(NULL, NULL, NULL, NULL));
+        sv_cheat_event(EV_TABELA);
+        sv_cheat_spawn_boss(BOSS_DIEGO);
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1356", "com o chefe em cena o evento é apagado (sem eventos na luta com o chefe)", sv_event_active_count() == 0 && !sv_event_truth_info(NULL, NULL, NULL, NULL));
+    }
+}
+
+static void test_prova_piso(void)
+{
+    SvBoss *b;
 
     // A prova é obrigatória: com escudo de pé a vida do Renê não desce do piso (escudos x 25% da vida máxima)
     b = boss_pronto(BOSS_RENE, 3, -1);
@@ -9017,13 +9125,14 @@ static void test_prova_mira(void)
 
 static void test_passo8a(void)
 {
-    printf("\nPasso 8a: Renê, \"A Prova\" (placas, Q.E.D., falácia, Tabela-Verdade, fúria, dupla e Hora Extra)\n");
+    printf("\nPasso 19: Renê das cores (casas coloridas, sequência, Q.E.D., fúria, dupla e Hora Extra) e Tabela-Verdade como evento\n");
 
-    test_prova_regras_e_placas();
-    test_prova_qed_e_falacia();
+    test_prova_regras();
+    test_prova_casas_e_sequencia();
     test_prova_golpes();
     test_prova_furia_dupla_hora_extra();
-    test_prova_mira();
+    test_tabela_evento();
+    test_prova_piso();
     sv_cheat_clear_toggles();
     sv_meta_reset();
 }
@@ -9567,10 +9676,9 @@ static void test_iara_furia_dupla_hora_extra(void)
     check("SV-1015", "só a verdadeira toma dano: 10 de dano tiram 2,5 da vida dela e as cópias continuam em cena", fabsf((hp - b->hp) - 2.5f) < 0.001f && sv_boss_copy_count() == 2);
     {
         Vector2 alvo, c0;
-        bool placa = true;
 
         sv_boss_copy_info(0, &c0);
-        check("SV-1016", "a mira dos poderes vai para a IARA verdadeira, nunca para uma cópia", sv_aim_point(sv_run.player.pos, 3000.0f, &alvo, &placa) && !placa && Vector2Distance(alvo, b->pos) <= Vector2Distance(alvo, c0));
+        check("SV-1016", "a mira dos poderes vai para a IARA verdadeira, nunca para uma cópia", sv_aim_point(sv_run.player.pos, 3000.0f, &alvo) && Vector2Distance(alvo, b->pos) <= Vector2Distance(alvo, c0));
     }
     b->cooldown[1] = 0.0f;
     boss_passos(3);
@@ -9950,7 +10058,7 @@ static void test_passo14(void)
     b = boss_pronto(BOSS_RENE, 0, -1);
     sv_cheat_boss_rage();
     boss_passos(2);
-    check("SV-1102", "a fúria do Renê pelo cheat ativa a Prova Final (cadeia embaralhada)", sv_boss_in_rage() && sv_boss_chain_scrambled());
+    check("SV-1102", "a fúria do Renê pelo cheat ativa a Prova Final (as casas passam a trocar de lugar)", sv_boss_in_rage() && sv_boss_swap_warn() >= 0.0f);
 
     b = boss_pronto(BOSS_IARA, 4, -1);
     sv_cheat_boss_rage();

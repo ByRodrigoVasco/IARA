@@ -198,18 +198,18 @@ typedef struct
 typedef struct { int id; int level; float cooldown; float angle; } SvWeapon;
 typedef struct { int id; int level; } SvPassive;
 
-// Renê, "A Prova" (passo 8a): placa de premissa. O jogador a acende com tiros e poderes, na ordem da cadeia.
+// Renê, "A Prova" (passo 19): casa colorida no chão. O jogador fica parado em cima da casa da vez para acendê-la.
 typedef enum { PLATE_OFF, PLATE_LIT, PLATE_WRONG } SvPlateState;
 
 typedef struct
 {
     Vector2 pos;
-    int order;             // Posição na cadeia (0 = primeira premissa)
+    int color;             // Cor e símbolo da casa (0 a SV_PROVA_COLORS - 1)
     int state;             // SvPlateState
-    float flash;           // Estado errado: quanto falta para a placa voltar a apagada
-    float cooldown;        // Antirrepique: o mesmo golpe não acerta a mesma placa duas vezes
-    float half;            // Conjunção (dupla): tempo que falta para a metade acesa apagar de novo
-    bool twin;             // Conjunção: esta é a placa gêmea (mesma ordem da outra)
+    float flash;           // Acesa ou errada: quanto falta para a casa voltar a apagada
+    float cooldown;        // Casa recém-nascida ou recém-acesa: não conta ninguém em cima por este tempo
+    float hold;            // Segundos parado em cima (de 0 a SV_PROVA_HOLD_SECONDS)
+    bool twin;             // Dupla: esta é a gêmea da primeira cor (os dois jogadores ficam nas duas casas ao mesmo tempo)
     bool alive;
 } SvPlate;
 
@@ -269,24 +269,17 @@ typedef struct
     Vector2 last_pos[2];   // Última posição de cada jogador (para estimar a velocidade)
     Vector2 pvel[2];       // Velocidade estimada de cada jogador em px/s
     bool tracking;         // last_pos já foi preenchida
-    // Passo 8a: a prova do Renê
+    // Passo 19: a prova do Renê (sequência de cores e casas coloridas)
     SvPlate plates[SV_PROVA_MAX_PLATES];
-    int plate_count;       // Placas em cena (0 enquanto a cadeia se refaz)
-    int chain_len;         // Premissas da cadeia (3, 4 ou 5)
-    int chain_next;        // Ordem da próxima premissa a acertar
-    float prova_pause;     // Cadeia pausada: placas apagadas até este tempo acabar (depois de Q.E.D. ou falácia), e então nascem de novo
+    int plate_count;       // Casas em cena (0 enquanto a prova se refaz)
+    int chain_len;         // Cores da sequência (3, 4 ou 5)
+    int chain_next;        // Posição da próxima cor a pisar
+    int seq[SV_PROVA_MAX_CHAIN]; // A sequência de cores que o quadro mostra
+    float prova_pause;     // Prova pausada: casas apagadas até este tempo acabar (depois do Q.E.D.), e então nascem de novo
     float qed_flash;       // Q.E.D. aceso no quadro
-    float swap_timer;      // Fúria: tempo até as placas trocarem de lugar
+    float swap_timer;      // Fúria: tempo até as casas trocarem de lugar
     float swap_warn;       // Fúria: aviso de que a troca vem aí
-    int board_order[SV_PROVA_MAX_CHAIN]; // Ordem em que o quadro mostra as premissas (embaralhada na fúria)
-    bool truth_on;         // Tabela-Verdade em andamento
-    Vector2 truth_origin;  // Canto de cima e da esquerda da grade
-    float truth_life;      // Quanto falta para a grade sumir
-    float truth_warn;      // Aviso antes de a grade valer
-    float truth_flip;      // Tempo até a próxima inversão
-    float truth_grace;     // Depois da inversão, tempo em que a casa F ainda não machuca
-    int truth_phase;       // 0 ou 1: qual xadrez vale V
-    float truth_tick[2];   // Cada jogador: tempo até poder tomar outro dano da grade
+    float wrong_flash;     // A sequência acabou de ser zerada (o quadro pisca)
     // Passo 8b: "Desligar a IARA"
     int iara_phase;        // 1 Assistente, 2 Treinamento, 3 Maré (0 até a primeira conta)
     SvTerminal terminals[SV_IARA_MAX_TERMINALS];
@@ -398,6 +391,8 @@ typedef struct
     float elapsed;         // Segundos do evento já passados, depois do aviso
     int step;              // Próximo passo da formação
     float angle;           // De onde o evento vem, em radianos ao redor do foco (a interface marca a borda da tela)
+    int truth_start;       // Tabela-Verdade: qual xadrez vale V no começo (0 ou 1)
+    float truth_tick[2];   // Tabela-Verdade: cada jogador, tempo até poder tomar outro dano do chão
     bool alive;
 } SvEventState;
 
@@ -530,6 +525,7 @@ const char *sv_event_name_at(int index);        // Nome em maiúsculas ("MARÉ")
 float sv_event_warning_left(int index);         // Segundos de aviso que faltam (0 quando já começou)
 float sv_event_time_left(int index);            // Segundos que faltam do evento; durante o aviso é a duração toda
 Vector2 sv_event_origin(int index);             // Ponto do mundo de onde o evento vem (para marcar a borda da tela)
+bool sv_event_truth_info(int *phase, float *warn, float *flip_in, bool *grace);   // Tabela-Verdade em cena? (fase do xadrez, aviso que falta, tempo até virar, folga). Falso se não há
 
 // Eco: tempo até o próximo puxão poder começar (comum a todos os Ecos).
 float sv_eco_cooldown(void);
@@ -717,29 +713,19 @@ void sv_boss_player_hit(int index);
 // Dano causado ao chefe ou a um inimigo: soma no jogador em cena e no poder que está disparando (-1 = Outros)
 void sv_credit_damage(float amount);
 
-// Renê, "A Prova" (passo 8a). Quem causa dano ao chefe também chama estas funções, para acender as placas.
-// Cada uma devolve true se acertou alguma placa (acesa na ordem certa ou não: a falácia também conta como acerto).
-bool sv_boss_hit_plates_circle(Vector2 center, float radius);
-bool sv_boss_hit_plates_ring(Vector2 center, float radius, float half_thickness);      // Aro: poderes que giram em volta do jogador
-bool sv_boss_hit_plates_box(Vector2 center, float half_width, float half_height);      // Retângulo alinhado aos eixos
-bool sv_boss_hit_plates_strip(Vector2 origin, float angle_degrees, float length, float half_width);
-bool sv_boss_plates_active(void);      // O chefe é o Renê, está em cena e tem placas acertáveis agora?
-// A placa da vez que a mira automática dos poderes deve escolher: a mais perto de from entre as que a prova pede agora
-// (na dupla, a metade da conjunção que ainda não foi acesa). Falso se não há placa acertável.
-bool sv_boss_aim_plate(Vector2 from, Vector2 *pos);
-// Para onde a mira automática dos poderes aponta a partir de from (inimigo, chefe ou placa da vez); falso se não há alvo no alcance.
-bool sv_aim_point(Vector2 from, float max_distance, Vector2 *pos, bool *is_plate);
-float sv_boss_swap_warn(void);         // Prova Final: > 0 nos 0,8 s antes de as placas trocarem de lugar
+// Para onde a mira automática dos poderes aponta a partir de from (inimigo ou chefe); falso se não há alvo no alcance.
+bool sv_aim_point(Vector2 from, float max_distance, Vector2 *pos);
+float sv_boss_swap_warn(void);         // Prova Final: > 0 nos 0,8 s antes de as casas trocarem de lugar
 
-// Consultas para a interface (a barra do chefe e o desenho da prova)
+// Renê, "A Prova" (passo 19): consultas para a interface (a barra do chefe e o desenho das casas e do quadro)
+bool sv_boss_plates_active(void);      // O chefe é o Renê, está em cena e as casas contam quem pisa agora?
 int sv_boss_plate_count(void);
-bool sv_boss_plate_info(int index, Vector2 *pos, char *label, int label_size, int *state, bool *conjunction);   // Falso se não existe
-int sv_boss_chain_length(void);        // Premissas da cadeia (0 fora da luta com o Renê)
-int sv_boss_chain_progress(void);      // Quantas premissas já foram acesas
-bool sv_boss_chain_scrambled(void);    // O quadro mostra a cadeia embaralhada (fúria "Prova Final")
-void sv_boss_chain_slot(int slot, char *label, int label_size, bool *done);   // Premissa mostrada no lugar slot do quadro
+bool sv_boss_plate_info(int index, Vector2 *pos, int *color, float *hold, int *state, bool *twin);   // hold de 0 a 1; falso se não existe
+int sv_boss_chain_length(void);        // Cores da sequência (0 fora da luta com o Renê)
+int sv_boss_chain_progress(void);      // Quantas cores já foram acesas
+int sv_boss_chain_color(int slot, bool *done);   // Cor mostrada no lugar slot do quadro (-1 se não há)
 float sv_boss_qed_flash(void);         // > 0 enquanto o "Q.E.D." está aceso
-bool sv_boss_truth_info(Vector2 *origin, int *phase, float *warn, float *flip_in, float *grace);  // Falso se não há Tabela-Verdade
+float sv_boss_wrong_flash(void);       // > 0 logo depois de pisar numa casa errada (o quadro pisca e sorteia outra ordem)
 int sv_boss_shields(void);             // Escudos que o Renê ainda tem (0 se o chefe é outro)
 float sv_boss_hp_floor_fraction(void); // O mesmo piso como fração da vida máxima (para o traço na barra)
 bool sv_boss_immune(void);             // Renê: a vida está no piso dos escudos e bater agora não adianta (o dano se perde)

@@ -50,9 +50,8 @@
     X(bp_maos, "bp_maos", 48, 44, 4) \
     X(bp_falsa, "bp_falsa", 72, 44, 4) \
     X(bp_nota, "bp_nota", 24, 24, 4) \
-    X(bp_placa, "bp_placa", 48, 48, 3) \
+    X(bp_casacor, "bp_casacor", 72, 72, 4) \
     X(bp_quadro, "bp_quadro", 256, 40, 1) \
-    X(bp_casa, "bp_casa", 56, 56, 2) \
     X(bp_terminal, "bp_terminal", 48, 56, 2) \
     X(bp_agua, "bp_agua", 64, 32, 4) \
     X(bp_reflexo, "bp_reflexo", 96, 32, 4) \

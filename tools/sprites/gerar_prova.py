@@ -1,12 +1,14 @@
-"""Desenha as artes da prova do Renê (ato IV): a placa de premissa, o quadro da prova e as casas V e F da Tabela-Verdade.
+"""Desenha as artes da prova do Renê (ato IV): as casas coloridas da sequência e o quadro da prova.
 
 Uso, na raiz do repositório (precisa do Pillow):
     python tools/sprites/gerar_prova.py
 
 Saída em code/assets/sprites/sobrevivencia:
-  bp_placa.png   3 quadros 48x48: apagada, acesa e errada (a letra da premissa é escrita pelo jogo por cima)
-  bp_quadro.png  1 quadro 256x40: o quadro negro com a cadeia (o jogo escreve as premissas)
-  bp_casa.png    2 quadros 56x56: casa V (verde) e casa F (vermelha) da Tabela-Verdade
+  bp_casacor.png 4 quadros 72x72: as casas coloridas do chão, cada cor com o seu símbolo (círculo vermelho, triângulo azul,
+                 quadrado amarelo, losango verde), para quem não distingue as cores. O anel que enche é desenhado pelo jogo.
+  bp_quadro.png  1 quadro 256x40: o quadro negro da sequência (o jogo desenha os símbolos por cima)
+
+A Tabela-Verdade (agora um evento do mapa inteiro) não usa mais arte: o jogo desenha as casas V e F.
 """
 
 from PIL import Image, ImageDraw
@@ -52,38 +54,44 @@ def contornar(img):
     return saida
 
 
-def placa(estado):
-    """Laje de pedra no chão com uma tabuleta no meio. estado: 0 apagada, 1 acesa, 2 errada."""
-    img = Image.new("RGBA", (48, 48))
-    d = ImageDraw.Draw(img)
+# Cor de cada casa: (base escura, cor principal, cor clara). A ordem é a de SV_PROVA_COLORS no jogo.
+CASAS = [
+    ((110, 26, 30, 255), (232, 84, 76, 255), (255, 170, 160, 255)),    # círculo, vermelho
+    ((24, 52, 112, 255), (84, 148, 244, 255), (176, 212, 255, 255)),   # triângulo, azul
+    ((120, 92, 14, 255), (244, 204, 72, 255), (255, 240, 170, 255)),   # quadrado, amarelo
+    ((18, 84, 48, 255), (84, 208, 128, 255), (170, 244, 196, 255)),    # losango, verde
+]
 
-    if estado == 1:
-        brilho, aro, miolo = OURO, OURO_CLARO, (60, 54, 30, 255)
-    elif estado == 2:
-        brilho, aro, miolo = VERMELHO, VERMELHO_CLARO, (62, 22, 32, 255)
+
+def simbolo(d, cor, cx, cy, r, preenchimento, borda):
+    """O símbolo da cor no centro da casa: 0 círculo, 1 triângulo, 2 quadrado, 3 losango."""
+    if cor == 0:
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=preenchimento, outline=borda)
+    elif cor == 1:
+        d.polygon([(cx, cy - r), (cx - r, cy + r * 0.8), (cx + r, cy + r * 0.8)], fill=preenchimento, outline=borda)
+    elif cor == 2:
+        d.rectangle([cx - r, cy - r, cx + r, cy + r], fill=preenchimento, outline=borda)
     else:
-        brilho, aro, miolo = PEDRA_CLARA, PEDRA_CLARA, PEDRA_ESCURA
+        d.polygon([(cx, cy - r), (cx - r, cy), (cx, cy + r), (cx + r, cy)], fill=preenchimento, outline=borda)
 
-    # Laje em losango, vista de cima e um pouco de lado
-    laje = [(24, 5), (45, 24), (24, 43), (3, 24)]
-    d.polygon(laje, fill=PEDRA)
-    d.polygon([(24, 43), (45, 24), (45, 28), (24, 47), (3, 28), (3, 24)], fill=PEDRA_ESCURA)  # espessura
-    d.line([(3, 24), (24, 5), (45, 24)], fill=PEDRA_CLARA)
-    # Runas nos quatro cantos
-    for x, y in ((24, 9), (41, 24), (24, 39), (7, 24)):
-        d.rectangle([x - 1, y - 1, x + 1, y + 1], fill=brilho)
-    # Tabuleta
-    d.rectangle([13, 15, 35, 33], fill=aro)
-    d.rectangle([15, 17, 33, 31], fill=miolo)
-    if estado == 1:
-        d.rectangle([13, 33, 35, 34], fill=OURO_ESCURO)
-        for dx in (-3, 3):
-            d.line([(24 + dx * 5, 12), (24 + dx * 6, 8)], fill=OURO_CLARO)
-    elif estado == 2:
-        d.line([(15, 17), (33, 31)], fill=VERMELHO_ESCURO)
-        d.line([(33, 17), (15, 31)], fill=VERMELHO_ESCURO)
-    img = contornar(img)
-    return img
+
+def casa_cor(cor):
+    """Casa do chão: laje quadrada com a borda e o símbolo na cor, e quatro cantos de pedra."""
+    base, principal, clara = CASAS[cor]
+    img = Image.new("RGBA", (72, 72))
+    d = ImageDraw.Draw(img)
+    d.rectangle([2, 2, 69, 69], fill=PEDRA_ESCURA)
+    d.rectangle([4, 4, 67, 67], fill=base)
+    d.rectangle([4, 4, 67, 67], outline=principal)
+    d.rectangle([7, 7, 64, 64], outline=clara)
+    # Cantos de pedra, como nas lajes do ato
+    for x, y in ((8, 8), (56, 8), (8, 56), (56, 56)):
+        d.rectangle([x, y, x + 7, y + 7], fill=PEDRA)
+        d.rectangle([x + 1, y + 1, x + 3, y + 3], fill=clara)
+    # Símbolo grande no meio, em branco com a cor da casa por dentro
+    simbolo(d, cor, 36, 36, 17, principal, (7, 4, 10, 255))
+    simbolo(d, cor, 36, 36, 9, clara, principal)
+    return contornar(img)
 
 
 def quadro():
@@ -102,28 +110,6 @@ def quadro():
     return contornar(img)
 
 
-def casa(verdadeira):
-    """Uma casa da grade: V é verde calma, F é vermelha com cantos de aviso."""
-    img = Image.new("RGBA", (56, 56))
-    d = ImageDraw.Draw(img)
-    if verdadeira:
-        base, borda, claro = VERDE_ESCURO, VERDE, VERDE_CLARO
-    else:
-        base, borda, claro = VERMELHO_ESCURO, VERMELHO, VERMELHO_CLARO
-    d.rectangle([1, 1, 54, 54], fill=base)
-    d.rectangle([1, 1, 54, 54], outline=borda)
-    d.rectangle([3, 3, 52, 52], outline=base)
-    for x, y in ((4, 4), (46, 4), (4, 46), (46, 46)):
-        d.rectangle([x, y, x + 5, y + 5], fill=borda)
-        d.rectangle([x + 1, y + 1, x + 2, y + 2], fill=claro)
-    if not verdadeira:
-        # Listras de perigo nas bordas
-        for x in range(10, 46, 8):
-            d.line([(x, 1), (x + 4, 5)], fill=claro)
-            d.line([(x, 54), (x + 4, 50)], fill=claro)
-    return img
-
-
 def tira(quadros, nome):
     largura, altura = quadros[0].size
     saida = Image.new("RGBA", (largura * len(quadros), altura))
@@ -133,7 +119,6 @@ def tira(quadros, nome):
 
 
 if __name__ == "__main__":
-    tira([placa(e) for e in (0, 1, 2)], "bp_placa.png")
+    tira([casa_cor(c) for c in range(4)], "bp_casacor.png")
     tira([quadro()], "bp_quadro.png")
-    tira([casa(True), casa(False)], "bp_casa.png")
-    print("bp_placa.png, bp_quadro.png e bp_casa.png gerados")
+    print("bp_casacor.png e bp_quadro.png gerados")
