@@ -370,6 +370,7 @@ static void recompute_stats(void)
     p->cooldown_mult = (1.0f - sv_upgrade_effect(UPG_RECARGA, u[UPG_RECARGA])) * (1.0f - 0.03f * passive_level(P_CAFE));
     if (p->cooldown_mult < 0.4f) p->cooldown_mult = 0.4f;
     p->area_mult = 1.0f + sv_upgrade_effect(UPG_AREA, u[UPG_AREA]) + 0.04f * passive_level(P_MANUAL);
+    p->area_mult *= sv_character_area_mult(p->character);   // Lei de Fitts (Baudel): alvos maiores
     p->magnet_range = 45.0f * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + 0.1f * passive_level(P_NETWORK));
     p->xp_mult = SV_BASE_XP + sv_upgrade_effect(UPG_XP, u[UPG_XP]) + 0.05f * passive_level(P_COLINHA);   // Colinha: +5% por nível, +50% no nível 10
     p->armor = sv_upgrade_effect(UPG_ARMADURA, u[UPG_ARMADURA]) + SV_CRACHA_STEP * (float)passive_level(P_CRACHA);   // Fração do golpe (veja sv_damage_reduction)
@@ -399,6 +400,7 @@ static void recompute_stats(void)
         p->kill_heal_every = c->kill_heal_every;
         p->extra_colleagues = c->extra_colleagues;
         p->pure_every = c->pure_every;
+        p->feedback_every = c->feedback_every;
     }
 
     if (old_max > 0.0f) p->hp += p->max_hp - old_max;
@@ -1520,6 +1522,19 @@ static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback
 
 static void vera_release(SvWeapon *w);
 
+// Feedback Imediato (Baudel): o golpe zera a recarga de todos os poderes, que disparam no próximo passo do jogo.
+// A Vera Fischer fica de fora: ela é defesa, não golpe, e reiniciá-la seria um escudo de graça.
+static void feedback_trigger(SvPlayer *p)
+{
+    if (!sv_feedback_ready(p->feedback_every, p->feedback_timer)) return;
+    p->feedback_timer = p->feedback_every;
+    p->feedback_flash = 0.9f;
+    for (int i = 0; i < p->weapon_count; i++)
+    {
+        if (p->weapons[i].id != W_VERA) p->weapons[i].cooldown = 0.0f;
+    }
+}
+
 void sv_hurt_player(float amount, int effect, float effect_time)
 {
     SvPlayer *p = &sv_run.player;
@@ -1567,6 +1582,7 @@ void sv_hurt_player(float amount, int effect, float effect_time)
     p->hurt_flash = 0.25f;
     sv_run.shake = 0.15f;
     sv_sfx(SND_dano);
+    feedback_trigger(p);   // Só chega aqui um golpe de verdade: o anulado (Vera, Função Pura) já saiu acima
 
     if (effect == EFF_SLOW && effect_time > p->slow) p->slow = effect_time;
     if (effect == EFF_ROOT && effect_time > p->root) p->root = effect_time;
@@ -4503,6 +4519,8 @@ static void update_player(float dt, Vector2 move)
     if (p->negate_flash > 0.0f) p->negate_flash -= dt;
     if (p->pure_flash > 0.0f) p->pure_flash -= dt;
     if (p->pure_timer > 0.0f) p->pure_timer -= dt;
+    if (p->feedback_flash > 0.0f) p->feedback_flash -= dt;
+    if (p->feedback_timer > 0.0f) p->feedback_timer -= dt;
     p->heal_bucket = sv_heal_bucket_refill(p->heal_bucket, p->max_hp, dt);
     if (p->regen > 0.0f && p->hp < p->max_hp) heal_continuous(p, p->regen * dt);
     if (p->hurt_flash > 0.0f) p->hurt_flash -= dt;

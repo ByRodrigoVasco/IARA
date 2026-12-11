@@ -427,7 +427,15 @@ typedef struct
     int kill_heal_every;       // 0 = sem recuperação por abates
     int extra_colleagues;      // Colegas de Plantão a mais quando o personagem tem esse poder
     float pure_every;          // Função Pura: anula um golpe a cada tantos segundos (0 = não tem)
+    float feedback_every;      // Feedback Imediato: ao levar um golpe, todos os poderes disparam na hora, no máximo a cada tantos segundos (0 = não tem)
+    float area_mult;           // Multiplica a área dos poderes (1,10 = +10%); 0 = sem alteração (use sv_character_area_mult)
 } SvCharacter;
+
+// Multiplicador de área do personagem: 1,0 quando o campo não foi preenchido
+float sv_character_area_mult(int id);
+
+// Feedback Imediato: pronto quando o personagem tem a passiva (every > 0) e a recarga acabou (timer <= 0)
+bool sv_feedback_ready(float every, float timer);
 
 // Dados do personagem. Um id inválido devolve o Estagiário.
 const SvCharacter *sv_character(int id);

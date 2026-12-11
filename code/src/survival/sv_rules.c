@@ -623,9 +623,10 @@ static const SvCharacter characters[CH_COUNT] = {
                   "Chegue ao ato V em uma partida.",
                   11, -10.0f, 0.0f, 1.0f, 0.90f, 1.0f, 1.0f, 1.10f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_BAUDEL] = {"Baudel", "Prof. Baudel", "Interface Humano-Computador", "Feedback Imediato",
-                   "Enquanto anda, os poderes recarregam 12% mais rápido.",
+                   "Ao levar um golpe, todos os poderes disparam na hora (a cada 8 s). Áreas dos poderes +10%.",
                    "Chegue à Hora Extra (ato VI) em uma partida.",
-                   W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.12f},
+                   W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
+                   0.0f, 0.0f, 0, 0, 0.0f, 8.0f, 1.10f},
     [CH_GUILHERME] = {"Guilherme", "Prof. Guilherme", "Lógica para Computação", "Tautologia",
                       "Sempre verdadeiro: vida máxima +20 e 4% menos dano em cada golpe.",
                       "Jogue 10 partidas.",
@@ -636,6 +637,18 @@ static const SvCharacter characters[CH_COUNT] = {
                    W_RECURSAO_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
                    0.0f, 0.0f, 0, 0, 20.0f},
 };
+
+float sv_character_area_mult(int id)
+{
+    float mult = sv_character(id)->area_mult;
+
+    return mult > 0.0f ? mult : 1.0f;
+}
+
+bool sv_feedback_ready(float every, float timer)
+{
+    return every > 0.0f && timer <= 0.0f;
+}
 
 const SvCharacter *sv_character(int id)
 {

@@ -601,6 +601,15 @@ static void draw_player(void)
     {
         if (p->weapons[i].id == W_VERA && p->weapons[i].cooldown <= 0.0f) DrawCircleLinesV(p->pos, 16.0f + sinf(sv_run.time * 5.0f), (Color){120, 230, 255, 170});
     }
+    // Feedback Imediato (Baudel): anel fino quando está pronto, e um anel que abre com o texto quando dispara
+    if (p->feedback_every > 0.0f && p->feedback_timer <= 0.0f) DrawCircleLinesV(p->pos, 18.0f + sinf(sv_run.time * 4.0f), (Color){255, 200, 90, 150});
+    if (p->feedback_flash > 0.0f)
+    {
+        float t = 1.0f - p->feedback_flash / 0.9f;
+
+        DrawCircleLinesV(p->pos, 20.0f + 70.0f * fminf(1.0f, t * 3.0f), (Color){255, 210, 100, (unsigned char)(220.0f * fmaxf(0.0f, 1.0f - t * 2.5f))});
+        sv_text_centered("feedback!", p->pos.x, p->pos.y - 46.0f - t * 14.0f, 13.0f, (Color){255, 220, 120, (unsigned char)(255.0f * fminf(1.0f, p->feedback_flash * 2.5f))});
+    }
     if (p->pure_flash > 0.0f) sv_text_centered("sem efeito colateral", p->pos.x, p->pos.y - 46.0f - (0.9f - p->pure_flash) * 14.0f, 13.0f, (Color){150, 245, 180, (unsigned char)(255.0f * fminf(1.0f, p->pure_flash * 2.5f))});
     if (p->negate_flash > 0.0f) sv_text_centered("V -> F = F", p->pos.x, p->pos.y - 46.0f - (0.9f - p->negate_flash) * 14.0f, 13.0f, (Color){160, 240, 255, (unsigned char)(255.0f * fminf(1.0f, p->negate_flash * 2.5f))});
 

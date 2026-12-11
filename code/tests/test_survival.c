@@ -11902,6 +11902,251 @@ static void test_passo26(void)
     sv_meta_reset();
 }
 
+// -----------------------------------------------------------------------------
+// Passo 27: passiva nova do Prof. Baudel (Feedback Imediato + Lei de Fitts)
+// -----------------------------------------------------------------------------
+
+// DPS do personagem no bot, numa bancada (mesmos poderes e nível para todos). antes = a passiva velha do Baudel.
+static float passo27_dps(int personagem, int ato, int build, bool antes, unsigned seed, float segundos)
+{
+    SvPlayer *p;
+    float dt = 1.0f / 60.0f;
+
+    sv_meta_reset();
+    unlock_everything();
+    sv_meta.character = personagem;
+    sv_debug_mode = false;
+    sv_game_start(seed);
+    sv_cheat_bancada(ato, build);
+    p = &sv_run.player;
+    if (antes)
+    {
+        p->move_recharge = 0.12f;
+        p->feedback_every = 0.0f;
+        p->area_mult /= 1.10f;
+    }
+    p->hp = p->max_hp = 4000.0f;   // Aguenta o teste todo, mas ainda leva golpes de verdade
+    p->invulnerable = 0.0f;
+    p->stats.damage_dealt = 0.0f;
+    while (sv_run.time < sv_act_nominal_start(ato) + segundos && sv_run.phase != SV_DEAD && sv_run.phase != SV_WON)
+    {
+        if (sv_run.phase == SV_LEVELUP)
+        {
+            sv_game_choose(0);
+            continue;
+        }
+        sv_game_update(dt, bot_move());
+    }
+    return p->stats.damage_dealt / segundos;
+}
+
+static void test_passo27(void)
+{
+    const SvCharacter *baudel = sv_character(CH_BAUDEL), *julio = sv_character(CH_JULIO);
+
+    printf("\nPasso 27: Feedback Imediato e Lei de Fitts (Prof. Baudel)\n");
+
+    check("SV-1570", "regra: o Baudel tem Feedback a cada 8 s, área x1,10 e já não recarrega andando; o Julio segue com 0,12 e sem Feedback",
+          baudel->feedback_every == 8.0f && baudel->area_mult == 1.10f && baudel->move_recharge == 0.0f &&
+          julio->move_recharge == 0.12f && julio->feedback_every == 0.0f && julio->area_mult == 0.0f);
+    check("SV-1571", "regra: sv_character_area_mult devolve 1,10 para o Baudel e 1,0 para quem não preencheu o campo (Estagiário, Danilo, id inválido)",
+          sv_character_area_mult(CH_BAUDEL) == 1.10f && sv_character_area_mult(CH_ESTAGIARIO) == 1.0f && sv_character_area_mult(CH_DANILO) == 1.0f && sv_character_area_mult(-5) == 1.0f);
+    check("SV-1572", "a ficha traz o texto novo da passiva",
+          strcmp(baudel->ability_text, "Ao levar um golpe, todos os poderes disparam na hora (a cada 8 s). Áreas dos poderes +10%.") == 0 && strstr(baudel->ability_text, "anda") == NULL);
+    check("SV-1573", "regra: sv_feedback_ready exige a passiva (every > 0) e a recarga acabada (timer <= 0)",
+          sv_feedback_ready(8.0f, 0.0f) && sv_feedback_ready(8.0f, -0.1f) && !sv_feedback_ready(8.0f, 0.1f) && !sv_feedback_ready(0.0f, 0.0f));
+
+    // Em jogo
+    sv_meta_reset();
+    unlock_everything();
+    sv_meta.character = CH_BAUDEL;
+    sv_game_start(2701u);
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    sv_cheat_clear_enemies();
+    sv_cheat_set_weapon(W_GRAMPEADOR, 1);
+    {
+        SvPlayer *p = &sv_run.player;
+        float area_baudel = p->area_mult;
+
+        check("SV-1574", "em jogo o Baudel monta feedback_every 8, move_recharge 0 e área x1,10 em relação ao Estagiário",
+              p->feedback_every == 8.0f && p->move_recharge == 0.0f && p->feedback_timer <= 0.0f && fabsf(area_baudel - 1.10f) < 0.001f);
+
+        for (int i = 0; i < p->weapon_count; i++) p->weapons[i].cooldown = 5.0f;
+        p->invulnerable = 0.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        {
+            bool todos_zerados = p->weapon_count > 0;
+
+            for (int i = 0; i < p->weapon_count; i++) if (p->weapons[i].cooldown != 0.0f) todos_zerados = false;
+            check("SV-1575", "um golpe real zera a recarga de todos os poderes, arma o relógio de 8 s e acende o aviso", todos_zerados && p->feedback_timer == 8.0f && p->feedback_flash > 0.0f && p->hp < p->max_hp);
+        }
+
+        // Dentro dos 8 s o segundo golpe não dispara
+        for (int i = 0; i < p->weapon_count; i++) p->weapons[i].cooldown = 5.0f;
+        p->invulnerable = 0.0f;
+        p->feedback_timer = 3.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1576", "com o Feedback em recarga (3 s faltando) o golpe machuca mas os poderes não disparam", p->weapons[0].cooldown == 5.0f && p->feedback_timer == 3.0f);
+
+        // O relógio anda e, ao acabar, o golpe seguinte dispara de novo
+        p->invulnerable = 0.0f;
+        for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1577", "o relógio do Feedback anda com o jogo e chega a zero", p->feedback_timer <= 0.0f);
+        for (int i = 0; i < p->weapon_count; i++) p->weapons[i].cooldown = 5.0f;
+        p->invulnerable = 0.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1578", "passados os 8 s o golpe seguinte dispara os poderes de novo", p->weapons[0].cooldown == 0.0f && p->feedback_timer == 8.0f);
+
+        // Dispara de verdade: no passo seguinte o poder atira e a recarga recomeça
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1579", "no passo seguinte o poder dispara na hora e volta a recarregar", p->weapons[0].cooldown > 0.0f);
+    }
+
+    // Golpe anulado não dispara
+    {
+        SvPlayer *p;
+
+        sv_meta_reset();
+        unlock_everything();
+        sv_meta.character = CH_BAUDEL;
+        sv_game_start(2702u);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        p = &sv_run.player;
+        p->weapons[0].cooldown = 5.0f;
+        p->invulnerable = 0.5f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1580", "golpe durante a invulnerabilidade (sem dano) não dispara o Feedback", p->weapons[0].cooldown == 5.0f && p->feedback_timer <= 0.0f && p->hp == p->max_hp);
+
+        p->invulnerable = 0.0f;
+        sv_cheat_set_weapon(W_VERA, 1);
+        for (int i = 0; i < p->weapon_count; i++) if (p->weapons[i].id == W_VERA) p->weapons[i].cooldown = 0.0f;
+        p->weapons[0].cooldown = 5.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1581", "golpe anulado pela Vera Fischer não dispara o Feedback e o pronto continua pronto", p->weapons[0].cooldown == 5.0f && p->feedback_timer <= 0.0f && p->hp == p->max_hp);
+
+        p->invulnerable = 0.0f;
+        for (int i = 0; i < p->weapon_count; i++) if (p->weapons[i].id == W_VERA) p->weapons[i].cooldown = 30.0f;
+        p->weapons[0].cooldown = 5.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1582", "com a Vera em recarga o golpe é real, dispara os outros poderes e a Vera não é reiniciada",
+              p->weapons[0].cooldown == 0.0f && p->hp < p->max_hp && p->weapons[p->weapon_count - 1].cooldown == 30.0f);
+
+        p->invulnerable = 0.0f;
+        p->feedback_timer = 0.0f;
+        p->pure_every = 20.0f;
+        p->pure_timer = 0.0f;
+        p->weapons[0].cooldown = 5.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1583", "golpe anulado pela Função Pura não dispara o Feedback", p->weapons[0].cooldown == 5.0f && p->feedback_timer <= 0.0f);
+
+        p->invulnerable = 0.0f;
+        p->pure_every = 0.0f;
+        sv_cheat_toggle(CHEAT_GOD);
+        p->weapons[0].cooldown = 5.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1584", "com o cheat de invencibilidade o golpe não dispara o Feedback", p->weapons[0].cooldown == 5.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Área +10%: o Mapa de Calor do Baudel tem o raio 10% maior que o do Estagiário
+    {
+        float raio_baudel, raio_estagiario;
+
+        sv_meta_reset();
+        unlock_everything();
+        sv_meta.character = CH_BAUDEL;
+        sv_game_start(2703u);
+        raio_baudel = sv_weapon_stat(W_CALOR, WSTAT_AREA, 1) * sv_run.player.area_mult;   // Raio de fato, como o jogo monta
+        sv_meta_reset();
+        unlock_everything();
+        sv_meta.character = CH_ESTAGIARIO;
+        sv_game_start(2703u);
+        raio_estagiario = sv_weapon_stat(W_CALOR, WSTAT_AREA, 1) * sv_run.player.area_mult;
+        check("SV-1585", "a área do Mapa de Calor do Baudel é 10% maior que a do Estagiário (mesma ficha, mesmo nível)", fabsf(raio_baudel / raio_estagiario - 1.10f) < 0.001f);
+    }
+
+    // Julio segue recarregando mais rápido andando, sem Feedback
+    {
+        SvPlayer *p;
+
+        sv_meta_reset();
+        unlock_everything();
+        sv_meta.character = CH_JULIO;
+        sv_game_start(2704u);
+        p = &sv_run.player;
+        check("SV-1586", "o Julio continua com move_recharge 0,12, sem Feedback e sem área extra", p->move_recharge == 0.12f && p->feedback_every == 0.0f && fabsf(p->area_mult - 1.0f) < 0.001f);
+        p->weapons[0].cooldown = 5.0f;
+        p->invulnerable = 0.0f;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-1587", "golpe no Julio não zera a recarga dos poderes", p->weapons[0].cooldown == 5.0f);
+    }
+
+    // Dupla: vale só para quem é o Baudel
+    {
+        SvPlayer *j1, *j2;
+
+        sv_meta_reset();
+        unlock_everything();
+        sv_meta.character = CH_ESTAGIARIO;
+        sv_meta.character2 = CH_BAUDEL;
+        sv_duo_mode = true;
+        sv_game_start(2705u);
+        sv_duo_mode = false;
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        j1 = sv_duo_player(0);
+        j2 = sv_duo_player(1);
+        j1->weapons[0].cooldown = 5.0f;
+        j2->weapons[0].cooldown = 5.0f;
+        j1->invulnerable = 0.0f;
+        j2->invulnerable = 0.0f;
+        sv_hurt_target(0, 5.0f, EFF_NONE, 0.0f);
+        check("SV-1588", "dupla: o golpe no Estagiário (J1) não dispara nada, nem os poderes do Baudel (J2)", j1->weapons[0].cooldown == 5.0f && j2->weapons[0].cooldown == 5.0f && j2->feedback_timer <= 0.0f);
+        sv_hurt_target(1, 5.0f, EFF_NONE, 0.0f);
+        check("SV-1589", "dupla: o golpe no Baudel (J2) dispara os poderes dele, e só os dele", j2->weapons[0].cooldown == 0.0f && j2->feedback_timer == 8.0f && j1->weapons[0].cooldown == 5.0f && j1->feedback_timer <= 0.0f);
+        check("SV-1590", "dupla: a área x1,10 vale só para o Baudel", fabsf(j2->area_mult / j1->area_mult - 1.10f) < 0.001f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Medição no bot (informativa): DPS antes e depois, ato I e ato V, contra outros personagens
+    {
+        static const int outros[] = {CH_ESTAGIARIO, CH_JULIO, CH_LUCAS, CH_DANILO};
+        static const char *nomes[] = {"Estagiário", "Julio", "Prof. Lucas", "Danilo"};
+        const int atos[2] = {0, 4}, builds[2] = {0, 2};
+        const int sementes = 6;
+        float depois[2] = {0}, antes[2] = {0}, maior_outro[2] = {0};
+
+        for (int k = 0; k < 2; k++)
+        {
+            float outro[4] = {0};
+
+            for (int sd = 0; sd < sementes; sd++)
+            {
+                unsigned semente = 2750u + (unsigned)sd;
+
+                antes[k] += passo27_dps(CH_BAUDEL, atos[k], builds[k], true, semente, 60.0f) / (float)sementes;
+                depois[k] += passo27_dps(CH_BAUDEL, atos[k], builds[k], false, semente, 60.0f) / (float)sementes;
+                for (int o = 0; o < 4; o++) outro[o] += passo27_dps(outros[o], atos[k], builds[k], false, semente, 60.0f) / (float)sementes;
+            }
+            printf("      ato %s (bancada %d): Baudel antes %.2f, depois %.2f DPS (%+.1f%%)", k == 0 ? "I" : "V", builds[k], antes[k], depois[k], 100.0f * (depois[k] / antes[k] - 1.0f));
+            for (int o = 0; o < 4; o++)
+            {
+                printf("; %s %.2f", nomes[o], outro[o]);
+                if (outro[o] > maior_outro[k]) maior_outro[k] = outro[o];
+            }
+            printf("\n");
+        }
+        // A passiva nova mexe pouco no DPS do bot (que foge e leva poucos golpes): a trava é não saltar mais de 15% sobre a velha
+        check("SV-1591", "medição: nos dois atos o DPS médio do Baudel com a passiva nova fica entre 90% e 115% do que tinha com a velha",
+              depois[0] >= antes[0] * 0.90f && depois[0] <= antes[0] * 1.15f && depois[1] >= antes[1] * 0.90f && depois[1] <= antes[1] * 1.15f);
+        (void)maior_outro;
+    }
+
+    sv_cheat_clear_toggles();
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -11949,6 +12194,7 @@ int main(void)
     test_lote_testador_8_5_a_22();
     test_ajustes_do_auditor_19_a_21();
     test_passo26();
+    test_passo27();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

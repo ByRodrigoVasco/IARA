@@ -368,6 +368,9 @@ typedef struct
     float pure_every;      // Função Pura (Danilo): segundos entre um golpe anulado e o próximo (0 = não tem)
     float pure_timer;      // Tempo até a Função Pura voltar; 0 = pronta para anular o próximo golpe
     float pure_flash;      // Aviso na tela logo depois que a Função Pura anula um golpe
+    float feedback_every;  // Feedback Imediato (Baudel): segundos entre um disparo geral e o próximo (0 = não tem)
+    float feedback_timer;  // Tempo até o Feedback Imediato voltar; 0 = pronto para disparar no próximo golpe
+    float feedback_flash;  // Anel e texto logo depois que o Feedback Imediato dispara
     bool moving;           // Andando neste quadro
     float down_time;       // Dupla: segundos que quem caiu ainda pode esperar o parceiro (veja SV_DUO_DOWN_TIME)
     bool out;              // Dupla: o tempo de quem caiu acabou; continua caído e não pode mais ser levantado
