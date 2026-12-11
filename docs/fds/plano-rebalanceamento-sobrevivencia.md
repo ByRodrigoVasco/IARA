@@ -275,6 +275,7 @@ Uma branch e um PR para a `develop` por passo, rodando só os testes do sobreviv
 | 33 | **Corretivo como faixa contínua:** o rastro deixa de ser poças ovais soltas e vira uma faixa de tinta contínua (segmentos grossos com pontas redondas ligando os pontos do rastro), e o efeito vale ao longo do segmento. Pedido em 11/12/2026. **Feito em 11/12/2026** | 24 | 32 |
 | 34 | **Menos Chamados, mais fortes por ato e com cor de nível; Notificação mais branda:** o Chamado cai de peso no fluxo (40 -> 20 no ato II, 10 -> 4 na Hora Extra), os grupos passam de 1-4 para 1-2 e a Caixa de entrada solta menos a cada ato; em troca ele ganha vida, dano, XP e um pouco de velocidade por nível (ato I normal, II laranja, III roxo, IV em diante e Hora Extra dourado, com contorno de 1 px), e a Notificação anda e bate menos. Pedido em 11/12/2026. **Feito em 11/12/2026** | 24 | 33 |
 | 35 | **Atos III a V mais fáceis:** Mini mais lento que o jogador (92 -> 76 px/s), Crachá mais lento e fraco (78 -> 70 px/s, 11 -> 9 de dano), Afogado com cuspe mais raro, lento e fraco, e com aviso visível; fluxo dos atos III a V a 0,85 da curva, com menos Auto-resposta e Crachá; dano de contato 0,85 nesses atos; Diego, Renê e IARA com golpes mais tolerantes (a janela do passo 32 não mudou). Pedido em 11/12/2026. **Feito em 11/12/2026** | 24 | 34 |
+| 36 | **Desbloqueio dos personagens por ato:** Laura (Impressora), Julio (Modelo, ato III), Prof. Guilherme (Diego, ato IV), Prof. Lucas e JV (vencer a IARA), Anderson (3 partidas), Nicollas (5 partidas), Zito (500 abates), Prof. Danilo (1000 abates), Vasco (3000 abates), Prof. Baudel (Hora Extra, como estava). Save versão 3 com o legado das regras antigas (`liberados_legado`), para ninguém perder um personagem. Pedido em 11/12/2026. **Feito em 11/12/2026** | 24 | 35 |
 | — | **Renê e IARA:** só depois do rework deles | 1 | rework |
 | — | **Site e `/iara-admin`** | 6 | depois do jogo |
 
@@ -473,6 +474,23 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
   | V (IARA) | 0 -> 2 | Prompt da IARA 0 -> 2 |
 
   Com as melhorias permanentes no máximo, o bot passava tudo antes (III 20/20, IV 15/20 e 20/20, V 20/20) e continua passando (20/20 em todos): o jogo já era fácil para quem tem tudo no máximo, e a mudança não piora isso; as lutas do bot duram 15 s (Diego), 41 a 43 s (Renê) e 69 a 76 s (IARA), então uma partida inteira com tudo no máximo passa de 15 minutos (5 x 2:30 de ondas mais as lutas), o que bate com os 19 minutos que o usuário mediu. **Fora da meta:** o ato III ficou acima de 2 a 5 em 12 com a base (14/20) e o ato V com o Prompt da IARA ficou em 2/20 (a meta pedia 7 de 12): o bot não joga os terminais, a escolha da Resposta nem desvia da Onda, e a luta contra a IARA dele é pior que a de uma pessoa (nas partidas simuladas com a progressão normal ela vence em cerca de 50%); por isso não facilitei mais a IARA nem o ato V, para não deixar o fim fácil demais para quem joga bem. **A rever depois de jogar:** se o ato III ficou fácil demais (14/20 com a base no bot) e se o ato V ainda trava antes da IARA.
+- **Passo 36 (feito em 11/12/2026):** remanejamento aprovado em 11/12/2026: cada chefe dos primeiros atos abre um personagem, em vez de partidas e abates soltos. **Tabela final** (a regra nova é `character_rule_now` em `sv_rules.c`):
+
+  | Personagem | Antes | Agora |
+  |---|---|---|
+  | Laura | 1 chefe | 1 chefe (Impressora) |
+  | Julio | 5 partidas | derrotar a Modelo (`best_act >= 3`) |
+  | Prof. Guilherme | 10 partidas | derrotar o Diego (`best_act >= 4`) |
+  | Anderson | 1000 abates | 3 partidas |
+  | Nicollas | ato IV | 5 partidas |
+  | Zito | 15 partidas | 500 abates |
+  | Prof. Danilo | 3000 abates | 1000 abates |
+  | Vasco | 6000 abates | 3000 abates |
+  | Prof. Lucas | ato V | vencer a IARA (`wins >= 1`) |
+  | JV | vencer a IARA | vencer a IARA (como estava) |
+  | Prof. Baudel | Hora Extra (`best_act >= 6`) | Hora Extra (`best_act >= 6`, como estava) |
+
+  **O ato IV (derrotar o Renê) fica sem personagem novo** (o Anderson, que ia para ele, passou a 3 partidas por pedido do usuário; não há poder novo para ele). **Legado:** a versão do save sobe para 3 (`SV_META_VERSION`). Ao abrir um save de versão menor, `sv_meta_load` calcula uma vez quem as regras ANTIGAS liberariam com os números do save (`sv_legacy_unlocked_mask`) e grava a máscara (um bit por personagem) na chave `liberados_legado`; `sv_character_unlocked` vale `regra nova OU bit do legado` (e os poderes dos personagens, que dependem dele, também). Um save novo nasce com o legado vazio e sem a chave no arquivo. Depois da migração o jogo regrava o arquivo na hora (`survival.c`, que também sobe para a nuvem). Se um executável antigo regravar o arquivo sem a chave (`versao=2`), a carga seguinte repete o cálculo com os mesmos números (que só crescem) e dá a mesma máscara. O arquivo que a nuvem guarda é o mesmo texto do save (`cloud_sync.c` lê e grava o arquivo inteiro sem interpretar as chaves), então a chave sobe e desce junto, sem mudar o código da nuvem. O aviso de conquista não toca de novo: `sv_ach_reset(sv_progress_saved())` já conta o legado, e quem a regra nova abre a mais (por exemplo o Julio de quem já chegou ao ato III) também entra no que o save "já tem" na carga. Atualizados: textos de `unlock_text` (ficha, tela de personagens e conquista leem dali), tabela de desbloqueios do `guia-do-jogo.md` e os testes SV-42, SV-99, SV-739 a SV-747 e os de `versao=2`; novos SV-1800 a SV-1811. **Atenção:** a nota do passo diz Baudel em `best_act >= 6` (chegar à Hora Extra), como o texto dele sempre foi; se a intenção era "passar do ato VI" (`>= 7`), é só mudar um número (e o legado continua valendo). Só compilado; a suíte roda no final.
 - **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados". **Feito no passo 6:** `best_act`.
 
 ### Fluxo de cada passo

@@ -122,16 +122,18 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
 |---|---|---|
 | Estagiário | Grampeador | Já liberado |
 | Laura | Post-its Orbitais | Derrote o primeiro chefe |
-| Anderson | Vera Fischer | Elimine 1000 inimigos no total |
-| Julio | Deploy em Produção | Jogue 5 partidas |
-| Nicollas | Colega de Plantão | Chegue ao ato IV em uma partida (derrote o Diego) |
-| Prof. Guilherme | Negação | Jogue 10 partidas |
-| Prof. Danilo | Recursão | Elimine 3000 inimigos no total |
-| Prof. Lucas | Prompt da IARA | Chegue ao ato V em uma partida (derrote o Renê) |
-| Zito | Nota Fiscal | Jogue 15 partidas |
-| Vasco | Não Perturbe | Elimine 6000 inimigos no total |
+| Anderson | Vera Fischer | Jogue 3 partidas |
+| Julio | Deploy em Produção | Derrote a Modelo (chegue ao ato III) |
+| Nicollas | Colega de Plantão | Jogue 5 partidas |
+| Prof. Guilherme | Negação | Derrote o Diego (chegue ao ato IV) |
+| Prof. Danilo | Recursão | Elimine 1000 inimigos no total |
+| Prof. Lucas | Prompt da IARA | Derrote a IARA uma vez |
+| Zito | Nota Fiscal | Elimine 500 inimigos no total |
+| Vasco | Não Perturbe | Elimine 3000 inimigos no total |
 | Prof. Baudel | Mapa de Calor | Chegue à Hora Extra (ato VI) em uma partida |
 | JV | Modus Ponens | Derrote a IARA uma vez |
+
+Os desbloqueios seguem os atos: derrotar a Impressora abre a Laura, a Modelo o Julio e o Diego o Prof. Guilherme; vencer a IARA abre o Prof. Lucas e o JV. Derrotar o Renê (ato IV) não abre ninguém novo. **Saves antigos não perdem nada:** quem já tinha um personagem pelas regras de antes (por exemplo o Anderson com 1000 abates, sem ter vencido o Renê) continua com ele; o jogo grava isso uma vez, ao abrir o save, e o aviso de conquista não toca de novo para o que já era seu.
 
 <p align="center">
   <img src="../assets/conquista.png" alt="Notificação de conquista ao liberar a Laura" width="420">
