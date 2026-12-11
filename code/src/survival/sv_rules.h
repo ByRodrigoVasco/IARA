@@ -478,10 +478,18 @@ typedef struct
     int run_kills;     // Mais inimigos eliminados em uma partida
     int run_bosses;    // Mais chefes derrotados em uma partida
     int best_act;      // Maior ato alcançado em uma partida (1 = ato I ... 6 = ato VI, a Hora Extra); libera os personagens que antes pediam tempo
+    unsigned legacy;   // Passo 36: personagens que o save já tinha pelas regras antigas (bit = SvCharacterId); ninguém perde um personagem
 } SvProgress;
 
-// Se o personagem está liberado para o progresso informado.
+// Se o personagem está liberado para o progresso informado: a regra nova OU o bit do legado.
 bool sv_character_unlocked(int id, SvProgress progress);
+
+// Só a regra nova (sem o legado) e só a regra de antes do passo 36.
+bool sv_character_unlocked_now(int id, SvProgress progress);
+bool sv_character_unlocked_old(int id, SvProgress progress);
+
+// Quem as regras ANTIGAS liberariam com este progresso (um bit por personagem). Calculado uma única vez, ao abrir um save de versão menor que 3.
+unsigned sv_legacy_unlocked_mask(SvProgress progress);
 
 // Poderes sem dono que só saem nas cartas depois de uma conquista, do mais fácil para o mais difícil.
 #define SV_LOCKED_POWERS 3

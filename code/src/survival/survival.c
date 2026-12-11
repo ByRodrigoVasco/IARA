@@ -154,6 +154,11 @@ static float job_read_save(void)
         refund_notice_coins = sv_meta.refunded;   // O aviso sai ao chegar no início do modo (a tela de carregamento passa depressa demais)
         sv_meta.refunded = 0;
     }
+    else if (sv_meta.migrated)
+    {
+        save_meta();   // Passo 36: o legado dos personagens fica gravado na hora (o arquivo passa a ser da versão 3)
+    }
+    sv_meta.migrated = false;
     sv_ach_reset(sv_progress_saved()); // O que o save já tem não é novidade
     sv_meta.character = sv_playable_character(sv_meta.character);
     sv_meta.character2 = sv_playable_character(sv_meta.character2);

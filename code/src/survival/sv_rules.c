@@ -667,23 +667,23 @@ static const SvCharacter characters[CH_COUNT] = {
                   3, -10.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.15f, 1.0f, 0, false},
     [CH_ANDERSON] = {"Anderson", "Anderson", "Infraestrutura", "Servidor Estável",
                      "Vida máxima +60 e 8% menos dano em cada golpe. Velocidade -5%.",
-                     "Elimine 1000 inimigos no total.",
+                     "Jogue 3 partidas.",
                      W_VERA_ID, 60.0f, 0.08f, 0.95f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_JULIO] = {"Julio", "Julio", "Desenvolvedor back-end", "Deploy Contínuo",
                   "Velocidade +18% e, enquanto anda, os poderes recarregam 12% mais rápido. Vida máxima -10.",
-                  "Jogue 5 partidas.",
+                  "Derrote a Modelo (chegue ao ato III).",
                   5, -10.0f, 0.0f, 1.18f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.12f},
     [CH_NICOLLAS] = {"Nicollas", "Nicollas", "Suporte técnico", "Plantão Estendido",
                      "Poderes recarregam 12% mais rápido e, a cada 20 inimigos derrotados, ela recupera 4 de vida. Vida máxima -10.",
-                     "Chegue ao ato IV em uma partida.",
+                     "Jogue 5 partidas.",
                      9, -10.0f, 0.0f, 1.0f, 0.88f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.0f, 4.0f, 20},
     [CH_VASCO] = {"Vasco", "Vasco", "Líder de projeto", "Rede de Contatos",
                   "Alcance de coleta 80% maior e 15% a mais de XP. Se pegar o Colega de Plantão, ele vem com 1 colega a mais.",
-                  "Elimine 6000 inimigos no total.",
+                  "Elimine 3000 inimigos no total.",
                   4, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.80f, 1.15f, 1.0f, 0.0f, 1.0f, 0, false, 0.0f, 0.0f, 0, 1},
     [CH_ZITO] = {"Zito", "Zito", "Financeiro", "Bônus de Produtividade",
                  "Ganha 25% a mais de Banco de Horas ao fim da partida e os inimigos soltam mais moedas.",
-                 "Jogue 15 partidas.",
+                 "Elimine 500 inimigos no total.",
                  6, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.25f, 4, false},
     [CH_JV] = {"JV", "JV", "Gerente de produto", "Segunda Chance",
                "Começa a partida com o Ctrl+Z já ativo e causa 5% a mais de dano.",
@@ -691,7 +691,7 @@ static const SvCharacter characters[CH_COUNT] = {
                7, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.05f, 0.0f, 1.0f, 0, true},
     [CH_LUCAS] = {"Lucas", "Prof. Lucas", "Engenharia de Software", "Metodologia Ágil",
                   "Poderes recarregam 10% mais rápido e ganha 10% a mais de XP. Vida máxima -10.",
-                  "Chegue ao ato V em uma partida.",
+                  "Derrote a IARA uma vez.",
                   11, -10.0f, 0.0f, 1.0f, 0.90f, 1.0f, 1.0f, 1.10f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_BAUDEL] = {"Baudel", "Prof. Baudel", "Interface Humano-Computador", "Feedback Imediato",
                    "Ao levar um golpe, todos os poderes disparam na hora (a cada 8 s). Áreas dos poderes +10%.",
@@ -700,11 +700,11 @@ static const SvCharacter characters[CH_COUNT] = {
                    0.0f, 0.0f, 0, 0, 0.0f, 8.0f, 1.10f},
     [CH_GUILHERME] = {"Guilherme", "Prof. Guilherme", "Lógica para Computação", "Tautologia",
                       "Sempre verdadeiro: vida máxima +20 e 4% menos dano em cada golpe.",
-                      "Jogue 10 partidas.",
+                      "Derrote o Diego (chegue ao ato IV).",
                       W_NEGACAO_ID, 20.0f, 0.04f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_DANILO] = {"Danilo", "Prof. Danilo", "Programação Imperativa e Funcional", "Função Pura",
                    "Sem efeitos colaterais: a cada 20 s, o próximo golpe que você levar é anulado.",
-                   "Elimine 3000 inimigos no total.",
+                   "Elimine 1000 inimigos no total.",
                    W_RECURSAO_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
                    0.0f, 0.0f, 0, 0, 20.0f},
 };
@@ -933,7 +933,29 @@ int sv_bonus_card_points(int cycle)
     return 100 * (cycle > 1 ? cycle : 1);
 }
 
-bool sv_character_unlocked(int id, SvProgress progress)
+// Regras novas (passo 36): um marco por ato e o resto por partidas e abates.
+static bool character_rule_now(int id, SvProgress progress)
+{
+    switch (id)
+    {
+    case CH_ESTAGIARIO: return true;
+    case CH_LAURA: return progress.run_bosses >= 1;          // Derrotar a Impressora
+    case CH_JULIO: return progress.best_act >= 3;            // Derrotar a Modelo (chegar ao ato III)
+    case CH_GUILHERME: return progress.best_act >= 4;        // Derrotar o Diego (chegar ao ato IV)
+    case CH_ANDERSON: return progress.runs >= 3;
+    case CH_NICOLLAS: return progress.runs >= 5;
+    case CH_ZITO: return progress.kills >= 500;
+    case CH_DANILO: return progress.kills >= 1000;
+    case CH_VASCO: return progress.kills >= 3000;
+    case CH_JV: return progress.wins >= 1;                   // Vencer a IARA
+    case CH_LUCAS: return progress.wins >= 1;
+    case CH_BAUDEL: return progress.best_act >= 6;           // Chegar à Hora Extra (ato VI)
+    default: return false;
+    }
+}
+
+// Regras de antes do passo 36, só para o legado dos saves antigos (veja sv_legacy_unlocked_mask)
+static bool character_rule_old(int id, SvProgress progress)
 {
     switch (id)
     {
@@ -951,6 +973,33 @@ bool sv_character_unlocked(int id, SvProgress progress)
     case CH_DANILO: return progress.kills >= 3000;
     default: return false;
     }
+}
+
+bool sv_character_unlocked_now(int id, SvProgress progress)
+{
+    return character_rule_now(id, progress);
+}
+
+bool sv_character_unlocked_old(int id, SvProgress progress)
+{
+    return character_rule_old(id, progress);
+}
+
+unsigned sv_legacy_unlocked_mask(SvProgress progress)
+{
+    unsigned mask = 0;
+
+    for (int id = 0; id < CH_COUNT; id++)
+    {
+        if (character_rule_old(id, progress)) mask |= 1u << id;
+    }
+    return mask;
+}
+
+bool sv_character_unlocked(int id, SvProgress progress)
+{
+    if (id < 0 || id >= CH_COUNT) return false;
+    return character_rule_now(id, progress) || ((progress.legacy >> id) & 1u) != 0;
 }
 
 // -----------------------------------------------------------------------------

@@ -4020,7 +4020,7 @@ static int run_act_reached(void)
 
 SvProgress sv_progress_saved(void)
 {
-    return (SvProgress){sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses, sv_meta.best_act};
+    return (SvProgress){sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses, sv_meta.best_act, sv_meta.legacy_unlocked};
 }
 
 SvProgress sv_progress_now(void)
