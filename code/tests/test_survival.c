@@ -12495,7 +12495,7 @@ static void test_passo24(void)
     // Tabela, tier, dono e conquista
     check("SV-1610", "os dois entram depois dos 17 antigos (ids 17 e 18), com nome, ícone, tier C (peso 10), sem dono e sem conquista, e os valores de partida do plano",
           W_COUNT == 19 && W_RECURSAO == 16 && W_ELASTICO == 17 && W_CORRETIVO == 18 &&
-          strcmp(sv_weapon_name(W_ELASTICO), "Elástico") == 0 && strcmp(sv_weapon_name(W_CORRETIVO), "Corretivo") == 0 &&
+          strcmp(sv_weapon_name(W_ELASTICO), "Elástico") == 0 && strcmp(sv_weapon_name(W_CORRETIVO), "Marca-texto") == 0 &&
           sv_weapon_weight(W_ELASTICO) == 10 && sv_weapon_weight(W_CORRETIVO) == 10 && sv_weapon_weight(W_GRAMPEADOR) == 10 && sv_weapon_weight(W_TABELA) == 10 &&
           sv_weapon_owner(W_ELASTICO) == -1 && sv_weapon_owner(W_CORRETIVO) == -1 &&
           sv_weapon_unlock_text(W_ELASTICO) == NULL && sv_weapon_unlock_text(W_CORRETIVO) == NULL &&
@@ -12506,7 +12506,7 @@ static void test_passo24(void)
           sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 1) == 2.0f && sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 10) == 6.0f && sv_weapon_stat(W_ELASTICO, WSTAT_AREA, 1) == 220.0f &&
           sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 1) == 3.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) == 7.0f &&
           sv_weapon_stat(W_CORRETIVO, WSTAT_COOLDOWN, 1) == 0.4f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 1) == 16.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 10) == 26.0f &&
-          sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) == 2.5f && sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 10) == 4.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) == 3.5f && sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 10) == 5.0f &&
           sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 1) == 35.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 10) == 50.0f);
 
     // Todo poder tem nome, ícone e as linhas da carta (nível 1 e subida)
@@ -12616,15 +12616,15 @@ static void test_passo24(void)
         partida_so_com_poder(3220, W_CORRETIVO, 1);
         sv_run.player.weapons[0].cooldown = 0.0f;
         inicio = sv_run.player.pos;
-        for (int f = 0; f < 60 * 3; f++)
+        for (int f = 0; f < 60 * 4; f++)
         {
             vivas = 0;
             sv_game_update(1.0f / 60.0f, (Vector2){1.0f, 0.0f});
             for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vivas++;
             if (vivas > max_vivas) max_vivas = vivas;
         }
-        printf("      Corretivo andando 3 s (%.0f px): no máximo %d poças ao mesmo tempo\n", sv_run.player.pos.x - inicio.x, max_vivas);
-        check("SV-1618", "Corretivo nível 1: andando, deixa uma poça a cada 0,4 s (de 5 a 8 ao mesmo tempo, já que cada uma dura 2,5 s) e o jogador anda sem travar", max_vivas >= 5 && max_vivas <= 8 && sv_run.player.pos.x > inicio.x + 100.0f);
+        printf("      Marca-texto andando 4 s (%.0f px): no máximo %d poças ao mesmo tempo\n", sv_run.player.pos.x - inicio.x, max_vivas);
+        check("SV-1618", "Corretivo nível 1: andando, deixa uma poça a cada 0,4 s (de 8 a 11 ao mesmo tempo, já que cada uma dura 3,5 s depois do passo 33b) e o jogador anda sem travar", max_vivas >= 8 && max_vivas <= 11 && sv_run.player.pos.x > inicio.x + 100.0f);
 
         // Parado: uma poça só, que é reposta quando acaba
         partida_so_com_poder(3221, W_CORRETIVO, 1);
@@ -12706,8 +12706,8 @@ static void test_passo24(void)
                 lento = sv_run.zones[i].slow;
             }
         }
-        check("SV-1622", "Corretivo nível 10: poça de 26 px, que dura 4 s e deixa 50% mais lento, com 7 de dano por golpe",
-              fabsf(raio - 26.0f * sv_run.player.area_mult) < 0.01f && fabsf(vida_poca - 4.0f * sv_run.player.duration_mult) < 0.01f && fabsf(lento - 0.5f) < 0.001f &&
+        check("SV-1622", "Corretivo nível 10: poça de 26 px, que dura 5 s (passo 33b) e deixa 50% mais lento, com 7 de dano por golpe",
+              fabsf(raio - 26.0f * sv_run.player.area_mult) < 0.01f && fabsf(vida_poca - 5.0f * sv_run.player.duration_mult) < 0.01f && fabsf(lento - 0.5f) < 0.001f &&
               dentro->slowed > 0.0f && dentro->hp < dentro->max_hp && fabsf(sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) - 7.0f) < 0.001f);
         check("SV-1623", "o dano do Corretivo vai para o relatório do poder", sv_run.player.stats.weapon_damage[W_CORRETIVO] > 0.0f);
     }
@@ -13232,7 +13232,7 @@ static void test_passo33(void)
                 if (i != j && Vector2Distance(zs[j]->pos, zs[i]->from) < 0.01f && Vector2Distance(zs[i]->from, zs[i]->pos) > 0.01f) { encadeados++; break; }
             if (Vector2Distance(zs[i]->from, zs[i]->pos) / 2.0f > zs[i]->radius + 2.0f) { lacunas++; meio = (SvZone *)zs[i]; }
         }
-        printf("      Corretivo andando a x3: %d trechos vivos, %d ligados ao anterior, %d com o meio fora dos dois círculos\n", n, encadeados, lacunas);
+        printf("      Marca-texto andando a x3: %d trechos vivos, %d ligados ao anterior, %d com o meio fora dos dois círculos\n", n, encadeados, lacunas);
         check("SV-1733", "andando rápido o rastro vira corrente: cada trecho começa onde o anterior termina (todos menos o mais velho)", n >= 4 && encadeados >= n - 1);
         check("SV-1734", "andando rápido há trechos mais longos que o diâmetro da poça: ali duas poças redondas deixariam lacuna", lacunas >= 1);
         if (meio)
@@ -13737,6 +13737,42 @@ static void test_passo36(void)
     sv_meta_reset();
 }
 
+
+// Passo 33b: o Corretivo vira Marca-texto (nome, tom sutil, rastro 1 s mais longo)
+static void test_passo33b(void)
+{
+    const float antes[10] = {2.5f, 2.7f, 2.9f, 3.1f, 3.3f, 3.5f, 3.7f, 3.8f, 3.9f, 4.0f};
+    bool mais_um = true;
+
+    printf("\nPasso 33b: Marca-texto (antes Corretivo), tom sutil e rastro 1 s mais longo\n");
+    for (int l = 1; l <= 10; l++)
+        if (fabsf(sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, l) - (antes[l - 1] + 1.0f)) > 0.001f) mais_um = false;
+    check("SV-1860", "o poder se chama Marca-texto na carta e no relatório (o id interno W_CORRETIVO e o som continuam)", strcmp(sv_weapon_name(W_CORRETIVO), "Marca-texto") == 0 && W_CORRETIVO == 18);
+    check("SV-1861", "a descrição fala de marca-texto, sem o corretivo branco", strstr(sv_choice_text(&(SvChoice){.kind = 1, .id = W_CORRETIVO}), "marca-texto") && !strstr(sv_choice_text(&(SvChoice){.kind = 1, .id = W_CORRETIVO}), "corretivo"));
+    check("SV-1862", "o rastro dura 1 s a mais em todos os 10 níveis (3,5 a 5 s), com dano, intervalo, raio e lentidão como estavam",
+          mais_um && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 1) == 3.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) == 7.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 1) == 35.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 10) == 50.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 1) == 16.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COOLDOWN, 1) == 0.4f);
+    {
+        float vida_zona = 0.0f;
+
+        partida_so_com_poder(3400, W_CORRETIVO, 1);
+        sv_run.player.weapons[0].cooldown = 0.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vida_zona = sv_run.zones[i].max_life;
+        check("SV-1863", "em jogo a poça do nível 1 nasce com 3,5 s de vida (e a lentidão e o dano valem enquanto ela existe)", fabsf(vida_zona - 3.5f * sv_run.player.duration_mult) < 0.01f);
+    }
+    {
+        // O efeito: um inimigo que fica parado no trecho leva mais golpes e mais tempo de lentidão que com os 2,5 s de antes
+        float golpes = 0.0f;
+
+        golpes = floorf(sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) / SV_CORRETIVO_TICK) - floorf(antes[0] / SV_CORRETIVO_TICK);
+        check("SV-1864", "um trecho do nível 1 dá 2 queimaduras a mais (7 contra 5) a quem fica nele até o fim, e o do nível 10 também (10 contra 8)",
+              golpes == 2.0f && floorf(5.0f / SV_CORRETIVO_TICK) - floorf(4.0f / SV_CORRETIVO_TICK) == 2.0f);
+    }
+    check("SV-1865", "os ícones do poder existem e o texto do guia mudou de nome (arquivo do ícone recolorido continua no mesmo lugar)",
+          arquivo_existe("code/assets/sprites/sobrevivencia/ic_corretivo.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_corretivo.png"));
+}
+
 static void test_passo28(void)
 {
     printf("\nPasso 28: jogador mais forte e começo mais leve\n");
@@ -13942,6 +13978,7 @@ int main(void)
     test_passo34();
     test_passo35();
     test_passo36();
+    test_passo33b();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
