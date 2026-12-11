@@ -351,10 +351,10 @@ begin
 
     -- Limites do jogo (code/src/survival/sv_rules.h). Os abates tem folga larga: o ritmo normal e de 2 a 5 por segundo
     -- (a hora extra, mais ondas), entao 60 por segundo ja e impossivel. A hora extra so existe depois do ato V (5 chefes,
-    -- no minimo 5 x 150 s de ato) e so ela tem segundos e abates proprios.
+    -- no minimo 150 s do ato I + 4 x 120 s dos outros = 630 s de ondas, mais as lutas) e so ela tem segundos e abates proprios.
     if novo_abates > (p_segundos - p_segundos_extra + 1) * 60
        or novo_abates_extra > (p_segundos_extra + 1) * 60
-       or ((p_segundos_extra > 0 or novo_abates_extra > 0) and (p_chefes < 5 or p_segundos - p_segundos_extra < 700)) then
+       or ((p_segundos_extra > 0 or novo_abates_extra > 0) and (p_chefes < 5 or p_segundos - p_segundos_extra < 600)) then
         return 0;
     end if;
 
