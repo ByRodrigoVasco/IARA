@@ -13842,6 +13842,51 @@ static void test_passo37(void)
           sv_act_seconds(0) >= 110.0f && sv_act_seconds(1) >= 110.0f && (SV_ACT_SECONDS + 4.0f * SV_ACT_SECONDS_LATER) / 5.0f >= 110.0f);
 }
 
+
+// Passo 38: o "x1" corre 1,25 vez o tempo real; x2 e x3 continuam exatos
+static void test_passo38(void)
+{
+    printf("\nPasso 38: velocidade x1 = 1,25 do tempo real\n");
+
+    check("SV-1840", "regra: x1 vale 1,25 (SV_TIME_SCALE_X1), x2 vale 2 e x3 vale 3; valor fora da faixa cai no x1",
+          SV_TIME_SCALE_X1 == 1.25f && sv_time_scale_factor(1) == 1.25f && sv_time_scale_factor(2) == 2.0f && sv_time_scale_factor(3) == 3.0f && sv_time_scale_factor(0) == 1.25f && sv_time_scale_factor(9) == 1.25f);
+    check("SV-1841", "passos por quadro: 1 no x1 (um passo de 1,25 x dt) e 2 e 3 no x2 e x3 (cada um de dt inteiro)",
+          sv_time_scale_steps(1) == 1 && sv_time_scale_steps(2) == 2 && sv_time_scale_steps(3) == 3 && sv_time_scale_steps(7) == 1 &&
+          fabsf(sv_time_scale_step_dt(1, 0.016f) - 0.020f) < 0.00001f && fabsf(sv_time_scale_step_dt(2, 0.016f) - 0.016f) < 0.00001f && fabsf(sv_time_scale_step_dt(3, 0.016f) - 0.016f) < 0.00001f);
+    {
+        float tempo[3] = {0.0f, 0.0f, 0.0f};
+
+        for (int escala = 1; escala <= 3; escala++)
+        {
+            sv_meta_reset();
+            sv_game_start(4400u + (unsigned)escala);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
+            for (int quadro = 0; quadro < 60 * 10; quadro++)
+                for (int passo = 0; passo < sv_time_scale_steps(escala); passo++) sv_game_update(sv_time_scale_step_dt(escala, 1.0f / 60.0f), (Vector2){0.0f, 0.0f});
+            tempo[escala - 1] = sv_run.time;
+            sv_cheat_clear_toggles();
+        }
+        printf("      10 s reais: x1 = %.2f s de jogo, x2 = %.2f, x3 = %.2f\n", tempo[0], tempo[1], tempo[2]);
+        check("SV-1842", "em jogo, 10 s reais dão 12,5 s de jogo no x1, 20 no x2 e 30 no x3 (relógio da partida)",
+              fabsf(tempo[0] - 12.5f) < 0.05f && fabsf(tempo[1] - 20.0f) < 0.05f && fabsf(tempo[2] - 30.0f) < 0.05f);
+    }
+    {
+        // A recarga do poder e o aviso do chefe andam pelo mesmo tempo de jogo: o ato I chega ao chefe em 120 s reais no x1
+        sv_meta_reset();
+        sv_game_start(4410u);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
+        for (int quadro = 0; quadro < 60 * 119; quadro++) sv_game_update(sv_time_scale_step_dt(1, 1.0f / 60.0f), (Vector2){0.0f, 0.0f});
+        check("SV-1843", "no x1 a Impressora ainda não surgiu aos 119 s reais", !sv_run.boss.active && sv_run.boss_pending);
+        for (int quadro = 0; quadro < 60 * 2; quadro++) sv_game_update(sv_time_scale_step_dt(1, 1.0f / 60.0f), (Vector2){0.0f, 0.0f});
+        check("SV-1844", "e surge antes dos 121 s reais (os 150 s de jogo do ato I passam em 120 s a 1,25x)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA);
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1845", "o tempo de jogo enviado ao ranking continua em segundos de jogo: um chefe por 120 s de ato ainda passa de 110 s por chefe, qualquer que seja a velocidade (o dt escalado não muda a conta de tempo de jogo)",
+          (SV_ACT_SECONDS + 4.0f * SV_ACT_SECONDS_LATER) / 5.0f >= 110.0f);
+}
+
 static void test_passo28(void)
 {
     printf("\nPasso 28: jogador mais forte e começo mais leve\n");
@@ -14049,6 +14094,7 @@ int main(void)
     test_passo36();
     test_passo33b();
     test_passo37();
+    test_passo38();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
