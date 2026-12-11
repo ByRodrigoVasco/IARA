@@ -97,7 +97,7 @@ SvSpriteId sv_enemy_sprite(int type)
 typedef struct { int type; int weight; float from; } SpawnWeight;
 
 static const SpawnWeight act_spawns[SV_ACT_COUNT][8] = {
-    {{EN_CHAMADO, 70, 0.0f}, {EN_NOTIFICACAO, 22, 0.0f}, {EN_ESVAZIADO, 10, 100.0f}, {-1, 0, 0.0f}},
+    {{EN_CHAMADO, 70, 0.0f}, {EN_ESVAZIADO, 10, 100.0f}, {-1, 0, 0.0f}},   // A Notificação estreia no ato II (passo 17)
     {{EN_CHAMADO, 40, 0.0f}, {EN_NOTIFICACAO, 30, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
     {{EN_NOTIFICACAO, 20, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 30, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}},
     {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {-1, 0, 0.0f}},

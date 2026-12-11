@@ -759,7 +759,7 @@ bool sv_special_in_act(SvSpecialId special, int act)
 
 int sv_enemy_debut(int type)
 {
-    static const int debut[11] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 2};
+    static const int debut[11] = {0, 1, 0, 1, 1, 2, 2, 3, 3, 4, 2};   // A Notificação estreia no ato II (passo 17)
 
     return type >= 0 && type < 11 ? debut[type] : 0;
 }

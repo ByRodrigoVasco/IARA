@@ -3502,8 +3502,8 @@ static void test_spawn_por_ato(void)
         }
         check("SV-307", "especiais por ato: Afogado e Auditor a partir do IV, Eco só no V, e todos na Hora Extra", ok && !sv_special_in_act(SV_SPECIAL_ECO, 3) && sv_special_in_act(SV_SPECIAL_ECO, 4));
     }
-    check("SV-308", "estreia dos inimigos: Chamado, Notificação e Esvaziado no I; Dado e Alucinação no II; Auto-resposta, Crachá e Mini no III; Afogado e Auditor no IV; Eco no V; tipo inválido estreia no I",
-          sv_enemy_debut(EN_CHAMADO) == 0 && sv_enemy_debut(EN_NOTIFICACAO) == 0 && sv_enemy_debut(EN_ESVAZIADO) == 0 && sv_enemy_debut(EN_DADO) == 1 && sv_enemy_debut(EN_ALUCINACAO) == 1 &&
+    check("SV-308", "estreia dos inimigos: Chamado e Esvaziado no I; Notificação, Dado e Alucinação no II; Auto-resposta, Crachá e Mini no III; Afogado e Auditor no IV; Eco no V; tipo inválido estreia no I",
+          sv_enemy_debut(EN_CHAMADO) == 0 && sv_enemy_debut(EN_NOTIFICACAO) == 1 && sv_enemy_debut(EN_ESVAZIADO) == 0 && sv_enemy_debut(EN_DADO) == 1 && sv_enemy_debut(EN_ALUCINACAO) == 1 &&
           sv_enemy_debut(EN_AUTORESPOSTA) == 2 && sv_enemy_debut(EN_CRACHA) == 2 && sv_enemy_debut(EN_MINI) == 2 && sv_enemy_debut(EN_AFOGADO) == 3 && sv_enemy_debut(EN_AUDITOR) == 3 &&
           sv_enemy_debut(EN_ECO) == 4 && sv_enemy_debut(-1) == 0 && sv_enemy_debut(99) == 0);
     {
@@ -3537,8 +3537,8 @@ static void test_spawn_por_ato(void)
             }
         }
         check("SV-311", "fluxo base: Afogado, Eco e Auditor nunca entram (só como especial), Dado, Alucinação e Mini só em evento, e nenhum peso vale inimigo antes da estreia", ok && sem_especial && sem_so_evento && estreia);
-        check("SV-312", "fluxo base por ato: I Chamado e Notificação; II Chamado, Notificação e Esvaziado; III sem Chamado, com Auto-resposta e Crachá; IV e V Esvaziado, Auto-resposta e Crachá",
-              sv_spawn_weight(0, EN_CHAMADO, 10) > 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 10) > 0 && sv_spawn_weight(0, EN_AUTORESPOSTA, 10) == 0 && sv_spawn_weight(0, EN_CRACHA, 10) == 0 &&
+        check("SV-312", "fluxo base por ato: I Chamado e Esvaziado (sem Notificação, que estreia no II); II Chamado, Notificação e Esvaziado; III sem Chamado, com Auto-resposta e Crachá; IV e V Esvaziado, Auto-resposta e Crachá",
+              sv_spawn_weight(0, EN_CHAMADO, 10) > 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 10) == 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 140) == 0 && sv_spawn_weight(0, EN_AUTORESPOSTA, 10) == 0 && sv_spawn_weight(0, EN_CRACHA, 10) == 0 &&
               sv_spawn_weight(1, EN_CHAMADO, 10) > 0 && sv_spawn_weight(1, EN_ESVAZIADO, 10) > 0 && sv_spawn_weight(1, EN_AUTORESPOSTA, 10) == 0 &&
               sv_spawn_weight(2, EN_CHAMADO, 10) == 0 && sv_spawn_weight(2, EN_AUTORESPOSTA, 10) > 0 && sv_spawn_weight(2, EN_CRACHA, 10) > 0 &&
               sv_spawn_weight(3, EN_CHAMADO, 10) == 0 && sv_spawn_weight(3, EN_NOTIFICACAO, 10) == 0 && sv_spawn_weight(3, EN_ESVAZIADO, 10) > 0 && sv_spawn_weight(3, EN_CRACHA, 10) > 0 &&
@@ -10193,6 +10193,44 @@ static void test_passo9(void)
     sv_cheat_clear_toggles();
 }
 
+// Passo 17: Notificação só a partir do ato II
+static int conta_tipo_vivo(int tipo)
+{
+    int n = 0;
+
+    for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].type == tipo) n++;
+    return n;
+}
+
+static void test_passo17(void)
+{
+    int vistas[3] = {0, 0, 0};
+    int ato[3] = {0, 1, 5};
+
+    printf("\nPasso 17: Notificação só a partir do ato II\n");
+
+    check("SV-1140", "a Notificação estreia no ato II: peso 0 no ato I em qualquer segundo, 30 no ato II e 15 na Hora Extra",
+          sv_enemy_debut(EN_NOTIFICACAO) == 1 && sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 149.0f) == 0 &&
+          sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 30 && sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 15 && sv_spawn_weight(7, EN_NOTIFICACAO, 0.0f) == 15);
+    check("SV-1141", "o ato I fica com Chamado (70) e o Esvaziado do fim (10, a partir de 100 s)",
+          sv_spawn_weight(0, EN_CHAMADO, 0.0f) == 70 && sv_spawn_weight(0, EN_ESVAZIADO, 99.0f) == 0 && sv_spawn_weight(0, EN_ESVAZIADO, 100.0f) == 10);
+
+    // Partida parada (ninguém morre), 149 s de cada ato: conta as Notificações que nasceram em algum momento
+    for (int k = 0; k < 3; k++)
+    {
+        sim_prepara(ato[k], 1700u + (unsigned)k, false);
+        sv_run.event_time[0] = 5000.0f;
+        sv_run.event_time[1] = 5000.0f;
+        for (int f = 0; f < 60 * 149; f++)
+        {
+            sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+            if (f % 60 == 0) vistas[k] += conta_tipo_vivo(EN_NOTIFICACAO);
+        }
+    }
+    printf("      Notificações vistas (soma por segundo): ato I %d, ato II %d, Hora Extra %d\n", vistas[0], vistas[1], vistas[2]);
+    check("SV-1142", "em 149 s de partida o ato I nunca tem Notificação, o ato II tem e a Hora Extra continua tendo", vistas[0] == 0 && vistas[1] > 0 && vistas[2] > 0);
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10230,6 +10268,7 @@ int main(void)
     test_passo14();
     test_passo18();
     test_passo9();
+    test_passo17();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
