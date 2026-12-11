@@ -122,6 +122,18 @@ int sv_caixa_base_count(int act);
 #define SV_CHAMADO_TIERS 4
 #define SV_CHAMADO_GROUP_MAX 2          // Chamado em grupo, do ato II em diante: de 1 a 2 (antes 1 a 4)
 
+/*
+ * Passo 34b: só 1 Chamado em cada 4 nasce forte (do ato II em diante). Os outros nascem como o Chamado do ato I: nível 0, sem os
+ * multiplicadores e sem destaque. O forte tem o nível do ato (sv_chamado_tier) e uma tinta leve no cabeçalho.
+ */
+#define SV_CHAMADO_FORTE_CHANCE 0.25f
+
+// O Chamado que nasce agora é forte? roll é um sorteio em [0, 1). Nunca no ato I (onde o nível do ato é 0).
+bool sv_chamado_forte(int act, float roll);
+
+// O nível do Chamado que nasce agora: o do ato se for forte, senão 0.
+int sv_chamado_spawn_tier(int act, float roll);
+
 int sv_chamado_tier(int act);
 float sv_chamado_hp_mult(int tier);
 float sv_chamado_damage_mult(int tier);

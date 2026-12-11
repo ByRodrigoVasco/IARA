@@ -172,6 +172,16 @@ int sv_chamado_tier(int act)
     return slot < SV_CHAMADO_TIERS - 1 ? slot : SV_CHAMADO_TIERS - 1;
 }
 
+bool sv_chamado_forte(int act, float roll)
+{
+    return sv_chamado_tier(act) > 0 && roll < SV_CHAMADO_FORTE_CHANCE;
+}
+
+int sv_chamado_spawn_tier(int act, float roll)
+{
+    return sv_chamado_forte(act, roll) ? sv_chamado_tier(act) : 0;
+}
+
 static int clamp_tier(int tier)
 {
     return tier < 0 ? 0 : (tier >= SV_CHAMADO_TIERS ? SV_CHAMADO_TIERS - 1 : tier);
@@ -179,7 +189,7 @@ static int clamp_tier(int tier)
 
 float sv_chamado_hp_mult(int tier)
 {
-    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 1.7f, 2.6f, 3.8f};
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 2.0f, 3.0f, 4.2f};   // Passo 34b: 1,7 / 2,6 / 3,8 antes (só 1 em 4 é forte)
 
     return mult[clamp_tier(tier)];
 }
@@ -193,7 +203,7 @@ float sv_chamado_damage_mult(int tier)
 
 float sv_chamado_xp_mult(int tier)
 {
-    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 2.0f, 3.0f, 4.0f};
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 3.0f, 5.0f, 7.0f};   // Passo 34b: 2 / 3 / 4 antes (o XP total do bando não cai tanto)
 
     return mult[clamp_tier(tier)];
 }

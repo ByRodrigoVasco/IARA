@@ -66,20 +66,20 @@ static Texture2D load_glow(const char *file)
     return texture;
 }
 
-// Passo 34: variantes de cor do Chamado. Cada nível troca o vermelho do cabeçalho (só nas primeiras linhas do quadro; olhos e
-// sangue ficam vermelhos) e ganha um contorno de 1 px, em pixel art, na cor do nível. Laranja, roxo e dourado.
+// Passo 34b: variante do Chamado forte. Só o cabeçalho vermelho (as primeiras linhas do quadro) ganha uma tinta leve da cor do nível,
+// misturada ao relevo do vermelho original: laranja no ato II, roxo no III e dourado do IV em diante. Sem contorno e sem brilho no escuro:
+// olhos e sangue ficam como no Chamado comum, e na escuridão os dois são iguais.
 static const Color tier_body[3] = {{255, 140, 30, 255}, {165, 90, 235, 255}, {255, 205, 40, 255}};
-static const Color tier_edge[3] = {{255, 175, 70, 255}, {205, 140, 255, 255}, {255, 235, 120, 255}};
 #define TIER_HEADER_ROWS 11   // O cabeçalho vermelho do Chamado ocupa as linhas de cima do quadro
+#define TIER_TINT 0.55f       // Quanto da cor do nível entra no cabeçalho (o resto é o vermelho de sempre)
 
 static void load_tier_variants(SvSprite *sprite, const char *file, int frame_width, int frame_height)
 {
+    (void)frame_width;
     for (int t = 0; t < 3; t++)
     {
         Image image = LoadImage(TextFormat("%s%s.png", SV_SPRITE_PATH, file));
-        Image glow;
-        Color *pixels, *light;
-        Color *source;
+        Color *pixels;
         int w, h;
 
         if (!image.data) continue;
@@ -87,52 +87,27 @@ static void load_tier_variants(SvSprite *sprite, const char *file, int frame_wid
         w = image.width;
         h = image.height;
         pixels = (Color *)image.data;
-        source = (Color *)MemAlloc((unsigned)(w * h) * sizeof(Color));
-        memcpy(source, pixels, (size_t)(w * h) * sizeof(Color));
-        glow = ImageCopy(image);
-        light = (Color *)glow.data;
 
         for (int y = 0; y < h; y++)
         {
             for (int x = 0; x < w; x++)
             {
-                Color c = source[y * w + x];
-                int i = y * w + x;
+                Color c = pixels[y * w + x];
 
-                light[i] = BLANK;
-                if (c.a > 0)
+                // Cabeçalho: mantém o relevo (claro/escuro) do vermelho original e mistura a cor do nível
+                if (c.a > 0 && (y % frame_height) < TIER_HEADER_ROWS && c.r > c.g * 17 / 10 && c.r > c.b * 17 / 10 && c.r > 60)
                 {
-                    // Cabeçalho: mantém o relevo (claro/escuro) do vermelho original sobre a cor do nível
-                    if ((y % frame_height) < TIER_HEADER_ROWS && c.r > c.g * 17 / 10 && c.r > c.b * 17 / 10 && c.r > 60)
-                    {
-                        float k = (float)c.r / 216.0f;
+                    float k = (float)c.r / 216.0f;
 
-                        if (k > 1.0f) k = 1.0f;
-                        pixels[i] = (Color){(unsigned char)(tier_body[t].r * k), (unsigned char)(tier_body[t].g * k), (unsigned char)(tier_body[t].b * k), 255};
-                    }
-                    if (is_glow_pixel(c) && (y % frame_height) >= TIER_HEADER_ROWS) light[i] = c;   // Os olhos continuam brilhando em vermelho
-                    continue;
-                }
-                // Pixel vazio colado (4 direções) num pixel do corpo, dentro do mesmo quadro: vira contorno
-                {
-                    int fx = x % frame_width;
-                    bool edge = (fx > 0 && source[i - 1].a > 0) || (fx < frame_width - 1 && source[i + 1].a > 0) ||
-                                ((y % frame_height) > 0 && source[i - w].a > 0) || ((y % frame_height) < frame_height - 1 && source[i + w].a > 0);
-
-                    if (edge)
-                    {
-                        pixels[i] = tier_edge[t];
-                        light[i] = (Color){tier_edge[t].r, tier_edge[t].g, tier_edge[t].b, 200};
-                    }
+                    if (k > 1.0f) k = 1.0f;
+                    pixels[y * w + x] = (Color){(unsigned char)(c.r * (1.0f - TIER_TINT) + tier_body[t].r * k * TIER_TINT),
+                                                (unsigned char)(c.g * (1.0f - TIER_TINT) + tier_body[t].g * k * TIER_TINT),
+                                                (unsigned char)(c.b * (1.0f - TIER_TINT) + tier_body[t].b * k * TIER_TINT), 255};
                 }
             }
         }
         sprite->tier[t] = LoadTextureFromImage(image);
         SetTextureFilter(sprite->tier[t], TEXTURE_FILTER_POINT);
-        sprite->tier_glow[t] = LoadTextureFromImage(glow);
-        SetTextureFilter(sprite->tier_glow[t], TEXTURE_FILTER_POINT);
-        MemFree(source);
-        UnloadImage(glow);
         UnloadImage(image);
     }
 }
@@ -179,9 +154,7 @@ void sv_unload_sprites(void)
         for (int t = 0; t < 3; t++)
         {
             if (sv_sprites[i].tier[t].id) UnloadTexture(sv_sprites[i].tier[t]);
-            if (sv_sprites[i].tier_glow[t].id) UnloadTexture(sv_sprites[i].tier_glow[t]);
             sv_sprites[i].tier[t] = (Texture2D){0};
-            sv_sprites[i].tier_glow[t] = (Texture2D){0};
         }
     }
     sprites_loaded = false;
@@ -211,16 +184,6 @@ void sv_draw_chamado_tier(int tier, int frame, Vector2 center, float scale, bool
     if (tier < 1 || tier > 3 || !sprite->tier[tier - 1].id) return;
     frame %= sprite->frames;
     DrawTexturePro(sprite->tier[tier - 1], (Rectangle){frame * w, 0, flip ? -w : w, h}, (Rectangle){center.x, center.y, w * scale, h * scale}, (Vector2){w * scale / 2.0f, h * scale / 2.0f}, 0.0f, tint);
-}
-
-void sv_draw_chamado_tier_glow(int tier, int frame, Vector2 center, bool flip, Color tint)
-{
-    SvSprite *sprite = &sv_sprites[SPR_en_chamado];
-    float w = (float)sprite->frame_width, h = (float)sprite->frame_height;
-
-    if (tier < 1 || tier > 3 || !sprite->tier_glow[tier - 1].id) return;
-    frame %= sprite->frames;
-    DrawTexturePro(sprite->tier_glow[tier - 1], (Rectangle){frame * w, 0, flip ? -w : w, h}, (Rectangle){center.x, center.y, w, h}, (Vector2){w / 2.0f, h / 2.0f}, 0.0f, tint);
 }
 
 void sv_draw_glow(SvSpriteId id, int frame, Vector2 center, bool flip, Color tint)

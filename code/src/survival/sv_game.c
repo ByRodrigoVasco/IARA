@@ -694,7 +694,7 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         if (type == EN_ESVAZIADO) e->max_hp *= sv_esvaziado_hp_mult(sv_run.act_number);   // Passo 26: mais vida a cada ato
         if (type == EN_CHAMADO)
         {
-            e->tier = sv_chamado_tier(sv_run.act_number);   // Passo 34: mais forte a cada ato, com cor própria
+            e->tier = sv_chamado_spawn_tier(sv_run.act_number, sv_chamado_tier(sv_run.act_number) > 0 ? sv_rand() : 1.0f);   // Passo 34b: 1 em cada 4 nasce forte (nível do ato); os outros, nível 0
             e->max_hp *= sv_chamado_hp_mult(e->tier);
             if (sv_start_flow(sv_run.act_number)) e->max_hp = SV_START_CHAMADO_HP;   // Ato I: um golpe de qualquer poder inicial
         }

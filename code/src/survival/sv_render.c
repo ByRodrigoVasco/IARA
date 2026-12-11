@@ -528,7 +528,7 @@ static void draw_enemy(SvEnemy *e)
         frame = e->facing * 4 + anim_frame(e->anim, 6.0f) % 4;
         draw_shadow(e->pos, 9.0f * scale);
         if (e->type == EN_CRACHA) tint.a = 190; // atravessa objetos
-        if (e->type == EN_CHAMADO && e->tier > 0) sv_draw_chamado_tier(e->tier, frame, e->pos, scale, e->facing == 1 && e->flip, tint);   // Passo 34: cor e contorno do nível
+        if (e->type == EN_CHAMADO && e->tier > 0) sv_draw_chamado_tier(e->tier, frame, e->pos, scale, e->facing == 1 && e->flip, tint);   // Passo 34b: cabeçalho tingido de leve (só o Chamado forte)
         else sv_draw(sv_enemy_sprite(e->type), frame, e->pos, scale, 0.0f, e->facing == 1 && e->flip, tint);
 
         // Eco: o círculo fecha em volta dele durante o aviso, e a linha mostra para onde o puxão vai
@@ -892,8 +892,7 @@ static void draw_glows(Camera2D camera)
 
         if (!e->alive || fabsf(e->pos.x - camera.target.x) > half_w || fabsf(e->pos.y - camera.target.y) > half_h) continue;
         if (e->type == EN_AUDITOR && e->chips > 0) continue;   // O Auditor maior não casa com o brilho de tamanho fixo
-        if (e->type == EN_CHAMADO && e->tier > 0) sv_draw_chamado_tier_glow(e->tier, e->facing * 4 + anim_frame(e->anim, 6.0f) % 4, e->pos, e->facing == 1 && e->flip, (Color){255, 255, 255, 230});
-        else sv_draw_glow(sv_enemy_sprite(e->type), e->facing * 4 + anim_frame(e->anim, 6.0f) % 4, e->pos, e->facing == 1 && e->flip, (Color){255, 255, 255, e->type == EN_CRACHA ? 190 : 230});
+        sv_draw_glow(sv_enemy_sprite(e->type), e->facing * 4 + anim_frame(e->anim, 6.0f) % 4, e->pos, e->facing == 1 && e->flip, (Color){255, 255, 255, e->type == EN_CRACHA ? 190 : 230});
     }
     if (sv_run.boss.active)
     {
