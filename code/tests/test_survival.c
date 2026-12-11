@@ -431,7 +431,7 @@ static void test_choices(void)
         SvChoice fresh = {0, W_TABELA};
 
         n = sv_choice_lines(&fresh, lines);
-        check("SV-36", "poder novo mostra os atributos do nível 1", n >= 3 && strstr(lines[0], "Dano: 5,5") && !strstr(lines[0], "->"));
+        check("SV-36", "poder novo mostra os atributos do nível 1", n >= 3 && strstr(lines[0], "Dano: 7,4") && !strstr(lines[0], "->"));
     }
 
     {
@@ -6175,7 +6175,7 @@ static const AntigoPoder antigos_poderes[] = {
     {W_DEPLOY, {28.0f, 2.6f, 1.0f, 38.0f, 0.0f}, {48.0f, 1.8f, 3.0f, 50.0f, 0.0f}},
     {W_NOTA, {11.0f, 2.6f, 1.0f, 210.0f, 0.0f}, {21.0f, 1.8f, 3.0f, 290.0f, 0.0f}},
     {W_MODUS, {14.0f, 1.8f, 3.0f, 170.0f, 0.0f}, {24.0f, 1.3f, 5.0f, 220.0f, 0.0f}},
-    {W_TABELA, {6.0f, 0.6f, 0.0f, 50.0f, 0.0f}, {13.0f, 0.45f, 0.0f, 72.0f, 0.0f}},
+    {W_TABELA, {8.0f, 0.6f, 0.0f, 3.0f, 0.0f}, {17.3f, 0.45f, 0.0f, 7.0f, 0.0f}},   // Passo 25: dano 6 -> 8 e a área virou o lado do tabuleiro em casas
     {W_COLEGA, {13.0f, 0.75f, 1.0f, 28.0f, 2.0f}, {26.0f, 0.5f, 3.0f, 38.0f, 4.0f}},
     {W_NOVACONVERSA, {8.0f, 15.0f, 0.0f, 240.0f, 0.0f}, {18.0f, 10.0f, 0.0f, 330.0f, 0.0f}},
     {W_PROMPT, {60.0f, 3.0f, 1.0f, 72.0f, 0.0f}, {115.0f, 2.0f, 2.0f, 98.0f, 0.0f}},
@@ -12314,6 +12314,242 @@ static void test_passo24(void)
     sv_cheat_clear_toggles();
 }
 
+// Passo 25: inimigo imóvel de vida enorme em qualquer ponto do mundo
+static SvEnemy *alvo_em(Vector2 pos)
+{
+    SvEnemy *achado = NULL;
+    int antes = sv_run.enemy_count;
+
+    sv_spawn_enemy_at(EN_ESVAZIADO, pos, false);
+    if (sv_run.enemy_count == antes) return NULL;
+    for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) achado = &sv_run.enemies[i];
+    if (achado) achado->hp = achado->max_hp = 1.0e6f;
+    return achado;
+}
+
+static Vector2 centro_da_casa(int gx, int gy)
+{
+    return (Vector2){((float)gx + 0.5f) * SV_TABELA_CELL, ((float)gy + 0.5f) * SV_TABELA_CELL};
+}
+
+// Dispara um pulso da Tabela do jogador em cena (zera a recarga e deixa o poder atirar num quadro só)
+static void um_pulso_da_tabela(void)
+{
+    for (int i = 0; i < sv_run.player.weapon_count; i++) if (sv_run.player.weapons[i].id == W_TABELA) sv_run.player.weapons[i].cooldown = 0.0f;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    for (int i = 0; i < sv_run.player.weapon_count; i++) if (sv_run.player.weapons[i].id == W_TABELA) sv_run.player.weapons[i].cooldown = 99.0f;
+}
+
+static void test_passo25(void)
+{
+    printf("\nPasso 25: Tabela-Verdade refeita, o tabuleiro no chão e as casas que acendem são as que machucam\n");
+
+    // Regras puras: casas, grade do mundo e xadrez
+    {
+        bool impar = true, xadrez = true, inverte = true, centrado = true, fora = true;
+        int gx0, gy0;
+
+        for (float base = 1.0f; base <= 12.0f; base += 1.0f)
+        {
+            for (float mult = 0.5f; mult <= 3.0f; mult += 0.25f)
+            {
+                int n = sv_tabela_cells(base, mult);
+
+                if (n % 2 == 0 || n < SV_TABELA_MIN_CELLS || n > SV_TABELA_MAX_CELLS) impar = false;
+            }
+        }
+        for (int gx = -4; gx < 4; gx++)
+        {
+            for (int gy = -4; gy < 4; gy++)
+            {
+                if (sv_tabela_cell_hot(gx, gy, 0) == sv_tabela_cell_hot(gx + 1, gy, 0)) xadrez = false;
+                if (sv_tabela_cell_hot(gx, gy, 0) == sv_tabela_cell_hot(gx, gy, 1)) inverte = false;
+            }
+        }
+        for (float px = -70.0f; px < 300.0f; px += 13.0f)
+        {
+            for (int n = 3; n <= 7; n += 2)
+            {
+                sv_tabela_board(px, px * 0.5f + 5.0f, n, &gx0, &gy0);
+                if ((int)floorf(px / SV_TABELA_CELL) != gx0 + n / 2 || (int)floorf((px * 0.5f + 5.0f) / SV_TABELA_CELL) != gy0 + n / 2) centrado = false;
+                if (sv_tabela_point_hot(((float)gx0 - 0.5f) * SV_TABELA_CELL, ((float)gy0 + 1.5f) * SV_TABELA_CELL, gx0, gy0, n, 0) ||
+                    sv_tabela_point_hot(((float)(gx0 + n) + 0.5f) * SV_TABELA_CELL, ((float)gy0 + 0.5f) * SV_TABELA_CELL, gx0, gy0, n, 1)) fora = false;
+            }
+        }
+        check("SV-1630", "regras: o lado do tabuleiro é sempre ímpar de 3 a 9, o xadrez troca de casa para casa e a cada pulso, o tabuleiro é centrado na casa do jogador (grade do mundo de 32 px) e fora dele nada é V",
+              impar && xadrez && inverte && centrado && fora && sv_tabela_cells(3.0f, 1.0f) == 3 && sv_tabela_cells(7.0f, 1.0f) == 7 && sv_tabela_cells(7.0f, 2.0f) == 9 && sv_tabela_cells(3.0f, 1.2f) == 5);
+    }
+
+    // Números do poder
+    {
+        bool lados = true;
+        int esperado[10] = {3, 3, 3, 5, 5, 5, 5, 7, 7, 7};
+
+        for (int level = 1; level <= 10; level++) if ((int)sv_weapon_stat(W_TABELA, WSTAT_AREA, level) != esperado[level - 1]) lados = false;
+        check("SV-1631", "Tabela-Verdade: dano 8 no nível 1 (antes 6) e 17,3 no 10, recarga como era (0,6 s a 0,45 s), tabuleiro de 3x3 casas no nível 1 a 7x7 no 10, sem atributos de contagem ou extra",
+              fabsf(sv_weapon_stat(W_TABELA, WSTAT_DAMAGE, 1) - 8.0f) < 0.001f && fabsf(sv_weapon_stat(W_TABELA, WSTAT_DAMAGE, 10) - 17.3f) < 0.001f &&
+              fabsf(sv_weapon_stat(W_TABELA, WSTAT_COOLDOWN, 1) - 0.6f) < 0.001f && fabsf(sv_weapon_stat(W_TABELA, WSTAT_COOLDOWN, 10) - 0.45f) < 0.001f && lados);
+    }
+
+    // Em jogo: as casas V machucam e as F não; o pulso seguinte inverte
+    {
+        SvEnemy *a[49] = {0};
+        int gx0, gy0, cells, quentes = 0, feridos_quentes = 0, feridos_frios = 0, vivos_fora = 0;
+        Vector2 pos;
+        SvEnemy *fora_do_tabuleiro[4];
+        int segundos_feridos = 0;
+
+        partida_so_com_poder(3300, W_TABELA, 10);
+        pos = sv_run.player.pos;
+        cells = sv_tabela_cells(7.0f, sv_run.player.area_mult);
+        sv_tabela_board(pos.x, pos.y, cells, &gx0, &gy0);
+        for (int cy = 0; cy < cells; cy++) for (int cx = 0; cx < cells; cx++) a[cy * cells + cx] = alvo_em(centro_da_casa(gx0 + cx, gy0 + cy));
+        fora_do_tabuleiro[0] = alvo_em(centro_da_casa(gx0 - 1, gy0 + 1));
+        fora_do_tabuleiro[1] = alvo_em(centro_da_casa(gx0 + cells, gy0));
+        fora_do_tabuleiro[2] = alvo_em(centro_da_casa(gx0 + 1, gy0 - 1));
+        fora_do_tabuleiro[3] = alvo_em(centro_da_casa(gx0, gy0 + cells));
+        um_pulso_da_tabela();
+        for (int cy = 0; cy < cells; cy++)
+        {
+            for (int cx = 0; cx < cells; cx++)
+            {
+                SvEnemy *e = a[cy * cells + cx];
+                bool quente = sv_tabela_cell_hot(gx0 + cx, gy0 + cy, 0);
+                bool ferido = e && e->hp < e->max_hp - 0.01f;
+
+                if (quente) quentes++;
+                if (quente && ferido) feridos_quentes++;
+                if (!quente && ferido) feridos_frios++;
+            }
+        }
+        for (int i = 0; i < 4; i++) if (fora_do_tabuleiro[i] && fora_do_tabuleiro[i]->hp < fora_do_tabuleiro[i]->max_hp - 0.01f) vivos_fora++;
+        check("SV-1632", "Tabela-Verdade nível 10 (7x7): no 1o pulso só os inimigos das 25 casas V são feridos (as 24 F e quem está fora do tabuleiro, nem um arranhão)",
+              cells == 7 && quentes == 25 && feridos_quentes == 25 && feridos_frios == 0 && vivos_fora == 0);
+        {
+            // O 1o inimigo que está numa casa V perdeu exatamente o dano da tabela (17,3 vezes o bônus de dano do jogador)
+            float perda = 0.0f;
+
+            for (int cy = 0; cy < cells && perda == 0.0f; cy++) for (int cx = 0; cx < cells; cx++) if (sv_tabela_cell_hot(gx0 + cx, gy0 + cy, 0)) { perda = a[cy * cells + cx]->max_hp - a[cy * cells + cx]->hp; break; }
+            check("SV-1633", "o dano de cada acerto é o da tabela: 17,3 vezes o bônus de dano do jogador, uma vez só por pulso", fabsf(perda - 17.3f * sv_run.player.dmg_mult) < 0.2f);
+        }
+        check("SV-1634", "o pulso acende o tabuleiro (brilho de 0,45 s) guardando o canto certo (grade do mundo) e o número do pulso",
+              sv_run.player.weapons[0].pulse == 1 && sv_run.player.weapons[0].flash > 0.4f && (int)sv_run.player.weapons[0].mark.x == gx0 && (int)sv_run.player.weapons[0].mark.y == gy0);
+
+        // 2o pulso: o xadrez inverte e agora quem estava nas casas F é ferido (e as que já foram V levam só o 1o golpe)
+        {
+            float perda_antes[49];
+
+            for (int i = 0; i < 49; i++) perda_antes[i] = a[i]->max_hp - a[i]->hp;
+            for (int f = 0; f < 40; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // Passa o brilho do 1o pulso
+            sv_run.player.weapons[0].flash = 0.0f;
+            um_pulso_da_tabela();
+            for (int i = 0; i < 49; i++) if (a[i]->max_hp - a[i]->hp > perda_antes[i] + 0.01f) segundos_feridos++;
+            check("SV-1635", "o 2o pulso inverte: ferem-se as 24 casas que estavam F e as 25 V do 1o ficam intactas; em 2 pulsos todo o tabuleiro foi atingido uma vez",
+                  segundos_feridos == 24 && sv_run.player.weapons[0].pulse == 2);
+        }
+    }
+
+    // Tabuleiro preso à grade: o jogador anda e o tabuleiro de cada pulso acompanha a casa dele, não os pixels
+    {
+        SvEnemy *perto, *longe;
+        int gx0, gy0;
+
+        partida_so_com_poder(3310, W_TABELA, 1);
+        sv_run.player.pos = (Vector2){40.0f * SV_TABELA_CELL + 3.0f, 40.0f * SV_TABELA_CELL + 29.0f};   // Quase no canto da casa
+        sv_tabela_board(sv_run.player.pos.x, sv_run.player.pos.y, 3, &gx0, &gy0);
+        perto = alvo_em(centro_da_casa(gx0 + 1 + 1, gy0 + 1));   // A casa à direita do jogador (V no 1o pulso se a soma da grade for par)
+        longe = alvo_em(centro_da_casa(gx0 + 3, gy0 + 1));         // Fora do tabuleiro de 3x3, mesmo estando a ~48 px
+        um_pulso_da_tabela();
+        check("SV-1636", "nível 1 (3x3 casas de 32 px): o jogador no canto da casa 40,40 tem o tabuleiro de 40-1 a 40+1; a casa vizinha da direita é atingida só se for V e a de fora nunca",
+              gx0 == 39 && gy0 == 39 && longe->hp >= longe->max_hp &&
+              ((perto->hp < perto->max_hp) == sv_tabela_cell_hot(gx0 + 2, gy0 + 1, 0)));
+    }
+
+    // Chefe: só toma dano com o centro numa casa V
+    {
+        float antes;
+        int gx0, gy0;
+        bool quente_machuca = false, frio_machucou = false;
+
+        partida_so_com_poder(3320, W_TABELA, 5);
+        sv_boss_spawn(BOSS_IMPRESSORA);
+        sv_run.boss.shields = 0;
+        sv_run.boss.invulnerable = 0.0f;
+        sv_run.boss.window = 5.0f;
+        sv_tabela_board(sv_run.player.pos.x, sv_run.player.pos.y, 5, &gx0, &gy0);
+        for (int pulso = 0; pulso < 2; pulso++)
+        {
+            for (int cx = 0; cx < 5; cx++)
+            {
+                int gx = gx0 + cx, gy = gy0 + 1;
+                bool quente = sv_tabela_cell_hot(gx, gy, pulso);
+
+                sv_run.boss.pos = centro_da_casa(gx, gy);
+                sv_run.boss.window = 5.0f;
+                antes = sv_run.boss.hp;
+                sv_run.player.weapons[0].pulse = pulso;   // O pulso que vai sair é este (a fase vem do contador)
+                um_pulso_da_tabela();
+                if (quente && sv_run.boss.hp < antes) quente_machuca = true;
+                if (!quente && sv_run.boss.hp < antes) frio_machucou = true;
+                for (int f = 0; f < 3; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // Deixa a janela e a invulnerabilidade assentarem
+            }
+        }
+        check("SV-1637", "Tabela-Verdade no chefe: com o centro dele numa casa V o dano entra (e vai para o relatório do poder), numa casa F nada acontece",
+              quente_machuca && !frio_machucou && sv_run.player.stats.weapon_damage[W_TABELA] > 0.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Dano com número e piscada
+    {
+        SvEnemy *v;
+        int gx0, gy0, numeros = 0;
+
+        partida_so_com_poder(3330, W_TABELA, 1);
+        sv_tabela_board(sv_run.player.pos.x, sv_run.player.pos.y, 3, &gx0, &gy0);
+        v = alvo_em(centro_da_casa(gx0 + 1, gy0 + (sv_tabela_cell_hot(gx0 + 1, gy0, 0) ? 0 : 1)));   // Uma casa V (a do meio, de lado)
+        um_pulso_da_tabela();
+        for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++) if (sv_run.damage_text[i].alive) numeros++;
+        check("SV-1638", "cada inimigo atingido pelo pulso pisca (hurt_flash) e mostra o número de dano", v && v->hurt_flash > 0.0f && numeros >= 1);
+    }
+
+    // Dupla: cada jogador com o tabuleiro dele
+    {
+        SvEnemy *p0, *p1, *p1_f;
+        int g0x, g0y, g1x, g1y;
+
+        start_duo(3340);
+        sv_cheat_toggle(CHEAT_GOD);
+        sv_cheat_toggle(CHEAT_FREEZE);
+        sv_debug_mode = true;
+        sv_nav_set_enabled(false);
+        sv_duo_player(0)->weapon_count = 0;
+        sv_duo_player(1)->weapon_count = 0;
+        sv_duo_player(0)->pos = (Vector2){800.0f, 800.0f};
+        sv_duo_player(1)->pos = (Vector2){1500.0f, 900.0f};
+        sv_cheat_set_weapon(W_TABELA, 1);
+        sv_duo_use(1);
+        sv_run.player.weapon_count = 0;
+        sv_run.player.weapons[sv_run.player.weapon_count++] = (SvWeapon){W_TABELA, 1, 0.0f, 0.0f};
+        sv_duo_use(0);
+        for (int k = 0; k < 2; k++) for (int i = 0; i < sv_duo_player(k)->weapon_count; i++) sv_duo_player(k)->weapons[i].cooldown = 0.0f;
+        clear_enemies();
+        sv_tabela_board(800.0f, 800.0f, 3, &g0x, &g0y);
+        sv_tabela_board(1500.0f, 900.0f, 3, &g1x, &g1y);
+        p0 = alvo_em(centro_da_casa(g0x + 1, g0y + (sv_tabela_cell_hot(g0x + 1, g0y, 0) ? 0 : 1)));
+        p1 = alvo_em(centro_da_casa(g1x + 1, g1y + (sv_tabela_cell_hot(g1x + 1, g1y, 0) ? 0 : 1)));
+        p1_f = alvo_em(centro_da_casa(g1x + 1, g1y + (sv_tabela_cell_hot(g1x + 1, g1y, 0) ? 1 : 0)));   // Casa F do jogador 2
+        step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
+        check("SV-1639", "dupla: cada jogador pulsa o seu tabuleiro (os inimigos nas casas V dos dois são feridos, e a casa F do jogador 2 não)",
+              p0 && p1 && p1_f && p0->hp < p0->max_hp && p1->hp < p1->max_hp && p1_f->hp >= p1_f->max_hp && sv_duo_player(0)->weapon_count == 1 && sv_duo_player(1)->weapon_count == 1 && sv_duo_player(0)->weapons[0].pulse == 1 && sv_duo_player(1)->weapons[0].pulse == 1);
+        sv_cheat_clear_toggles();
+    }
+
+    sv_nav_set_enabled(true);
+    sv_debug_mode = false;
+    sv_meta_reset();
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -12361,6 +12597,7 @@ int main(void)
     test_lote_testador_8_5_a_22();
     test_passo23();
     test_passo24();
+    test_passo25();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

@@ -183,7 +183,8 @@ static const WeaponDef weapon_defs[W_COUNT] = {
     [W_DEPLOY]       = {{28, 29.8f, 31.6f, 33.3f, 35.1f, 37.3f, 40, 42.7f, 45.3f, 48}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {38, 39, 41, 42, 43, 45, 46, 47, 49, 50}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_NOTA]         = {{11, 11.9f, 12.8f, 13.7f, 14.6f, 15.7f, 17, 18.3f, 19.7f, 21}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {210, 217, 223, 230, 240, 250, 260, 270, 280, 290}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_MODUS]        = {{14, 14.9f, 15.8f, 16.7f, 17.6f, 18.7f, 20, 21.3f, 22.7f, 24}, {1.8f, 1.75f, 1.7f, 1.65f, 1.58f, 1.52f, 1.45f, 1.4f, 1.35f, 1.3f}, {3, 3, 3, 4, 4, 4, 4, 5, 5, 5}, {170, 175, 180, 185, 190, 195, 200, 207, 213, 220}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    [W_TABELA]       = {{6, 6.7f, 7.3f, 8, 8.7f, 9.4f, 10.3f, 11.2f, 12.1f, 13}, {0.6f, 0.58f, 0.57f, 0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {50, 52, 54, 56, 59, 61, 64, 67, 69, 72}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    // Tabela-Verdade (passo 25): a área é o lado do tabuleiro em casas de 32 px (3x3 a 7x7); o dano subiu de 6 para 8 no nível 1 (curva antiga x 4/3), já que agora acerta só quem está na casa V
+    [W_TABELA]       = {{8, 8.9f, 9.7f, 10.7f, 11.6f, 12.5f, 13.7f, 14.9f, 16.1f, 17.3f}, {0.6f, 0.58f, 0.57f, 0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {3, 3, 3, 5, 5, 5, 5, 7, 7, 7}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_COLEGA]       = {{13, 14.1f, 15.2f, 16.3f, 17.4f, 18.9f, 20.7f, 22.4f, 24.2f, 26}, {0.75f, 0.72f, 0.68f, 0.65f, 0.62f, 0.58f, 0.55f, 0.53f, 0.52f, 0.5f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {28, 29, 29, 30, 31, 33, 34, 35, 37, 38}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
     [W_NOVACONVERSA] = {{8, 8.9f, 9.8f, 10.7f, 11.6f, 12.7f, 14, 15.3f, 16.7f, 18}, {15.0f, 14.5f, 14.0f, 13.5f, 13.0f, 12.5f, 12.0f, 11.33f, 10.67f, 10.0f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {240, 250, 260, 270, 280, 290, 300, 310, 320, 330}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_PROMPT]       = {{60, 64.4f, 68.9f, 73.3f, 77.8f, 83.9f, 91.7f, 99.4f, 107.2f, 115}, {3.0f, 2.9f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.27f, 2.13f, 2.0f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {72, 74, 76, 78, 81, 85, 88, 91, 95, 98}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
@@ -209,7 +210,7 @@ static const WeaponInfo weapon_infos[W_COUNT] = {
     [W_DEPLOY]       = {"Recarga", "Raios", "Raio", NULL, false, true, false},
     [W_NOTA]         = {"Recarga", "Notas", "Alcance", NULL, false, true, false},
     [W_MODUS]        = {"Recarga", "Saltos", "Alcance do salto", NULL, false, false, false},
-    [W_TABELA]       = {"Intervalo", NULL, "Lado", NULL, false, true, false},
+    [W_TABELA]       = {"Intervalo", NULL, "Lado (casas)", NULL, false, false, false},
     [W_COLEGA]       = {"Intervalo", "Colegas", "Alcance", "Cura da enfermeira", false, false, false},
     [W_NOVACONVERSA] = {"Recarga", NULL, "Raio", NULL, false, true, false},
     [W_PROMPT]       = {"Recarga", "Comandos", "Raio da onda", NULL, false, true, false},
@@ -2673,9 +2674,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
     }
     else if (w->id == W_TABELA)
     {
-        float radius = WS(W_TABELA, WSTAT_AREA, level) * p->area_mult;
-
-        w->angle += dt;
+        if (w->flash > 0.0f) w->flash -= dt;
         if (w->cooldown > 0.0f)
         {
             w->cooldown -= dt;
@@ -2684,21 +2683,27 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
         w->cooldown = WS(W_TABELA, WSTAT_COOLDOWN, level) * p->cooldown_mult;
         w->level = level;
         {
-            // As casas acendem em xadrez e trocam de cor a cada pulso
-            int phase = (int)(w->angle / WS(W_TABELA, WSTAT_COOLDOWN, level)) % 2;
+            // O tabuleiro do pulso: preso à grade do mundo, centrado na casa do jogador (o desenho usa o mesmo, guardado em mark).
+            // As casas V do xadrez machucam e o pulso seguinte inverte: quem está numa casa F espera o próximo
+            int cells = sv_tabela_cells(WS(W_TABELA, WSTAT_AREA, level), p->area_mult);
+            int phase = w->pulse & 1;
+            int gx0, gy0;
+            float damage = WS(W_TABELA, WSTAT_DAMAGE, level);
 
+            sv_tabela_board(p->pos.x, p->pos.y, cells, &gx0, &gy0);
+            w->mark = (Vector2){(float)gx0, (float)gy0};
+            w->flash = SV_TABELA_FLASH;
+            w->pulse++;
             for (int i = 0; i < SV_MAX_ENEMIES; i++)
             {
                 SvEnemy *e = &sv_run.enemies[i];
-                int cell;
 
-                if (!e->alive || fabsf(e->pos.x - p->pos.x) > radius || fabsf(e->pos.y - p->pos.y) > radius) continue;
-                cell = (int)floorf(e->pos.x / 18.0f) + (int)floorf(e->pos.y / 18.0f);
-                if (((cell % 2) + 2) % 2 == phase) damage_enemy(e, WS(W_TABELA, WSTAT_DAMAGE, level), p->pos, 0.0f);
+                if (e->alive && sv_tabela_point_hot(e->pos.x, e->pos.y, gx0, gy0, cells, phase)) damage_enemy(e, damage, p->pos, 0.0f);
             }
-            if (sv_run.boss.active && fabsf(sv_run.boss.pos.x - p->pos.x) < radius && fabsf(sv_run.boss.pos.y - p->pos.y) < radius)
+            // O chefe só toma se o centro dele estiver numa casa V
+            if (sv_run.boss.active && sv_tabela_point_hot(sv_run.boss.pos.x, sv_run.boss.pos.y, gx0, gy0, cells, phase))
             {
-                sv_damage_boss(WS(W_TABELA, WSTAT_DAMAGE, level) * p->dmg_mult);
+                sv_damage_boss(damage * p->dmg_mult);
             }
         }
         sv_sfx(SND_tabela);

@@ -683,4 +683,20 @@ int sv_passive_slots(int passive_count, bool has_lanterna);
 #define SV_CORRETIVO_TICK 0.5f          // Segundos entre uma queimadura e a próxima de quem está na poça
 #define SV_CORRETIVO_SLOW_TIME 0.2f     // Segundos de lentidão que cada quadro dentro da poça renova
 
+/*
+ * Tabela-Verdade (poder, passo 25): um tabuleiro de casas de 32 px preso à grade do mundo e centrado na casa em que o jogador está. As
+ * casas que acendem em cada pulso (as V) são exatamente as que machucam, e o pulso seguinte inverte o xadrez. O número de casas do
+ * lado vem da tabela do poder (3 no nível 1, 7 no nível 10) e a área do jogador só aumenta se passar de meia casa (sempre ímpar, para o
+ * jogador ficar no meio).
+ */
+#define SV_TABELA_CELL 32.0f        // Lado de cada casa em px (um jogador tem uns 16 px)
+#define SV_TABELA_FLASH 0.45f       // Segundos que as casas V do pulso ficam acesas (apagando aos poucos)
+#define SV_TABELA_MIN_CELLS 3
+#define SV_TABELA_MAX_CELLS 9
+
+int sv_tabela_cells(float base_cells, float area_mult);                                    // Casas do lado, ímpar, de 3 a 9
+void sv_tabela_board(float px, float py, int cells, int *gx0, int *gy0);                    // Casa (grade do mundo) do canto de cima e da esquerda do tabuleiro centrado em (px, py)
+bool sv_tabela_cell_hot(int gx, int gy, int phase);                                         // A casa é V neste pulso (phase 0 ou 1)? O xadrez é o da grade do mundo
+bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phase);        // O ponto está numa casa V de um tabuleiro que começa em (gx0, gy0)?
+
 #endif // SV_RULES_H

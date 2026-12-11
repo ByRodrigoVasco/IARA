@@ -684,6 +684,35 @@ bool sv_start_guarantee_due(int level_ups_before)
     return level_ups_before >= 0 && level_ups_before < SV_START_GUARANTEE_LEVEL_UPS;
 }
 
+int sv_tabela_cells(float base_cells, float area_mult)
+{
+    int n = (int)floorf(base_cells * area_mult + 0.5f);
+
+    if (n % 2 == 0) n++;   // Sempre ímpar: o jogador fica na casa do meio
+    if (n < SV_TABELA_MIN_CELLS) n = SV_TABELA_MIN_CELLS;
+    if (n > SV_TABELA_MAX_CELLS) n = SV_TABELA_MAX_CELLS;
+    return n;
+}
+
+void sv_tabela_board(float px, float py, int cells, int *gx0, int *gy0)
+{
+    *gx0 = (int)floorf(px / SV_TABELA_CELL) - cells / 2;
+    *gy0 = (int)floorf(py / SV_TABELA_CELL) - cells / 2;
+}
+
+bool sv_tabela_cell_hot(int gx, int gy, int phase)
+{
+    return (((gx + gy) % 2) + 2) % 2 == (phase & 1);
+}
+
+bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phase)
+{
+    int gx = (int)floorf(x / SV_TABELA_CELL), gy = (int)floorf(y / SV_TABELA_CELL);
+
+    if (gx < gx0 || gy < gy0 || gx >= gx0 + cells || gy >= gy0 + cells) return false;
+    return sv_tabela_cell_hot(gx, gy, phase);
+}
+
 int sv_passive_slots(int passive_count, bool has_lanterna)
 {
     int used = passive_count - (has_lanterna ? 1 : 0);

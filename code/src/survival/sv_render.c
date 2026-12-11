@@ -596,12 +596,6 @@ static void draw_player(void)
 
             sv_draw(SPR_fx_naoperturbe, anim_frame(sv_run.time, 8.0f) % 4, p->pos, radius * 2.0f / 64.0f, 0.0f, false, (Color){255, 255, 255, 110});
         }
-        else if (w->id == W_TABELA)
-        {
-            float radius = sv_weapon_stat(W_TABELA, WSTAT_AREA, w->level) * p->area_mult;
-
-            sv_draw(SPR_fx_tabela, anim_frame(sv_run.time, 3.0f) % 4, p->pos, radius * 2.0f / 61.0f, 0.0f, false, (Color){255, 255, 255, 150});
-        }
     }
 
     draw_shadow(p->pos, 10.0f);
@@ -970,6 +964,69 @@ static void draw_broken_ring(Vector2 pos, float radius, Color color)
 
 // Eventos (passo 13): durante o aviso de 2 s, e de novo 1 s antes de cada grupo seguinte, o chão mostra onde a formação vai nascer.
 // As marcas seguem quem está em cena, porque o grupo nasce onde elas estão na hora. O grupo mais próximo é forte; os de depois, fracos.
+// Tabela-Verdade (passo 25): o tabuleiro fica no chão, antes de todo inimigo e objeto, preso à grade do mundo. Fora do pulso só o contorno
+// bem fraco; no pulso as casas V acendem com um "V" (são exatamente as que machucam) e vão apagando. Cores frias, para não lembrar do
+// evento Tabela-Verdade (V verde e F vermelho, que machuca o jogador).
+static void draw_tabela_floor(void)
+{
+    for (int k = 0; k < sv_duo_count(); k++)
+    {
+        SvPlayer *p = sv_duo_player(k);
+
+        if (p->down) continue;
+        for (int i = 0; i < p->weapon_count; i++)
+        {
+            const SvWeapon *w = &p->weapons[i];
+            int cells, gx0, gy0;
+            float cell = SV_TABELA_CELL;
+
+            if (w->id != W_TABELA) continue;
+            cells = sv_tabela_cells(sv_weapon_stat(W_TABELA, WSTAT_AREA, w->level), p->area_mult);
+
+            // O contorno fraco acompanha o jogador pela grade
+            sv_tabela_board(p->pos.x, p->pos.y, cells, &gx0, &gy0);
+            {
+                Rectangle board = {(float)gx0 * cell, (float)gy0 * cell, (float)cells * cell, (float)cells * cell};
+                Color faint = {90, 230, 255, 46};
+
+                DrawRectangleLinesEx(board, 1.0f, faint);
+                for (int c = 1; c < cells; c++)
+                {
+                    DrawLineV((Vector2){board.x + (float)c * cell, board.y}, (Vector2){board.x + (float)c * cell, board.y + board.height}, (Color){90, 230, 255, 18});
+                    DrawLineV((Vector2){board.x, board.y + (float)c * cell}, (Vector2){board.x + board.width, board.y + (float)c * cell}, (Color){90, 230, 255, 18});
+                }
+            }
+
+            // O pulso: o tabuleiro de quando o pulso saiu (não anda com o jogador), com as casas V acesas
+            if (w->flash > 0.0f && w->pulse > 0)
+            {
+                float t = w->flash / SV_TABELA_FLASH;
+                int phase = (w->pulse - 1) & 1;
+                int px0 = (int)w->mark.x, py0 = (int)w->mark.y;
+
+                for (int cy = 0; cy < cells; cy++)
+                {
+                    for (int cx = 0; cx < cells; cx++)
+                    {
+                        Rectangle r = {(float)(px0 + cx) * cell, (float)(py0 + cy) * cell, cell, cell};
+
+                        if (sv_tabela_cell_hot(px0 + cx, py0 + cy, phase))
+                        {
+                            DrawRectangleRec(r, (Color){70, 235, 200, (unsigned char)(60.0f + 130.0f * t)});
+                            DrawRectangleLinesEx(r, 1.0f, (Color){170, 255, 235, (unsigned char)(90.0f + 150.0f * t)});
+                            sv_text_centered("V", r.x + cell / 2.0f, r.y + cell / 2.0f - 7.0f, 14.0f, (Color){230, 255, 250, (unsigned char)(120.0f + 135.0f * t)});
+                        }
+                        else
+                        {
+                            DrawRectangleRec(r, (Color){20, 60, 90, (unsigned char)(40.0f * t)});
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 static void draw_event_marks(void)
 {
     SvEventMark marks[40];
@@ -1739,6 +1796,7 @@ void sv_render_game(void)
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
     draw_event_marks();
+    draw_tabela_floor();
     sv_draw_prova_floor(camera);
     sv_draw_iara_floor();
     draw_world_objects(camera);
