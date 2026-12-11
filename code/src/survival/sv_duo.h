@@ -91,4 +91,25 @@ bool sv_duo_out(int index);
 /** @brief Levanta o jogador index na hora (mesmo fora), com a vida e a invencibilidade de quem é levantado; helper é quem ajudou. */
 void sv_duo_raise(int index, int helper);
 
+// MVP do fim da partida ("Funcionário do mês"): pontos de cada jogador com o que a partida já guarda.
+// A parte do dano e a dos abates valem de 0 a 1 (as duas partes somam 1 entre os dois)
+#define SV_MVP_DAMAGE_WEIGHT 50.0f   // Pontos por 100% do dano da dupla
+#define SV_MVP_KILLS_WEIGHT 30.0f    // Pontos por 100% dos abates da dupla
+#define SV_MVP_REVIVE_POINTS 8.0f    // Por vez que levantou o parceiro
+#define SV_MVP_FALL_POINTS 6.0f      // Tirados por vez que caiu
+#define SV_MVP_TIE_MARGIN 3.0f       // Diferença menor que isso é empate técnico
+
+/** @brief Pontos de MVP do jogador index (veja os pesos acima); 0 fora da dupla. */
+float sv_duo_mvp_score(int index);
+
+/**
+ * @brief Quem foi o MVP da partida em dupla, com o motivo em poucas palavras ("62% do dano e levantou o parceiro 2 vezes").
+ *
+ * @return 0 ou 1; -1 no solo ou em empate técnico (reason vira "pontos muito próximos" no empate).
+ */
+int sv_duo_mvp(char *reason, int size);
+
+/** @brief Parte do J1 entre dois números (a do J1, b do J2), de 0 a 1; 0,5 quando os dois são zero. */
+float sv_duo_share(float a, float b);
+
 #endif // SV_DUO_H

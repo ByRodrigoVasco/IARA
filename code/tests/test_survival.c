@@ -1289,6 +1289,43 @@ static void test_duo(void)
               sv_duo_player(1)->level == fallen_level && sv_run.phase == SV_PLAYING);
     }
 
+    // MVP do fim da partida: quem fez mais pela dupla, com o motivo; pontos muito perto viram empate técnico
+    start_duo(48);
+    {
+        char reason[96];
+        int mvp, tie, solo;
+        SvPlayerStats *a = &sv_duo_player(0)->stats, *b = &sv_duo_player(1)->stats;
+
+        a->damage_dealt = 620.0f; b->damage_dealt = 380.0f;
+        a->kills = 60; b->kills = 40;
+        mvp = sv_duo_mvp(reason, sizeof(reason));
+        check("SV-208", "o MVP da dupla é quem fez mais dano e mais abates, e o motivo diz a parte dele",
+              mvp == 0 && strstr(reason, "62% do dano") != NULL && strstr(reason, "60% dos abates") != NULL);
+
+        // Quem levantou o parceiro várias vezes pode ser MVP mesmo com um pouco menos de dano
+        a->damage_dealt = 450.0f; b->damage_dealt = 550.0f;
+        a->kills = 45; b->kills = 55;
+        a->revives_given = 3; b->falls = 3;
+        mvp = sv_duo_mvp(reason, sizeof(reason));
+        check("SV-209", "levantar o parceiro conta pontos: quem levantou 3 vezes vence quem caiu 3 vezes",
+              mvp == 0 && strstr(reason, "levantou o parceiro 3 vezes") != NULL &&
+              sv_duo_mvp_score(0) - sv_duo_mvp_score(1) > SV_MVP_TIE_MARGIN);
+
+        // Quase iguais: empate técnico, sem MVP
+        a->damage_dealt = 505.0f; b->damage_dealt = 495.0f;
+        a->kills = 50; b->kills = 50;
+        a->revives_given = 0; b->falls = 0;
+        tie = sv_duo_mvp(reason, sizeof(reason));
+        check("SV-210", "com os pontos muito próximos, não há MVP: empate técnico", tie == -1 && strstr(reason, "próximos") != NULL);
+
+        // A barra de comparação: parte do J1, e metade quando os dois têm zero
+        sv_duo_mode = false;
+        sv_game_start(49);
+        solo = sv_duo_mvp(reason, sizeof(reason));
+        check("SV-211", "a parte de cada um na barra soma 1 (meio a meio com zero), e no solo não há MVP",
+              fabsf(sv_duo_share(30.0f, 10.0f) - 0.75f) < 0.001f && fabsf(sv_duo_share(0.0f, 0.0f) - 0.5f) < 0.001f && solo == -1);
+    }
+
     // Os dois sobem de nível juntos: volta ao estado do SV-120
     start_duo(14);
     clear_enemies();
