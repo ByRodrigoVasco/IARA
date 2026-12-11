@@ -29,7 +29,7 @@ Teste de referência: save **Vasco**, jogado do zero e evoluindo normalmente. O 
 ### Regra comum: resistência e janela
 
 - Fora da janela, o chefe toma só uma fração do dano (proposta: **25%**).
-- O jogador abre uma **janela de vulnerabilidade** jogando a mecânica do chefe. Dentro dela o chefe toma **150%** por alguns segundos.
+- O jogador abre uma **janela de vulnerabilidade** jogando a mecânica do chefe. Dentro dela o chefe toma **100%** (o dano normal; era 150%, mudado no passo 11) por alguns segundos.
 - Uma build forte ainda encurta a luta, mas quem joga a mecânica vence bem mais rápido.
 - Ponto único no código: onde o chefe recebe dano, em `sv_boss.c`.
 
@@ -47,7 +47,7 @@ Teste de referência: save **Vasco**, jogado do zero e evoluindo normalmente. O 
 
 ### Modo fúria de cada chefe
 
-Depois de 3 min de luta, o chefe entra em fúria (decidido em 09/12/2026). A fúria muda o jeito de lutar, não só os números. Proposta inicial:
+Depois de 2 min de luta (3 min até o passo 15), o chefe entra em fúria (decidido em 09/12/2026). A fúria muda o jeito de lutar, não só os números. Proposta inicial:
 
 | Chefe | Fúria |
 |---|---|
@@ -59,7 +59,7 @@ Depois de 3 min de luta, o chefe entra em fúria (decidido em 09/12/2026). A fú
 
 ### Fechada para Impressora, Modelo e Diego (09/12/2026)
 
-- **Resistência e janela:** fora da janela o chefe toma **25%** do dano; dentro, **150%**. Cada janela dura cerca de **3 s**.
+- **Resistência e janela:** fora da janela o chefe toma **25%** do dano; dentro, **100%** (passo 11; era 150%). Cada janela dura cerca de **3 s**.
 - **Impressora e Modelo:** resistência mais leve, de **50%** fora da janela, porque o começo do jogo está bom. A resistência cheia começa no Diego.
 - **Mecânicas e fúrias** da Impressora, da Modelo e do Diego ficam como nas tabelas acima.
 - Os números podem ser ajustados depois, com a medição do passo 0.
@@ -231,7 +231,7 @@ Conta de exemplo (alguém que desliga a IARA em 20 min com 3.000 abates de níve
 
 ### Contra enrolar no chefe: modo fúria (decidido em 09/12/2026)
 
-Com o ato só passando quando o chefe morre, fugir do chefe sem matá-lo renderia pontos de tempo e de abate sem fim. Por isso, **depois de 3 min de luta, o chefe entra em fúria**, e **cada chefe tem a sua própria fúria**, descrita na Parte 1.
+Com o ato só passando quando o chefe morre, fugir do chefe sem matá-lo renderia pontos de tempo e de abate sem fim. Por isso, **depois de 2 min de luta (3 min até o passo 15), o chefe entra em fúria**, e **cada chefe tem a sua própria fúria**, descrita na Parte 1.
 
 ## Parte 5. Ordem de implementação (proposta)
 
@@ -250,7 +250,7 @@ Uma branch e um PR para a `develop` por passo, rodando só os testes do sobreviv
 | 8.5 | **Trazer a develop para esta branch:** a nova interface (PR #159, `feature/interface-sobrevivencia-v2`) já está na `develop`. Fazer o merge da `develop` aqui antes dos passos 9 e 10, seguindo a tabela "Compatibilidade com a nova interface", e rodar a suíte do sobrevivência. **Feito em 11/12/2026** | — | teste do Renê e da IARA |
 | 9 | **Chip de XP dos inimigos fracos:** Chamado, Mini, Notificação e Alucinação (níveis 1 e 2) soltam o chip em 50% das mortes, não mais em 80% (`SV_WEAK_CHIP_PERCENT`). Pedido em 10/12/2026. **Feito em 11/12/2026** | 2, 7 | 6 |
 | 10 | **Seta do chefe fora da tela:** maior e com mais destaque (`draw_offscreen_boss_arrow` em `sv_render.c`). Pedido em 10/12/2026. **Feito em 11/12/2026** | 1 | — |
-| 11 | **Dano na janela do chefe:** 100% em vez de 150% (`SV_BOSS_WINDOW_MULT` em `sv_rules.h`). Pedido em 10/12/2026; na fila, depois do teste do Renê e da IARA | 1 | — |
+| 11 | **Dano na janela do chefe:** 100% em vez de 150% (`SV_BOSS_WINDOW_MULT` em `sv_rules.h`). Pedido em 10/12/2026. **Feito em 11/12/2026** | 1 | — |
 | 12 | **Fúria sem janela na Impressora e na Modelo:** na fúria, os chefes dos atos I e II param de abrir a janela de vulnerabilidade, atacam mais rápido, com área maior, e andam mais rápido. Pedido em 10/12/2026; na fila, depois do teste do Renê e da IARA | 1 | 11 |
 | 13 | **Eventos à vista e Parede de Dados mais rápida:** as formações dos eventos surgem ao redor do jogador, dentro da tela, e a Parede de Dados anda mais rápido. Pedido em 10/12/2026; na fila, depois do teste do Renê e da IARA | 2 | — |
 | 14 | **Cheat de fúria:** no debug (F2 → CHEFES), uma linha que põe o chefe que está na tela em fúria na hora. Pedido em 10/12/2026; fazer logo depois do 8.5, antes do 12, para testar as fúrias. **Feito em 11/12/2026** | 7 | 8.5 |
@@ -283,6 +283,20 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
 - **Passo 10 (na fila):** hoje a seta é um triângulo vermelho de 16 px (na escala da interface), sem borda, colado a 30 px da beira da tela, e some contra fundos escuros. Proposta: subir para uns 28 px, contorno escuro com borda clara, pulso suave (tamanho e brilho) e um rótulo curto com o nome do chefe ou "CHEFE"; afastar um pouco da beira para o rótulo caber. A branch da interface (`feature/interface-sobrevivencia`) não mexe nessa função, então não há conflito. A seta do parceiro na dupla fica como está.
   - **Feito em 11/12/2026:** `draw_offscreen_boss_arrow` em `sv_render.c` reescrita: triângulo de 28 a 31 px (pulsa a 6 rad/s em tamanho e brilho, na escala da interface), com contorno escuro 35% maior por baixo, borda clara e miolo vermelho; rótulo com o nome do chefe (`sv_boss_name`) em 22 px com sombra, atrás da seta. A seta fica a 70 px das bordas dos lados, 120 px da de cima (abaixo da barra de XP e da linha de poderes da interface nova, conferido na `develop`) e 80 px da de baixo; o rótulo é limitado à tela. A função não depende de nenhuma regra nova, então não há teste novo (só desenho); a seta do parceiro não mudou.
 - **Passo 11 (na fila):** com a janela aberta o chefe passa a tomar o dano normal; fora dela continuam 25% (Diego, Renê, IARA) ou 50% (Impressora, Modelo). O dano na janela cai um terço, então as lutas ficam mais longas e chegam mais à fúria dos 180 s. Medir o tempo de cada luta na bancada (build média) antes e depois; se passar muito do alvo, baixar a vida dos chefes, não voltar o bônus. No Renê o piso de vida por escudo não muda. Atualizar os comentários de `sv_rules.h`, o guia do jogo e os testes que esperam 1,5. A janela do par da IARA (`SV_IARA_PAIR_MULT`) é de duração, não de dano, e fica como está.
+  - **Feito em 11/12/2026:** `SV_BOSS_WINDOW_MULT` 1,5 para 1,0 em `sv_rules.h`; comentários de `sv_rules.h`, `sv_boss.c` e `sv_game.h`, e o guia do jogo (`docs/entregaveis/guia-do-jogo.md`) trocaram 150% por dano normal. Testes que esperavam 1,5 (SV-600, 608, 609, 620, 642, 661, 682, 902, 910 a 912, 970, 615 e 1034) agora esperam 1,0 (e 10, 20 e 100 de dano em vez de 15, 30 e 150); novos SV-1150 a SV-1154 (100% em todos os chefes, durações e janela do par intactas, 10 de dano tira 10 na Impressora, na Modelo e no Renê).
+  - **Medição (bancada do debug, `sv_cheat_bancada` com as builds fraca, média e forte; bot imortal que anda atrás do chefe e só atira, média de 3 sementes, teto de 600 s; "aberta" e "fechada" forçam a janela o tempo todo, "natural" deixa a mecânica do chefe decidir, o que o bot não joga):**
+
+    | Chefe, build | Natural antes | Natural depois | Janela sempre aberta antes | depois | Sempre fechada |
+    |---|---|---|---|---|---|
+    | Impressora, média | 16,6 s | 18,6 s | 8,9 s | 13,2 s | 23,6 s |
+    | Impressora, forte | 5,7 s | 6,3 s | 3,1 s | 4,1 s | 7,1 s |
+    | Modelo, média | 68,9 s | 72,2 s | 22,6 s | 38,3 s | 74,0 s |
+    | Modelo, forte | 13,9 s | 14,5 s | 6,4 s | 9,1 s | 14,7 s |
+    | Diego, forte | 11,2 s | 19,1 s | 10,4 s | 16,0 s | 37,3 s |
+    | Renê, forte | 186,3 s | 194,6 s | 23,3 s | 38,2 s | 203,4 s |
+    | IARA, forte | 441,1 s | 441,1 s | 54,7 s | 89,2 s | 441,1 s |
+
+    A build fraca não fura nem a Impressora em 10 min, e o Diego, o Renê e a IARA com build média ficam no teto de 600 s antes e depois (o bot não joga a mecânica nem desvia, então a janela nunca abre). **Leitura:** quem joga a mecânica com build média ou forte leva de 4 a 90 s depois da mudança, ainda abaixo da meta de 1 a 2 min da Parte 7 em quase todos os chefes; só a IARA com build forte e janela aberta o tempo todo chega a 89 s. Quem ignora a mecânica quase não sente a mudança (o dano fora da janela não mudou). **Por isso a vida dos chefes não foi baixada**; a janela mais fraca, junto com o passo 15 (fúria aos 2 min), é o que deve alongar as lutas curtas. O bot não é o jogo: o tempo real de luta precisa ser conferido jogando.
 - **Passo 12 (na fila):** hoje, na fúria, a Impressora ainda abre a janela a cada 3 Leques ("PAPEL ATOLADO") e a Modelo abre quando erra a previsão ("RECALIBRANDO"). O pedido é que, na fúria, os dois não abram mais janela e só ataquem, com recargas mais curtas e ataques de área maior (Leque mais largo e Papelada maior na Impressora; Sobreajuste e rastro do Viés mais largos na Modelo). Ponto de partida para medir: recarga 30% menor, área 30% maior e velocidade de movimento 25% maior (sem passar da velocidade base do jogador, para ainda dar para fugir), somados ao que a fúria de cada um já faz; os avisos crescem junto com a área, para o jogador ainda ver onde vai cair. **Decidido em 10/12/2026:** na fúria eles mantêm a resistência de 50% o tempo todo (sem janela). A fúria vira a parte mais dura da luta, não um atalho para acabar com ela. Medir o tempo da fúria na bancada e levar os números ao usuário antes de mexer em outra coisa. Diego, Renê e IARA não mudam.
 - **Passo 13 (na fila):** hoje as formações nascem a 700 px do jogador (`EVENT_DISTANCE` em `sv_game.c`), só um pouco além da tela, e o jogador quase não vê o evento acontecer. Proposta: nascer dentro da tela, num anel em volta do jogador (perto da borda visível, calculado pelo tamanho da tela e não por um número fixo), com o aviso de 2 s marcando no chão onde cada grupo vai aparecer, para ninguém nascer em cima do jogador sem aviso. Vale para todos os eventos (Caixa de entrada, Parede de Dados, Alucinações, Crachás, Resposta automática, Maré). **Parede de Dados:** os Dados da parede andam mais rápido (hoje 74, ponto de partida 110) e as paredes da sequência saem com menos intervalo entre si; a brecha continua do mesmo tamanho para dar para passar. Medir se a Caixa de entrada não fica fácil demais com o anel mais perto.
 - **Passo 14 (na fila):** hoje a fúria só vem depois de 3 min de luta (`SV_BOSS_RAGE_SECONDS`), e o cheat "Pular 60 segundos" não adianta o relógio da luta. Proposta: na página CHEFES, abaixo de "Derrotar o chefe que está na tela", a linha "Fúria no chefe que está na tela" (mostra "ativa" se ele já está nela, "nenhum" sem chefe). Ela adianta o relógio da luta do chefe (`fight`) para os 180 s, em vez de ligar `rage` direto, para a fúria entrar pelo mesmo caminho do jogo (`enter_rage`: faixa com o nome, Prova Final do Renê, terminais da IARA limitados a 10 s). Como todo cheat, marca a partida como trapaceada. Teste: chamar cada chefe, ligar a fúria e conferir que entra uma vez só. **Feito em 11/12/2026:** `sv_cheat_boss_rage()` em `sv_game.c` (0 sem chefe, 1 pedida, 2 já em fúria) e linha nova em `sv_debug.c`. Se o chefe já está em fúria o cheat só avisa e não mexe no relógio. Testes SV-1100 a SV-1104 (os 5 chefes, Prova Final do Renê, cópias da IARA, chamada dupla).

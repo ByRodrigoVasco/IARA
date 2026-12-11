@@ -45,7 +45,7 @@ Cada ato apresenta inimigos novos, e os antigos perdem espaço no fluxo base. Os
 
 ### Chefes: janela de vulnerabilidade e fúria
 
-Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, 150%, por cerca de 3 s (5 s no Renê). Cada chefe abre a janela de um jeito:
+Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, o dano normal (100%), por cerca de 3 s (5 s no Renê). Cada chefe abre a janela de um jeito:
 
 | Chefe | Como abrir a janela | Fúria (depois de 3 min de luta) |
 |---|---|---|
@@ -67,7 +67,7 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 
 **Desligar a IARA.** A luta tem três fases pela vida dela e uma arena marcada com três terminais, sempre alcançáveis a pé.
 
-- **Terminais:** fique parado 2 s em cima de um terminal. Andar ou levar um golpe zera o progresso. Cada terminal desligado trava a IARA por 3 s (150% de dano) e volta em 20 s (10 s na fúria). Dois terminais desligados com menos de 1 s de diferença dão uma janela de 4,5 s; na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
+- **Terminais:** fique parado 2 s em cima de um terminal. Andar ou levar um golpe zera o progresso. Cada terminal desligado trava a IARA por 3 s (dano normal, sem a resistência) e volta em 20 s (10 s na fúria). Dois terminais desligados com menos de 1 s de diferença dão uma janela de 4,5 s; na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
 - **Fase 1, Assistente (100% a 66%):** golpes um pouco mais lentos. A Resposta Confiante cria duas zonas de aviso iguais: uma é segura de verdade e a outra é falsa e machuca a cada segundo depois do aviso. A pista é a borda da falsa, que fica quebrada (com três vãos) e tremida e pisca; a segura tem o aro inteiro e parado. Fora das duas zonas nada machuca.
 - **Fase 2, Treinamento (66% a 33%):** a IARA copia o padrão de disparo do poder que mais causou dano a ela (a barra mostra "IMITANDO").
 - **Fase 3, Maré (abaixo de 33%):** a água avança das bordas e a área seca encolhe, mas sempre sobra espaço para você e os terminais. Na água você anda 50% mais devagar e leva um dano leve a cada 2 s. Desligar um terminal baixa a maré. O Canto e as Mãos d'Água saem mais vezes e a Onda vem em par cruzado, sempre com um vão.

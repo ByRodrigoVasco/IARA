@@ -7161,10 +7161,10 @@ static int hazards_com_raio(float radius)
 static void test_chefes_regras(void)
 {
     // Resistência e janela
-    check("SV-600", "multiplicador de dano: Impressora e Modelo 50% fora da janela, Diego e Renê 25%, 150% dentro; a IARA também (25% fora, 150% dentro, desde o passo 8b)",
+    check("SV-600", "multiplicador de dano: Impressora e Modelo 50% fora da janela, Diego e Renê 25%, 100% dentro; a IARA também (25% fora, 100% dentro, desde o passo 8b)",
           sv_boss_damage_mult(BOSS_IMPRESSORA, false) == 0.5f && sv_boss_damage_mult(BOSS_MODELO, false) == 0.5f && sv_boss_damage_mult(BOSS_DIEGO, false) == 0.25f &&
-          sv_boss_damage_mult(BOSS_IMPRESSORA, true) == 1.5f && sv_boss_damage_mult(BOSS_MODELO, true) == 1.5f && sv_boss_damage_mult(BOSS_DIEGO, true) == 1.5f &&
-          sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, true) == 1.5f && sv_boss_damage_mult(BOSS_IARA, false) == 0.25f && sv_boss_damage_mult(BOSS_IARA, true) == 1.5f &&
+          sv_boss_damage_mult(BOSS_IMPRESSORA, true) == 1.0f && sv_boss_damage_mult(BOSS_MODELO, true) == 1.0f && sv_boss_damage_mult(BOSS_DIEGO, true) == 1.0f &&
+          sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, true) == 1.0f && sv_boss_damage_mult(BOSS_IARA, false) == 0.25f && sv_boss_damage_mult(BOSS_IARA, true) == 1.0f &&
           sv_boss_has_window(BOSS_DIEGO) && sv_boss_has_window(BOSS_RENE) && sv_boss_has_window(BOSS_IARA));
 
     // Duração da janela por ciclo, com piso
@@ -7203,12 +7203,12 @@ static void test_chefes_dano(void)
     antes = b->hp;
     sv_run.player.stats.damage_dealt = 0.0f;
     sv_damage_boss(10.0f);
-    check("SV-608", "Impressora na janela: 10 de dano tira 15 da vida e o damage_dealt conta 15", fabsf((antes - b->hp) - 15.0f) < 0.001f && fabsf(sv_run.player.stats.damage_dealt - 15.0f) < 0.001f);
+    check("SV-608", "Impressora na janela: 10 de dano tira 10 da vida (100%) e o damage_dealt conta 10", fabsf((antes - b->hp) - 10.0f) < 0.001f && fabsf(sv_run.player.stats.damage_dealt - 10.0f) < 0.001f);
 
     b = boss_pronto(BOSS_DIEGO, 2, -1);
     antes = b->hp;
     sv_damage_boss(10.0f);
-    check("SV-609", "Diego fora da janela toma 25% (10 vira 2,5) e dentro dela 150% (10 vira 15)", fabsf((antes - b->hp) - 2.5f) < 0.001f && (b->window = 1.0f, antes = b->hp, sv_damage_boss(10.0f), fabsf((antes - b->hp) - 15.0f) < 0.001f));
+    check("SV-609", "Diego fora da janela toma 25% (10 vira 2,5) e dentro dela 100% (10 vira 10)", fabsf((antes - b->hp) - 2.5f) < 0.001f && (b->window = 1.0f, antes = b->hp, sv_damage_boss(10.0f), fabsf((antes - b->hp) - 10.0f) < 0.001f));
 
     // O damage_dealt nunca passa da vida que sobrou, mesmo com o multiplicador
     b = boss_pronto(BOSS_MODELO, 1, -1);
@@ -7245,7 +7245,7 @@ static void test_chefes_dano(void)
     sv_damage_boss(10.0f);
     sv_duo_use(0);
     sv_damage_boss(10.0f);
-    check("SV-615", "dupla: o golpe de qualquer dos dois jogadores vale 150% na janela e o dano de cada um conta em damage_dealt", fabsf((antes - b->hp) - 30.0f) < 0.001f && sv_duo_player(0)->stats.damage_dealt > 14.9f && sv_duo_player(1)->stats.damage_dealt > 14.9f);
+    check("SV-615", "dupla: o golpe de qualquer dos dois jogadores vale 100% na janela e o dano de cada um conta em damage_dealt", fabsf((antes - b->hp) - 20.0f) < 0.001f && sv_duo_player(0)->stats.damage_dealt > 9.9f && sv_duo_player(1)->stats.damage_dealt > 9.9f);
     sv_cheat_clear_toggles();
 }
 
@@ -7305,8 +7305,8 @@ static void test_chefes_impressora(void)
     b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
     boss_passos(1);
     antes = b->pos;
-    check("SV-620", "depois do Leque a Impressora atola: a janela abre com cerca de 3 s e o multiplicador vai a 150%",
-          sv_boss_window_open() && sv_boss_window_left() > 2.9f && sv_boss_window_left() <= 3.0f && fabsf(sv_boss_window_total() - 3.0f) < 0.001f && sv_boss_damage_mult_now() == 1.5f && b->cooldown[2] > 8.0f);
+    check("SV-620", "depois do Leque a Impressora atola: a janela abre com cerca de 3 s e o multiplicador vai a 100%",
+          sv_boss_window_open() && sv_boss_window_left() > 2.9f && sv_boss_window_left() <= 3.0f && fabsf(sv_boss_window_total() - 3.0f) < 0.001f && sv_boss_damage_mult_now() == 1.0f && b->cooldown[2] > 8.0f);
     b->cooldown[0] = b->cooldown[1] = 0.0f;
     boss_passos(90);
     check("SV-621", "atolada, ela não anda nem lança outro golpe (os golpes em espera seguem prontos)", Vector2Distance(b->pos, antes) < 0.5f && b->cooldown[0] <= 0.0f && b->cooldown[1] <= 0.0f && sv_boss_window_open());
@@ -7405,7 +7405,7 @@ static void test_chefes_modelo(void)
     guarda = 0;
     while (b->scheduled > 0.0f && guarda++ < 400) jogador_anda(b, 1, sul);
     check("SV-642", "quem vira 90 graus depois da previsão faz a Modelo errar: ela fica recalibrando com a janela de 3 s aberta",
-          sv_boss_window_open() && sv_boss_window_left() > 2.9f && sv_boss_damage_mult_now() == 1.5f);
+          sv_boss_window_open() && sv_boss_window_left() > 2.9f && sv_boss_damage_mult_now() == 1.0f);
     b->cooldown[1] = 0.0f;
     boss_passos(60);
     check("SV-643", "recalibrando, ela não lança outro golpe", b->cooldown[1] <= 0.0f);
@@ -7504,8 +7504,8 @@ static void test_chefes_diego(void)
     boss_passos(1);
     check("SV-660", "Pelas Costas marcado: ainda não expõe o Diego antes do teleporte", b->scheduled_id == 1 && b->scheduled > 0.0f && !sv_boss_window_open());
     boss_passos(40);
-    check("SV-661", "depois do teleporte o Diego está atrás do jogador (70 px a oeste) e exposto, com 150% de dano por 3 s",
-          sv_boss_window_open() && Vector2Distance(b->pos, sv_run.player.pos) < 100.0f && b->pos.x < sv_run.player.pos.x && sv_boss_window_left() > 2.0f && sv_boss_damage_mult_now() == 1.5f);
+    check("SV-661", "depois do teleporte o Diego está atrás do jogador (70 px a oeste) e exposto, com 100% de dano por 3 s",
+          sv_boss_window_open() && Vector2Distance(b->pos, sv_run.player.pos) < 100.0f && b->pos.x < sv_run.player.pos.x && sv_boss_window_left() > 2.0f && sv_boss_damage_mult_now() == 1.0f);
     check("SV-662", "e a recarga das garras ficou em 10 s", b->cooldown[3] > 9.0f);
 
     // Porta das 03:12: desviar da porta faz o Diego atravessar e ficar exposto
@@ -7586,7 +7586,7 @@ static void test_chefes_interface(void)
     check("SV-681", "com a luta aos 100 s faltam 80 s para a fúria; fora da janela o multiplicador é 0,5", fabsf(sv_boss_rage_left() - 80.0f) < 0.01f && sv_boss_damage_mult_now() == 0.5f && !sv_boss_window_open());
     b->window = 1.2f;
     b->window_total = 3.0f;
-    check("SV-682", "janela aberta: quanto falta, o total e o multiplicador de 1,5", sv_boss_window_open() && fabsf(sv_boss_window_left() - 1.2f) < 0.001f && sv_boss_window_total() == 3.0f && sv_boss_damage_mult_now() == 1.5f);
+    check("SV-682", "janela aberta: quanto falta, o total e o multiplicador de 1", sv_boss_window_open() && fabsf(sv_boss_window_left() - 1.2f) < 0.001f && sv_boss_window_total() == 3.0f && sv_boss_damage_mult_now() == 1.0f);
     sv_cheat_kill_boss();
     check("SV-683", "o cheat de matar o chefe derruba a Modelo mesmo com a janela e a resistência", !sv_run.boss.active);
     b = boss_pronto(BOSS_DIEGO, 2, -1);
@@ -8519,8 +8519,8 @@ static void test_prova_regras_e_placas(void)
           (sv_prova_label(2, 4, e, sizeof(e)), strcmp(e, "Q -> R") == 0) && (sv_prova_label(3, 4, e, sizeof(e)), strcmp(e, "R") == 0));
     check("SV-901", "premissas por ciclo: 3, 4, 5 e o teto de 5 do ciclo 3 em diante (ciclo inválido vale o 1)",
           sv_prova_chain_length(1) == 3 && sv_prova_chain_length(2) == 4 && sv_prova_chain_length(3) == 5 && sv_prova_chain_length(4) == 5 && sv_prova_chain_length(50) == 5 && sv_prova_chain_length(0) == 3);
-    check("SV-902", "Renê agora tem resistência de 25% fora da janela e 150% dentro; conjunção só vale com menos de 1 s de diferença",
-          sv_boss_has_window(BOSS_RENE) && sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, true) == 1.5f &&
+    check("SV-902", "Renê agora tem resistência de 25% fora da janela e 100% dentro; conjunção só vale com menos de 1 s de diferença",
+          sv_boss_has_window(BOSS_RENE) && sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, true) == 1.0f &&
           sv_prova_conjunction_ok(0.0f) && sv_prova_conjunction_ok(0.99f) && !sv_prova_conjunction_ok(1.0f) && !sv_prova_conjunction_ok(-0.1f));
     {
         bool xadrez = true, vizinha_v = true;
@@ -8600,15 +8600,15 @@ static void test_prova_qed_e_falacia(void)
     boss_passos(20);
     for (int i = 0; i < b->plate_count; i++) antes[i] = b->plates[i].pos;
     prova_acerta(prova_plate(2, 0));
-    check("SV-910", "ordem certa até o fim: Q.E.D., cai um escudo e abre a janela de 5 s (150% de dano)",
-          sv_boss_qed_flash() > 0.0f && b->shields == 2 && sv_boss_window_open() && sv_boss_window_left() > 4.9f && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && sv_boss_damage_mult_now() == 1.5f &&
+    check("SV-910", "ordem certa até o fim: Q.E.D., cai um escudo e abre a janela de 5 s (100% de dano)",
+          sv_boss_qed_flash() > 0.0f && b->shields == 2 && sv_boss_window_open() && sv_boss_window_left() > 4.9f && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && sv_boss_damage_mult_now() == 1.0f &&
           sv_boss_chain_progress() == 3 && !sv_boss_plates_active());
     hp = b->hp;
     sv_damage_boss(10.0f);
-    check("SV-911", "dentro da janela 10 de dano tiram 15 da vida do Renê", fabsf((hp - b->hp) - 15.0f) < 0.001f);
+    check("SV-911", "dentro da janela 10 de dano tiram 10 da vida do Renê (100%)", fabsf((hp - b->hp) - 10.0f) < 0.001f);
     boss_passos(100);
-    check("SV-912", "com 1,7 s o Q.E.D. já sumiu, a cadeia voltou ao começo e a janela ainda está aberta (150%)",
-          sv_boss_qed_flash() <= 0.0f && b->plate_count == 3 && b->chain_next == 0 && sv_boss_window_open() && sv_boss_damage_mult_now() == 1.5f && !sv_boss_plates_active());
+    check("SV-912", "com 1,7 s o Q.E.D. já sumiu, a cadeia voltou ao começo e a janela ainda está aberta (100%)",
+          sv_boss_qed_flash() <= 0.0f && b->plate_count == 3 && b->chain_next == 0 && sv_boss_window_open() && sv_boss_damage_mult_now() == 1.0f && !sv_boss_plates_active());
     boss_passos(90);
     {
         bool moveu = false, apagadas = true;
@@ -9236,7 +9236,7 @@ static void test_iara_terminais(void)
         Vector2 onde;
 
         boss_passos(20);
-        check("SV-970", "aos 2 s o terminal desconecta e abre a janela de 3 s (IARA trava: 150% de dano)", !b->terminals[0].on && sv_boss_window_open() && sv_boss_window_left() > 2.7f && fabsf(sv_boss_window_total() - 3.0f) < 0.001f && sv_boss_damage_mult_now() == 1.5f && sv_boss_terminals_down() == 1);
+        check("SV-970", "aos 2 s o terminal desconecta e abre a janela de 3 s (IARA trava: 100% de dano)", !b->terminals[0].on && sv_boss_window_open() && sv_boss_window_left() > 2.7f && fabsf(sv_boss_window_total() - 3.0f) < 0.001f && sv_boss_damage_mult_now() == 1.0f && sv_boss_terminals_down() == 1);
         onde = b->pos;   // A posição vale a partir do instante em que a janela abre (antes disso ela ainda andava)
         b->cooldown[1] = 0.0f;
         boss_passos(60);
@@ -9686,7 +9686,7 @@ static void test_iara_furia_dupla_hora_extra(void)
     iara_desconecta(0);
     hp = b->hp;
     sv_damage_boss(100.0f);
-    check("SV-1034", "na janela dos terminais 100 de dano tiram 150", fabsf((hp - b->hp) - 150.0f) < 0.001f);
+    check("SV-1034", "na janela dos terminais 100 de dano tiram 100 (dano normal)", fabsf((hp - b->hp) - 100.0f) < 0.001f);
 
     // Interface sem a IARA em cena
     sv_cheat_kill_boss();
@@ -10231,6 +10231,43 @@ static void test_passo17(void)
     check("SV-1142", "em 149 s de partida o ato I nunca tem Notificação, o ato II tem e a Hora Extra continua tendo", vistas[0] == 0 && vistas[1] > 0 && vistas[2] > 0);
 }
 
+// Passo 11: dano na janela do chefe de 150% para 100%
+static void test_passo11(void)
+{
+    SvBoss *b;
+    float antes;
+    bool todos_normais = true, resistencia_menor = true;
+
+    printf("\nPasso 11: dano na janela do chefe em 100%%\n");
+
+    for (int id = 0; id < BOSS_COUNT; id++)
+    {
+        if (sv_boss_damage_mult((SvBossId)id, true) != 1.0f) todos_normais = false;
+        if (sv_boss_damage_mult((SvBossId)id, false) >= sv_boss_damage_mult((SvBossId)id, true)) resistencia_menor = false;
+    }
+    check("SV-1150", "a janela dá o dano normal (100%) em todos os chefes e a resistência de fora continua menor que ela",
+          SV_BOSS_WINDOW_MULT == 1.0f && todos_normais && resistencia_menor && sv_boss_damage_mult(BOSS_IMPRESSORA, false) == 0.5f &&
+          sv_boss_damage_mult(BOSS_MODELO, false) == 0.5f && sv_boss_damage_mult(BOSS_DIEGO, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_IARA, false) == 0.25f);
+    check("SV-1151", "a duração da janela e a janela do par da IARA não mudaram (só o dano dentro dela)",
+          sv_boss_window_seconds(1) == 3.0f && SV_BOSS_WINDOW_SECONDS_RENE == 5.0f && SV_IARA_PAIR_MULT == 1.5f && sv_iara_window_seconds(1, true) == 4.5f);
+
+    b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    b->window = 2.0f;
+    antes = b->hp;
+    sv_damage_boss(10.0f);
+    check("SV-1152", "Impressora na janela: 10 de dano tiram exatamente 10 (antes 15)", fabsf((antes - b->hp) - 10.0f) < 0.001f);
+    b = boss_pronto(BOSS_MODELO, 1, -1);
+    b->window = 2.0f;
+    antes = b->hp;
+    sv_damage_boss(10.0f);
+    check("SV-1153", "Modelo na janela: 10 de dano tiram 10; fora dela, 5", fabsf((antes - b->hp) - 10.0f) < 0.001f && (b->window = 0.0f, antes = b->hp, sv_damage_boss(10.0f), fabsf((antes - b->hp) - 5.0f) < 0.001f));
+    b = boss_pronto(BOSS_RENE, 3, -1);
+    b->window = 2.0f;
+    antes = b->hp;
+    sv_damage_boss(10.0f);
+    check("SV-1154", "Renê na janela: 10 de dano tiram 10, e o piso de vida por escudo continua valendo", fabsf((antes - b->hp) - 10.0f) < 0.001f && b->hp >= sv_boss_hp_floor() - 0.001f);
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -10269,6 +10306,7 @@ int main(void)
     test_passo18();
     test_passo9();
     test_passo17();
+    test_passo11();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;

@@ -14,7 +14,7 @@
  * vida MÁXIMA de quem apanha (sv_boss_hit_on_max_hp), aplicado antes da armadura.
  *
  * Todos os chefes têm resistência (só 50% ou 25% do dano fora da janela), uma janela de vulnerabilidade
- * aberta pela mecânica de cada um (150% do dano), fúria depois de 3 min de luta e, na Hora Extra, golpes combinados.
+ * aberta pela mecânica de cada um (dano normal, sem resistência), fúria depois de 3 min de luta e, na Hora Extra, golpes combinados.
  * O Renê abre a janela pela prova (placas de premissa acesas na ordem) e, enquanto tem escudo, a vida dele não desce do piso de escudos x 25%.
  * A IARA abre a janela pelos terminais que o jogador desconecta (passo 8b).
  */
@@ -1387,7 +1387,7 @@ bool sv_damage_boss(float amount)
 
     if (!b->active || b->invulnerable > 0.0f) return false;
 
-    // Resistência fora da janela, 150% dentro dela; o damage_dealt conta só o que sobrou depois dela
+    // Resistência fora da janela, dano normal (100%) dentro dela; o damage_dealt conta só o que sobrou depois dela
     amount *= sv_boss_damage_mult((SvBossId)b->id, b->window > 0.0f);
     if (sv_run.cheats[CHEAT_ONE_HIT]) amount *= 1000.0f;
     // A prova é obrigatória: enquanto o Renê tem escudo, a vida não desce do piso; o dano que passaria dele se perde

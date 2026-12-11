@@ -146,10 +146,10 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
 
 /*
  * Resistência e janela de vulnerabilidade dos chefes (passo 5 do rebalanceamento, Parte 1 do plano).
- * Fora da janela o chefe toma só uma fração do dano; dentro dela, 150%. A janela é aberta jogando a mecânica do chefe.
+ * Fora da janela o chefe toma só uma fração do dano; dentro dela, 100% (o dano normal). A janela é aberta jogando a mecânica do chefe.
  * Valem para todos os chefes: a Impressora e a Modelo com resistência leve, Diego, Renê (a prova dele abre a janela) e IARA (os terminais abrem a janela) com resistência cheia.
  */
-#define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela
+#define SV_BOSS_WINDOW_MULT 1.0f        // Dano dentro da janela (o dano normal; passo 11: era 1,5)
 #define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
 #define SV_BOSS_RESIST_LIGHT 0.50f      // Dano fora da janela da Impressora e da Modelo (o começo do jogo já está bom)
 #define SV_BOSS_WINDOW_SECONDS 3.0f     // Duração da janela no primeiro ciclo
@@ -164,7 +164,7 @@ bool sv_boss_has_window(SvBossId boss);
 // Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego, Renê e IARA).
 float sv_boss_resist(SvBossId boss);
 
-// Multiplicador de dano do chefe agora: 1,5 com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
+// Multiplicador de dano do chefe agora: 1,0 (dano normal) com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
 float sv_boss_damage_mult(SvBossId boss, bool window_open);
 
 // Duração de cada janela no ciclo: 3 s no ciclo 1, -15% da base por ciclo (2,55; 2,1; 1,65), com piso de 1,5 s.

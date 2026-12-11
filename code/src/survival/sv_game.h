@@ -256,7 +256,7 @@ typedef struct
     // Passo 5: resistência, janela de vulnerabilidade, fúria e golpes combinados (só Impressora, Modelo e Diego)
     float fight;           // Segundos de luta desde que o chefe surgiu (a fúria vem aos SV_BOSS_RAGE_SECONDS)
     int cycle;             // Ciclo do ato em que ele surgiu (1 = primeiro; define janela mais curta e golpes extras)
-    float window;          // Segundos que faltam da janela aberta (0 = fechada); dentro dela o chefe toma 150%
+    float window;          // Segundos que faltam da janela aberta (0 = fechada); dentro dela o chefe toma 100% (dano normal)
     float window_total;    // Duração da última janela aberta (a interface usa para encher a barra)
     bool rage;             // Fúria: acontece uma vez por chefe
     int rage_count;        // Impressora na fúria: quantos Leques já saíram (a cada três ela atola)
