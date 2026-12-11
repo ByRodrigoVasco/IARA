@@ -424,7 +424,7 @@ static void test_choices(void)
         n = sv_choice_lines(&up, lines);
         for (int i = 0; i < n; i++) if (!strstr(lines[i], "->")) all_arrows = false;
         check("SV-35", "evoluir um poder mostra só o que muda, de -> para",
-              n == 2 && all_arrows && strstr(lines[0], "Dano: 9,2 -> 10") && strstr(lines[1], "Recarga: 0,7 s -> 0,67 s"));
+              n == 2 && all_arrows && strstr(lines[0], "Dano: 9,2 -> 10") && strstr(lines[1], "Recarga: 0,56 s -> 0,54 s"));
     }
 
     {
@@ -6166,7 +6166,7 @@ static void test_navegacao_testador2(void)
 typedef struct { int weapon; float l1[5], l5[5]; } AntigoPoder;
 
 static const AntigoPoder antigos_poderes[] = {
-    {W_GRAMPEADOR, {10.0f, 0.7f, 1.0f, 0.0f, 1.0f}, {20.0f, 0.45f, 3.0f, 0.0f, 3.0f}},
+    {W_GRAMPEADOR, {10.0f, 0.56f, 1.0f, 0.0f, 1.0f}, {20.0f, 0.36f, 3.0f, 0.0f, 3.0f}},   // recarga x0,8 no passo 29
     {W_AVISO, {18.0f, 2.0f, 1.0f, 36.0f, 480.0f}, {34.0f, 1.45f, 3.0f, 58.0f, 640.0f}},
     {W_CANECA, {20.0f, 2.2f, 1.0f, 40.0f, 0.0f}, {36.0f, 1.6f, 3.0f, 58.0f, 0.0f}},
     {W_POSTITS, {6.0f, 0.5f, 0.0f, 48.0f, 0.0f}, {12.0f, 0.35f, 0.0f, 67.0f, 0.0f}},
@@ -11902,6 +11902,76 @@ static void test_passo26(void)
     sv_meta_reset();
 }
 
+// -----------------------------------------------------------------------------
+// Passo 29: Grampeador mais rapido (recarga x0,8) e com perfuracao propria (atravessa 1 a partir do nivel 5)
+// -----------------------------------------------------------------------------
+
+static void test_passo29(void)
+{
+    static const float recarga_antiga[10] = {0.7f, 0.67f, 0.63f, 0.6f, 0.57f, 0.53f, 0.5f, 0.48f, 0.47f, 0.45f};
+    static const float pierce_esperada[10] = {1, 1, 1, 1, 2, 2, 2, 3, 3, 3};
+    static const float projeteis_esperados[10] = {1, 1, 1, 2, 2, 2, 2, 3, 3, 3};
+    bool recarga_ok = true, pierce_ok = true, projeteis_ok = true;
+    char lines[SV_CHOICE_LINES][96];
+    int n, tiros = 0, pierce_tiro[2] = {-1, -1};
+
+    for (int level = 1; level <= 10; level++)
+    {
+        if (fabsf(sv_weapon_stat(W_GRAMPEADOR, WSTAT_COOLDOWN, level) - recarga_antiga[level - 1] * 0.8f) > 0.002f) recarga_ok = false;
+        if (sv_weapon_stat(W_GRAMPEADOR, WSTAT_EXTRA, level) != pierce_esperada[level - 1]) pierce_ok = false;
+        if (sv_weapon_stat(W_GRAMPEADOR, WSTAT_COUNT, level) != projeteis_esperados[level - 1]) projeteis_ok = false;
+    }
+    check("SV-1590", "Grampeador: a recarga e a antiga x0,8 em todos os niveis (0,56 s no 1 e 0,36 s no 10)",
+          recarga_ok && fabsf(sv_weapon_stat(W_GRAMPEADOR, WSTAT_COOLDOWN, 1) - 0.56f) < 0.001f && fabsf(sv_weapon_stat(W_GRAMPEADOR, WSTAT_COOLDOWN, 10) - 0.36f) < 0.001f);
+    check("SV-1591", "Grampeador: perfuracao 1 ate o nivel 4 (nao atravessa), 2 do 5 ao 7 e 3 do 8 ao 10", pierce_ok);
+    check("SV-1592", "Grampeador: a coluna de projeteis ficou como estava ({1,1,1,2,2,2,2,3,3,3})", projeteis_ok);
+
+    // Em jogo: o grampo disparado carrega a perfuracao da tabela (nivel 4 acerta 1, nivel 5 acerta 2)
+    for (int k = 0; k < 2; k++)
+    {
+        sv_meta_reset();
+        sv_game_start(2900u + (unsigned)k);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.weapons[0].level = k == 0 ? 4 : 5;
+        sv_run.player.weapons[0].cooldown = 0.0f;
+        for (int i = 0; i < SV_MAX_SHOTS; i++) sv_run.shots[i].alive = false;
+        sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+        for (int i = 0; i < SV_MAX_SHOTS; i++) if (sv_run.shots[i].alive) { pierce_tiro[k] = sv_run.shots[i].pierce; tiros++; }
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1593", "em jogo o grampo do nivel 4 nasce com perfuracao 1 e o do nivel 5 com 2", tiros >= 2 && pierce_tiro[0] == 1 && pierce_tiro[1] == 2);
+
+    // Cartas: do 4 para o 5 anuncia a novidade; do 1 para o 2 nao fala de perfuracao
+    sv_meta_reset();
+    sv_game_start(2950u);
+    {
+        SvChoice up = {1, W_GRAMPEADOR};
+        SvChoice novo = {0, W_GRAMPEADOR};
+        bool achou = false, falou_antes = false;
+
+        sv_run.player.weapons[0].level = 4;
+        n = sv_choice_lines(&up, lines);
+        for (int i = 0; i < n; i++) if (strstr(lines[i], "atravessa 1 inimigo")) achou = true;
+        sv_run.player.weapons[0].level = 1;
+        n = sv_choice_lines(&up, lines);
+        for (int i = 0; i < n; i++) if (strstr(lines[i], "ravessa") || strstr(lines[i], "Perfura")) falou_antes = true;
+        check("SV-1594", "a carta do Grampeador do nivel 4 para o 5 anuncia \"atravessa 1 inimigo\"; a do 1 para o 2 nao fala de perfuracao", achou && !falou_antes);
+
+        sv_run.player.weapons[0].level = 7;
+        n = sv_choice_lines(&up, lines);
+        achou = false;
+        for (int i = 0; i < n; i++) if (strstr(lines[i], "Atravessa: 1 -> 2")) achou = true;
+        check("SV-1595", "do nivel 7 para o 8 a carta mostra \"Atravessa: 1 -> 2\"", achou);
+
+        n = sv_choice_lines(&novo, lines);
+        achou = false;
+        for (int i = 0; i < n; i++) if (strstr(lines[i], "ravessa")) achou = true;
+        check("SV-1596", "o Grampeador novo (nivel 1) nao mostra linha de perfuracao", !achou);
+    }
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -11949,6 +12019,7 @@ int main(void)
     test_lote_testador_8_5_a_22();
     test_ajustes_do_auditor_19_a_21();
     test_passo26();
+    test_passo29();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
