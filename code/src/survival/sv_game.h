@@ -424,6 +424,7 @@ typedef struct
     int act_number;        // O ato da partida, de 0: ato I = 0, a Hora Extra continua (VI = 5, VII = 6...)
     float act_start;       // Segundo da partida em que o ato atual começou
     bool boss_pending;     // O chefe do ato ainda vai surgir (aos 2:30 do ato)
+    bool calm_warned;      // O aviso "A IARA ESTÁ CHEGANDO" deste ato já saiu (calmaria dos últimos 30 s)
     int kills;
     int coins;             // Banco de Horas coletado na partida
     int bosses_defeated;

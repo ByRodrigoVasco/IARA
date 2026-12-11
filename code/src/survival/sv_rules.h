@@ -62,6 +62,11 @@ float sv_curve_seconds(int act, float seconds_in_act);
 // No ato I (passo 18) é o inverso do intervalo de nascimento do começo (sv_start_spawn_interval).
 float sv_spawn_rate(int act, float seconds_in_act);
 
+// Calmaria antes da IARA (passo 22): nos últimos SV_IARA_CALM_SECONDS do ato da IARA (o V e, na Hora Extra, o de cada ciclo) não nasce
+// inimigo novo; ficam só os eventos do ato, para o jogador limpar o que sobrou. Depois que a IARA surge o fluxo é 25%, como antes.
+#define SV_IARA_CALM_SECONDS 30.0f
+bool sv_calm_before_iara(int act, float seconds_in_act);
+
 /*
  * Começo menos lotado (passo 18), na linha do Mad Forest do Vampire Survivors: no ato I do ciclo 1 não há fluxo fixo
  * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,

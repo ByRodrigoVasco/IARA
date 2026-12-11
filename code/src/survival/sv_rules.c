@@ -114,6 +114,11 @@ float sv_spawn_rate(int act, float seconds_in_act)
     return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act));
 }
 
+bool sv_calm_before_iara(int act, float seconds_in_act)
+{
+    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= SV_ACT_SECONDS - SV_IARA_CALM_SECONDS && seconds_in_act < SV_ACT_SECONDS;
+}
+
 float sv_enemy_hp_scale(int act, float seconds_in_act)
 {
     return (1.0f + sv_curve_seconds(act, seconds_in_act) / 90.0f) * sv_cycle_mult(sv_act_cycle(act));

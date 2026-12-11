@@ -10267,6 +10267,63 @@ static void test_iara_passo21(void)
     sv_cheat_clear_toggles();
 }
 
+// -----------------------------------------------------------------------------
+// Passo 22: calmaria antes da IARA
+// -----------------------------------------------------------------------------
+
+// Roda o jogo de verdade por alguns quadros (escolhe a primeira carta se subir de nível) e guarda o maior número de inimigos vistos
+static void calmaria_passos(int quadros, int *maximo)
+{
+    for (int f = 0; f < quadros; f++)
+    {
+        if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+        sv_game_update(BOSS_DT, (Vector2){0.0f, 0.0f});
+        if (maximo && sv_run.enemy_count > *maximo) *maximo = sv_run.enemy_count;
+    }
+}
+
+static void test_calmaria_iara(void)
+{
+    check("SV-1385", "regra: a calmaria vai de 2:00 a 2:30 do ato da IARA (o V e, na Hora Extra, o de cada ciclo) e de nenhum outro ato",
+          !sv_calm_before_iara(4, 119.9f) && sv_calm_before_iara(4, 120.0f) && sv_calm_before_iara(4, 149.9f) && !sv_calm_before_iara(4, 150.0f) && !sv_calm_before_iara(4, -1.0f) &&
+          sv_calm_before_iara(9, 130.0f) && sv_calm_before_iara(14, 130.0f) && !sv_calm_before_iara(0, 130.0f) && !sv_calm_before_iara(1, 130.0f) && !sv_calm_before_iara(2, 130.0f) &&
+          !sv_calm_before_iara(3, 130.0f) && !sv_calm_before_iara(5, 130.0f) && !sv_calm_before_iara(8, 130.0f) && SV_IARA_CALM_SECONDS == 30.0f);
+
+    for (int rodada = 0; rodada < 2; rodada++)
+    {
+        int ato = rodada == 0 ? 4 : 9;
+        int antes = 0, calmaria = 0, com_chefe = 0;
+        bool aviso = false, sem_calmaria_outro_ato = true;
+
+        sv_meta_reset();
+        sv_game_start(1385u + (unsigned)rodada);
+        sv_cheat_clear_toggles();
+        sv_run.cheats[CHEAT_GOD] = true;
+        sv_run.act_number = ato;
+        sv_run.act = sv_act_slot(ato);
+        sv_run.act_start = sv_run.time - 100.0f;   // 100 s dentro do ato
+        sv_run.boss_pending = true;
+        for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;   // Sem eventos: só os nascimentos comuns
+        clear_enemies();
+        calmaria_passos(60 * 19, &antes);
+        check(rodada == 0 ? "SV-1386" : "SV-1390", "antes da calmaria (de 1:40 a 1:59) os inimigos nascem normalmente", antes > 0 && sv_act_elapsed() < 120.0f && !sv_calm_before_iara(ato, sv_act_elapsed()));
+        calmaria_passos(90, NULL);   // Entra na calmaria
+        aviso = sv_run.banner_text && strcmp(sv_run.banner_text, "A IARA ESTÁ CHEGANDO") == 0;
+        check(rodada == 0 ? "SV-1387" : "SV-1391", "ao entrar na calmaria sai o aviso A IARA ESTÁ CHEGANDO", aviso && sv_calm_before_iara(ato, sv_act_elapsed()) && sv_run.calm_warned);
+        clear_enemies();
+        sv_run.spawn_accumulator = 5.0f;   // Mesmo com nascimento guardado, nada nasce na calmaria
+        calmaria_passos(60 * 26, &calmaria);
+        check(rodada == 0 ? "SV-1388" : "SV-1392", "durante a calmaria nenhum inimigo novo nasce (e o nascimento guardado não sai de uma vez)", calmaria == 0 && sv_run.spawn_accumulator == 0.0f && sv_act_elapsed() < 150.0f);
+        calmaria_passos(60 * 6, NULL);   // A IARA surge aos 2:30
+        check(rodada == 0 ? "SV-1389" : "SV-1393", "aos 2:30 a IARA surge", sv_run.boss.active && sv_run.boss.id == BOSS_IARA);
+        calmaria_passos(60 * 20, &com_chefe);
+        check(rodada == 0 ? "SV-1389b" : "SV-1393b", "com a IARA em cena os inimigos voltam a nascer, no fluxo de 25% de sempre", com_chefe > 0);
+        (void)sem_calmaria_outro_ato;
+    }
+    sv_cheat_clear_toggles();
+    sv_meta_reset();
+}
+
 static void test_passo8b(void)
 {
     printf("\nPasso 8b: IARA, \"Desligar a IARA\" (terminais, fases, maré, Canto, Onda, Mãos, fúria, dupla e Hora Extra) e a prova obrigatória do Renê\n");
@@ -10278,6 +10335,7 @@ static void test_passo8b(void)
     test_iara_dano_por_poder();
     test_iara_passo20();
     test_iara_passo21();
+    test_calmaria_iara();
     sv_cheat_clear_toggles();
     sv_meta_reset();
 }

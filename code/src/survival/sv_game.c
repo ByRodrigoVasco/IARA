@@ -1087,6 +1087,7 @@ static void act_spawns_reset(void)
     float first_delay[SV_SPECIAL_COUNT] = {10.0f, 25.0f, 0.0f};
 
     memset(sv_run.events, 0, sizeof(sv_run.events));
+    sv_run.calm_warned = false;
     sv_run.event_launched = 0;
     sv_run.event_last = -1;
     for (int i = 0; i < SV_EVENTS_PER_ACT; i++)
@@ -1167,6 +1168,7 @@ static void update_specials(float dt)
     float pace = sv_run.boss.active ? 0.25f : 1.0f;   // Como o fluxo base, na luta com o chefe vem bem menos
 
     if (sv_run.cheats[CHEAT_NO_SPAWN]) return;
+    if (sv_calm_before_iara(sv_run.act_number, sv_act_elapsed())) return;   // Calmaria antes da IARA: nenhum especial novo
 
     sv_run.special_scan -= dt;
     if (sv_run.special_scan <= 0.0f)
@@ -4547,8 +4549,19 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
         sv_duo_update(dt);
     }
 
+    // Calmaria antes da IARA (passo 22): nos últimos 30 s do ato V não nasce inimigo novo, só os eventos do ato; um aviso marca o começo
+    if (sv_calm_before_iara(sv_run.act_number, sv_act_elapsed()))
+    {
+        if (!sv_run.calm_warned)
+        {
+            sv_run.calm_warned = true;
+            sv_banner("A IARA ESTÁ CHEGANDO", 3.0f);
+        }
+        sv_run.spawn_accumulator = 0.0f;   // O que ficou guardado não sai de uma vez quando a calmaria acaba
+    }
+
     // Nascimentos
-    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * event_flux() * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f);
+    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * event_flux() * (sv_calm_before_iara(sv_run.act_number, sv_act_elapsed()) ? 0.0f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f);
     budget = sv_act_cycle(sv_run.act_number) > 1 ? 12 : 6;
     while (sv_run.spawn_accumulator >= 1.0f && budget-- > 0 && sv_run.enemy_count < enemy_limit())
     {
