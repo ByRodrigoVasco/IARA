@@ -149,9 +149,19 @@ float sv_spawn_rate(int act, float seconds_in_act)
 
 float sv_act_spawn_mult(int act)
 {
-    static const float mult[SV_ACT_COUNT] = {1.0f, 1.0f, 0.85f, 0.85f, 0.85f};
+    static const float mult[SV_ACT_COUNT] = {1.0f, 0.75f, 0.7f, 0.7f, 0.7f};   // Passo 39: II 1,0 -> 0,75; III a V 0,85 -> 0,7
 
-    return act >= 0 && act < SV_ACT_COUNT ? mult[act] : 1.0f;   // Hora Extra (ato VI em diante) fica como estava
+    return act >= 0 && act < SV_ACT_COUNT ? mult[act] : 0.8f;   // Hora Extra (ato VI em diante): 1,0 -> 0,8
+}
+
+int sv_enemy_cap(int act)
+{
+    static const int cap[SV_ACT_COUNT] = {SV_START_ENEMY_CAP, 130, 140, 150, 160};   // Por posição no ciclo (a do ato I só vale no ato I)
+    int slot = sv_act_slot(act);
+    float base = act > 0 && slot == 0 ? 130.0f : (float)cap[slot];
+
+    if (act <= 0) return SV_START_ENEMY_CAP;
+    return (int)(base * sv_cycle_mult(sv_act_cycle(act)));
 }
 
 float sv_afogado_warn_progress(float timer)

@@ -381,7 +381,7 @@ static void recompute_stats(void)
     if (p->cooldown_mult < 0.4f) p->cooldown_mult = 0.4f;
     p->area_mult = 1.0f + sv_upgrade_effect(UPG_AREA, u[UPG_AREA]) + 0.04f * passive_level(P_MANUAL);
     p->area_mult *= sv_character_area_mult(p->character);   // Lei de Fitts (Baudel): alvos maiores
-    p->magnet_range = 45.0f * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + 0.1f * passive_level(P_NETWORK));
+    p->magnet_range = SV_BASE_MAGNET * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + 0.1f * passive_level(P_NETWORK));
     p->xp_mult = SV_BASE_XP + sv_upgrade_effect(UPG_XP, u[UPG_XP]) + 0.05f * passive_level(P_COLINHA);   // Colinha: +5% por nível, +50% no nível 10
     p->armor = sv_upgrade_effect(UPG_ARMADURA, u[UPG_ARMADURA]) + SV_CRACHA_STEP * (float)passive_level(P_CRACHA);   // Fração do golpe (veja sv_damage_reduction)
     p->duration_mult = 1.0f + 0.05f * passive_level(P_HORAEXTRA);
@@ -617,7 +617,7 @@ static int enemy_limit(void)
 
     // Ato I (passo 18): teto baixo de vivos; na dupla ele acompanha o fluxo maior
     if (sv_start_flow(sv_run.act_number)) return (int)((float)SV_START_ENEMY_CAP * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f));
-    limit = (int)((float)SV_ENEMY_LIMIT * sv_cycle_mult(sv_act_cycle(sv_run.act_number)));
+    limit = sv_enemy_cap(sv_run.act_number);   // Passo 39: 130 a 160 por ato (antes 320), x o ciclo da Hora Extra
 
     return limit < SV_MAX_ENEMIES - 20 ? limit : SV_MAX_ENEMIES - 20;
 }
@@ -1443,7 +1443,7 @@ static void kill_enemy(SvEnemy *e)
     if (e->type == EN_CHAMADO) sv_sfx(SND_chamadoMorre);
     // Cada chip vale o dobro do XP do inimigo; os mais fracos nem sempre soltam um
     if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY || (int)(sv_rand() * 100.0f) < SV_WEAK_CHIP_PERCENT)
-        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * SV_CHIP_XP_MULT * (e->type == EN_CHAMADO ? sv_chamado_xp_mult(e->tier) : 1.0f));   // Passo 37: +25% de XP por chip (atos de 2:00)
+        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * SV_CHIP_XP_MULT * (e->type == EN_CHAMADO ? sv_chamado_xp_mult(e->tier) : 1.0f));   // Passos 37 e 39: +50% de XP por chip (atos de 2:00 e menos inimigos vivos)
 
     if (e->type == EN_AUTORESPOSTA)
     {
@@ -3325,7 +3325,7 @@ static Vector2 nav_separation(int index)
                 dx = e->pos.x - o->pos.x;
                 dy = e->pos.y - o->pos.y;
                 d2 = dx * dx + dy * dy;
-                reach = (enemy_stats[e->type].radius + enemy_stats[o->type].radius) * 0.9f + 6.0f;
+                reach = fminf((enemy_stats[e->type].radius + enemy_stats[o->type].radius) * SV_SEP_SOFT, SEP_CELL);   // Passo 39: folga de ~1 raio
                 if (d2 >= reach * reach) continue;
                 if (d2 < 0.0001f)
                 {
@@ -3603,8 +3603,8 @@ static void update_enemies(float dt)
             // Bateu num objeto ou vai bater: contorna pelo lado livre até o caminho abrir
             if (!e->wall && e->type != EN_CRACHA) nav_avoid(e, stats->radius * 0.7f, tier, e->type == EN_AUDITOR ? safe_unit(desired, toward) : toward, e->type == EN_AUDITOR ? auditor_goal_distance : distance, used_flow, dt, &desired);
 
-            // Nível 3 em diante: mantém distância dos vizinhos, para não formar bolos
-            if (!e->wall && e->confused <= 0.0f && tier >= SV_NAV_TIER_OLHA)
+            // Passo 39: todos (não só o nível 3 em diante) mantêm distância dos vizinhos, para não formar bolos; a fila de Crachás fica como está
+            if (!e->wall && e->confused <= 0.0f && e->type != EN_CRACHA)
             {
                 desired = safe_unit(Vector2Add(desired, Vector2Scale(nav_separation(i), 0.9f)), desired);
             }
@@ -3828,7 +3828,7 @@ static void update_enemies(float dt)
                         dx = a->pos.x - b->pos.x;
                         dy = a->pos.y - b->pos.y;
                         d2 = dx * dx + dy * dy;
-                        minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * 0.7f;
+                        minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * SV_SEP_HARD;
                         if (d2 < minimum * minimum && d2 > 0.01f)
                         {
                             float d = sqrtf(d2);
@@ -3857,10 +3857,10 @@ static void update_enemies(float dt)
 
             if (!b->alive || b->wall) continue;
             dx = a->pos.x - b->pos.x;
-            if (dx > 18.0f || dx < -18.0f) continue;
+            if (dx > 30.0f || dx < -30.0f) continue;
             dy = a->pos.y - b->pos.y;
             d2 = dx * dx + dy * dy;
-            minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * 0.7f;
+            minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * SV_SEP_HARD;
             if (d2 < minimum * minimum && d2 > 0.01f)
             {
                 float d = sqrtf(d2);

@@ -27,7 +27,7 @@ float sv_time_scale_step_dt(int scale, float dt);      // O dt de cada passo: dt
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
 #define SV_PLAYER_DAMAGE_MULT 1.12f  // Passo 28: +12% de dano para todos os personagens, por cima do bônus de cada um
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
-#define SV_CHIP_XP_MULT 1.25f   // Passo 37: o XP de cada chip de inimigo (comum e Chamado) sobe 25% para compensar os atos de 2:00
+#define SV_CHIP_XP_MULT 1.5f    // XP de cada chip de inimigo (comum e Chamado): +25% no passo 37 (atos de 2:00) e +50% no passo 39 (menos inimigos ao mesmo tempo)
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
 #define SV_WEAK_CHIP_PERCENT 75 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
@@ -96,7 +96,7 @@ bool sv_calm_before_iara(int act, float seconds_in_act);
  * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,
  * acima dele, faz nascer um Chamado por intervalo, sem grupos. Os atos II em diante e a Hora Extra seguem a curva de antes.
  */
-#define SV_START_ENEMY_CAP 60           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
+#define SV_START_ENEMY_CAP 60           // Teto de inimigos vivos no ato I (nos outros atos é sv_enemy_cap)
 #define SV_START_REFILL_RATE 4.0f       // Quantos inimigos por segundo o jogo repõe até o mínimo em tela
 #define SV_START_CHAMADO_HP 3.5f        // Vida do Chamado no ato I: morre em um golpe do poder inicial mais fraco (Não Perturbe, 3,68 por golpe)
 #define SV_START_MAGNET_MULT 1.3f       // Raio de coleta dos itens no ato I (+30%), para pegar o XP no meio da multidão
@@ -667,6 +667,16 @@ float sv_afogado_warn_progress(float timer);
 
 // Multiplicador do ritmo de nascimento nos atos III a V do primeiro ciclo: 0,85 nos três (1,0 nos outros; igual nos três para a curva nunca cair na virada de ato).
 float sv_act_spawn_mult(int act);
+
+/*
+ * Passo 39: hordas mais devagar e mais espalhadas. O teto de inimigos vivos (sv_enemy_cap) cai de 320 para 130 a 160 conforme o ato, o fluxo de
+ * nascimento do ato II em diante cai (sv_act_spawn_mult) e os inimigos se afastam mais uns dos outros: o corpo a corpo nunca passa de
+ * SV_SEP_HARD x (soma dos raios) e a repulsão suave começa a SV_SEP_SOFT x a soma dos raios (cerca de 1 raio de folga entre os corpos).
+ */
+int sv_enemy_cap(int act);          // Teto de vivos do ato (act contado de 0). No ato I vale SV_START_ENEMY_CAP; na Hora Extra, o do ato da posição x o multiplicador do ciclo
+#define SV_SEP_HARD 1.5f            // Distância mínima entre dois inimigos, em somas dos raios (antes 0,7: eles se sobrepunham)
+#define SV_SEP_SOFT 2.2f            // Até aqui (em somas dos raios) o vizinho empurra (antes 0,9 x soma + 6 px, e só do nível 3 em diante)
+#define SV_BASE_MAGNET 60.0f        // Raio base de atração de chips, moedas e Marmitas, em px (antes 45); os upgrades e a Rede de contatos multiplicam
 
 // Eco: aviso, puxão e espera entre puxões (comum a todos os Ecos).
 #define SV_ECO_WARNING 1.0f       // Segundos de círculo de aviso antes do puxão

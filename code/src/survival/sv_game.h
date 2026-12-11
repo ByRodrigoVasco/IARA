@@ -21,7 +21,7 @@
 #define SV_WORLD_H (SV_ROWS * SV_CELL_H)
 
 #define SV_MAX_ENEMIES 660          // Teto de inimigos em tela (a Hora Extra sobe o limite de nascimentos até aqui)
-#define SV_ENEMY_LIMIT 320          // Até onde os nascimentos vão no ciclo 1 (a cada ciclo da Hora Extra, +50%, até SV_MAX_ENEMIES)
+#define SV_ENEMY_LIMIT 320          // Teto antigo de nascimentos (até o passo 38); desde o passo 39 o teto é sv_enemy_cap(ato), de 130 a 160
 #define SV_MAX_SHOTS 120
 #define SV_MAX_ZONES 80
 #define SV_MAX_HAZARDS 140
