@@ -17,6 +17,7 @@
 #include "sv_ranking.h"
 #include "sv_duo.h"
 #include "sv_medicao.h"
+#include "sv_ajustes.h"
 
 #define TEST_META_PATH "test_iara.survival"
 #define TEST_MEDICAO_PATH "build/tests/sv-medicao-teste.csv"   // A medição dos testes nunca toca o sv-medicao.csv do jogo
@@ -13405,6 +13406,342 @@ static void test_passo30(void)
     sv_meta_reset();
 }
 
+// -----------------------------------------------------------------------------
+// Ajustes remotos de dificuldade (modo admin): sv_ajustes.h
+// -----------------------------------------------------------------------------
+
+// Faz o valor em vigor de todos os ajustes chegar ao alvo na hora
+static void ajustes_chegar(void)
+{
+    sv_ajustes_snap();
+}
+
+static SvAjustesData ajustes_site(const char *preset, int versao)
+{
+    SvAjustesData d;
+
+    sv_ajustes_data_default(&d);
+    snprintf(d.preset, sizeof(d.preset), "%s", preset);
+    d.version = versao;
+    return d;
+}
+
+static void test_ajustes_remotos(void)
+{
+    printf("\nAjustes remotos de dificuldade (modo admin)\n");
+
+    // Padrão: o jogo de hoje
+    sv_ajustes_reset();
+    {
+        bool janela_igual = true;
+
+        for (int ciclo = 1; ciclo <= 8; ciclo++)
+        {
+            for (int b = 0; b < BOSS_COUNT; b++)
+            {
+                float custom = sv_boss_window_seconds_custom(sv_ajuste(AJ_JANELA_SEGUNDOS), ciclo);
+
+                if (custom != sv_boss_window_seconds_for((SvBossId)b, ciclo)) janela_igual = false;
+            }
+            if (sv_boss_window_seconds_custom(sv_ajuste(AJ_JANELA_SEGUNDOS), ciclo) != sv_boss_window_seconds(ciclo)) janela_igual = false;
+        }
+        check("SV-1740", "padrão idêntico ao jogo atual: todos os ajustes em 1,0, janela 5 s, recarga 20 s, e a duração da janela é a de hoje em todos os ciclos",
+              sv_ajustes_all_default() && sv_ajuste(AJ_JANELA_SEGUNDOS) == SV_BOSS_WINDOW_SECONDS && sv_ajuste(AJ_JANELA_RECARGA) == SV_BOSS_WINDOW_REARM &&
+              sv_ajuste(AJ_JANELA_DANO) == SV_BOSS_WINDOW_MULT && sv_ajuste(AJ_INIMIGO_VIDA) == 1.0f && sv_ajuste(AJ_CHANCE_CURA) == 1.0f && janela_igual);
+        check("SV-1741", "padrão: o dano dentro da janela e a resistência fora dela são os de sv_boss_damage_mult",
+              sv_boss_damage_mult_adj(BOSS_DIEGO, true, sv_ajuste(AJ_JANELA_DANO)) == sv_boss_damage_mult(BOSS_DIEGO, true) &&
+              sv_boss_damage_mult_adj(BOSS_DIEGO, false, sv_ajuste(AJ_JANELA_DANO)) == sv_boss_damage_mult(BOSS_DIEGO, false));
+        check("SV-1742", "com duração 10 s a janela do ciclo 1 vale 10 s e o piso da Hora Extra é 60% disso (6 s); o piso padrão continua 3 s",
+              fabsf(sv_boss_window_seconds_custom(10.0f, 1) - 10.0f) < 0.0001f && fabsf(sv_boss_window_seconds_custom(10.0f, 20) - 6.0f) < 0.0001f &&
+              fabsf(sv_boss_window_seconds_custom(5.0f, 20) - SV_BOSS_WINDOW_MIN) < 0.0001f);
+    }
+
+    // Faixas
+    {
+        bool ok = true;
+
+        for (int i = 0; i < AJ_COUNT; i++)
+        {
+            SvAjusteId id = (SvAjusteId)i;
+
+            if (sv_ajuste_clamp(id, sv_ajuste_min(id) - 10.0f) != sv_ajuste_min(id)) ok = false;
+            if (sv_ajuste_clamp(id, sv_ajuste_max(id) + 10.0f) != sv_ajuste_max(id)) ok = false;
+            if (sv_ajuste_clamp(id, (float)NAN) != sv_ajuste_default(id)) ok = false;
+            if (sv_ajuste_default(id) < sv_ajuste_min(id) || sv_ajuste_default(id) > sv_ajuste_max(id)) ok = false;
+        }
+        check("SV-1743", "faixas do contrato: cada campo é limitado ao mínimo e ao máximo, NaN vira o padrão, e o padrão cabe na faixa", ok);
+        check("SV-1744", "faixas: velocidade 0,5 a 2,0; chance de Marmita e de moeda 0 a 5; duração da janela 2 a 15 s; recarga 0 a 60 s",
+              sv_ajuste_min(AJ_INIMIGO_VELOCIDADE) == 0.5f && sv_ajuste_max(AJ_INIMIGO_VELOCIDADE) == 2.0f && sv_ajuste_min(AJ_CHANCE_CURA) == 0.0f &&
+              sv_ajuste_max(AJ_CHANCE_MOEDA) == 5.0f && sv_ajuste_min(AJ_JANELA_SEGUNDOS) == 2.0f && sv_ajuste_max(AJ_JANELA_SEGUNDOS) == 15.0f &&
+              sv_ajuste_min(AJ_JANELA_RECARGA) == 0.0f && sv_ajuste_max(AJ_JANELA_RECARGA) == 60.0f);
+    }
+
+    // Parser do JSON (sem rede)
+    {
+        SvAjustesData d;
+        bool ok;
+
+        ok = sv_ajustes_parse("{\"versao\": 7, \"dados\": {\"preset\": \"dificil\", \"inimigo_vida\": 1.25, \"inimigo_dano\": 1.3, \"jogador_vida\": 0.9, "
+                              "\"campo_novo\": 12, \"janela_segundos\": 8}, \"atualizado\": \"2026-12-11T10:00:00.5+00:00\"}", &d);
+        check("SV-1745", "parser: lê versão, preset, números com decimais e ignora campo desconhecido e o 'atualizado'; campo ausente fica no padrão",
+              ok && d.version == 7 && strcmp(d.preset, "dificil") == 0 && fabsf(d.value[AJ_INIMIGO_VIDA] - 1.25f) < 0.0001f &&
+              fabsf(d.value[AJ_INIMIGO_DANO] - 1.3f) < 0.0001f && fabsf(d.value[AJ_JOGADOR_VIDA] - 0.9f) < 0.0001f && d.value[AJ_JANELA_SEGUNDOS] == 8.0f &&
+              d.value[AJ_XP] == 1.0f && d.value[AJ_JANELA_RECARGA] == 20.0f);
+
+        ok = sv_ajustes_parse("{\"versao\":2,\"dados\":{\"inimigo_vida\":99,\"jogador_velocidade\":0.01,\"janela_recarga\":-5,\"chance_cura\":50}}", &d);
+        check("SV-1746", "parser: valor fora da faixa é limitado (99 vira 3,0; 0,01 vira 0,5; -5 vira 0; 50 vira 5)",
+              ok && d.value[AJ_INIMIGO_VIDA] == 3.0f && d.value[AJ_JOGADOR_VELOCIDADE] == 0.5f && d.value[AJ_JANELA_RECARGA] == 0.0f && d.value[AJ_CHANCE_CURA] == 5.0f);
+
+        ok = sv_ajustes_parse("{\"versao\":0,\"dados\":{}}", &d);
+        check("SV-1747", "parser: servidor sem ajustes ({versao 0, dados vazio}) é o padrão, preset normal", ok && d.version == 0 && strcmp(d.preset, "normal") == 0 && sv_ajustes_all_default() );
+
+        check("SV-1748", "parser: texto que não é o JSON esperado devolve falso e deixa o padrão",
+              !sv_ajustes_parse("<html>erro</html>", &d) && d.value[AJ_INIMIGO_VIDA] == 1.0f && !sv_ajustes_parse("", &d) && !sv_ajustes_parse(NULL, &d) &&
+              !sv_ajustes_parse("{\"versao\":3,\"dados\":{\"inimigo_vida\":", &d) && d.value[AJ_INIMIGO_VIDA] == 1.0f);
+
+        ok = sv_ajustes_parse("{\"versao\":1,\"dados\":{\"inimigo_vida\":1.5}}", &d);
+        check("SV-1749", "parser: sem rótulo no servidor, números fora do padrão viram 'personalizado'", ok && strcmp(d.preset, "personalizado") == 0);
+    }
+
+    // Interpolação: sem degrau
+    sv_ajustes_reset();
+    {
+        SvAjustesData d = ajustes_site("personalizado", 1);
+        float anterior, maior_passo = 0.0f, no_meio = 0.0f;
+        int quadros = 0;
+
+        d.value[AJ_INIMIGO_DANO] = 2.0f;
+        sv_ajustes_set_site(&d);
+        check("SV-1750", "interpolação: o ajuste novo não vale de uma vez (o valor em vigor continua 1,0 até o tempo passar) e o alvo já é o novo",
+              sv_ajuste(AJ_INIMIGO_DANO) == 1.0f && sv_ajuste_target(AJ_INIMIGO_DANO) == 2.0f);
+        anterior = sv_ajuste(AJ_INIMIGO_DANO);
+        while (sv_ajuste(AJ_INIMIGO_DANO) < 2.0f && quadros < 60 * 40)
+        {
+            float v;
+
+            sv_ajustes_tick(1.0f / 60.0f);
+            v = sv_ajuste(AJ_INIMIGO_DANO);
+            if (v - anterior > maior_passo) maior_passo = v - anterior;
+            anterior = v;
+            quadros++;
+            if (quadros == 60 * 10) no_meio = v;
+        }
+        printf("      chegou ao alvo em %.1f s, maior passo por quadro %.5f, em 10 s valia %.3f\n", (float)quadros / 60.0f, maior_passo, no_meio);
+        check("SV-1751", "interpolação: chega ao alvo em ~20 s (19 a 21 s), em linha reta (aos 10 s está no meio) e sem nenhum degrau (passo por quadro < 0,002)",
+              sv_ajuste(AJ_INIMIGO_DANO) == 2.0f && quadros >= 60 * 19 && quadros <= 60 * 21 && fabsf(no_meio - 1.5f) < 0.02f && maior_passo < 0.002f);
+
+        // Mudar o alvo no meio do caminho continua de onde está, sem salto
+        d.version = 2;
+        d.value[AJ_INIMIGO_DANO] = 1.0f;
+        sv_ajustes_set_site(&d);
+        for (int f = 0; f < 60 * 5; f++) sv_ajustes_tick(1.0f / 60.0f);
+        {
+            float antes = sv_ajuste(AJ_INIMIGO_DANO);
+            SvAjustesData e = d;
+
+            e.version = 3;
+            e.value[AJ_INIMIGO_DANO] = 3.0f;
+            sv_ajustes_set_site(&e);
+            check("SV-1752", "interpolação: trocar o alvo no meio do caminho continua de onde o valor está (sem salto) e vira para o novo alvo",
+                  sv_ajuste(AJ_INIMIGO_DANO) == antes && antes < 2.0f && antes > 1.0f);
+            sv_ajustes_tick(1.0f);
+            check("SV-1753", "interpolação: depois da troca o valor anda para o alvo novo (3,0), subindo", sv_ajuste(AJ_INIMIGO_DANO) > antes && sv_ajuste(AJ_INIMIGO_DANO) < 3.0f);
+        }
+    }
+
+    // Vida de quem já está vivo não muda; quem nasce depois nasce com o ajuste
+    {
+        SvAjustesData d = ajustes_site("personalizado", 1);
+        int vivo = -1, novo = -1;
+        float vida_antes;
+
+        sv_ajustes_reset();
+        sv_debug_mode = false;
+        sv_meta_reset();
+        sv_game_start(7400);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        clear_enemies();
+        sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 300.0f, sv_run.player.pos.y}, false);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive) vivo = i;
+        vida_antes = sv_run.enemies[vivo].max_hp;
+        d.value[AJ_INIMIGO_VIDA] = 2.0f;
+        sv_ajustes_set_site(&d);
+        ajustes_chegar();
+        sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x - 300.0f, sv_run.player.pos.y}, false);
+        for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && i != vivo) novo = i;
+        check("SV-1754", "vida dos inimigos: quem já está vivo não muda quando o ajuste muda; quem nasce depois nasce com a vida x2",
+              vivo >= 0 && novo >= 0 && sv_run.enemies[vivo].max_hp == vida_antes && sv_run.enemies[vivo].hp == vida_antes &&
+              fabsf(sv_run.enemies[novo].max_hp - 2.0f * vida_antes) < 0.01f);
+    }
+
+    // Chefe: vida só para o que nasce depois; janela aberta não é cortada
+    {
+        SvAjustesData d = ajustes_site("personalizado", 1);
+        float vida_padrao, vida_viva;
+
+        sv_ajustes_reset();
+        sv_debug_mode = false;
+        sv_meta_reset();
+        sv_game_start(7401);
+        sv_boss_spawn(BOSS_DIEGO);
+        vida_padrao = sv_run.boss.max_hp;
+        d.value[AJ_CHEFE_VIDA] = 2.0f;
+        d.value[AJ_JANELA_SEGUNDOS] = 2.0f;
+        d.value[AJ_JANELA_RECARGA] = 0.0f;
+        sv_ajustes_set_site(&d);
+        ajustes_chegar();
+        vida_viva = sv_run.boss.max_hp;
+        sv_run.boss.window = 4.0f;
+        sv_run.boss.window_total = 4.0f;
+        sv_ajustes_tick(1.0f);
+        check("SV-1755", "chefe: o que já está em cena mantém a vida; a janela aberta (4 s) não é encurtada nem tem a duração trocada pelo ajuste de 2 s",
+              vida_viva == vida_padrao && sv_run.boss.window == 4.0f && sv_boss_window_total() == 4.0f);
+        sv_boss_spawn(BOSS_DIEGO);
+        check("SV-1756", "chefe: o próximo a nascer vem com a vida x2", fabsf(sv_run.boss.max_hp - 2.0f * vida_padrao) < 0.01f);
+        check("SV-1757", "janela: a duração nova (2 s) vale para a próxima janela e é a mínima da faixa",
+              fabsf(sv_boss_window_seconds_custom(sv_ajuste(AJ_JANELA_SEGUNDOS), 1) - 2.0f) < 0.0001f && sv_ajuste(AJ_JANELA_RECARGA) == 0.0f);
+    }
+
+    // Vida do jogador: acompanha o ajuste mantendo a proporção
+    {
+        SvAjustesData d = ajustes_site("personalizado", 1);
+        float max_antes, razao;
+
+        sv_ajustes_reset();
+        sv_debug_mode = false;
+        sv_meta_reset();
+        sv_game_start(7402);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        clear_enemies();
+        sv_run.player.hp = sv_run.player.max_hp * 0.5f;
+        max_antes = sv_run.player.max_hp;
+        d.value[AJ_JOGADOR_VIDA] = 2.0f;
+        sv_ajustes_set_site(&d);
+        for (int f = 0; f < 60 * 25; f++)
+        {
+            sv_ajustes_tick(1.0f / 60.0f);
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        razao = sv_run.player.hp / sv_run.player.max_hp;
+        printf("      vida máxima %.1f -> %.1f, proporção %.3f\n", max_antes, sv_run.player.max_hp, razao);
+        check("SV-1758", "vida do jogador: com o ajuste x2 a vida máxima dobra aos poucos e a proporção da vida atual (50%) se mantém",
+              fabsf(sv_run.player.max_hp - 2.0f * max_antes) < 0.05f && fabsf(razao - 0.5f) < 0.02f);
+    }
+
+    // Local ignora o site; desligado volta ao site
+    {
+        SvAjustesData d = ajustes_site("dificil", 4);
+
+        sv_ajustes_reset();
+        d.value[AJ_INIMIGO_DANO] = 2.0f;
+        sv_ajustes_set_site(&d);
+        ajustes_chegar();
+        sv_ajuste_set_local(AJ_INIMIGO_DANO, 0.5f);
+        sv_ajustes_tick(30.0f);
+        check("SV-1759", "local: com 'ignorar configurações gerais' desligado o número local não se aplica (vale o do site, 2,0)",
+              !sv_ajustes_ignore_site() && sv_ajuste(AJ_INIMIGO_DANO) == 2.0f && sv_ajuste_local(AJ_INIMIGO_DANO) == 0.5f);
+        sv_ajustes_set_ignore_site(true);
+        sv_ajustes_tick(30.0f);
+        check("SV-1760", "local: com 'ignorar configurações gerais' ligado o jogo ignora o site e usa só o local (0,5); o resto fica no padrão",
+              sv_ajuste(AJ_INIMIGO_DANO) == 0.5f && sv_ajuste(AJ_INIMIGO_VIDA) == 1.0f);
+        d.version = 5;
+        d.value[AJ_INIMIGO_DANO] = 3.0f;
+        sv_ajustes_set_site(&d);
+        sv_ajustes_tick(30.0f);
+        check("SV-1761", "local: uma leitura nova do site, com o checkbox ligado, não muda nada", sv_ajuste(AJ_INIMIGO_DANO) == 0.5f);
+        sv_ajustes_set_ignore_site(false);
+        sv_ajustes_tick(30.0f);
+        check("SV-1762", "local: desligar o checkbox volta ao valor do site (3,0)", sv_ajuste(AJ_INIMIGO_DANO) == 3.0f);
+        check("SV-1763", "local: os presets Fácil e Difícil preenchem os valores locais com os números do contrato",
+              sv_ajustes_local_preset("facil") && sv_ajuste_local(AJ_INIMIGO_VIDA) == 0.8f && sv_ajuste_local(AJ_JOGADOR_VIDA) == 1.2f && sv_ajuste_local(AJ_CHANCE_CURA) == 1.5f &&
+              sv_ajustes_local_preset("dificil") && sv_ajuste_local(AJ_INIMIGO_DANO) == 1.3f && sv_ajuste_local(AJ_CHEFE_VIDA) == 1.25f &&
+              sv_ajustes_local_preset("normal") && sv_ajuste_local(AJ_INIMIGO_DANO) == 1.0f && !sv_ajustes_local_preset("xyz"));
+    }
+
+    // Partida com só o ajuste local não é cheat; cheat de verdade continua marcando
+    {
+        sv_ajustes_reset();
+        sv_debug_mode = false;
+        sv_meta_reset();
+        sv_game_start(7403);
+        sv_ajustes_set_ignore_site(true);
+        sv_ajuste_set_local(AJ_INIMIGO_DANO, 0.5f);
+        sv_ajuste_set_local(AJ_JOGADOR_VIDA, 1.5f);
+        sv_ajuste_set_local(AJ_XP, 2.0f);
+        for (int f = 0; f < 60 * 25; f++)
+        {
+            sv_ajustes_tick(1.0f / 60.0f);
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        check("SV-1764", "só o ajuste local (checkbox ligado, números mexidos, 25 s de partida): a partida NÃO é marcada como cheat", !sv_run.cheated);
+        sv_cheat_heal();
+        check("SV-1765", "um cheat de verdade continua marcando a partida", sv_run.cheated);
+    }
+
+    // Rótulo da dificuldade para o ranking
+    {
+        SvAjustesData d = ajustes_site("facil", 3);
+
+        sv_ajustes_reset();
+        sv_ajustes_run_begin();
+        check("SV-1766", "rótulo: sem nuvem ou sem ajuste o rótulo é 'normal'", strcmp(sv_ajustes_run_label(), "normal") == 0);
+
+        sv_ajustes_set_site(&d);   // Chegou antes da partida
+        sv_ajustes_run_begin();
+        check("SV-1767", "rótulo: o preset que valeu a partida inteira ('facil')", strcmp(sv_ajustes_run_label(), "facil") == 0);
+
+        d.version = 4;
+        sv_ajustes_set_site(&d);
+        check("SV-1768", "rótulo: a versão dos ajustes mudou no meio da partida: 'misto'", strcmp(sv_ajustes_run_label(), "misto") == 0);
+        sv_ajustes_run_begin();
+        check("SV-1769", "rótulo: a partida seguinte começa de novo no preset do site ('facil')", strcmp(sv_ajustes_run_label(), "facil") == 0);
+
+        d.version = 4;
+        sv_ajustes_set_site(&d);
+        check("SV-1770", "rótulo: a mesma versão lida de novo não vira 'misto'", strcmp(sv_ajustes_run_label(), "facil") == 0);
+
+        sv_ajustes_set_ignore_site(true);
+        check("SV-1771", "rótulo: com o checkbox 'ignorar configurações gerais' ligado o rótulo é 'local'", strcmp(sv_ajustes_run_label(), "local") == 0);
+        sv_ajustes_run_begin();
+        check("SV-1772", "rótulo: a partida que começa com o checkbox ligado também é 'local'", strcmp(sv_ajustes_run_label(), "local") == 0);
+
+        sv_ajustes_reset();
+        sv_ajustes_run_begin();
+        sv_ajustes_set_site(&(SvAjustesData){.preset = "normal", .version = 1, .value = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 20}});
+        check("SV-1773", "rótulo: a primeira leitura da sessão com números padrão, no meio da partida, não vira 'misto'", strcmp(sv_ajustes_run_label(), "normal") == 0);
+    }
+
+    // Persistência dos ajustes locais no iara.ini
+    {
+        FILE *arquivo = tmpfile();
+        char linha[128];
+        bool linhas_ok = true;
+
+        sv_ajustes_reset();
+        sv_ajustes_set_ignore_site(true);
+        sv_ajuste_set_local(AJ_INIMIGO_VIDA, 0.75f);
+        sv_ajuste_set_local(AJ_JANELA_SEGUNDOS, 9.0f);
+        sv_ajuste_set_local(AJ_CHANCE_CURA, 2.5f);
+        sv_ajustes_local_write(arquivo);
+        rewind(arquivo);
+        sv_ajustes_reset();
+        check("SV-1774", "persistência: depois do reset os ajustes locais estão no padrão e o checkbox desligado", !sv_ajustes_ignore_site() && sv_ajuste_local(AJ_INIMIGO_VIDA) == 1.0f);
+        while (fgets(linha, sizeof(linha), arquivo) != NULL)
+        {
+            if (!sv_ajustes_local_read_line(linha)) linhas_ok = false;
+        }
+        sv_ajustes_snap();
+        fclose(arquivo);
+        check("SV-1775", "persistência: o que foi gravado no iara.ini volta igual (checkbox ligado, vida 0,75, janela 9 s, Marmita 2,5) e já vale no primeiro quadro",
+              linhas_ok && sv_ajustes_ignore_site() && fabsf(sv_ajuste_local(AJ_INIMIGO_VIDA) - 0.75f) < 0.001f && sv_ajuste_local(AJ_JANELA_SEGUNDOS) == 9.0f &&
+              sv_ajuste_local(AJ_CHANCE_CURA) == 2.5f && fabsf(sv_ajuste(AJ_INIMIGO_VIDA) - 0.75f) < 0.001f);
+        check("SV-1776", "persistência: linha que não é de ajuste local fica para o resto das preferências", !sv_ajustes_local_read_line("brilho=1.0\n") && !sv_ajustes_local_read_line("volume=0.5\n"));
+    }
+
+    sv_ajustes_reset();
+    sv_debug_mode = false;
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -13461,6 +13798,7 @@ int main(void)
     test_passo28();
     test_passo30();
     test_passo33();
+    test_ajustes_remotos();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
