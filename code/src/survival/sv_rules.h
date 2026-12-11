@@ -11,6 +11,16 @@
 #define SV_CURVA_SECONDS 600.0f // Referência da curva de dificuldade de um ciclo (atos I a V); não é mais o fim da partida
 #define SV_ACT_SECONDS 150.0f   // O ato I tem 2:30 de ondas (começo mais calmo); os outros têm SV_ACT_SECONDS_LATER. Depois surge o chefe do ato
 #define SV_ACT_SECONDS_LATER 120.0f   // Passo 37: do ato II em diante (e em cada ciclo da Hora Extra) o ato tem 2:00 de ondas
+/*
+ * Velocidade do jogo (passo 38). O botão TEMPO mostra x1, x2 e x3. O "x1" corre a SV_TIME_SCALE_X1 vezes o tempo real (1,25); o x2 e o x3 são
+ * exatos (2 e 3). Todo o tempo de jogo (física, recargas, avisos de chefe, relógio da partida e animações do jogo) anda pelo dt escalado; menus,
+ * pausa e áudio seguem o tempo real. O relógio da tela mostra tempo de jogo: no x1 ele avança 1,25 s a cada segundo real.
+ */
+#define SV_TIME_SCALE_X1 1.25f
+float sv_time_scale_factor(int scale);                 // Quantos segundos de jogo passam por segundo real: 1,25 / 2 / 3 (fora da faixa vale como x1)
+int sv_time_scale_steps(int scale);                    // Quantos passos de simulação por quadro: 1 no x1 (um passo maior) e 2 / 3 nos outros
+float sv_time_scale_step_dt(int scale, float dt);      // O dt de cada passo: dt do quadro x fator / passos
+
 #define SV_ACT_COUNT 5          // Atos de um ciclo (I a V); na Hora Extra a contagem continua (VI, VII...)
 #define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, as ondas somam +50% sobre a base (a vida dos chefes tem a própria regra, sv_boss_hp_mult)
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela

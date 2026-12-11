@@ -57,6 +57,23 @@ float sv_act_nominal_start(int act)
     return act > 0 ? SV_ACT_SECONDS + (float)(act - 1) * SV_ACT_SECONDS_LATER : 0.0f;
 }
 
+float sv_time_scale_factor(int scale)
+{
+    if (scale == 2) return 2.0f;
+    if (scale == 3) return 3.0f;
+    return SV_TIME_SCALE_X1;
+}
+
+int sv_time_scale_steps(int scale)
+{
+    return scale == 2 || scale == 3 ? scale : 1;
+}
+
+float sv_time_scale_step_dt(int scale, float dt)
+{
+    return dt * sv_time_scale_factor(scale) / (float)sv_time_scale_steps(scale);
+}
+
 float sv_act_seconds(int act)
 {
     return act > 0 ? SV_ACT_SECONDS_LATER : SV_ACT_SECONDS;

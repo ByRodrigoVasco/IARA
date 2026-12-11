@@ -965,10 +965,16 @@ static void render_run(void)
                 sv_sfx(SND_escolha);
             }
 
-            for (int step = 0; step < sv_time_scale && sv_run.phase == SV_PLAYING; step++)
+            // Passo 38: o x1 corre 1,25 vez o tempo real (um passo maior); x2 e x3 repetem o passo (sv_time_scale_*)
             {
-                if (duo) sv_game_update_duo(dt, read_movement_p1(), read_movement_p2());
-                else sv_game_update(dt, read_movement());
+                int steps = sv_time_scale_steps(sv_time_scale);
+                float step_dt = sv_time_scale_step_dt(sv_time_scale, dt);
+
+                for (int step = 0; step < steps && sv_run.phase == SV_PLAYING; step++)
+                {
+                    if (duo) sv_game_update_duo(step_dt, read_movement_p1(), read_movement_p2());
+                    else sv_game_update(step_dt, read_movement());
+                }
             }
         }
     }
