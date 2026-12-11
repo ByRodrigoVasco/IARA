@@ -701,14 +701,14 @@ int sv_weapon_weight(int weapon)
     return weapon >= 0 && weapon < (int)(sizeof(weights) / sizeof(weights[0])) ? weights[weapon] : 10;
 }
 
-// De 0,4% no começo a 0,9% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes)
+// De 1,0% no começo a 2,0% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes); era 0,4% a 0,9% antes do passo 30
 int sv_heal_drop_chance(float seconds, int luck)
 {
     float progress = seconds / SV_CURVA_SECONDS;
 
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
-    return 4 + (int)(5.0f * progress + 0.5f) + (luck > 0 ? luck : 0);
+    return 10 + (int)(10.0f * progress + 0.5f) + (luck > 0 ? luck : 0);
 }
 
 float sv_damage_reduction(float armor)

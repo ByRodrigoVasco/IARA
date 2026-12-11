@@ -1370,7 +1370,7 @@ static float heal_continuous(SvPlayer *p, float amount)
 
 int sv_coin_drop_chance(void)
 {
-    return 4 + sv_run.act + passive_level(P_SORTE) + sv_run.player.coin_luck;
+    return 7 + sv_run.act + passive_level(P_SORTE) + sv_run.player.coin_luck;   // base 7% (era 4% antes do passo 30)
 }
 
 static void kill_enemy(SvEnemy *e)

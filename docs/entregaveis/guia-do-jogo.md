@@ -142,7 +142,7 @@ Os poderes **Caneca Arremessada** e **Tabela-Verdade** não são de ninguém e v
 
 Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
 
-A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 0,4% a 0,9% ao longo da curva da partida. As regras ficam em `code/src/survival/sv_rules.c`.
+A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 1,0% a 2,0% ao longo da curva da partida (a moeda do Banco de Horas cai de 7% a 11% dos inimigos, conforme o ato). As regras ficam em `code/src/survival/sv_rules.c`.
 
 Quem pega o **Colega de Plantão** luta acompanhado, cada colega com uma função: Segurança, Suporte de TI, Enfermeira do RH e Entregador.
 

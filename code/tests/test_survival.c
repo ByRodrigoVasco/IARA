@@ -1946,7 +1946,7 @@ static void test_balanceamento(void)
           sv_meta.best_level == 7 && sv_meta.run_kills == 40 && sv_meta.run_bosses == 2);
     check("SV-176", "a marmita só vem de inimigo de nível 3 ou mais, com chance que cresce com o tempo",
           sv_enemy_level(EN_CHAMADO) < SV_STRONG_ENEMY && sv_enemy_level(EN_NOTIFICACAO) < SV_STRONG_ENEMY && sv_enemy_level(EN_ESVAZIADO) >= SV_STRONG_ENEMY &&
-          sv_heal_drop_chance(0.0f, 0) == 4 && sv_heal_drop_chance(300.0f, 0) > 4 && sv_heal_drop_chance(600.0f, 0) == 9 && sv_heal_drop_chance(900.0f, 1) == 10);
+          sv_heal_drop_chance(0.0f, 0) == 10 && sv_heal_drop_chance(300.0f, 0) > 10 && sv_heal_drop_chance(600.0f, 0) == 20 && sv_heal_drop_chance(900.0f, 1) == 21);
     sv_meta_reset();
     sv_game_start(33);
     check("SV-177", "sem upgrades, o jogador começa com o dano e o XP base reduzidos (dano x1,12 do passo 28 por cima)",
@@ -6926,10 +6926,10 @@ static void test_build_marmita_pela_curva(void)
 {
     int caiu_ato1 = 0, caiu_ato5 = 0;
 
-    check("SV-553", "chance de Marmita: 0,4% no começo da curva, 0,9% no fim do ato V e nos atos da Hora Extra (curva parada em 600 s); Sorte soma 0,1% por nível (até 10)",
-          sv_heal_drop_chance(sv_curve_seconds(0, 0.0f), 0) == 4 && sv_heal_drop_chance(sv_curve_seconds(4, 150.0f), 0) == 9 && sv_heal_drop_chance(sv_curve_seconds(5, 0.0f), 0) == 9 &&
-          sv_heal_drop_chance(sv_curve_seconds(12, 120.0f), 0) == 9 && sv_heal_drop_chance(sv_curve_seconds(0, 0.0f), 10) == 14 && sv_heal_drop_chance(sv_curve_seconds(4, 150.0f), 10) == 19 &&
-          sv_heal_drop_chance(sv_curve_seconds(2, 75.0f), 0) > 4 && sv_heal_drop_chance(sv_curve_seconds(2, 75.0f), 0) < 9 && sv_heal_drop_chance(-50.0f, 0) == 4);
+    check("SV-553", "chance de Marmita: 1,0% no começo da curva, 2,0% no fim do ato V e nos atos da Hora Extra (curva parada em 600 s); Sorte soma 0,1% por nível (até 10)",
+          sv_heal_drop_chance(sv_curve_seconds(0, 0.0f), 0) == 10 && sv_heal_drop_chance(sv_curve_seconds(4, 150.0f), 0) == 20 && sv_heal_drop_chance(sv_curve_seconds(5, 0.0f), 0) == 20 &&
+          sv_heal_drop_chance(sv_curve_seconds(12, 120.0f), 0) == 20 && sv_heal_drop_chance(sv_curve_seconds(0, 0.0f), 10) == 20 && sv_heal_drop_chance(sv_curve_seconds(4, 150.0f), 10) == 30 &&
+          sv_heal_drop_chance(sv_curve_seconds(2, 75.0f), 0) > 10 && sv_heal_drop_chance(sv_curve_seconds(2, 75.0f), 0) < 20 && sv_heal_drop_chance(-50.0f, 0) == 10);
 
     // Abates de verdade: 6000 inimigos fortes no começo do ato I e outros 6000 no fim do ato V
     for (int fase = 0; fase < 2; fase++)
@@ -6958,7 +6958,7 @@ static void test_build_marmita_pela_curva(void)
             apaga_gemas();
         }
         if (fase == 0) caiu_ato1 = caiu; else caiu_ato5 = caiu;
-        printf("      %s: %d marmitas em %d abates\n", fase == 0 ? "começo do ato I (0,4%)" : "fim do ato V (0,9%)", caiu, sv_run.kills - abatidos_antes);
+        printf("      %s: %d marmitas em %d abates\n", fase == 0 ? "começo do ato I (1,0%)" : "fim do ato V (2,0%)", caiu, sv_run.kills - abatidos_antes);
     }
     check("SV-554", "Marmita no chão: com os mesmos abates, o fim do ato V solta bem mais marmitas que o começo do ato I (a chance vem da curva do ato)", caiu_ato1 > 0 && caiu_ato5 > caiu_ato1 * 3 / 2);
 }
@@ -11986,6 +11986,69 @@ static void test_passo28(void)
     sv_meta_reset();
 }
 
+// Passo 30: mais cura e mais Banco de Horas (SV-1595 em diante)
+static void test_passo30(void)
+{
+    printf("\nPasso 30: Marmita 1,0%% a 2,0%% e moeda com base de 7%%\n");
+
+    check("SV-1595", "regra: Marmita de 1,0% (10 milésimos) no começo da curva a 2,0% (20) no fim do ato V e depois; no meio fica entre os dois",
+          sv_heal_drop_chance(0.0f, 0) == 10 && sv_heal_drop_chance(SV_CURVA_SECONDS, 0) == 20 && sv_heal_drop_chance(SV_CURVA_SECONDS * 3.0f, 0) == 20 &&
+          sv_heal_drop_chance(SV_CURVA_SECONDS / 2.0f, 0) == 15 && sv_heal_drop_chance(-10.0f, 0) == 10);
+    check("SV-1596", "regra: a Sorte continua somando +1 milésimo por nível (nível 10: 20 no começo e 30 no fim) e nível negativo não tira nada",
+          sv_heal_drop_chance(0.0f, 10) == 20 && sv_heal_drop_chance(SV_CURVA_SECONDS, 10) == 30 && sv_heal_drop_chance(0.0f, 1) == 11 && sv_heal_drop_chance(0.0f, -3) == 10);
+    {
+        bool sobe = true;
+
+        for (int s = 1; s <= 600; s++) if (sv_heal_drop_chance((float)s, 0) < sv_heal_drop_chance((float)(s - 1), 0)) sobe = false;
+        check("SV-1597", "a chance de Marmita só sobe com o tempo e nunca passa de 20 sem Sorte", sobe && sv_heal_drop_chance(299.0f, 0) <= 20);
+    }
+    {
+        bool ok = true;
+
+        sv_meta_reset();
+        sv_game_start(5700u);
+        for (int act = 0; act < 5; act++)
+        {
+            sv_run.act = act;
+            if (sv_coin_drop_chance() != 7 + act + sv_run.player.coin_luck + 0) ok = false;
+        }
+        check("SV-1598", "a moeda cai com 7% + posição do ato (0 a 4) + Sorte + bônus do personagem: 7% no ato I e 11% no V (era 4% a 8%)", ok);
+        sv_run.act = 0;
+        sv_cheat_set_passive(P_SORTE, 10);
+        check("SV-1599", "a Sorte continua somando 1 ponto por nível na moeda (nível 10: 17% no ato I)", sv_coin_drop_chance() == 7 + 10 + sv_run.player.coin_luck);
+        sv_meta_reset();
+    }
+    {
+        // Em jogo: 3000 Esvaziados mortos no começo do ato I soltam moedas e marmitas na proporção nova
+        int moedas = 0, marmitas = 0, abates = 0;
+
+        passo4_partida_limpa(5710u);
+        sv_run.act_number = 0;
+        sv_run.act = 0;
+        sv_run.boss_pending = false;
+        sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
+        sv_run.player.invulnerable = 1.0e9f;
+        sv_run.player.magnet_range = 0.0f;
+        sv_run.player.weapon_count = 1;
+        sv_run.player.weapons[0] = (SvWeapon){W_POSTITS, 10, 0.0f, 0.0f};
+        for (int frame = 0; frame < 60 * 60 && abates < 6000; frame++)
+        {
+            if (frame % 4 == 0) for (int i = 0; i < 40; i++) sv_spawn_enemy_at(EN_ESVAZIADO, Vector2Add(sv_run.player.pos, (Vector2){(float)(i % 10 - 5) * 7.0f, (float)(i / 10 - 2) * 7.0f + 30.0f}), false);
+            sv_run.player.dmg_mult = 1.0e6f;
+            sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
+            moedas += conta_gemas(1);
+            marmitas += conta_gemas(2);
+            abates = sv_run.kills;
+            apaga_gemas();
+        }
+        printf("      %d abates de nível 3 no começo do ato I: %d moedas (%.1f%%) e %d marmitas (%.2f%%)\n", abates, moedas, 100.0f * (float)moedas / (float)abates, marmitas, 100.0f * (float)marmitas / (float)abates);
+        check("SV-1600", "em jogo, no começo do ato I, ao menos 6% dos abates soltam moeda (antes ~4%) e cerca de 1% soltam Marmita (entre 0,6% e 1,5%)",
+              abates >= 3000 && (float)moedas / (float)abates > 0.06f && (float)moedas / (float)abates < 0.09f &&
+              (float)marmitas / (float)abates > 0.006f && (float)marmitas / (float)abates < 0.015f);
+    }
+    sv_meta_reset();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -12034,6 +12097,7 @@ int main(void)
     test_ajustes_do_auditor_19_a_21();
     test_passo26();
     test_passo28();
+    test_passo30();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
