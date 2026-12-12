@@ -788,3 +788,18 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 
 **Ainda não verificado:** a sincronização contra o banco real com a rede caindo, e dois dispositivos ao mesmo tempo.
 
+<a id="bug-48"></a>
+
+## BUG-48: Vera Fischer dava imunidade quase permanente (09/12/2026, passo 4 do rebalanceamento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-48 | A imunidade da Vera Fischer podia durar mais que a recarga dela | No nível máximo ela dava 1,3 s de imunidade e a recarga era 1,9 s vezes o multiplicador de recarga; com o Banco de Horas e o Café no máximo a recarga caía para cerca de 0,9 s, e cada golpe renovava a imunidade antes de ela acabar | Corrigido na branch `feature/rebalanceamento-sobrevivencia`: recarga mínima de 1,6 s e imunidade limitada à recarga menos 0,8 s de janela vulnerável (`sv_vera_cooldown` e `sv_vera_immunity`, em `sv_rules.c`). **Issue a critério do Rodrigo** |
+
+<a id="bug-49"></a>
+
+## BUG-49: a recarga da janela do chefe não começava (11/12/2026, suíte do rebalanceamento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-49 | Quando a janela de vulnerabilidade do chefe acabava pelo tempo, a recarga de 20 s não começava | `sv_boss_update` zerava o tempo da janela antes de chamar `close_window`, que só liga a recarga se a janela ainda estiver aberta; o chefe podia ficar vulnerável de novo logo em seguida. Vinha desde o passo 31 | Corrigido na branch `feature/rebalanceamento-sobrevivencia` (`sv_boss.c`). Testes SV-1703, SV-1704, SV-1709, SV-1710 e SV-1722. **Issue a critério do Rodrigo** |

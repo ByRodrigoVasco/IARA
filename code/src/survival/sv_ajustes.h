@@ -1,0 +1,139 @@
+#ifndef SV_AJUSTES_H
+#define SV_AJUSTES_H
+
+#include <stdbool.h>
+#include <stdio.h>
+
+/*
+ * Ajustes de dificuldade do Sobrevivência (modo admin). Sem Raylib e sem rede: a leitura do servidor fica em
+ * sv_ajustes_cloud.c e os testes usam só este arquivo.
+ *
+ * Os valores vêm do site (tools/nuvem/supabase.sql, iara_ler_ajustes) e mudam ao vivo, mas sem ninguém sentir:
+ *   - nada na interface indica um ajuste (sem aviso, som, texto ou ícone);
+ *   - o valor em vigor de cada ajuste caminha até o alvo em SV_AJUSTE_SMOOTH_SECONDS, em linha reta, nunca em degrau;
+ *   - vida de inimigo e de chefe já vivos não muda (só os que nascem depois); a janela de vulnerabilidade nova só vale
+ *     na próxima janela, nunca corta a que está aberta;
+ *   - sem nuvem, sem internet ou com o servidor sem a função: tudo no padrão, idêntico ao jogo sem ajustes.
+ *
+ * Ajuste local (menu de cheats, F2): os mesmos campos, guardados no iara.ini. Com "Usar os valores desta página" ligado
+ * o jogo ignora o site e usa só os locais. Isso é ajuste de acessibilidade: NÃO marca a partida como cheat
+ * (sv_run.cheated), e o ranking recebe o rótulo "local".
+ */
+
+typedef enum
+{
+    AJ_INIMIGO_VIDA,
+    AJ_INIMIGO_DANO,
+    AJ_INIMIGO_QUANTIDADE,
+    AJ_INIMIGO_VELOCIDADE,
+    AJ_JOGADOR_DANO,
+    AJ_JOGADOR_VELOCIDADE,
+    AJ_JOGADOR_VIDA,
+    AJ_XP,
+    AJ_CHANCE_CURA,
+    AJ_CHANCE_MOEDA,
+    AJ_CHEFE_VIDA,
+    AJ_JANELA_DANO,
+    AJ_JANELA_SEGUNDOS,
+    AJ_JANELA_RECARGA,
+    AJ_COUNT
+} SvAjusteId;
+
+#define SV_AJUSTE_SMOOTH_SECONDS 20.0f   // O valor em vigor leva isto para chegar ao novo alvo
+#define SV_AJUSTE_PRESET_BYTES 16
+
+/** @brief Chave do campo no JSON do servidor (inimigo_vida, janela_segundos, ...). */
+const char *sv_ajuste_key(SvAjusteId id);
+
+/** @brief Nome curto para o menu de cheats. */
+const char *sv_ajuste_label(SvAjusteId id);
+
+/** @brief Padrão do campo (1,0; janela 5 s e recarga 20 s). Com todos no padrão o jogo é o de sempre. */
+float sv_ajuste_default(SvAjusteId id);
+float sv_ajuste_min(SvAjusteId id);
+float sv_ajuste_max(SvAjusteId id);
+
+/** @brief Passo do menu local (0,05 para multiplicadores, 1 s para a janela). */
+float sv_ajuste_step(SvAjusteId id);
+
+/** @brief Limita o valor à faixa do campo (NaN vira o padrão). */
+float sv_ajuste_clamp(SvAjusteId id, float value);
+
+// -----------------------------------------------------------------------------
+// Leitura do servidor
+// -----------------------------------------------------------------------------
+
+typedef struct
+{
+    float value[AJ_COUNT];
+    char preset[SV_AJUSTE_PRESET_BYTES];   // facil, normal, dificil ou personalizado
+    int version;
+} SvAjustesData;
+
+/** @brief Todos os campos no padrão, versão 0, preset "normal". */
+void sv_ajustes_data_default(SvAjustesData *out);
+
+/**
+ * @brief Lê {"versao": n, "dados": {...}} (a resposta de iara_ler_ajustes). Campo ausente = padrão, campo desconhecido é
+ * ignorado e cada valor é limitado à faixa. Devolve false (e deixa out no padrão) se o texto não for esse JSON.
+ */
+bool sv_ajustes_parse(const char *json, SvAjustesData *out);
+
+/** @brief Chegou uma leitura do servidor: ela vira o alvo (se o site não estiver sendo ignorado). */
+void sv_ajustes_set_site(const SvAjustesData *data);
+
+// -----------------------------------------------------------------------------
+// Valores em vigor
+// -----------------------------------------------------------------------------
+
+/** @brief O valor em vigor agora (é o que o jogo usa). */
+float sv_ajuste(SvAjusteId id);
+
+/** @brief O alvo para onde o valor em vigor caminha. */
+float sv_ajuste_target(SvAjusteId id);
+
+/** @brief Passa dt segundos de tempo real: o valor em vigor anda em linha reta até o alvo. */
+void sv_ajustes_tick(float dt);
+
+/** @brief Os valores em vigor vão direto para o alvo (ao ler o iara.ini na abertura do jogo, sem os 20 s de caminhada). */
+void sv_ajustes_snap(void);
+
+/** @brief Tudo no padrão, sem site e sem ajuste local (os testes e o início do programa). */
+void sv_ajustes_reset(void);
+
+/** @brief Todos os valores em vigor estão no padrão? */
+bool sv_ajustes_all_default(void);
+
+// -----------------------------------------------------------------------------
+// Ajuste local (menu de cheats) e persistência
+// -----------------------------------------------------------------------------
+
+bool sv_ajustes_ignore_site(void);
+void sv_ajustes_set_ignore_site(bool ignore);
+
+float sv_ajuste_local(SvAjusteId id);
+void sv_ajuste_set_local(SvAjusteId id, float value);
+
+/** @brief Preenche os valores locais com um preset: "facil", "normal" ou "dificil". Devolve false se o nome não existe. */
+bool sv_ajustes_local_preset(const char *preset);
+
+/** @brief Preenche out com os números do preset do contrato (o mesmo que o site aplica). */
+bool sv_ajustes_preset_values(const char *preset, float out[AJ_COUNT]);
+
+/** @brief Grava as linhas ajuste_local=..., ajuste_<campo>=... no iara.ini. */
+void sv_ajustes_local_write(FILE *file);
+
+/** @brief Lê uma linha do iara.ini; true se era de ajuste local. */
+bool sv_ajustes_local_read_line(const char *line);
+
+// -----------------------------------------------------------------------------
+// Rótulo da dificuldade da partida (ranking, só o admin vê)
+// -----------------------------------------------------------------------------
+
+/** @brief Começa a contar a partida: guarda o preset que vale agora. */
+void sv_ajustes_run_begin(void);
+
+/** @brief "local" se o ajuste local foi usado na partida; "misto" se a versão do site mudou no meio; senão o preset. */
+const char *sv_ajustes_run_label(void);
+
+#endif // SV_AJUSTES_H

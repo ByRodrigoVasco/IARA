@@ -10,12 +10,15 @@
 #include "sv_light.h"
 #include "sv_ranking.h"
 #include "sv_ranking_cloud.h"
+#include "sv_ajustes.h"
+#include "sv_ajustes_cloud.h"
 #include "cloud.h"
 #include "sv_meta.h"
 #include "sv_audio.h"
 #include "sv_assets.h"
 #include "sv_debug.h"
 #include "sv_duo.h"
+#include "sv_medicao.h"
 #include "characters.h"
 #include "macros.h"
 #include "loading.h"
@@ -94,8 +97,20 @@ static const char *upgrade_names[UPG_COUNT] = {
     "Plano de Saúde Premium", "Bônus de Desempenho", "Sapato Confortável", "Atalhos de Teclado", "Monitor Ultrawide",
     "Network Ativo", "Mentoria", "Crachá Reforçado", "Ctrl+Z"};
 static const char *upgrade_descriptions[UPG_COUNT] = {
-    "+10 de vida máxima por nível", "+5% de dano por nível", "+4% de velocidade por nível", "-4% de recarga por nível", "+5% de área por nível",
-    "+15% de alcance de coleta por nível", "+5% de XP por nível", "-1 de dano em cada golpe por nível", "Ao morrer, volta uma vez com 50% da vida"};
+    "vida máxima", "dano", "velocidade", "menos tempo de recarga", "área dos poderes",
+    "alcance de coleta", "XP ganho", "menos dano em cada golpe", "Ao morrer, volta uma vez com 50% da vida"};
+
+// O efeito de um nível do Banco de Horas em texto ("+26 de vida máxima", "+11% de dano"); o dano é em relação ao dano base.
+static void upgrade_effect_text(int id, int level, char *out, int size)
+{
+    float effect = sv_upgrade_effect((SvUpgradeId)id, level);
+
+    if (id == UPG_RECOMECO) snprintf(out, (size_t)size, "%s", upgrade_descriptions[id]);
+    else if (id == UPG_VIDA) snprintf(out, (size_t)size, "%+.0f de %s", effect, upgrade_descriptions[id]);
+    else if (id == UPG_DANO) snprintf(out, (size_t)size, "%+.0f%% de %s", effect / SV_BASE_DAMAGE * 100.0f, upgrade_descriptions[id]);
+    else if (id == UPG_RECARGA || id == UPG_ARMADURA) snprintf(out, (size_t)size, "-%.0f%% de %s", effect * 100.0f, id == UPG_RECARGA ? "recarga" : "dano em cada golpe");
+    else snprintf(out, (size_t)size, "%+.0f%% de %s", effect * 100.0f, upgrade_descriptions[id]);
+}
 
 #define HUB_OPTIONS 6
 static const char *hub_labels[HUB_OPTIONS] = {"JOGAR", "PERSONAGEM", "PLANO DE CARREIRA", "COMO JOGAR", "TROCAR JOGADOR", "VOLTAR"};
@@ -117,6 +132,8 @@ static void save_meta(void)
     if (sv_meta_last_save_ok()) cloud_sync_active_save();
 }
 
+static int refund_notice_coins = 0;   // Moedas devolvidas na migração do save antigo, a avisar uma vez
+
 static float job_read_save(void)
 {
     char path[512];
@@ -133,6 +150,18 @@ static float job_read_save(void)
     else sv_meta_set_path(NULL);
 
     sv_meta_load(sv_meta_path());
+    if (sv_meta.refunded > 0)
+    {
+        // Save antigo: o Banco de Horas gasto voltou. Grava na hora (o arquivo passa a ser da versão nova, então o reembolso não se repete)
+        save_meta();
+        refund_notice_coins = sv_meta.refunded;   // O aviso sai ao chegar no início do modo (a tela de carregamento passa depressa demais)
+        sv_meta.refunded = 0;
+    }
+    else if (sv_meta.migrated)
+    {
+        save_meta();   // Passo 36: o legado dos personagens fica gravado na hora (o arquivo passa a ser da versão 3)
+    }
+    sv_meta.migrated = false;
     sv_ach_reset(sv_progress_saved()); // O que o save já tem não é novidade
     sv_meta.character = sv_playable_character(sv_meta.character);
     sv_meta.character2 = sv_playable_character(sv_meta.character2);
@@ -186,6 +215,14 @@ static float job_ready(void)
     shop_selected = 0;
     sv_music_play(MUS_MENU);
     sv_ambient_play(-1);
+    if (refund_notice_coins > 0)
+    {
+        char message[200];
+
+        snprintf(message, sizeof(message), "Banco de Horas recalibrado: %d moedas dos upgrades antigos voltaram para você. Compre de novo no Plano de Carreira.", refund_notice_coins);
+        notice_show(message, NOTICE_INFO);
+        refund_notice_coins = 0;
+    }
     return 1.0f;
 }
 
@@ -330,12 +367,17 @@ static int cloud_characters(void)
 // Termina a partida: paga o Banco de Horas e registra o resultado no ranking (uma vez só)
 static void finish_run(void)
 {
+    sv_medicao_gravar();   // Uma linha por partida, inclusive as com cheat e a da bancada; falhar só não grava
     earned_coins = sv_game_finish();
     if (!sv_run.cheated) cloud_sync_active_save();   // sv_game_finish gravou o progresso
     if (run_ranked || sv_run.cheated) return;   // Partida com cheat não entra no ranking
     run_ranked = true;
-    sv_ranking_cloud_submit(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, cloud_characters(), sv_run_won(), sv_overtime_kills());
-    last_rank_position = sv_ranking_add_run(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, sv_run.player.character, sv_run_won(), sv_overtime_kills(), &last_run_record);
+    {
+        SvScoreInput score = sv_run_score_input();   // A mesma conta que o relatório mostra
+
+        sv_ranking_cloud_submit(player_name(), &score, sv_run.player.level, cloud_characters(), sv_run_won());
+        last_rank_position = sv_ranking_add_score(player_name(), &score, sv_run.player.level, sv_run.player.character, sv_run_won(), &last_run_record);
+    }
     last_rank_order = last_rank_position > 0 ? sv_ranking_get(last_rank_position - 1)->order : 0;
 }
 
@@ -380,6 +422,7 @@ static void start_run(void)
     last_rank_position = 0;
     last_rank_order = 0;
     sv_ranking_cloud_new_run();
+    sv_ajustes_run_begin();   // O rótulo de dificuldade do ranking vale a partida inteira
     sv_duo_mode = duo;
     sv_game_start((unsigned)(GetTime() * 1000.0) | 1u);
     sv_time_scale = 1;
@@ -846,7 +889,18 @@ static void render_shop(void)
         if (selected) DrawRectangleLinesEx(row, 3.0f * ui, (Color){240, 50, 60, 255});
 
         sv_text(upgrade_names[i], row.x + 20.0f * ui, row.y + 4.0f * ui, 32.0f * ui, WHITE);
-        sv_text(upgrade_descriptions[i], row.x + 20.0f * ui, row.y + 34.0f * ui, 22.0f * ui, (Color){190, 180, 195, 255});
+        {
+            // Mostra o que o nível atual dá e o que o próximo acrescenta
+            char now[64], next[64], line[160];
+
+            upgrade_effect_text(i, level, now, sizeof(now));
+            upgrade_effect_text(i, level + 1 <= max ? level + 1 : max, next, sizeof(next));
+            if (i == UPG_RECOMECO) snprintf(line, sizeof(line), "%s", upgrade_descriptions[i]);
+            else if (level <= 0) snprintf(line, sizeof(line), "Próximo nível: %s", next);
+            else if (level >= max) snprintf(line, sizeof(line), "No máximo: %s", now);
+            else snprintf(line, sizeof(line), "Agora %s   |   Próximo: %s", now, next);
+            sv_text(line, row.x + 20.0f * ui, row.y + 34.0f * ui, 22.0f * ui, (Color){190, 180, 195, 255});
+        }
 
         // Pontos do nível
         for (int p = 0; p < max; p++)
@@ -926,10 +980,16 @@ static void render_run(void)
                 sv_sfx(SND_escolha);
             }
 
-            for (int step = 0; step < sv_time_scale && sv_run.phase == SV_PLAYING; step++)
+            // Passo 38: o x1 corre 1,25 vez o tempo real (um passo maior); x2 e x3 repetem o passo (sv_time_scale_*)
             {
-                if (duo) sv_game_update_duo(dt, read_movement_p1(), read_movement_p2());
-                else sv_game_update(dt, read_movement());
+                int steps = sv_time_scale_steps(sv_time_scale);
+                float step_dt = sv_time_scale_step_dt(sv_time_scale, dt);
+
+                for (int step = 0; step < steps && sv_run.phase == SV_PLAYING; step++)
+                {
+                    if (duo) sv_game_update_duo(step_dt, read_movement_p1(), read_movement_p2());
+                    else sv_game_update(step_dt, read_movement());
+                }
             }
 
             if (sv_run.phase == SV_LEVELUP) controle_pausar_repeticao();
@@ -1118,7 +1178,6 @@ static void draw_report_summary(float x, float y, float width, bool won)
     char values[6][32];
     char text[160];
     float damage = 0.0f;
-    SvRankEntry run = {0};
 
     // Quem jogou
     if (sv_run.duo)
@@ -1145,18 +1204,13 @@ static void draw_report_summary(float x, float y, float width, bool won)
 
     // Os números
     for (int k = 0; k < sv_duo_count(); k++) damage += sv_duo_player(k)->stats.damage_dealt;
-    run.seconds = (int)sv_run.time;
-    run.kills = sv_run.kills;
-    run.bosses = sv_run.bosses_defeated;
-    run.won = won;
-    run.extra_kills = sv_overtime_kills();
 
     snprintf(values[0], sizeof(values[0]), "%d:%02d", (int)sv_run.time / 60, (int)sv_run.time % 60);
     report_levels(values[1], sizeof(values[1]));
     format_thousands(values[2], sizeof(values[2]), sv_run.kills);
     snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
     format_thousands(values[4], sizeof(values[4]), (int)(damage + 0.5f));
-    format_thousands(values[5], sizeof(values[5]), sv_ranking_score(&run));   // A mesma conta do ranking
+    format_thousands(values[5], sizeof(values[5]), sv_run_score());   // A mesma conta do ranking
 
     for (int i = 0; i < 6; i++)
     {
@@ -1164,8 +1218,8 @@ static void draw_report_summary(float x, float y, float width, bool won)
     }
     y += 3.0f * 92.0f * ui;
 
-    snprintf(text, sizeof(text), "Pontos: abate %d · segundo %d · chefe %d · vitória %d%s", SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS,
-             sv_run.time > SV_RUN_SECONDS ? " · hora extra em dobro" : "");
+    snprintf(text, sizeof(text), "Pontos: segundo %d · abate %d x nível · ato %d x número%s", SV_SCORE_PER_SECOND, SV_SCORE_PER_KILL_LEVEL, SV_SCORE_PER_ACT,
+             sv_run.endless ? " · hora extra em dobro" : "");
     sv_text(text, x, y, report_fit(text, 21.0f * ui, width), (Color){160, 150, 165, 255});
     y += 36.0f * ui;
 
@@ -1295,15 +1349,21 @@ static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
 
         sv_text("PASSIVAS", x, y, head, (Color){160, 150, 165, 255});
         y += 28.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
+        // A Lanterna é um espaço extra, fora das 5 vagas: vem por último e à parte
+        for (int pass = 0; pass < 2; pass++)
         {
-            const SvPassive *ps = &p->passives[i];
+            for (int i = 0; i < p->passive_count; i++)
+            {
+                const SvPassive *ps = &p->passives[i];
 
-            DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
-            px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
+                if ((ps->id == P_LANTERNA) != (pass == 1)) continue;
+                if (pass == 1 && px > x) px += 14.0f * ui;
+                DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
+                sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
+                snprintf(text, sizeof(text), "%d", ps->level);
+                sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
+                px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
+            }
         }
     }
 }
@@ -1414,8 +1474,8 @@ static void render_victory(void)
             snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
             for (int i = 0; i < 4; i++) draw_report_cell(x0 + cell * (float)i, h * 0.25f, cell, labels4[i], values[i], WHITE);
         }
-        sv_text_centered("Fazer hora extra? Inimigos, XP e Banco de Horas em dobro,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
-        sv_text_centered("10% mais fortes a cada minuto, e pontos valendo o dobro.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("Fazer hora extra? Os chefes voltam, do ato VI em diante,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("e a cada ciclo as ondas e os chefes ficam 50% mais fortes.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
         for (int i = 0; i < VICTORY_OPTIONS; i++)
         {
             sv_text_centered(labels[i], w / 2.0f, h * 0.54f + (float)i * 90.0f * ui, 56.0f * ui, i == victory_selected ? (Color){255, 70, 80, 255} : (Color){225, 215, 225, 255});
@@ -1629,6 +1689,8 @@ static void render_cheat_prompt(void)
 
 bool render_survival(void)
 {
+    sv_ajustes_cloud_update(GetFrameTime());   // Ajustes de dificuldade: caminhada suave e leitura a cada ~60 s, sem nada na tela
+
     // Shift+F1 liga (com senha) e desliga o modo debug em qualquer tela do modo
     if (!cheat_prompt && IsKeyPressed(KEY_F1) && (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)))
     {

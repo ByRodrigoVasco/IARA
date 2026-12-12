@@ -20,7 +20,7 @@
 #define MATCH_TICKETS 32
 #define PENDING_HEADER "IARA_PENDENTE 1\n"
 
-typedef enum { JOB_LIST, JOB_CREATE, JOB_OPEN, JOB_RESOLVE, JOB_CLOSE, JOB_DELETE, JOB_RANKING } job_kind;
+typedef enum { JOB_LIST, JOB_CREATE, JOB_OPEN, JOB_RESOLVE, JOB_CLOSE, JOB_DELETE, JOB_RANKING, JOB_ADJUST } job_kind;
 
 typedef struct job
 {
@@ -322,9 +322,13 @@ static cloud_status call(const char *function, char *body, char **response, int 
 
     EnterCriticalSection(&cloud.lock);
     cloud.last_call = GetTickCount64();
-    // HTTP 400 é a recusa de um pedido, com o servidor funcionando. 404 ao registrar uma partida da
-    // hora extra é um banco ainda sem o parâmetro novo (supabase.sql): a partida espera na fila.
-    if (answered && (status == 200 || status == 400 || (status == 404 && strcmp(function, "iara_registrar_partida") == 0)))
+    // HTTP 400 é a recusa de um pedido, com o servidor funcionando. 404 ao registrar uma partida é um banco ainda sem
+    // a função das regras novas do ranking (supabase.sql do passo 7): a partida espera na fila.
+    if (answered && status != 200 && strcmp(function, "iara_ler_ajustes") == 0)
+    {
+        // Uma recusa só dos ajustes não diz nada sobre saves e ranking: o estado da conexão mostrado fica como estava
+    }
+    else if (answered && (status == 200 || status == 400 || (status == 404 && strcmp(function, "iara_registrar_partida") == 0)))
     {
         cloud.link = CLOUD_LINK_ONLINE;
         cloud.reason[0] = '\0';
@@ -608,7 +612,19 @@ static bool flush_save(const char *mode, const char *name)
 
 static void add_result(int ticket, const cloud_result *result);
 
-// Linha do arquivo: tipo|segundos|abates|nivel|chefes|personagem|venceu|nome|abates da hora extra
+static bool valid_difficulty(const char *text)
+{
+    static const char *const allowed[] = {"facil", "normal", "dificil", "personalizado", "misto", "local"};
+
+    for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++)
+    {
+        if (strcmp(text, allowed[i]) == 0) return true;
+    }
+    return false;
+}
+
+// Linha do arquivo: tipo|segundos|abates|nivel|chefes|personagem|venceu|nome|abates da hora extra|regras|abates por nivel (5)|abates por nivel na hora extra (5)|segundos da hora extra|pontos de carta|dificuldade
+// Linhas de antes das regras novas terminam nos abates da hora extra: ficam com regras 0, que o servidor recusa.
 static bool flush_match(const char *file_name)
 {
     char path[PATH_BYTES], type[8], name[CLOUD_ROW_NAME_BYTES];
@@ -622,12 +638,26 @@ static bool flush_match(const char *file_name)
     snprintf(path, sizeof(path), "%s/%s", cloud.folder, file_name);
     text = read_file(path);
     if (text == NULL) return true;
-    if (sscanf(text, "%7[^|]|%d|%d|%d|%d|%d|%d|%63[^|\n]|%d", type, &match.seconds, &match.kills, &match.level,
-               &match.bosses, &match.character, &won, name, &match.extra_kills) < 8)
+    if (sscanf(text, "%7[^|]|%d|%d|%d|%d|%d|%d|%63[^|\n]|%d|%d|%d,%d,%d,%d,%d|%d,%d,%d,%d,%d|%d|%d", type, &match.seconds, &match.kills,
+               &match.level, &match.bosses, &match.character, &won, name, &match.extra_kills, &match.rules,
+               &match.kills_level[0], &match.kills_level[1], &match.kills_level[2], &match.kills_level[3], &match.kills_level[4],
+               &match.extra_kills_level[0], &match.extra_kills_level[1], &match.extra_kills_level[2], &match.extra_kills_level[3],
+               &match.extra_kills_level[4], &match.extra_seconds, &match.bonus) < 8)
     {
         free(text);
         remove(path);
         return true;
+    }
+    // Rótulo da dificuldade: depois dos pontos de carta; linhas de antes dele ficam "normal"
+    {
+        const char *tail = text;
+
+        for (int bars = 0; tail != NULL && bars < 14; bars++)
+        {
+            tail = strchr(tail, '|');
+            if (tail != NULL) tail++;
+        }
+        if (tail != NULL) sscanf(tail, "%15[a-z]", match.difficulty);
     }
     free(text);
     sscanf(file_name, "partida-%llu", &id);
@@ -636,14 +666,50 @@ static bool flush_match(const char *file_name)
     cj_add_string(&writer, "p_tipo", type);
     cj_add_string(&writer, "p_nome", name);
     cj_add_int(&writer, "p_segundos", match.seconds);
-    cj_add_int(&writer, "p_abates", match.kills);
+    cj_add_int(&writer, "p_segundos_extra", match.extra_seconds);
     cj_add_int(&writer, "p_nivel", match.level);
     cj_add_int(&writer, "p_chefes", match.bosses);
     cj_add_int(&writer, "p_personagem", match.character);
     cj_add_bool(&writer, "p_venceu", won != 0);
-    // Só quando há hora extra: assim as outras partidas entram mesmo num banco sem o parâmetro novo
-    if (match.extra_kills > 0) cj_add_int(&writer, "p_abates_extra", match.extra_kills);
-    result.status = call("iara_registrar_partida", cj_end(&writer), &response, &http);
+    // O servidor refaz a pontuação destes campos (iara_pontos) e recusa regras que não sejam as atuais
+    cj_add_int(&writer, "p_regras", match.rules);
+    cj_add_int_array(&writer, "p_abates_nivel", match.kills_level, CLOUD_KILL_LEVELS);
+    cj_add_int_array(&writer, "p_abates_extra_nivel", match.extra_kills_level, CLOUD_KILL_LEVELS);
+    cj_add_int(&writer, "p_bonus", match.bonus);
+    {
+        char *body = cj_end(&writer);
+        char *plain = NULL;
+
+        // O rótulo da dificuldade vai por último. Um banco sem o parâmetro novo responde 404: manda de novo sem ele
+        if (body != NULL && valid_difficulty(match.difficulty) && strcmp(match.difficulty, "normal") != 0)
+        {
+            size_t length = strlen(body);
+
+            plain = malloc(length + 1);
+            if (plain != NULL) memcpy(plain, body, length + 1);
+            if (length > 1 && body[length - 1] == '}')
+            {
+                char *with = malloc(length + 64);
+
+                if (with != NULL)
+                {
+                    snprintf(with, length + 64, "%.*s,\"p_dificuldade\":\"%s\"}", (int)length - 1, body, match.difficulty);
+                    SecureZeroMemory(body, length);
+                    free(body);
+                    body = with;
+                }
+            }
+        }
+        result.status = call("iara_registrar_partida", body, &response, &http);
+        if (plain != NULL && http == 404)
+        {
+            free(response);
+            response = NULL;
+            result.status = call("iara_registrar_partida", plain, &response, &http);
+            plain = NULL;
+        }
+        free(plain);
+    }
 
     if (result.status == CLOUD_OK)
     {
@@ -719,6 +785,7 @@ void cloud_result_free(cloud_result *result)
     free(result->local_content);
     free(result->saves);
     free(result->rows);
+    free(result->text);
     memset(result, 0, sizeof(*result));
 }
 
@@ -1024,7 +1091,10 @@ static void run_ranking(const job *request, cloud_result *result)
                     int *field = strcmp(key, "segundos") == 0 ? &row.seconds : strcmp(key, "abates") == 0 ? &row.kills
                                : strcmp(key, "nivel") == 0 ? &row.level : strcmp(key, "chefes") == 0 ? &row.bosses
                                : strcmp(key, "personagem") == 0 ? &row.character
-                               : strcmp(key, "abates_extra") == 0 ? &row.extra_kills : NULL;
+                               : strcmp(key, "abates_extra") == 0 ? &row.extra_kills
+                               : strcmp(key, "pontos") == 0 ? &row.points
+                               : strcmp(key, "regras") == 0 ? &row.rules
+                               : strcmp(key, "segundos_extra") == 0 ? &row.extra_seconds : NULL;
 
                     if (field == NULL) cj_skip(&reader);
                     else
@@ -1052,6 +1122,22 @@ static void run_ranking(const job *request, cloud_result *result)
     if (reader.error) result->status = CLOUD_SERVER_ERROR;
 }
 
+// Ajustes de dificuldade: devolve o JSON como veio; quem lê (sv_ajustes.c) confere e limita cada valor
+static void run_adjust(cloud_result *result)
+{
+    cj_writer writer;
+    char *response = NULL;
+
+    cj_begin(&writer);
+    result->status = call("iara_ler_ajustes", cj_end(&writer), &response, NULL);
+    if (result->status != CLOUD_OK)
+    {
+        free(response);
+        return;
+    }
+    result->text = response;
+}
+
 static void run_job(job *request)
 {
     cloud_result result = {0};
@@ -1064,6 +1150,7 @@ static void run_job(job *request)
     case JOB_RESOLVE: run_resolve(request, &result); break;
     case JOB_CLOSE:   run_close(); break;
     case JOB_RANKING: run_ranking(request, &result); break;
+    case JOB_ADJUST:  run_adjust(&result); break;
     case JOB_DELETE:
     {
         cj_writer writer;
@@ -1458,6 +1545,11 @@ int cloud_read_ranking(const char *type, int limit)
     return cloud.enabled && valid_type(type) ? submit(JOB_RANKING, type, NULL, NULL, limit, true) : 0;
 }
 
+int cloud_read_adjustments(void)
+{
+    return cloud.enabled ? submit(JOB_ADJUST, NULL, NULL, NULL, 0, true) : 0;
+}
+
 void cloud_close_save(void)
 {
     if (cloud.enabled) submit(JOB_CLOSE, NULL, NULL, NULL, 0, false);
@@ -1490,13 +1582,17 @@ void cloud_store_save(const char *mode, const char *name, const char *content)
 
 int cloud_register_match(const char *type, const cloud_match *match)
 {
-    char path[PATH_BYTES], line[256];
+    char path[PATH_BYTES], line[384];
     unsigned long long id;
     int ticket = 0;
 
     if (!cloud.enabled || !valid_type(type) || match == NULL || !valid_name(match->name)) return 0;
-    snprintf(line, sizeof(line), "%s|%d|%d|%d|%d|%d|%d|%s|%d\n", type, match->seconds, match->kills, match->level,
-             match->bosses, match->character, match->won ? 1 : 0, match->name, match->extra_kills);
+    snprintf(line, sizeof(line), "%s|%d|%d|%d|%d|%d|%d|%s|%d|%d|%d,%d,%d,%d,%d|%d,%d,%d,%d,%d|%d|%d|%s\n", type, match->seconds,
+             match->kills, match->level, match->bosses, match->character, match->won ? 1 : 0, match->name, match->extra_kills,
+             match->rules, match->kills_level[0], match->kills_level[1], match->kills_level[2], match->kills_level[3],
+             match->kills_level[4], match->extra_kills_level[0], match->extra_kills_level[1], match->extra_kills_level[2],
+             match->extra_kills_level[3], match->extra_kills_level[4], match->extra_seconds, match->bonus,
+             valid_difficulty(match->difficulty) ? match->difficulty : "normal");
 
     EnterCriticalSection(&cloud.lock);
     id = ++cloud.next_sequence;
