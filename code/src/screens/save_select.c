@@ -586,12 +586,18 @@ static void handle_name_input(Rectangle create_button, Rectangle cancel_button)
     }
     if (changed) refresh_name_status();
 
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) try_create_from_input();
+    bool cursor_no_cancelar = controle_cursor_ativo() && style_mouse_over(cancel_button);
+
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ||
+        (!cursor_no_cancelar && controle_acao_pressionada(ACAO_CONFIRMAR)))
+    {
+        try_create_from_input();
+    }
     if (acao_pressionada(ACAO_VOLTAR)) save_view = VIEW_LIST;
 
-    if (controle_clique_pressionado())
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_pressionado()))
     {
-        if (style_mouse_over(create_button)) try_create_from_input();
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && style_mouse_over(create_button)) try_create_from_input();
         else if (style_mouse_over(cancel_button)) save_view = VIEW_LIST;
     }
 }
@@ -1043,8 +1049,13 @@ int render_save_select(void)
     Rectangle remove_area = {0};
     Rectangle search_box = {0};
     Rectangle clear_area = {0};
+    static Rectangle last_remove_area = {0};
+    static Rectangle last_clear_area = {0};
     int hovered = -1;
     bool hovered_remove = false;
+    bool cursor_em_acao_auxiliar = controle_cursor_ativo() &&
+                                   ((last_remove_area.width > 0.0f && style_mouse_over(last_remove_area)) ||
+                                    (last_clear_area.width > 0.0f && style_mouse_over(last_clear_area)));
 
     if (column_width > 1040.0f * scale) column_width = 1040.0f * scale;
     update_cloud();
@@ -1078,13 +1089,17 @@ int render_save_select(void)
     // -------- entrada
     if (save_view == VIEW_LIST && uses_search())
     {
-        // Com a busca, as letras, o espaço e o BACKSPACE são do texto: só setas, ENTER, DEL e ESC comandam a lista
+        // Com a busca, as letras, o espaço e o BACKSPACE do teclado são do texto; setas, ENTER, DEL, ESC e o controle comandam a lista
         float wheel = GetMouseWheelMove();
 
         handle_search_input();
-        if (IsKeyPressed(KEY_DOWN) || wheel < 0.0f) save_selected_row = (save_selected_row + 1) % row_total();
-        if (IsKeyPressed(KEY_UP) || wheel > 0.0f) save_selected_row = (save_selected_row + row_total() - 1) % row_total();
-        if (acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER)) confirm_row(save_selected_row);
+        if (IsKeyPressed(KEY_DOWN) || controle_acao_pressionada(ACAO_BAIXO) || wheel < 0.0f) save_selected_row = (save_selected_row + 1) % row_total();
+        if (IsKeyPressed(KEY_UP) || controle_acao_pressionada(ACAO_CIMA) || wheel > 0.0f) save_selected_row = (save_selected_row + row_total() - 1) % row_total();
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ||
+            (!cursor_em_acao_auxiliar && controle_acao_pressionada(ACAO_CONFIRMAR)))
+        {
+            confirm_row(save_selected_row);
+        }
         if (IsKeyPressed(KEY_DELETE)) open_delete(save_selected_row);
         if (acao_pressionada(ACAO_VOLTAR))
         {
@@ -1098,27 +1113,35 @@ int render_save_select(void)
 
         if (acao_pressionada(ACAO_BAIXO) || wheel < 0.0f) save_selected_row = (save_selected_row + 1) % row_total();
         if (acao_pressionada(ACAO_CIMA) || wheel > 0.0f) save_selected_row = (save_selected_row + row_total() - 1) % row_total();
-        if (acao_pressionada(ACAO_CONFIRMAR)) confirm_row(save_selected_row);
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsKeyPressed(KEY_SPACE) ||
+            (!cursor_em_acao_auxiliar && controle_acao_pressionada(ACAO_CONFIRMAR)))
+        {
+            confirm_row(save_selected_row);
+        }
         if (IsKeyPressed(KEY_DELETE) || IsKeyPressed(KEY_X)) open_delete(save_selected_row);
         if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE)) confirm_row(row_total() - 1);
     }
     else if (save_view == VIEW_DELETE)
     {
-        // Com senha, as letras e o espaço são dela: só as setas, TAB, ENTER e ESC comandam o painel
+        // Com senha, as letras e o espaço do teclado são dela; setas, TAB, ENTER, ESC e o controle comandam o painel
         bool typing = delete_in_cloud;
 
         if (typing) handle_password_input();
-        if (IsKeyPressed(KEY_LEFT) || (!typing && IsKeyPressed(KEY_A))) save_delete_choice = 0;
-        if (IsKeyPressed(KEY_RIGHT) || (!typing && IsKeyPressed(KEY_D))) save_delete_choice = 1;
-        if (IsKeyPressed(KEY_TAB)) save_delete_choice = 1 - save_delete_choice;
-        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || (!typing && IsKeyPressed(KEY_SPACE))) confirm_delete();
+        if (IsKeyPressed(KEY_LEFT) || (!typing && IsKeyPressed(KEY_A)) || controle_acao_pressionada(ACAO_ESQUERDA)) save_delete_choice = 0;
+        if (IsKeyPressed(KEY_RIGHT) || (!typing && IsKeyPressed(KEY_D)) || controle_acao_pressionada(ACAO_DIREITA)) save_delete_choice = 1;
+        if (IsKeyPressed(KEY_TAB) || controle_trocar_aba_pressionado()) save_delete_choice = 1 - save_delete_choice;
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || (!typing && IsKeyPressed(KEY_SPACE)) ||
+            controle_acao_pressionada(ACAO_CONFIRMAR))
+        {
+            confirm_delete();
+        }
         if (acao_pressionada(ACAO_VOLTAR)) close_delete();
     }
     else if (save_view == VIEW_CHOOSE)
     {
         if (acao_pressionada(ACAO_ESQUERDA)) choose_choice = 0;
         if (acao_pressionada(ACAO_DIREITA)) choose_choice = 1;
-        if (IsKeyPressed(KEY_TAB)) choose_choice = choose_choice == 0 ? 1 : 0;
+        if (IsKeyPressed(KEY_TAB) || controle_trocar_aba_pressionado()) choose_choice = choose_choice == 0 ? 1 : 0;
         if (acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER)) confirm_choose();
         if (acao_pressionada(ACAO_VOLTAR)) cancel_choose();
     }
@@ -1270,9 +1293,15 @@ int render_save_select(void)
 
     end_game_drawing();
 
+    last_remove_area = (save_view == VIEW_LIST) ? remove_area : (Rectangle){0};
+    last_clear_area = (save_view == VIEW_LIST) ? clear_area : (Rectangle){0};
+
     // -------- mouse (depois do desenho, quando as áreas já foram calculadas)
     if (active_view == VIEW_LIST && save_view == VIEW_LIST)
     {
+        bool moved = GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu();
+        bool aux_click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_pressionado());
+
         for (int row = save_first_visible; row < card_total && row < save_first_visible + visible; row++)
         {
             if (style_mouse_over(row_areas[row - save_first_visible])) hovered = row;
@@ -1284,20 +1313,17 @@ int render_save_select(void)
         if (clear_area.width > 0.0f && style_mouse_over(clear_area))
         {
             SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
-            if (controle_clique_pressionado()) clear_search();
+            if (aux_click) clear_search();
         }
         else if (hovered >= 0 || hovered_remove) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
         else SetMouseCursor(MOUSE_CURSOR_ARROW);
 
-        if (hovered >= 0 && (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f)) save_selected_row = hovered;
-        if (controle_clique_pressionado())
+        if (hovered >= 0 && moved) save_selected_row = hovered;
+        if (hovered_remove && aux_click) open_delete(save_selected_row);
+        else if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
-            if (hovered_remove) open_delete(save_selected_row);
-            else if (hovered >= 0)
-            {
-                save_selected_row = hovered;
-                confirm_row(hovered);
-            }
+            save_selected_row = hovered;
+            confirm_row(hovered);
         }
     }
     else if (active_view == VIEW_NAME)
@@ -1306,8 +1332,15 @@ int render_save_select(void)
     }
     else if (active_view == VIEW_CHOOSE && save_view == VIEW_CHOOSE)
     {
+        bool moved = GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu();
+
         // Na divergência, os botões da esquerda (online) e da direita (local)
-        if (controle_clique_pressionado())
+        if (moved)
+        {
+            if (style_mouse_over(cancel_button)) choose_choice = 0;
+            else if (style_mouse_over(delete_button)) choose_choice = 1;
+        }
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             if (style_mouse_over(cancel_button)) { choose_choice = 0; confirm_choose(); }
             else if (style_mouse_over(delete_button)) { choose_choice = 1; confirm_choose(); }
@@ -1315,7 +1348,14 @@ int render_save_select(void)
     }
     else if (active_view == VIEW_DELETE && save_view == VIEW_DELETE)
     {
-        if (controle_clique_pressionado())
+        bool moved = GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu();
+
+        if (moved)
+        {
+            if (style_mouse_over(cancel_button)) save_delete_choice = 0;
+            else if (style_mouse_over(delete_button)) save_delete_choice = 1;
+        }
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             if (style_mouse_over(cancel_button)) { save_delete_choice = 0; confirm_delete(); }
             else if (style_mouse_over(delete_button)) { save_delete_choice = 1; confirm_delete(); }

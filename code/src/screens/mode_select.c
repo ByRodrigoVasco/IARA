@@ -139,8 +139,8 @@ int render_mode_select(void)
     if (hovered >= 0)
     {
         SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
-        if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f) mode_selected_option = hovered;
-        if (controle_clique_pressionado())
+        if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu()) mode_selected_option = hovered;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             mode_selected_option = hovered;
             confirm_option(hovered);

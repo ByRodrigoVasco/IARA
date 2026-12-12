@@ -190,7 +190,7 @@ static bool handle_settings_mouse(void)
 
     Vector2 mouse = GetMousePosition();
     Vector2 movement = GetMouseDelta();
-    bool mouse_moved = (movement.x != 0 || movement.y != 0);
+    bool mouse_moved = (movement.x != 0 || movement.y != 0 || controle_cursor_mexeu());
     int hovered = -1;
 
     for (int option = 0; option < SETTINGS_OPTION_COUNT; option++)
@@ -202,7 +202,7 @@ static bool handle_settings_mouse(void)
 
     if (hovered == -1) return false;
 
-    if (mouse_moved || controle_clique_pressionado()) selected_option = hovered;
+    if (mouse_moved || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) selected_option = hovered;
 
     if (is_slider_option(hovered))
     {
@@ -210,7 +210,7 @@ static bool handle_settings_mouse(void)
         float reach = SLIDER_HANDLE_WIDTH * get_ui_scale();
         bool on_slider = mouse.x >= slider.x - reach && mouse.x <= slider.x + slider.width + reach;
 
-        if (on_slider && controle_clique_segurado())
+        if (on_slider && (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_segurado())))
         {
             set_slider_progress(hovered, (mouse.x - slider.x) / slider.width);
         }
@@ -218,7 +218,7 @@ static bool handle_settings_mouse(void)
         return false;
     }
 
-    return controle_clique_pressionado() && activate_settings_option(hovered);
+    return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && activate_settings_option(hovered);
 }
 
 static void draw_row_text(const char *text, Rectangle row, float font_size, Color color)

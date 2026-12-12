@@ -1741,14 +1741,14 @@ static void handle_ending_choice(void)
 
     if (ending_choice_wait >= ENDING_CHOICE_INPUT_DELAY)
     {
-        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) ending_choice_selected = (ending_choice_selected + 1) % ENDING_CHOICE_COUNT;
-        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) ending_choice_selected = (ending_choice_selected + ENDING_CHOICE_COUNT - 1) % ENDING_CHOICE_COUNT;
+        if (acao_pressionada(ACAO_BAIXO)) ending_choice_selected = (ending_choice_selected + 1) % ENDING_CHOICE_COUNT;
+        if (acao_pressionada(ACAO_CIMA)) ending_choice_selected = (ending_choice_selected + ENDING_CHOICE_COUNT - 1) % ENDING_CHOICE_COUNT;
 
         if (hovered >= 0)
         {
             Vector2 delta = GetMouseDelta();
 
-            if (delta.x != 0.0f || delta.y != 0.0f) ending_choice_selected = hovered;
+            if (delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu()) ending_choice_selected = hovered;
         }
 
         if (acao_pressionada(ACAO_VOLTAR)) choose_ending_option(ENDING_CHOICE_MENU);   // Como no fim da Sobrevivência: ESC volta ao menu

@@ -26,6 +26,7 @@ void confirm_open(const char *title, const char *message, const char *yes_label,
     dialog_selected = 0;
     dialog_skip_frames = 1;
     dialog_open = true;
+    controle_pausar_repeticao();
 }
 
 bool confirm_is_open(void)
@@ -77,7 +78,7 @@ confirm_result confirm_update_and_draw(void)
     {
         if (acao_pressionada(ACAO_ESQUERDA)) dialog_selected = 0;
         if (acao_pressionada(ACAO_DIREITA)) dialog_selected = 1;
-        if (IsKeyPressed(KEY_TAB)) dialog_selected = 1 - dialog_selected;
+        if (IsKeyPressed(KEY_TAB) || controle_trocar_aba_pressionado()) dialog_selected = 1 - dialog_selected;
         if (acao_pressionada(ACAO_CONFIRMAR)) result = dialog_selected == 1 ? CONFIRM_YES : CONFIRM_NO;
         if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE)) result = CONFIRM_NO;
 
@@ -85,8 +86,8 @@ confirm_result confirm_update_and_draw(void)
         {
             Vector2 delta = GetMouseDelta();
 
-            if (delta.x != 0.0f || delta.y != 0.0f) dialog_selected = over_yes ? 1 : 0;
-            if (controle_clique_pressionado()) result = over_yes ? CONFIRM_YES : CONFIRM_NO;
+            if (delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu()) dialog_selected = over_yes ? 1 : 0;
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) result = over_yes ? CONFIRM_YES : CONFIRM_NO;
         }
     }
 

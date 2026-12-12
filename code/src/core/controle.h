@@ -44,6 +44,11 @@ void controle_atualizar(void);
 bool controle_conectado(void);
 
 /**
+ * @brief Índice do controle ativo (0 a 3), ou -1 se não houver nenhum.
+ */
+int controle_indice(void);
+
+/**
  * @brief Nome do controle como o sistema o reconheceu, ou "" se não houver nenhum.
  *
  * Serve para a tela de configurações mostrar o que foi detectado, e para o jogador
@@ -52,13 +57,31 @@ bool controle_conectado(void);
 const char *controle_nome(void);
 
 /**
- * @brief Informa se a ação foi acionada neste quadro.
+ * @brief Informa se a ação foi acionada neste quadro (teclado ou controle).
  *
  * No teclado, vale uma vez por toque, como antes. No controle, as quatro direções
  * repetem enquanto seguradas, do mesmo jeito que uma tecla repete ao ficar presa:
  * sem isso, navegar um menu longo pelo analógico seria um toque por item.
  */
 bool acao_pressionada(AcaoDoJogo acao);
+
+/**
+ * @brief Informa se a ação foi acionada neste quadro somente pelo controle.
+ *
+ * Serve para telas em que as letras e o espaço do teclado pertencem a um campo de
+ * texto (como a busca de jogador ou a digitação de nome/senha), mas os direcionais e
+ * o botão X do controle continuam navegando e confirmando normalmente.
+ */
+bool controle_acao_pressionada(AcaoDoJogo acao);
+
+/**
+ * @brief Reinicia a espera de repetição das direções que já estão seguradas no controle.
+ *
+ * Quando um menu abre de repente no meio da movimentação (como ao subir de nível ou
+ * pausar na Sobrevivência), o jogador ainda está segurando o analógico de andar;
+ * reiniciar a espera evita que o cursor do menu pule sozinho no primeiro quadro.
+ */
+void controle_pausar_repeticao(void);
 
 /**
  * @brief Informa se a ação está sendo mantida agora, para movimento contínuo.
@@ -89,6 +112,30 @@ bool controle_clique_pressionado(void);
 bool controle_clique_segurado(void);
 
 /**
+ * @brief Informa se o clique acabou de ser solto (mouse ou X do controle).
+ */
+bool controle_clique_solto(void);
+
+/**
+ * @brief Informa se o cursor virtual foi movido pelo analógico direito neste quadro.
+ */
+bool controle_cursor_mexeu(void);
+
+/**
+ * @brief Informa se o jogador está apontando com o cursor virtual do analógico direito.
+ *
+ * Liga ao mover o analógico direito e desliga ao navegar por foco (direcionais,
+ * analógico esquerdo ou teclado) ou ao mexer no mouse físico, evitando que um cursor
+ * parado sobre outra opção desvie a confirmação pelo botão X.
+ */
+bool controle_cursor_ativo(void);
+
+/**
+ * @brief Informa se L1 ou R1 foi pressionado neste quadro, para alternar abas no controle.
+ */
+bool controle_trocar_aba_pressionado(void);
+
+/**
  * @brief Informa se o jogador está usando o controle agora.
  *
  * Vira verdadeiro ao mexer no controle e falso ao mexer no mouse ou no teclado, para
@@ -105,7 +152,7 @@ bool controle_em_uso(void);
 void controle_vibrar(float forca, float segundos);
 
 /**
- * @brief Desenha o diagnostico do controle por cima do jogo (tecla F2).
+ * @brief Desenha o diagnostico do controle por cima do jogo (tecla F3).
  *
  * Mostra o nome como o sistema reconheceu o controle, os eixos ao vivo e quais
  * botoes estao pressionados, com o numero de cada um. Serve para conferir o

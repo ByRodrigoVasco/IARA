@@ -269,7 +269,7 @@ void handle_mouse_action()
 {
     int hovered_option = get_option_under_mouse();
     Vector2 mouse_movement = GetMouseDelta();
-    bool mouse_moved = (mouse_movement.x != 0 || mouse_movement.y != 0);
+    bool mouse_moved = (mouse_movement.x != 0 || mouse_movement.y != 0 || controle_cursor_mexeu());
 
     mouse_is_hovering = hovered_option;
 
@@ -286,7 +286,7 @@ void handle_mouse_action()
         selected_menu_option = hovered_option;
     }
 
-    if (controle_clique_pressionado())
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
     {
         selected_menu_option = hovered_option;
         confirm_menu_option();

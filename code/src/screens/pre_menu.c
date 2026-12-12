@@ -85,7 +85,12 @@ void render_pre_menu(void)
     {
         if (key != KEY_F11) skip_requested = true;
     }
-    if (controle_clique_pressionado() || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) skip_requested = true;
+    if (controle_clique_pressionado() || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ||
+        acao_pressionada(ACAO_CONFIRMAR) || acao_pressionada(ACAO_VOLTAR) ||
+        acao_pressionada(ACAO_PAUSAR) || acao_pressionada(ACAO_INTERAGIR))
+    {
+        skip_requested = true;
+    }
     if (skip_requested) fade_in_animation_finished = true;
 
     if (fade_in_animation_finished)

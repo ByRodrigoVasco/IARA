@@ -574,17 +574,17 @@ bool sv_debug_update(void)
     visible = visible_rows();
     if (visible < 4) visible = 4;
 
-    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) cursor = (cursor + 1) % row_count;
-    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) cursor = (cursor + row_count - 1) % row_count;
+    if (acao_pressionada(ACAO_BAIXO)) cursor = (cursor + 1) % row_count;
+    if (acao_pressionada(ACAO_CIMA)) cursor = (cursor + row_count - 1) % row_count;
     if (GetMouseWheelMove() < 0.0f) cursor = (cursor + 1) % row_count;
     if (GetMouseWheelMove() > 0.0f) cursor = (cursor + row_count - 1) % row_count;
 
-    if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A))
+    if (acao_pressionada(ACAO_ESQUERDA))
     {
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level > 1 ? target_level - 1 : 1;
         if (page == PAGE_ENEMIES) amount_index = amount_index > 0 ? amount_index - 1 : 0;
     }
-    if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D))
+    if (acao_pressionada(ACAO_DIREITA))
     {
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level < SV_WEAPON_MAX_LEVEL ? target_level + 1 : SV_WEAPON_MAX_LEVEL;
         if (page == PAGE_ENEMIES) amount_index = amount_index < 4 ? amount_index + 1 : 4;
@@ -598,7 +598,7 @@ bool sv_debug_update(void)
     {
         if (CheckCollisionPointRec(GetMousePosition(), row_area(i)))
         {
-            if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f) cursor = first_row + i;
+            if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu()) cursor = first_row + i;
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
             {
                 cursor = first_row + i;
@@ -608,7 +608,7 @@ bool sv_debug_update(void)
         }
     }
 
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_KP_ENTER)) apply_row();
+    if (acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER)) apply_row();
     if (IsKeyPressed(KEY_DELETE)) remove_row();
     if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {

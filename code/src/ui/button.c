@@ -34,8 +34,8 @@ void draw_button(Rectangle bounds, const char *text, float font_size, Color fill
             current_color = BUTTON_PRESSED_COLOR;
         }
 
-        // O clique é confirmado quando o botão do mouse é solto sobre a área do botão
-        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
+        // O clique é confirmado quando o botão do mouse ou do controle é solto sobre a área do botão
+        if (controle_clique_solto())
         {
             *is_clicked = true;
         }

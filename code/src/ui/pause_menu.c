@@ -33,6 +33,7 @@ void pause_menu_open(void)
     pause_open = true;
     pause_selected = PAUSE_RESUME_OPTION;
     pause_skip_frames = 1;
+    controle_pausar_repeticao();
 }
 
 bool pause_menu_is_open(void)
@@ -123,8 +124,8 @@ pause_action pause_menu_update_and_draw(void)
         {
             Vector2 delta = GetMouseDelta();
 
-            if (delta.x != 0.0f || delta.y != 0.0f) pause_selected = hovered;
-            if (controle_clique_pressionado())
+            if (delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu()) pause_selected = hovered;
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
             {
                 pause_selected = hovered;
                 action = choose(hovered);
