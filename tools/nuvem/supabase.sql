@@ -6,6 +6,11 @@
 -- chama as funcoes abaixo (security definer). A senha de apagar saves fica em iara_config, so
 -- como hash SHA-256, e NAO esta neste arquivo.
 --
+-- Ajustes de dificuldade (modo admin): a pagina /admin do site grava em iara_ajustes (uma linha) e o jogo le a cada ~60 s
+-- com iara_ler_ajustes. A senha do admin fica em iara_config (chave senha_admin), so como hash SHA-256 e NAO esta neste
+-- arquivo (tools/nuvem/LEIA-ME.md). Depois de 5 senhas erradas em 10 minutos, novas tentativas ficam bloqueadas por 10 minutos.
+-- O ranking publico (iara_ler_ranking) NAO mostra a dificuldade da partida; so iara_admin_ranking, com a senha.
+--
 -- A pontuacao de iara_pontos e a mesma de code/src/survival/sv_rules.h (sv_score_total): 2 pontos por segundo vivo,
 -- abate = 5 x o nivel do inimigo, ato concluido = numero do ato x 1.000, mais os pontos das cartas do nivel maximo;
 -- na hora extra (ato VI em diante) o abate vale o dobro e o segundo vale 5. O servidor refaz a conta dos campos enviados.
@@ -63,6 +68,8 @@ alter table public.iara_ranking add column if not exists segundos_extra integer 
 alter table public.iara_ranking add column if not exists bonus integer not null default 0;
 alter table public.iara_ranking add column if not exists abates_nivel integer[] not null default '{0,0,0,0,0}';
 alter table public.iara_ranking add column if not exists abates_extra_nivel integer[] not null default '{0,0,0,0,0}';
+-- Dificuldade em que a partida foi jogada: facil, normal, dificil, personalizado, misto (mudou no meio) ou local (ajuste de acessibilidade)
+alter table public.iara_ranking add column if not exists dificuldade text not null default 'normal';
 
 -- A chave primaria passa a incluir as regras (so se ainda for a antiga, de duas colunas)
 do $migracao$
@@ -82,6 +89,8 @@ drop function if exists public.iara_pontos(integer, integer, integer, boolean, i
 drop function if exists public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, boolean);
 drop function if exists public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, boolean, integer);
 drop function if exists public.iara_ler_ranking(text, integer);
+-- iara_registrar_partida ganhou p_dificuldade (ultimo parametro, com padrao): a de 12 parametros sai
+drop function if exists public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, integer, boolean, integer[], integer[], integer);
 
 create table if not exists public.iara_config (
     chave text not null,
@@ -89,11 +98,29 @@ create table if not exists public.iara_config (
     constraint iara_config_pkey primary key (chave)
 );
 
+-- Uma linha so (id = 1): a versao sobe a cada mudanca e o jogo usa para saber que a partida mudou no meio
+create table if not exists public.iara_ajustes (
+    id         integer     not null default 1,
+    versao     integer     not null default 0,
+    dados      jsonb       not null default '{}',
+    atualizado timestamptz not null default now(),
+    constraint iara_ajustes_pkey primary key (id),
+    constraint iara_ajustes_id_check check (id = 1)
+);
+insert into public.iara_ajustes (id) values (1) on conflict (id) do nothing;
+
+-- Senhas erradas do admin (so a hora): protege contra chute
+create table if not exists public.iara_admin_tentativas (
+    quando timestamptz not null default now()
+);
+
 alter table public.iara_saves   enable row level security;
 alter table public.iara_ranking enable row level security;
 alter table public.iara_config  enable row level security;
+alter table public.iara_ajustes enable row level security;
+alter table public.iara_admin_tentativas enable row level security;
 
-revoke all on table public.iara_saves, public.iara_ranking, public.iara_config
+revoke all on table public.iara_saves, public.iara_ranking, public.iara_config, public.iara_ajustes, public.iara_admin_tentativas
     from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -281,7 +308,7 @@ AS $function$
             + p_bonus)::integer
 $function$;
 
-CREATE OR REPLACE FUNCTION public.iara_registrar_partida(p_tipo text, p_nome text, p_regras integer, p_segundos integer, p_segundos_extra integer, p_nivel integer, p_chefes integer, p_personagem integer, p_venceu boolean, p_abates_nivel integer[], p_abates_extra_nivel integer[], p_bonus integer)
+CREATE OR REPLACE FUNCTION public.iara_registrar_partida(p_tipo text, p_nome text, p_regras integer, p_segundos integer, p_segundos_extra integer, p_nivel integer, p_chefes integer, p_personagem integer, p_venceu boolean, p_abates_nivel integer[], p_abates_extra_nivel integer[], p_bonus integer, p_dificuldade text DEFAULT 'normal')
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -297,7 +324,11 @@ declare
     meus_chefes integer;
     meus_segundos integer;
     meu_registro timestamptz;
+    dificuldade_certa text;
 begin
+    -- Dificuldade desconhecida (ou ausente) vale como normal: o rotulo e so informativo, nunca recusa a partida
+    dificuldade_certa := case when p_dificuldade in ('facil', 'normal', 'dificil', 'personalizado', 'misto', 'local') then p_dificuldade else 'normal' end;
+
     -- Recusa (devolve 0) partida de regras que nao sejam as atuais e dados impossiveis.
     if p_regras is distinct from iara_regras_atual()
        or p_tipo not in ('solo', 'dupla')
@@ -305,7 +336,7 @@ begin
        or p_segundos is null or p_segundos not between 0 and 14400
        or p_segundos_extra is null or p_segundos_extra not between 0 and p_segundos
        or p_chefes is null or p_chefes not between 0 and 120
-       or p_segundos < p_chefes * 140                       -- cada ato dura pelo menos 2:30 de ondas
+       or p_segundos < p_chefes * 110                       -- cada ato dura pelo menos 2:00 de ondas (ato I 2:30); folga para arredondamento
        or p_nivel is null or p_nivel not between 0 and 1000
        or p_personagem is null or p_personagem not between 0 and 255
        or p_venceu is null or p_bonus is null or p_bonus < 0
@@ -320,10 +351,10 @@ begin
 
     -- Limites do jogo (code/src/survival/sv_rules.h). Os abates tem folga larga: o ritmo normal e de 2 a 5 por segundo
     -- (a hora extra, mais ondas), entao 60 por segundo ja e impossivel. A hora extra so existe depois do ato V (5 chefes,
-    -- no minimo 5 x 150 s de ato) e so ela tem segundos e abates proprios.
+    -- no minimo 150 s do ato I + 4 x 120 s dos outros = 630 s de ondas, mais as lutas) e so ela tem segundos e abates proprios.
     if novo_abates > (p_segundos - p_segundos_extra + 1) * 60
        or novo_abates_extra > (p_segundos_extra + 1) * 60
-       or ((p_segundos_extra > 0 or novo_abates_extra > 0) and (p_chefes < 5 or p_segundos - p_segundos_extra < 700)) then
+       or ((p_segundos_extra > 0 or novo_abates_extra > 0) and (p_chefes < 5 or p_segundos - p_segundos_extra < 600)) then
         return 0;
     end if;
 
@@ -343,9 +374,9 @@ begin
     -- Mesmo criterio de sv_score_better: pontos, depois mais atos concluidos, depois menos tempo
     if not found then
         insert into iara_ranking (tipo, nome, regras, segundos, segundos_extra, abates, abates_extra, abates_nivel, abates_extra_nivel,
-                                  nivel, chefes, personagem, venceu, pontos, bonus)
+                                  nivel, chefes, personagem, venceu, pontos, bonus, dificuldade)
         values (p_tipo, p_nome, p_regras, p_segundos, p_segundos_extra, novo_abates + novo_abates_extra, novo_abates_extra,
-                p_abates_nivel, p_abates_extra_nivel, p_nivel, p_chefes, p_personagem, p_venceu, novo_pontos, p_bonus);
+                p_abates_nivel, p_abates_extra_nivel, p_nivel, p_chefes, p_personagem, p_venceu, novo_pontos, p_bonus, dificuldade_certa);
     elsif novo_pontos > atual.pontos
           or (novo_pontos = atual.pontos and (p_chefes > atual.chefes
               or (p_chefes = atual.chefes and p_segundos < atual.segundos))) then
@@ -354,7 +385,7 @@ begin
             abates = novo_abates + novo_abates_extra, abates_extra = novo_abates_extra,
             abates_nivel = p_abates_nivel, abates_extra_nivel = p_abates_extra_nivel,
             nivel = p_nivel, chefes = p_chefes, personagem = p_personagem, venceu = p_venceu,
-            pontos = novo_pontos, bonus = p_bonus, registrado_em = now()
+            pontos = novo_pontos, bonus = p_bonus, dificuldade = dificuldade_certa, registrado_em = now()
         where tipo = p_tipo and nome_chave = lower(p_nome) and regras = p_regras;
     end if;
 
@@ -385,6 +416,155 @@ AS $function$
 $function$;
 
 -- ---------------------------------------------------------------------------
+-- Ajustes de dificuldade e area admin (pagina /admin do site)
+-- ---------------------------------------------------------------------------
+
+-- Ate quando as tentativas estao bloqueadas (null = livres): 5 senhas erradas em 10 minutos bloqueiam por 10 minutos
+CREATE OR REPLACE FUNCTION public.iara_admin_bloqueio()
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+    select case when count(*) >= 5 then max(quando) + interval '10 minutes' end
+    from iara_admin_tentativas
+    where quando > now() - interval '10 minutes'
+$function$;
+
+-- Confere a senha do admin: 'ok', 'senha' (errada, registra a tentativa) ou 'bloqueado'
+CREATE OR REPLACE FUNCTION public.iara_admin_verificar(p_senha text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+    hash text;
+begin
+    if iara_admin_bloqueio() is not null then return 'bloqueado'; end if;
+
+    select valor into hash from iara_config where chave = 'senha_admin';
+    if p_senha is null or hash is null or hash <> encode(sha256(convert_to(p_senha, 'UTF8')), 'hex') then
+        insert into iara_admin_tentativas default values;
+        delete from iara_admin_tentativas where quando < now() - interval '1 hour';
+        perform pg_sleep(1);   -- Atrasa quem tenta adivinhar a senha
+        return 'senha';
+    end if;
+    return 'ok';
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.iara_ler_ajustes()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+    select coalesce(
+        (select jsonb_build_object('versao', a.versao, 'dados', a.dados, 'atualizado', a.atualizado) from iara_ajustes a where a.id = 1),
+        jsonb_build_object('versao', 0, 'dados', '{}'::jsonb, 'atualizado', null))
+$function$;
+
+CREATE OR REPLACE FUNCTION public.iara_admin_entrar(p_senha text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+    resultado text := iara_admin_verificar(p_senha);
+begin
+    if resultado = 'ok' then
+        return jsonb_build_object('ok', true, 'bloqueado_ate', null);
+    end if;
+    return jsonb_build_object('ok', false, 'erro', resultado, 'bloqueado_ate', iara_admin_bloqueio());
+end $function$;
+
+-- Valida e limita cada campo a faixa do contrato (campo desconhecido e descartado; ausente = padrao do jogo)
+CREATE OR REPLACE FUNCTION public.iara_salvar_ajustes(p_senha text, p_dados jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+    resultado text := iara_admin_verificar(p_senha);
+    normalizado jsonb;
+    rotulo text;
+    novo iara_ajustes%rowtype;
+begin
+    if resultado <> 'ok' then
+        return jsonb_build_object('ok', false, 'erro', resultado, 'bloqueado_ate', iara_admin_bloqueio());
+    end if;
+    if p_dados is null or jsonb_typeof(p_dados) <> 'object' then
+        return jsonb_build_object('ok', false, 'erro', 'dados');
+    end if;
+    -- Um campo conhecido que nao e numero recusa tudo
+    if exists (
+        select 1
+        from jsonb_each(p_dados) d
+        join (values ('inimigo_vida'), ('inimigo_dano'), ('inimigo_quantidade'), ('inimigo_velocidade'), ('jogador_dano'),
+                     ('jogador_velocidade'), ('jogador_vida'), ('xp'), ('chance_cura'), ('chance_moeda'), ('chefe_vida'),
+                     ('janela_dano'), ('janela_segundos'), ('janela_recarga')) f(chave) on f.chave = d.key
+        where jsonb_typeof(d.value) <> 'number') then
+        return jsonb_build_object('ok', false, 'erro', 'dados');
+    end if;
+
+    select coalesce(jsonb_object_agg(f.chave, to_jsonb(round(least(greatest((d.value #>> '{}')::numeric, f.minimo), f.maximo), 3))), '{}'::jsonb)
+    into normalizado
+    from jsonb_each(p_dados) d
+    join (values ('inimigo_vida', 0.25, 3.0), ('inimigo_dano', 0.25, 3.0), ('inimigo_quantidade', 0.25, 3.0),
+                 ('inimigo_velocidade', 0.5, 2.0), ('jogador_dano', 0.25, 3.0), ('jogador_velocidade', 0.5, 2.0),
+                 ('jogador_vida', 0.5, 3.0), ('xp', 0.25, 3.0), ('chance_cura', 0.0, 5.0), ('chance_moeda', 0.0, 5.0),
+                 ('chefe_vida', 0.25, 3.0), ('janela_dano', 0.5, 3.0), ('janela_segundos', 2.0, 15.0),
+                 ('janela_recarga', 0.0, 60.0)) f(chave, minimo, maximo) on f.chave = d.key
+    where jsonb_typeof(d.value) = 'number';
+
+    rotulo := p_dados ->> 'preset';
+    if rotulo is null or rotulo not in ('facil', 'normal', 'dificil', 'personalizado') then
+        rotulo := case when normalizado = '{}'::jsonb then 'normal' else 'personalizado' end;
+    end if;
+    normalizado := normalizado || jsonb_build_object('preset', rotulo);
+
+    insert into iara_ajustes (id, versao, dados, atualizado) values (1, 1, normalizado, now())
+    on conflict (id) do update set versao = iara_ajustes.versao + 1, dados = excluded.dados, atualizado = now()
+    returning * into novo;
+
+    return jsonb_build_object('ok', true, 'versao', novo.versao, 'dados', novo.dados, 'atualizado', novo.atualizado);
+end $function$;
+
+-- O ranking com a dificuldade de cada partida: so o admin ve (iara_ler_ranking, o publico, nao devolve)
+CREATE OR REPLACE FUNCTION public.iara_admin_ranking(p_senha text, p_tipo text, p_limite integer DEFAULT 200)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+    resultado text := iara_admin_verificar(p_senha);
+    linhas jsonb;
+begin
+    if resultado <> 'ok' then
+        return jsonb_build_object('ok', false, 'erro', resultado, 'bloqueado_ate', iara_admin_bloqueio());
+    end if;
+    if p_tipo is null or p_tipo not in ('solo', 'dupla') then
+        return jsonb_build_object('ok', false, 'erro', 'dados');
+    end if;
+
+    select coalesce(jsonb_agg(jsonb_build_object(
+               'nome', t.nome, 'segundos', t.segundos, 'abates', t.abates, 'nivel', t.nivel, 'chefes', t.chefes,
+               'personagem', t.personagem, 'venceu', t.venceu, 'pontos', t.pontos, 'abates_extra', t.abates_extra,
+               'regras', t.regras, 'segundos_extra', t.segundos_extra, 'dificuldade', t.dificuldade)
+               order by t.pontos desc, t.chefes desc, t.segundos asc, t.registrado_em asc), '[]'::jsonb)
+    into linhas
+    from (select r.* from iara_ranking r
+          where r.tipo = p_tipo and r.regras = iara_regras_atual()
+          order by r.pontos desc, r.chefes desc, r.segundos asc, r.registrado_em asc
+          limit least(greatest(coalesce(p_limite, 200), 1), 200)) t;
+
+    return jsonb_build_object('ok', true, 'linhas', linhas);
+end $function$;
+
+-- ---------------------------------------------------------------------------
 -- Permissoes: o jogo (anon) so executa as funcoes publicas; as auxiliares, ninguem
 -- ---------------------------------------------------------------------------
 
@@ -405,10 +585,21 @@ revoke all on function public.iara_apagar_save(text, text, text, text) from publ
 grant execute on function public.iara_apagar_save(text, text, text, text) to anon;
 revoke all on function public.iara_regras_atual() from public, anon, authenticated, service_role;
 revoke all on function public.iara_pontos(integer, integer, integer[], integer[], integer, integer) from public, anon, authenticated, service_role;
-revoke all on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, integer, boolean, integer[], integer[], integer) from public, anon, authenticated, service_role;
-grant execute on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, integer, boolean, integer[], integer[], integer) to anon;
+revoke all on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, integer, boolean, integer[], integer[], integer, text) from public, anon, authenticated, service_role;
+grant execute on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, integer, boolean, integer[], integer[], integer, text) to anon;
 revoke all on function public.iara_ler_ranking(text, integer) from public, anon, authenticated, service_role;
 grant execute on function public.iara_ler_ranking(text, integer) to anon;
+
+revoke all on function public.iara_admin_bloqueio() from public, anon, authenticated, service_role;
+revoke all on function public.iara_admin_verificar(text) from public, anon, authenticated, service_role;
+revoke all on function public.iara_ler_ajustes() from public, anon, authenticated, service_role;
+grant execute on function public.iara_ler_ajustes() to anon;
+revoke all on function public.iara_admin_entrar(text) from public, anon, authenticated, service_role;
+grant execute on function public.iara_admin_entrar(text) to anon;
+revoke all on function public.iara_salvar_ajustes(text, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.iara_salvar_ajustes(text, jsonb) to anon;
+revoke all on function public.iara_admin_ranking(text, text, integer) from public, anon, authenticated, service_role;
+grant execute on function public.iara_admin_ranking(text, text, integer) to anon;
 
 -- Faz a API enxergar as funcoes novas na hora
 notify pgrst, 'reload schema';

@@ -76,6 +76,7 @@ typedef struct
     int extra_seconds;    // Dos segundos, os vividos na Hora Extra
     int bonus;            // Pontos das cartas do nível máximo
     int points;           // Só na leitura: a pontuação que o servidor calculou
+    char difficulty[16];  // Rótulo da dificuldade da partida (facil, normal, dificil, personalizado, misto, local); vazio = normal
 } cloud_match;
 
 typedef struct
@@ -89,6 +90,7 @@ typedef struct
     int save_count;
     cloud_match *rows;          // Ranking, do primeiro ao último
     int row_count;
+    char *text;                 // Ajustes: a resposta do servidor em JSON (veja sv_ajustes.h)
 } cloud_result;
 
 typedef enum
@@ -147,6 +149,12 @@ int cloud_resolve_save(const char *mode, const char *name, bool keep_local);
 int cloud_delete_save(const char *mode, const char *name, const char *password);
 int cloud_register_match(const char *type, const cloud_match *match);
 int cloud_read_ranking(const char *type, int limit);
+
+/**
+ * @brief Lê os ajustes de dificuldade do servidor (iara_ler_ajustes). Em segundo plano, como os outros pedidos:
+ * a resposta chega por cloud_poll em result.text (JSON). Falha de rede é só o status do resultado.
+ */
+int cloud_read_adjustments(void);
 
 /** @brief Guarda na fila a gravação nova de um save e manda subir (mesmo sem conexão). */
 void cloud_store_save(const char *mode, const char *name, const char *content);

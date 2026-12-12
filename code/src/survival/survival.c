@@ -10,6 +10,8 @@
 #include "sv_light.h"
 #include "sv_ranking.h"
 #include "sv_ranking_cloud.h"
+#include "sv_ajustes.h"
+#include "sv_ajustes_cloud.h"
 #include "cloud.h"
 #include "sv_meta.h"
 #include "sv_audio.h"
@@ -415,6 +417,7 @@ static void start_run(void)
     last_rank_position = 0;
     last_rank_order = 0;
     sv_ranking_cloud_new_run();
+    sv_ajustes_run_begin();   // O rótulo de dificuldade do ranking vale a partida inteira
     sv_duo_mode = duo;
     sv_game_start((unsigned)(GetTime() * 1000.0) | 1u);
     sv_time_scale = 1;
@@ -1664,6 +1667,8 @@ static void render_cheat_prompt(void)
 
 bool render_survival(void)
 {
+    sv_ajustes_cloud_update(GetFrameTime());   // Ajustes de dificuldade: caminhada suave e leitura a cada ~60 s, sem nada na tela
+
     // Shift+F1 liga (com senha) e desliga o modo debug em qualquer tela do modo
     if (!cheat_prompt && IsKeyPressed(KEY_F1) && (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)))
     {

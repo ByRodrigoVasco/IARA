@@ -34,6 +34,9 @@ bool cj_read_key(cj_reader *reader, char *key, size_t size);
 /** @brief Lê um número inteiro (a parte decimal é ignorada; null vira 0). */
 bool cj_read_long(cj_reader *reader, long long *value);
 
+/** @brief Lê um número com parte decimal (null vira 0). */
+bool cj_read_double(cj_reader *reader, double *value);
+
 /** @brief Lê true ou false (null vira false). */
 bool cj_read_bool(cj_reader *reader, bool *value);
 
