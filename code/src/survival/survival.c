@@ -1320,15 +1320,21 @@ static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
 
         sv_text("PASSIVAS", x, y, head, (Color){160, 150, 165, 255});
         y += 28.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
+        // A Lanterna é um espaço extra, fora das 5 vagas: vem por último e à parte
+        for (int pass = 0; pass < 2; pass++)
         {
-            const SvPassive *ps = &p->passives[i];
+            for (int i = 0; i < p->passive_count; i++)
+            {
+                const SvPassive *ps = &p->passives[i];
 
-            DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
-            px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
+                if ((ps->id == P_LANTERNA) != (pass == 1)) continue;
+                if (pass == 1 && px > x) px += 14.0f * ui;
+                DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
+                sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
+                snprintf(text, sizeof(text), "%d", ps->level);
+                sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
+                px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
+            }
         }
     }
 }

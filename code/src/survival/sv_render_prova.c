@@ -91,6 +91,7 @@ static void draw_plates(void)
 {
     int count = sv_boss_plate_count();
     float t = (float)GetTime();
+    bool locked = sv_boss_window_rearm_left() > 0.0f;
 
     // Dupla: um fio de ouro liga as duas casas da primeira cor (os dois jogadores precisam estar nelas ao mesmo tempo)
     for (int i = 0; i < count; i++)
@@ -117,6 +118,13 @@ static void draw_plates(void)
         Color tint = WHITE;
 
         if (!sv_boss_plate_info(i, &pos, &color, &hold, &state, NULL)) continue;
+        if (locked)
+        {
+            // Passo 31: na recarga da vulnerabilidade as casas ficam apagadas (escuras, sem pulsar, sem anel) e não contam quem pisa
+            DrawEllipse((int)pos.x, (int)pos.y + 26, 30, 9, (Color){0, 0, 0, 80});
+            sv_draw(SPR_bp_casacor, color, pos, 1.0f, 0.0f, false, (Color){70, 70, 85, 170});
+            continue;
+        }
         if (state == PLATE_OFF && sinf(t * 3.0f) > 0.0f) tint = (Color){235, 235, 245, 255};
         if (state == PLATE_LIT) tint = (Color){255, 255, 235, 255};
         if (sv_boss_swap_warn() > 0.0f)
@@ -174,7 +182,18 @@ void sv_draw_prova_board(Vector2 boss_pos)
         if (done) DrawLineEx((Vector2){x - 8.0f, center.y + 12.0f}, (Vector2){x + 8.0f, center.y + 12.0f}, 2.0f, OURO_COR);
         else if (s == progress) DrawTriangle((Vector2){x - 5.0f, center.y + 18.0f}, (Vector2){x + 5.0f, center.y + 18.0f}, (Vector2){x, center.y + 11.0f}, WHITE);   // A da vez
     }
-    sv_text_centered(sv_boss_in_rage() ? "PROVA FINAL: AS CASAS TROCAM" : "PISE NAS CASAS NESTA ORDEM", center.x, center.y - 36.0f, 12.0f, sv_boss_in_rage() ? (Color){255, 150, 90, 255} : (Color){190, 200, 255, 255});
+    if (sv_boss_window_rearm_left() > 0.0f)
+    {
+        // Passo 31: a prova está travada até o fim da recarga
+        char wait[24];
+
+        snprintf(wait, sizeof(wait), "AGUARDE %d s", (int)ceilf(sv_boss_window_rearm_left()));
+        sv_text_centered(wait, center.x, center.y - 36.0f, 14.0f, (Color){255, 190, 120, 255});
+    }
+    else
+    {
+        sv_text_centered(sv_boss_in_rage() ? "PROVA FINAL: AS CASAS TROCAM" : "PISE NAS CASAS NESTA ORDEM", center.x, center.y - 36.0f, 12.0f, sv_boss_in_rage() ? (Color){255, 150, 90, 255} : (Color){190, 200, 255, 255});
+    }
     if (qed > 0.0f) sv_text_centered("Q.E.D.", center.x, center.y - 62.0f - (1.6f - qed) * 6.0f, 30.0f, (Color){OURO_COR.r, OURO_COR.g, OURO_COR.b, (unsigned char)(255.0f * fminf(1.0f, qed * 2.0f))});
 }
 

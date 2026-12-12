@@ -14,10 +14,11 @@
 #define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, as ondas somam +50% sobre a base (a vida dos chefes tem a própria regra, sv_boss_hp_mult)
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
+#define SV_PLAYER_DAMAGE_MULT 1.12f  // Passo 28: +12% de dano para todos os personagens, por cima do bônus de cada um
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
-#define SV_WEAK_CHIP_PERCENT 50 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
+#define SV_WEAK_CHIP_PERCENT 75 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
 
 // Os 5 chefes, na ordem em que aparecem.
 typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, BOSS_COUNT } SvBossId;
@@ -80,7 +81,7 @@ bool sv_calm_before_iara(int act, float seconds_in_act);
  * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,
  * acima dele, faz nascer um Chamado por intervalo, sem grupos. Os atos II em diante e a Hora Extra seguem a curva de antes.
  */
-#define SV_START_ENEMY_CAP 80           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
+#define SV_START_ENEMY_CAP 60           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
 #define SV_START_REFILL_RATE 4.0f       // Quantos inimigos por segundo o jogo repõe até o mínimo em tela
 #define SV_START_CHAMADO_HP 3.5f        // Vida do Chamado no ato I: morre em um golpe do poder inicial mais fraco (Não Perturbe, 3,68 por golpe)
 #define SV_START_MAGNET_MULT 1.3f       // Raio de coleta dos itens no ato I (+30%), para pegar o XP no meio da multidão
@@ -99,6 +100,19 @@ float sv_start_spawn_interval(int act, float seconds_in_act);
 
 // Multiplicador da vida dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_hp_scale(int act, float seconds_in_act);
+
+// Passo 26: começo mais leve. Velocidade do Chamado (px/s, o jogador anda a 78), vida base do Esvaziado e Chamados da Caixa de entrada no ato I.
+#define SV_CHAMADO_SPEED 46.0f
+#define SV_ESVAZIADO_BASE_HP 20.0f
+#define SV_CAIXA_BASE_COUNT 12
+#define SV_CAIXA_PER_ACT 3
+
+// Multiplicador de vida só do Esvaziado, por cima da curva do tempo: x1,0 no ato I, 1,3, 1,6, 1,8 e 2,0 no V.
+// Vale a posição do ato no ciclo (a Hora Extra repete a tabela: o ato VI é x1,0 de novo, e o ciclo entra por sv_enemy_hp_scale).
+float sv_esvaziado_hp_mult(int act);
+
+// Chamados que a Caixa de entrada solta, antes do multiplicador do ciclo: 12 no ato I e +3 por ato (15, 18, 21, 24). Pela posição do ato no ciclo.
+int sv_caixa_base_count(int act);
 
 // Multiplicador do dano dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_damage_scale(int act, float seconds_in_act);
@@ -162,12 +176,13 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
  * Fora da janela o chefe toma só uma fração do dano; dentro dela, 100% (o dano normal). A janela é aberta jogando a mecânica do chefe.
  * Valem para todos os chefes: a Impressora e a Modelo com resistência leve, Diego, Renê (a prova dele abre a janela) e IARA (os terminais abrem a janela) com resistência cheia.
  */
-#define SV_BOSS_WINDOW_MULT 1.0f        // Dano dentro da janela (o dano normal; passo 11: era 1,5)
+#define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela (150%; o passo 11 baixou para 1,0 e o passo 31 devolveu)
 #define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
 #define SV_BOSS_RESIST_LIGHT 0.50f      // Dano fora da janela da Impressora e da Modelo (o começo do jogo já está bom)
-#define SV_BOSS_WINDOW_SECONDS 3.0f     // Duração da janela no primeiro ciclo
+#define SV_BOSS_WINDOW_SECONDS 10.0f    // Duração da janela no primeiro ciclo (passo 31: eram 3 s)
 #define SV_BOSS_WINDOW_CUT 0.15f        // A cada ciclo da Hora Extra a janela encurta 15% da duração base
-#define SV_BOSS_WINDOW_MIN 1.5f         // Piso da duração da janela
+#define SV_BOSS_WINDOW_MIN 6.0f         // Piso da duração da janela (passo 31: eram 1,5 s)
+#define SV_BOSS_WINDOW_REARM 10.0f      // Passo 31: depois que a janela fecha, o chefe só pode ficar vulnerável de novo 10 s depois
 #define SV_BOSS_RAGE_SECONDS 120.0f     // Depois de 2 min de luta o chefe entra em fúria (uma vez só; eram 3 min até o passo 15)
 #define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
 
@@ -180,12 +195,18 @@ float sv_boss_resist(SvBossId boss);
 // Multiplicador de dano do chefe agora: 1,0 (dano normal) com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
 float sv_boss_damage_mult(SvBossId boss, bool window_open);
 
-// Duração de cada janela no ciclo: 3 s no ciclo 1, -15% da base por ciclo (2,55; 2,1; 1,65), com piso de 1,5 s.
+// Duração de cada janela no ciclo: 10 s no ciclo 1, -15% da base por ciclo (8,5; 7; 5,5), com piso de 6 s.
 float sv_boss_window_seconds(int cycle);
 
-// A janela do Renê parte de 5 s (a prova é mais difícil de fechar); a dos outros chefes, de 3 s. Cada ciclo encurta 15% da base, com piso de 1,5 s.
-#define SV_BOSS_WINDOW_SECONDS_RENE 5.0f
+// Desde o passo 31 a janela do Renê também parte de 10 s (eram 5 s). Cada ciclo encurta 15% da base, com piso de 6 s.
+#define SV_BOSS_WINDOW_SECONDS_RENE 10.0f
 float sv_boss_window_seconds_for(SvBossId boss, int cycle);
+
+// Recarga da vulnerabilidade (passo 31): com "rearm" segundos ainda por passar desde que a janela fechou, o chefe pode abrir outra janela?
+bool sv_boss_window_can_open(float rearm);
+
+// Passa dt segundos da recarga (nunca abaixo de 0).
+float sv_boss_window_rearm_tick(float rearm, float dt);
 
 // A luta passou dos 120 s? (gatilho da fúria)
 bool sv_boss_rage_due(float fight_seconds);
@@ -198,7 +219,7 @@ bool sv_boss_rage_due(float fight_seconds);
 #define SV_FURY_COOLDOWN_MULT 0.7f   // Recarga dos golpes 30% menor
 #define SV_FURY_AREA_MULT 1.3f       // Área dos golpes (e do aviso) 30% maior
 #define SV_FURY_SPEED_MULT 1.25f     // Velocidade de movimento 25% maior
-#define SV_PLAYER_BASE_SPEED 78.0f   // Velocidade base do jogador em px/s (sem bônus); teto da velocidade do chefe na fúria
+#define SV_PLAYER_BASE_SPEED 86.0f   // Velocidade base do jogador em px/s (sem bônus; era 78 antes do passo 28); teto da velocidade do chefe na fúria
 
 // A fúria deste chefe só ataca, sem janela de vulnerabilidade? (Impressora e Modelo)
 bool sv_boss_rage_no_window(SvBossId boss);
@@ -285,8 +306,8 @@ float sv_truth_flip_in(float elapsed);
 #define SV_IARA_TERMINAL_BACK 20.0f      // Segundos até um terminal desconectado voltar
 #define SV_IARA_TERMINAL_BACK_RAGE 10.0f // O mesmo na fúria
 #define SV_IARA_PAIR_SECONDS 1.0f        // Dois terminais desconectados com até 1 s de diferença dão a janela maior (dupla)
-// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 8 s
-#define SV_IARA_WINDOW_SECONDS 8.0f      // Tempo limite da janela, para quem não acerta não ficar preso nela
+// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 10 s
+#define SV_IARA_WINDOW_SECONDS 10.0f     // Tempo limite da janela, para quem não acerta não ficar preso nela (passo 31: eram 8 s)
 #define SV_IARA_WINDOW_PERCENT 20.0f     // Quanto da vida máxima ela perde na janela antes de fechar (o que passa disso não conta)
 #define SV_IARA_PAIR_PERCENT 30.0f       // O mesmo para o par (dois terminais desligados com até 1 s de diferença)
 #define SV_IARA_FALSE_HEAL_PERCENT 10.0f // Desligar um terminal falso cura a IARA em 10% da vida máxima (nunca acima dela)
@@ -414,7 +435,15 @@ typedef struct
     int kill_heal_every;       // 0 = sem recuperação por abates
     int extra_colleagues;      // Colegas de Plantão a mais quando o personagem tem esse poder
     float pure_every;          // Função Pura: anula um golpe a cada tantos segundos (0 = não tem)
+    float feedback_every;      // Feedback Imediato: ao levar um golpe, todos os poderes disparam na hora, no máximo a cada tantos segundos (0 = não tem)
+    float area_mult;           // Multiplica a área dos poderes (1,10 = +10%); 0 = sem alteração (use sv_character_area_mult)
 } SvCharacter;
+
+// Multiplicador de área do personagem: 1,0 quando o campo não foi preenchido
+float sv_character_area_mult(int id);
+
+// Feedback Imediato: pronto quando o personagem tem a passiva (every > 0) e a recarga acabou (timer <= 0)
+bool sv_feedback_ready(float every, float timer);
 
 // Dados do personagem. Um id inválido devolve o Estagiário.
 const SvCharacter *sv_character(int id);
@@ -668,5 +697,46 @@ bool sv_score_better(int score_a, int acts_a, int seconds_a, long order_a, int s
 
 // Teto plausível dos pontos de cartas do nível máximo: 100 x o ciclo do ato alcançado x o número de cartas possíveis.
 int sv_score_bonus_limit(int acts, int cards_possible);
+
+/*
+ * Cartas do começo (passo 23). A carta de subir o poder inicial do personagem pesa 4x no sorteio enquanto ele está abaixo do
+ * nível 5, e nas 5 primeiras subidas de nível de cada jogador, se o sorteio não trouxe nenhuma carta de poder, a última carta
+ * vira a do poder inicial (ou a de um poder novo, se o inicial já está no máximo).
+ */
+#define SV_START_POWER_LEVEL 5          // O poder inicial pesa mais enquanto estiver abaixo deste nível
+#define SV_START_POWER_WEIGHT_MULT 4    // Quantas vezes mais ele pesa
+#define SV_START_GUARANTEE_LEVEL_UPS 5  // Quantas subidas de nível, desde o começo da partida, garantem uma carta de poder
+
+// Peso no sorteio da carta de subir o poder inicial (nível 1 a 4: x4; do 5 em diante, o peso comum)
+int sv_start_card_weight(int base_weight, int power_level);
+
+// A subida de nível de número level_ups_before + 1 (contando do 1) ainda está nas que garantem carta de poder?
+bool sv_start_guarantee_due(int level_ups_before);
+
+// Vagas de passiva em uso: as passivas que o jogador tem menos a Lanterna, que é um espaço extra (5 passivas + a Lanterna)
+int sv_passive_slots(int passive_count, bool has_lanterna);
+
+/*
+ * Poderes novos do passo 24: Elástico (ricocheteia entre inimigos) e Corretivo (rastro que machuca e atola). Os dois são do tier C,
+ * sem dono e sem conquista: valem desde a primeira partida. Os números por nível ficam na tabela de poderes de sv_game.c.
+ */
+#define SV_CORRETIVO_TICK 0.5f          // Segundos entre uma queimadura e a próxima de quem está na poça
+#define SV_CORRETIVO_SLOW_TIME 0.2f     // Segundos de lentidão que cada quadro dentro da poça renova
+
+/*
+ * Tabela-Verdade (poder, passo 25): um tabuleiro de casas de 32 px preso à grade do mundo e centrado na casa em que o jogador está. As
+ * casas que acendem em cada pulso (as V) são exatamente as que machucam, e o pulso seguinte inverte o xadrez. O número de casas do
+ * lado vem da tabela do poder (3 no nível 1, 7 no nível 10) e a área do jogador só aumenta se passar de meia casa (sempre ímpar, para o
+ * jogador ficar no meio).
+ */
+#define SV_TABELA_CELL 32.0f        // Lado de cada casa em px (um jogador tem uns 16 px)
+#define SV_TABELA_FLASH 0.45f       // Segundos que as casas V do pulso ficam acesas (apagando aos poucos)
+#define SV_TABELA_MIN_CELLS 3
+#define SV_TABELA_MAX_CELLS 9
+
+int sv_tabela_cells(float base_cells, float area_mult);                                    // Casas do lado, ímpar, de 3 a 9
+void sv_tabela_board(float px, float py, int cells, int *gx0, int *gy0);                    // Casa (grade do mundo) do canto de cima e da esquerda do tabuleiro centrado em (px, py)
+bool sv_tabela_cell_hot(int gx, int gy, int phase);                                         // A casa é V neste pulso (phase 0 ou 1)? O xadrez é o da grade do mundo
+bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phase);        // O ponto está numa casa V de um tabuleiro que começa em (gx0, gy0)?
 
 #endif // SV_RULES_H

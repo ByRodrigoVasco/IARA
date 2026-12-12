@@ -107,16 +107,16 @@ bool sv_start_flow(int act)
 int sv_start_min_alive(int act, float seconds_in_act)
 {
     if (!sv_start_flow(act)) return 0;
-    if (seconds_in_act < 10.0f) return 10;
-    if (seconds_in_act < 60.0f) return 15;
-    if (seconds_in_act < 120.0f) return 30;
-    return 50;
+    if (seconds_in_act < 10.0f) return 6;
+    if (seconds_in_act < 60.0f) return 10;
+    if (seconds_in_act < 120.0f) return 20;
+    return 35;
 }
 
 float sv_start_spawn_interval(int act, float seconds_in_act)
 {
     if (!sv_start_flow(act)) return 0.0f;
-    return seconds_in_act < 120.0f ? 1.0f : 0.5f;
+    return seconds_in_act < 135.0f ? 1.0f : 0.5f;   // 0,5 s só a partir de 2:15 (passo 28)
 }
 
 float sv_spawn_rate(int act, float seconds_in_act)
@@ -133,6 +133,18 @@ bool sv_calm_before_iara(int act, float seconds_in_act)
 float sv_enemy_hp_scale(int act, float seconds_in_act)
 {
     return (1.0f + sv_curve_seconds(act, seconds_in_act) / 90.0f) * sv_cycle_mult(sv_act_cycle(act));
+}
+
+float sv_esvaziado_hp_mult(int act)
+{
+    static const float mult[SV_ACT_COUNT] = {1.0f, 1.3f, 1.6f, 1.8f, 2.0f};
+
+    return mult[sv_act_slot(act)];
+}
+
+int sv_caixa_base_count(int act)
+{
+    return SV_CAIXA_BASE_COUNT + SV_CAIXA_PER_ACT * sv_act_slot(act);
 }
 
 float sv_enemy_damage_scale(int act, float seconds_in_act)
@@ -525,6 +537,17 @@ float sv_boss_window_seconds_for(SvBossId boss, int cycle)
     return seconds < SV_BOSS_WINDOW_MIN ? SV_BOSS_WINDOW_MIN : seconds;
 }
 
+bool sv_boss_window_can_open(float rearm)
+{
+    return rearm <= 0.0f;
+}
+
+float sv_boss_window_rearm_tick(float rearm, float dt)
+{
+    rearm -= dt;
+    return rearm > 0.0f ? rearm : 0.0f;
+}
+
 bool sv_boss_rage_due(float fight_seconds)
 {
     return fight_seconds >= SV_BOSS_RAGE_SECONDS;
@@ -611,9 +634,10 @@ static const SvCharacter characters[CH_COUNT] = {
                   "Chegue ao ato V em uma partida.",
                   11, -10.0f, 0.0f, 1.0f, 0.90f, 1.0f, 1.0f, 1.10f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_BAUDEL] = {"Baudel", "Prof. Baudel", "Interface Humano-Computador", "Feedback Imediato",
-                   "Enquanto anda, os poderes recarregam 12% mais rápido.",
+                   "Ao levar um golpe, todos os poderes disparam na hora (a cada 8 s). Áreas dos poderes +10%.",
                    "Chegue à Hora Extra (ato VI) em uma partida.",
-                   W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.12f},
+                   W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
+                   0.0f, 0.0f, 0, 0, 0.0f, 8.0f, 1.10f},
     [CH_GUILHERME] = {"Guilherme", "Prof. Guilherme", "Lógica para Computação", "Tautologia",
                       "Sempre verdadeiro: vida máxima +20 e 4% menos dano em cada golpe.",
                       "Jogue 10 partidas.",
@@ -624,6 +648,18 @@ static const SvCharacter characters[CH_COUNT] = {
                    W_RECURSAO_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
                    0.0f, 0.0f, 0, 0, 20.0f},
 };
+
+float sv_character_area_mult(int id)
+{
+    float mult = sv_character(id)->area_mult;
+
+    return mult > 0.0f ? mult : 1.0f;
+}
+
+bool sv_feedback_ready(float every, float timer)
+{
+    return every > 0.0f && timer <= 0.0f;
+}
 
 const SvCharacter *sv_character(int id)
 {
@@ -677,26 +713,72 @@ bool sv_weapon_unlocked(int weapon, SvProgress progress)
 }
 
 // Tiers, pela dificuldade de liberar e pela força (peso no sorteio: quanto maior, mais aparece):
-//   C (10): Grampeador, Caneca, Tabela-Verdade
+//   C (10): Grampeador, Caneca, Tabela-Verdade, Elástico, Corretivo
 //   B  (8): Nova Conversa, Post-its, Vera Fischer, Deploy
 //   A  (6): Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA
 //   S  (4): Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens
 int sv_weapon_weight(int weapon)
 {
-    //                           0  1  2  3  4  5  6  7   8  9 10 11 12 13 14 15 16
-    static const int weights[] = {10, 4, 10, 8, 4, 8, 4, 4, 10, 6, 8, 6, 8, 6, 4, 6, 6};
+    //                           0  1  2  3  4  5  6  7   8  9 10 11 12 13 14 15 16  17  18
+    static const int weights[] = {10, 4, 10, 8, 4, 8, 4, 4, 10, 6, 8, 6, 8, 6, 4, 6, 6, 10, 10};
 
     return weapon >= 0 && weapon < (int)(sizeof(weights) / sizeof(weights[0])) ? weights[weapon] : 10;
 }
 
-// De 0,4% no começo a 0,9% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes)
+int sv_start_card_weight(int base_weight, int power_level)
+{
+    return power_level >= 1 && power_level < SV_START_POWER_LEVEL ? base_weight * SV_START_POWER_WEIGHT_MULT : base_weight;
+}
+
+bool sv_start_guarantee_due(int level_ups_before)
+{
+    return level_ups_before >= 0 && level_ups_before < SV_START_GUARANTEE_LEVEL_UPS;
+}
+
+int sv_tabela_cells(float base_cells, float area_mult)
+{
+    int n = (int)floorf(base_cells * area_mult + 0.5f);
+
+    if (n % 2 == 0) n++;   // Sempre ímpar: o jogador fica na casa do meio
+    if (n < SV_TABELA_MIN_CELLS) n = SV_TABELA_MIN_CELLS;
+    if (n > SV_TABELA_MAX_CELLS) n = SV_TABELA_MAX_CELLS;
+    return n;
+}
+
+void sv_tabela_board(float px, float py, int cells, int *gx0, int *gy0)
+{
+    *gx0 = (int)floorf(px / SV_TABELA_CELL) - cells / 2;
+    *gy0 = (int)floorf(py / SV_TABELA_CELL) - cells / 2;
+}
+
+bool sv_tabela_cell_hot(int gx, int gy, int phase)
+{
+    return (((gx + gy) % 2) + 2) % 2 == (phase & 1);
+}
+
+bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phase)
+{
+    int gx = (int)floorf(x / SV_TABELA_CELL), gy = (int)floorf(y / SV_TABELA_CELL);
+
+    if (gx < gx0 || gy < gy0 || gx >= gx0 + cells || gy >= gy0 + cells) return false;
+    return sv_tabela_cell_hot(gx, gy, phase);
+}
+
+int sv_passive_slots(int passive_count, bool has_lanterna)
+{
+    int used = passive_count - (has_lanterna ? 1 : 0);
+
+    return used < 0 ? 0 : used;
+}
+
+// De 1,0% no começo a 2,0% no fim do ato V da curva (e fica nisso depois), mais 0,1% por nível de Sorte (10 níveis, o mesmo máximo de antes); era 0,4% a 0,9% antes do passo 30
 int sv_heal_drop_chance(float seconds, int luck)
 {
     float progress = seconds / SV_CURVA_SECONDS;
 
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
-    return 4 + (int)(5.0f * progress + 0.5f) + (luck > 0 ? luck : 0);
+    return 10 + (int)(10.0f * progress + 0.5f) + (luck > 0 ? luck : 0);
 }
 
 float sv_damage_reduction(float armor)

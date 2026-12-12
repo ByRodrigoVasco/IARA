@@ -474,7 +474,7 @@ static void apply_row(void)
         }
         else
         {
-            show_message("Não coube: o limite é de 5 passivos.");
+            show_message("Não coube: o limite é de 5 passivos (a Lanterna é extra).");
         }
         break;
     case PAGE_BOSSES:

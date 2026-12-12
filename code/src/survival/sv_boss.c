@@ -203,10 +203,18 @@ static void open_window_for(SvBoss *b, float seconds, const char *text)
 {
     if (!sv_boss_has_window((SvBossId)b->id)) return;
     if (b->rage && sv_boss_rage_no_window((SvBossId)b->id)) return;   // Fúria da Impressora e da Modelo: só ataca, nunca abre a janela (passo 12)
+    if (!sv_boss_window_can_open(b->window_rearm)) return;   // Passo 31: recarga, o chefe ainda não pode ficar vulnerável de novo
     if (seconds > b->window) b->window = seconds;
     b->window_total = b->window;
     b->combo_left = 0;   // Um golpe combinado pendente cai: o chefe está parado
     if (text) sv_banner(text, 1.2f);
+}
+
+// A janela fechou (pelo tempo, pelo teto da IARA ou por qualquer outro motivo): começa a recarga da vulnerabilidade (passo 31)
+static void close_window(SvBoss *b)
+{
+    if (b->window > 0.0f) b->window_rearm = SV_BOSS_WINDOW_REARM;
+    b->window = 0.0f;
 }
 
 static void open_window(SvBoss *b, const char *text)
@@ -404,6 +412,17 @@ static void tiles_step(SvBoss *b, float dt)
         if (sv_target_alive(k)) alive_players++;
     }
     need_all = sv_prova_need_both(sv_run.duo, alive_players, b->chain_next);
+
+    // Passo 31: na recarga as casas ficam apagadas e a prova não conta progresso (ninguém acende, ninguém erra)
+    if (!sv_boss_window_can_open(b->window_rearm))
+    {
+        for (int i = 0; i < b->plate_count; i++)
+        {
+            b->plates[i].hold = 0.0f;
+            if (b->plates[i].state == PLATE_LIT || b->plates[i].state == PLATE_WRONG) b->plates[i].state = PLATE_OFF;
+        }
+        return;
+    }
 
     for (int i = 0; i < b->plate_count; i++)
     {
@@ -763,7 +782,7 @@ static int real_terminals_down(const SvBoss *b)
 }
 
 // O terminal real foi desconectado: trava a IARA (a janela) se já há terminais desligados o bastante. A janela fecha quando ela perde 20%
-// da vida máxima (30% no par: dois terminais desligados com até 1 s de diferença) ou em 8 s, o que vier primeiro
+// da vida máxima (30% no par: dois terminais desligados com até 1 s de diferença) ou em 10 s, o que vier primeiro
 static void terminal_disconnect(SvBoss *b, int index)
 {
     SvTerminal *t = &b->terminals[index];
@@ -937,6 +956,14 @@ static void terminals_update(SvBoss *b, float dt)
         if (t->interrupted > 0.0f) t->interrupted -= dt;
         if (t->spark > 0.0f) t->spark -= dt;
         if (t->pulled > 0.0f) t->pulled -= dt;
+        if (!sv_boss_window_can_open(b->window_rearm) && t->on)
+        {
+            // Passo 31: na recarga os terminais (o falso também) ficam desligados e sem puzzle: os cabos recolhem e nada conta
+            t->engaged = false;
+            t->progress = 0.0f;
+            t->disengage = 0.0f;
+            continue;
+        }
         if (!t->on)
         {
             t->back -= dt;
@@ -1060,7 +1087,8 @@ int sv_iara_copy_for_weapon(int weapon)
     {
     case W_AVISO:
     case W_MODUS:
-    case W_PROMPT: return ICOPY_HOMING;           // Poderes que perseguem o alvo
+    case W_PROMPT:
+    case W_ELASTICO: return ICOPY_HOMING;         // Poderes que perseguem o alvo (o elástico vai de alvo em alvo)
     case W_NOTA:
     case W_FIBRA:
     case W_RECURSAO: return ICOPY_FAN;            // Leque de tiros
@@ -1071,6 +1099,7 @@ int sv_iara_copy_for_weapon(int weapon)
     case W_CANECA:
     case W_DEPLOY:
     case W_TABELA:
+    case W_CORRETIVO:
     case W_CALOR: return ICOPY_ZONES;             // Áreas no chão
     case W_POSTITS:
     case W_COLEGA: return ICOPY_SPIRAL;           // Orbitais e ajudantes
@@ -1421,7 +1450,7 @@ static void enter_rage(SvBoss *b)
     static const char *names[BOSS_COUNT] = {"FILA DE IMPRESSÃO", "OVERFITTING TOTAL", "PLANTÃO DAS 03:12", "PROVA FINAL", "ALUCINAÇÃO TOTAL"};
 
     b->rage = true;
-    if (sv_boss_rage_no_window((SvBossId)b->id)) b->window = 0.0f;   // Uma janela aberta na hora de entrar na fúria fecha
+    if (sv_boss_rage_no_window((SvBossId)b->id)) close_window(b);   // Uma janela aberta na hora de entrar na fúria fecha
     if (b->id == BOSS_RENE)
     {
         // Prova Final: as casas começam a girar de lugar
@@ -1519,7 +1548,7 @@ bool sv_damage_boss(float amount)
         b->window_taken += amount;
         if (b->window_taken >= b->window_cap - 0.001f)
         {
-            b->window = 0.0f;   // Tomou os 20%: a água fecha de novo
+            close_window(b);   // Tomou os 20% (30% no par): a água fecha de novo
             if (b->hp > 0.0f) sv_banner("IARA PROTEGIDA DE NOVO", 1.2f);
         }
     }
@@ -1572,6 +1601,15 @@ bool sv_boss_immune(void)
     const SvBoss *b = &sv_run.boss;
 
     return b->active && b->id == BOSS_RENE && b->shields > 0 && b->hp - sv_boss_hp_floor() < 0.5f;
+}
+
+float sv_boss_window_rearm_left(void)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    if (!b->active || !sv_boss_has_window((SvBossId)b->id) || b->window > 0.0f) return 0.0f;
+    if (b->rage && sv_boss_rage_no_window((SvBossId)b->id)) return 0.0f;
+    return b->window_rearm > 0.0f ? b->window_rearm : 0.0f;
 }
 
 bool sv_boss_window_open(void)
@@ -2076,7 +2114,11 @@ void sv_boss_update(float dt)
     if (b->window > 0.0f)
     {
         b->window -= dt;
-        if (b->window < 0.0f) b->window = 0.0f;
+        if (b->window <= 0.0f) close_window(b);   // O tempo acabou: começa a recarga de 10 s
+    }
+    else
+    {
+        b->window_rearm = sv_boss_window_rearm_tick(b->window_rearm, dt);
     }
     if (!b->rage && sv_boss_has_window((SvBossId)b->id) && sv_boss_rage_due(b->fight)) enter_rage(b);
     plates_update(b, dt);
