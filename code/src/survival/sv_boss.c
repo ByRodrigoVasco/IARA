@@ -4,6 +4,7 @@
 #include "sv_game.h"
 #include "sv_audio.h"
 #include "sv_map.h"
+#include "sv_nav.h"
 #include "sv_medicao.h"
 
 /*
@@ -463,7 +464,19 @@ void sv_boss_update(float dt)
     // Movimento: aproxima até a distância preferida, e recua se o jogador chegar perto demais
     if (stats->speed > 0.0f && b->attack_anim <= 0.0f)
     {
-        if (distance > stats->hold_distance + 12.0f) b->pos = Vector2Add(b->pos, Vector2Scale(toward, stats->speed * dt));
+        if (distance > stats->hold_distance + 12.0f)
+        {
+            Vector2 approach = toward;
+
+            // Sem linha livre até o jogador, o chefe segue o mapa de caminho em vez de empurrar de frente num objeto
+            if (sv_nav_enabled())
+            {
+                Vector2 foot = {b->pos.x, b->pos.y + 18.0f}, goal = {player.x, player.y + 10.0f}, d;
+
+                if (!sv_nav_los(foot, goal) && sv_nav_direction(sv_run.duo ? sv_run.active : 0, foot, &d)) approach = d;
+            }
+            b->pos = Vector2Add(b->pos, Vector2Scale(approach, stats->speed * dt));
+        }
         else if (distance < stats->hold_distance - 30.0f && b->id != BOSS_DIEGO) b->pos = Vector2Subtract(b->pos, Vector2Scale(toward, stats->speed * 0.6f * dt));
     }
     b->pos = clamp_world(b->pos);
