@@ -11,7 +11,6 @@
 
 // Mundo e interface da partida.
 void sv_render_game(void);
-void sv_render_unload(void);   // Solta a camada do Marca-texto (passo 33b)
 
 // A prova do Renê (sv_render_prova.c): o chão (casas coloridas do Renê e a grade do evento Tabela-Verdade, só o que a câmera vê) e o quadro
 // com a sequência de cores, acima do chefe. As casas e o quadro não desenham nada se o chefe em cena não é o Renê.

@@ -327,78 +327,8 @@ static void draw_heatmap(const SvZone *z, float strength)
     }
 }
 
-// Passo 33b: o rastro do Marca-texto (antes Corretivo) é uma faixa contínua de tom sutil, com 80% de opacidade. Para a faixa não escurecer onde
-// dois trechos se cruzam, todos os trechos são desenhados opacos numa camada própria (do tamanho da tela, na mesma câmera) e só a camada
-// inteira leva a transparência. A borda é um tom mais escuro do mesmo amarelo; não há fio de brilho.
-#define MARCA_ALPHA 204   // 80% de opacidade, aplicado na camada inteira
-static const Color MARCA_BORDA = {150, 146, 62, 255};
-static const Color MARCA_CORPO = {205, 200, 100, 255};
-static RenderTexture2D marca_layer = {0};
-static int marca_w = 0, marca_h = 0;
-static bool marca_ativa = false;   // Há trecho vivo neste quadro (a camada foi pintada)
-
-static void prepare_marca_layer(Camera2D camera)
+static void draw_zones(void)
 {
-    int w = GetScreenWidth(), h = GetScreenHeight();
-    bool any = false;
-
-    for (int i = 0; i < SV_MAX_ZONES && !any; i++) any = sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO;
-    marca_ativa = any;
-    if (!any || w <= 0 || h <= 0) { marca_ativa = false; return; }
-    if (!marca_layer.id || w != marca_w || h != marca_h)
-    {
-        if (marca_layer.id) UnloadRenderTexture(marca_layer);
-        marca_layer = LoadRenderTexture(w, h);
-        SetTextureFilter(marca_layer.texture, TEXTURE_FILTER_POINT);
-        marca_w = w;
-        marca_h = h;
-    }
-    BeginTextureMode(marca_layer);
-    ClearBackground(BLANK);
-    BeginMode2D(camera);
-    for (int pass = 0; pass < 2; pass++)   // Primeiro a borda (um pouco maior), depois o corpo por cima, os dois opacos
-    {
-        for (int i = 0; i < SV_MAX_ZONES; i++)
-        {
-            const SvZone *z = &sv_run.zones[i];
-            float born, fade, r;
-
-            if (!z->alive || z->kind != ZK_CORRETIVO) continue;
-            born = fminf(1.0f, (z->max_life - z->life) / 0.15f);   // O trecho novo nasce engordando
-            fade = fminf(1.0f, z->life / 0.8f);                    // E as pontas mais velhas afinam até sumir (sem mexer na opacidade)
-            r = z->radius * (0.55f + 0.45f * born) * (0.35f + 0.65f * fade);
-            if (pass == 0) r += 2.0f;
-            DrawLineEx(z->from, z->pos, r * 2.0f, pass == 0 ? MARCA_BORDA : MARCA_CORPO);
-            DrawCircleV(z->from, r, pass == 0 ? MARCA_BORDA : MARCA_CORPO);
-            DrawCircleV(z->pos, r, pass == 0 ? MARCA_BORDA : MARCA_CORPO);
-        }
-    }
-    EndMode2D();
-    EndTextureMode();
-}
-
-void sv_render_unload(void)
-{
-    if (marca_layer.id) UnloadRenderTexture(marca_layer);
-    marca_layer = (RenderTexture2D){0};
-    marca_w = marca_h = 0;
-    marca_ativa = false;
-}
-
-// Dentro da câmera do mundo: a camada pintada em prepare_marca_layer, no retângulo que a tela cobre
-static void draw_corretivo_trail(Camera2D camera)
-{
-    Vector2 topo;
-
-    if (!marca_ativa || !marca_layer.id) return;
-    topo = GetScreenToWorld2D((Vector2){0.0f, 0.0f}, camera);
-    DrawTexturePro(marca_layer.texture, (Rectangle){0, 0, (float)marca_w, -(float)marca_h}, (Rectangle){topo.x, topo.y, marca_w / camera.zoom, marca_h / camera.zoom},
-                   (Vector2){0, 0}, 0.0f, (Color){255, 255, 255, MARCA_ALPHA});
-}
-
-static void draw_zones(Camera2D camera)
-{
-    draw_corretivo_trail(camera);
     for (int i = 0; i < SV_MAX_ZONES; i++)
     {
         SvZone *z = &sv_run.zones[i];
@@ -422,8 +352,6 @@ static void draw_zones(Camera2D camera)
             draw_heatmap(z, 1.0f);
             continue;
         }
-
-        if (z->kind == ZK_CORRETIVO) continue;   // Passo 33: o rastro é desenhado todo de uma vez, em draw_corretivo_trail
 
         if (z->kind == ZK_AVISO)
         {
@@ -1878,11 +1806,10 @@ void sv_render_game(void)
 
     ClearBackground((Color){6, 3, 8, 255});
 
-    prepare_marca_layer(camera);   // Antes da câmera do mundo: pinta a camada do Marca-texto fora da tela
     BeginMode2D(camera);
     draw_background(camera);
     draw_gems();
-    draw_zones(camera);
+    draw_zones();
     for (int i = 0; i < SV_MAX_HAZARDS; i++)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);

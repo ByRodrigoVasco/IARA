@@ -1101,7 +1101,6 @@ int sv_iara_copy_for_weapon(int weapon)
     case W_CANECA:
     case W_DEPLOY:
     case W_TABELA:
-    case W_CORRETIVO:
     case W_CALOR: return ICOPY_ZONES;             // Áreas no chão
     case W_POSTITS:
     case W_COLEGA: return ICOPY_SPIRAL;           // Orbitais e ajudantes

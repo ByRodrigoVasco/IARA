@@ -12508,24 +12508,16 @@ static void test_passo24(void)
 {
     SvProgress novo = {0};
 
-    printf("\nPasso 24: Elástico e Corretivo, poderes básicos liberados desde o começo\n");
+    printf("\nPasso 24: Elástico, poder básico liberado desde o começo\n");
 
     // Tabela, tier, dono e conquista
-    check("SV-1610", "os dois entram depois dos 17 antigos (ids 17 e 18), com nome, ícone, tier C (peso 10), sem dono e sem conquista, e os valores de partida do plano",
-          W_COUNT == 19 && W_RECURSAO == 16 && W_ELASTICO == 17 && W_CORRETIVO == 18 &&
-          strcmp(sv_weapon_name(W_ELASTICO), "Elástico") == 0 && strcmp(sv_weapon_name(W_CORRETIVO), "Marca-texto") == 0 &&
-          sv_weapon_weight(W_ELASTICO) == 10 && sv_weapon_weight(W_CORRETIVO) == 10 && sv_weapon_weight(W_GRAMPEADOR) == 10 && sv_weapon_weight(W_TABELA) == 10 &&
-          sv_weapon_owner(W_ELASTICO) == -1 && sv_weapon_owner(W_CORRETIVO) == -1 &&
-          sv_weapon_unlock_text(W_ELASTICO) == NULL && sv_weapon_unlock_text(W_CORRETIVO) == NULL &&
-          sv_weapon_unlocked(W_ELASTICO, novo) && sv_weapon_unlocked(W_CORRETIVO, novo) &&
-          sv_weapon_icon(W_ELASTICO) == SPR_ic_elastico && sv_weapon_icon(W_CORRETIVO) == SPR_ic_corretivo &&
+    check("SV-1610", "o Elástico entra depois dos 17 antigos (id 17) e é o último: nome, ícone, tier C (peso 10), sem dono e sem conquista, e os valores de partida do plano (o Marca-texto, id 18, saiu do jogo)",
+          W_COUNT == 18 && W_RECURSAO == 16 && W_ELASTICO == 17 && strcmp(sv_weapon_name(W_ELASTICO), "Elástico") == 0 &&
+          sv_weapon_weight(W_ELASTICO) == 10 && sv_weapon_weight(W_GRAMPEADOR) == 10 && sv_weapon_weight(W_TABELA) == 10 &&
+          sv_weapon_owner(W_ELASTICO) == -1 && sv_weapon_unlock_text(W_ELASTICO) == NULL && sv_weapon_unlocked(W_ELASTICO, novo) && sv_weapon_icon(W_ELASTICO) == SPR_ic_elastico &&
           sv_weapon_stat(W_ELASTICO, WSTAT_DAMAGE, 1) == 7.0f && sv_weapon_stat(W_ELASTICO, WSTAT_DAMAGE, 10) == 15.0f &&
           sv_weapon_stat(W_ELASTICO, WSTAT_COOLDOWN, 1) == 1.2f && sv_weapon_stat(W_ELASTICO, WSTAT_COOLDOWN, 10) == 0.8f &&
-          sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 1) == 2.0f && sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 10) == 6.0f && sv_weapon_stat(W_ELASTICO, WSTAT_AREA, 1) == 220.0f &&
-          sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 1) == 3.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) == 7.0f &&
-          sv_weapon_stat(W_CORRETIVO, WSTAT_COOLDOWN, 1) == 0.4f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 1) == 16.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 10) == 26.0f &&
-          sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) == 3.5f && sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 10) == 5.0f &&
-          sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 1) == 35.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 10) == 50.0f);
+          sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 1) == 2.0f && sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 10) == 6.0f && sv_weapon_stat(W_ELASTICO, WSTAT_AREA, 1) == 220.0f);
 
     // Todo poder tem nome, ícone e as linhas da carta (nível 1 e subida)
     {
@@ -12540,13 +12532,13 @@ static void test_passo24(void)
             if (!sv_weapon_name(w) || sv_weapon_name(w)[0] == '\0' || sv_weapon_icon(w) < 0) tudo = false;
             if (sv_choice_lines(&nova, linhas) < 2) tudo = false;   // Pelo menos o dano e mais um atributo
         }
-        check("SV-1611", "os 19 poderes têm nome, ícone e pelo menos duas linhas de atributo na carta (inclui Elástico: Dano, Intervalo, Ricochetes; e Corretivo: Dano, Intervalo, Lentidão, Raio, Duração)", tudo);
+        check("SV-1611", "os 18 poderes têm nome, ícone e pelo menos duas linhas de atributo na carta (inclui Elástico: Dano, Intervalo, Ricochetes)", tudo);
     }
 
-    // Save novo: 5 poderes liberados (Grampeador, Caneca, Tabela-Verdade, Elástico e Corretivo) e as cartas sorteiam os dois novos
+    // Save novo: 4 poderes liberados (Grampeador, Caneca, Tabela-Verdade e Elástico) e as cartas sorteiam o novo
     {
         int liberados = 0;
-        bool elastico_saiu = false, corretivo_saiu = false;
+        bool elastico_saiu = false;
 
         sv_meta_reset();
         sv_game_start(3010);
@@ -12562,10 +12554,9 @@ static void test_passo24(void)
             for (int c = 0; c < sv_run.choice_count; c++)
             {
                 if (sv_run.choices[c].kind == 0 && sv_run.choices[c].id == W_ELASTICO) elastico_saiu = true;
-                if (sv_run.choices[c].kind == 0 && sv_run.choices[c].id == W_CORRETIVO) corretivo_saiu = true;
             }
         }
-        check("SV-1612", "num save novo há 5 poderes liberados (antes 3) e as cartas de poder novo trazem o Elástico e o Corretivo", liberados == 5 && elastico_saiu && corretivo_saiu);
+        check("SV-1612", "num save novo há 4 poderes liberados (antes do passo 24 eram 3) e as cartas de poder novo trazem o Elástico", liberados == 4 && elastico_saiu);
     }
 
     // Elástico: ricocheteia de inimigo em inimigo, um acerto por salto
@@ -12626,152 +12617,18 @@ static void test_passo24(void)
         sv_cheat_clear_toggles();
     }
 
-    // Corretivo: rastro de poças enquanto anda
-    {
-        int vivas = 0, max_vivas = 0;
-        Vector2 inicio;
-
-        partida_so_com_poder(3220, W_CORRETIVO, 1);
-        sv_run.player.weapons[0].cooldown = 0.0f;
-        inicio = sv_run.player.pos;
-        for (int f = 0; f < 60 * 4; f++)
-        {
-            vivas = 0;
-            sv_game_update(1.0f / 60.0f, (Vector2){1.0f, 0.0f});
-            for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vivas++;
-            if (vivas > max_vivas) max_vivas = vivas;
-        }
-        printf("      Marca-texto andando 4 s (%.0f px): no máximo %d poças ao mesmo tempo\n", sv_run.player.pos.x - inicio.x, max_vivas);
-        check("SV-1618", "Corretivo nível 1: andando, deixa uma poça a cada 0,4 s (de 8 a 11 ao mesmo tempo, já que cada uma dura 3,5 s depois do passo 33b) e o jogador anda sem travar", max_vivas >= 8 && max_vivas <= 11 && sv_run.player.pos.x > inicio.x + 100.0f);
-
-        // Parado: uma poça só, que é reposta quando acaba
-        partida_so_com_poder(3221, W_CORRETIVO, 1);
-        max_vivas = 0;
-        for (int f = 0; f < 60 * 8; f++)
-        {
-            vivas = 0;
-            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-            for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vivas++;
-            if (vivas > max_vivas) max_vivas = vivas;
-        }
-        check("SV-1619", "Corretivo parado: uma poça só debaixo dos pés, reposta quando a anterior acaba (nunca duas ao mesmo tempo, e há uma no fim dos 8 s)", max_vivas == 1 && vivas == 1);
-    }
-
-    // Corretivo: dano a cada 0,5 s e lentidão
-    {
-        SvEnemy *dentro, *fora;
-        int golpes;
-        float perda, andou_lento = 0.0f, andou_normal = 0.0f;
-        Vector2 a, b;
-
-        partida_so_com_poder(3230, W_CORRETIVO, 1);
-        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // A primeira poça cai debaixo dos pés
-        dentro = alvo_parado(4.0f, 0.0f);
-        fora = alvo_parado(200.0f, 0.0f);
-        for (int f = 0; f < 60 * 2; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        perda = dentro->max_hp - dentro->hp;
-        golpes = (int)(perda / (3.0f * sv_run.player.dmg_mult) + 0.5f);
-        printf("      Corretivo nível 1: 2 s numa poça = %d golpes de 3 (%.1f de dano); fora da poça %.1f\n", golpes, perda, fora->max_hp - fora->hp);
-        check("SV-1620", "Corretivo: 2 s dentro da poça levam de 3 a 4 golpes de 3 de dano (a cada 0,5 s) e quem está fora não sofre nada; a lentidão fica em 35% e dura só enquanto está na poça",
-              golpes >= 3 && golpes <= 4 && fora->hp >= fora->max_hp && dentro->slowed > 0.0f && fabsf(dentro->slow_pct - 0.35f) < 0.001f && fora->slowed <= 0.0f);
-
-        // A lentidão corta a velocidade de verdade: dois Chamados soltos andam atrás do jogador, o atolado anda 35% menos
-        partida_so_com_poder(3231, W_GRAMPEADOR, 1);
-        sv_cheat_toggle(CHEAT_FREEZE);   // Desliga o congelamento: os dois andam
-        sv_run.player.weapon_count = 0;
-        clear_enemies();
-        sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 500.0f, sv_run.player.pos.y - 300.0f}, false);
-        sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 500.0f, sv_run.player.pos.y + 300.0f}, false);
-        {
-            SvEnemy *x = NULL, *y = NULL;
-
-            for (int i = 0; i < SV_MAX_ENEMIES; i++)
-            {
-                if (!sv_run.enemies[i].alive) continue;
-                if (!x) x = &sv_run.enemies[i];
-                else y = &sv_run.enemies[i];
-            }
-            a = x->pos;
-            b = y->pos;
-            for (int f = 0; f < 30; f++)
-            {
-                x->slowed = 1.0f;
-                x->slow_pct = 0.35f;
-                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-            }
-            andou_lento = Vector2Distance(a, x->pos);
-            andou_normal = Vector2Distance(b, y->pos);
-        }
-        printf("      Chamado em 0,5 s: %.1f px atolado e %.1f px solto (razão %.2f)\n", andou_lento, andou_normal, andou_normal > 0.0f ? andou_lento / andou_normal : 0.0f);
-        check("SV-1621", "a lentidão de 35% corta a velocidade do inimigo (anda cerca de 65% do que o outro anda)", andou_normal > 5.0f && fabsf(andou_lento / andou_normal - 0.65f) < 0.08f);
-    }
-
-    // Corretivo no nível 10: poça maior, mais tempo, mais dano e lentidão de 50%
-    {
-        SvEnemy *dentro;
-        float vida_poca = 0.0f, raio = 0.0f, lento = 0.0f;
-
-        partida_so_com_poder(3240, W_CORRETIVO, 10);
-        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        dentro = alvo_parado(20.0f, 0.0f);   // Só cabe na poça de raio 26 px (a de nível 1 tem 16 px e o Esvaziado tem raio próprio)
-        for (int f = 0; f < 10; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        for (int i = 0; i < SV_MAX_ZONES; i++)
-        {
-            if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO)
-            {
-                vida_poca = sv_run.zones[i].max_life;
-                raio = sv_run.zones[i].radius;
-                lento = sv_run.zones[i].slow;
-            }
-        }
-        check("SV-1622", "Corretivo nível 10: poça de 26 px, que dura 5 s (passo 33b) e deixa 50% mais lento, com 7 de dano por golpe",
-              fabsf(raio - 26.0f * sv_run.player.area_mult) < 0.01f && fabsf(vida_poca - 5.0f * sv_run.player.duration_mult) < 0.01f && fabsf(lento - 0.5f) < 0.001f &&
-              dentro->slowed > 0.0f && dentro->hp < dentro->max_hp && fabsf(sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) - 7.0f) < 0.001f);
-        check("SV-1623", "o dano do Corretivo vai para o relatório do poder", sv_run.player.stats.weapon_damage[W_CORRETIVO] > 0.0f);
-    }
-
-    // IARA da fase 2: o Elástico persegue (como o Modus) e o Corretivo vira áreas no chão (como o Mapa de Calor)
+    // IARA da fase 2: o Elástico persegue (como o Modus)
     {
         sv_game_start(3250);
         sv_run.player.stats.weapon_damage[W_ELASTICO] = 500.0f;
-        sv_run.player.stats.weapon_damage[W_CORRETIVO] = 100.0f;
-        check("SV-1624", "a IARA da fase 2 imita o Elástico como golpe que persegue o alvo e o Corretivo como áreas no chão; com o Elástico de maior dano, é ele que ela copia",
-              sv_iara_copy_for_weapon(W_ELASTICO) == ICOPY_HOMING && sv_iara_copy_for_weapon(W_CORRETIVO) == ICOPY_ZONES && sv_iara_best_weapon() == W_ELASTICO);
-        sv_run.player.stats.weapon_damage[W_ELASTICO] = 50.0f;
-        check("SV-1625", "e com o Corretivo de maior dano é o Corretivo", sv_iara_best_weapon() == W_CORRETIVO);
-    }
-
-    // Dupla: cada jogador com o seu poder novo; as poças são de quem as deixou
-    {
-        bool poca_do_dois = false, poca_do_um = false;
-
-        start_duo(3260);
-        sv_cheat_toggle(CHEAT_GOD);
-        sv_duo_player(0)->weapon_count = 0;
-        sv_duo_player(1)->weapon_count = 0;
-        sv_cheat_set_weapon(W_ELASTICO, 1);
-        sv_duo_use(1);
-        sv_run.player.weapon_count = 0;
-        sv_run.player.weapons[sv_run.player.weapon_count++] = (SvWeapon){W_CORRETIVO, 1, 0.0f, 0.0f};
-        sv_duo_use(0);
-        for (int f = 0; f < 60; f++) step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
-        for (int i = 0; i < SV_MAX_ZONES; i++)
-        {
-            if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO)
-            {
-                if (sv_run.zones[i].owner == 1) poca_do_dois = true;
-                else poca_do_um = true;
-            }
-        }
-        check("SV-1626", "dupla: a poça de Corretivo do jogador 2 é dele (e o jogador 1, só com o Elástico, não deixa poça nenhuma)", poca_do_dois && !poca_do_um);
-        sv_cheat_clear_toggles();
+        check("SV-1624", "a IARA da fase 2 imita o Elástico como golpe que persegue o alvo; com ele de maior dano, é ele que ela copia",
+              sv_iara_copy_for_weapon(W_ELASTICO) == ICOPY_HOMING && sv_iara_best_weapon() == W_ELASTICO);
     }
 
     // Os arquivos novos existem: arte e som
-    check("SV-1627", "a arte (ic_ e fx_) e o som dos dois poderes existem nas pastas do jogo",
+    check("SV-1627", "a arte (ic_ e fx_) e o som do Elástico existem nas pastas do jogo",
           arquivo_existe("code/assets/sprites/sobrevivencia/ic_elastico.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_elastico.png") &&
-          arquivo_existe("code/assets/sprites/sobrevivencia/ic_corretivo.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_corretivo.png") &&
-          arquivo_existe("code/assets/audio/elastico.wav") && arquivo_existe("code/assets/audio/corretivo.wav"));
+          arquivo_existe("code/assets/audio/elastico.wav"));
 
     sv_nav_set_enabled(true);
     sv_debug_mode = false;
@@ -13216,74 +13073,6 @@ static void test_passo31(void)
     sv_cheat_clear_toggles();
 }
 
-// Passo 28: jogador mais forte (velocidade +10%, dano +12%), chip dos fracos 75%, começo do ato I mais leve e Notificação mais branda (SV-1580 em diante)
-static void test_passo33(void)
-{
-    printf("\nPasso 33: Corretivo vira uma faixa contínua (pintada no chão, sem lacunas entre os pontos)\n");
-
-    check("SV-1730", "regra: distância do ponto ao segmento (no meio, depois das pontas e com A == B)",
-          fabsf(sv_ponto_segmento_dist(5.0f, 3.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 3.0f) < 0.001f &&
-          fabsf(sv_ponto_segmento_dist(13.0f, 4.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 5.0f) < 0.001f &&
-          fabsf(sv_ponto_segmento_dist(-3.0f, 4.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 5.0f) < 0.001f &&
-          fabsf(sv_ponto_segmento_dist(3.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f) - 5.0f) < 0.001f);
-    check("SV-1731", "regra: o efeito vale no meio do trecho (onde duas poças redondas deixariam uma lacuna) e não vale fora da faixa",
-          sv_corretivo_atinge(40.0f, 0.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 0.0f) && sv_corretivo_atinge(40.0f, 20.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 6.0f) &&
-          !sv_corretivo_atinge(40.0f, 23.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 6.0f) && !sv_corretivo_atinge(100.0f, 0.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 0.0f));
-    check("SV-1732", "regra: o trecho só se liga ao ponto anterior se ele ainda vive e está a até SV_CORRETIVO_LIGACAO_MAX",
-          sv_corretivo_liga(0.0f, 0.0f, true, 100.0f, 0.0f) && !sv_corretivo_liga(0.0f, 0.0f, false, 100.0f, 0.0f) && !sv_corretivo_liga(0.0f, 0.0f, true, SV_CORRETIVO_LIGACAO_MAX + 1.0f, 0.0f));
-
-    // Andando rápido: os trechos formam uma corrente e o meio do trecho (longe dos dois centros) também atola
-    {
-        const SvZone *zs[SV_MAX_ZONES];
-        int n = 0, encadeados = 0, lacunas = 0;
-        SvZone *meio = NULL;
-        SvEnemy *e;
-        float raio = 0.0f;
-
-        partida_so_com_poder(3300, W_CORRETIVO, 1);
-        sv_run.player.speed_mult *= 3.0f;
-        for (int f = 0; f < 60 * 2; f++) sv_game_update(1.0f / 60.0f, (Vector2){1.0f, 0.0f});
-        for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) zs[n++] = &sv_run.zones[i];
-        for (int i = 0; i < n; i++)
-        {
-            for (int j = 0; j < n; j++)
-                if (i != j && Vector2Distance(zs[j]->pos, zs[i]->from) < 0.01f && Vector2Distance(zs[i]->from, zs[i]->pos) > 0.01f) { encadeados++; break; }
-            if (Vector2Distance(zs[i]->from, zs[i]->pos) / 2.0f > zs[i]->radius + 2.0f) { lacunas++; meio = (SvZone *)zs[i]; }
-        }
-        printf("      Marca-texto andando a x3: %d trechos vivos, %d ligados ao anterior, %d com o meio fora dos dois círculos\n", n, encadeados, lacunas);
-        check("SV-1733", "andando rápido o rastro vira corrente: cada trecho começa onde o anterior termina (todos menos o mais velho)", n >= 4 && encadeados >= n - 1);
-        check("SV-1734", "andando rápido há trechos mais longos que o diâmetro da poça: ali duas poças redondas deixariam lacuna", lacunas >= 1);
-        if (meio)
-        {
-            Vector2 m = Vector2Lerp(meio->from, meio->pos, 0.5f);
-
-            raio = meio->radius;
-            e = alvo_parado(m.x - sv_run.player.pos.x, m.y - sv_run.player.pos.y);
-            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-            check("SV-1735", "inimigo parado no meio de um trecho longo (longe dos dois centros) fica lento: a faixa não tem lacuna",
-                  e != NULL && e->slowed > 0.0f && Vector2Distance(m, meio->pos) > raio);
-        }
-        else check("SV-1735", "inimigo parado no meio de um trecho longo fica lento", false);
-    }
-
-    // Parado: a poça continua só um ponto (sem trecho), e depois de um salto grande o rastro não se liga
-    {
-        partida_so_com_poder(3301, W_CORRETIVO, 1);
-        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        {
-            int vivas = 0, pontos = 0;
-
-            for (int i = 0; i < SV_MAX_ZONES; i++)
-                if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO)
-                {
-                    vivas++;
-                    if (Vector2Distance(sv_run.zones[i].from, sv_run.zones[i].pos) < 0.01f) pontos++;
-                }
-            check("SV-1736", "Corretivo parado: a primeira poça é um ponto só (início igual ao fim, sem faixa)", vivas == 1 && pontos == 1);
-        }
-    }
-}
-
 // Passo 34: menos Chamados, mais fortes a cada ato e com cor própria; Notificação mais lenta e mais fraca (SV-1760 em diante)
 static SvEnemy *p34_ultimo(void)
 {
@@ -13591,6 +13380,7 @@ static void test_passo35(void)
     {
         SvEnemy *e;
         int antes_do_cuspe = 0, depois = 0;
+        Vector2 presa = {0};
         float velocidade = 0.0f, dano = 0.0f;
 
         sim_prepara(3, 6230u, false);
@@ -13600,10 +13390,10 @@ static void test_passo35(void)
         sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
         sv_spawn_enemy_at(EN_AFOGADO, (Vector2){sv_run.player.pos.x + 220.0f, sv_run.player.pos.y}, false);
         e = p34_ultimo();
-        if (e) { e->timer = 0.0f; e->slowed = 99.0f; e->slow_pct = 1.0f; }   // Parado: em 4,5 s ele encostaria no jogador e o cuspe sumiria no mesmo quadro
-        for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // 4 s: ainda dentro do intervalo, nenhum cuspe
+        if (e) { e->timer = 0.0f; presa = e->pos; }   // Parado: em 4,5 s ele encostaria no jogador e o cuspe sumiria no mesmo quadro
+        for (int i = 0; i < 60 * 4; i++) { if (e) e->pos = presa; sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f}); }   // 4 s: ainda dentro do intervalo, nenhum cuspe
         for (int k = 0; k < SV_MAX_HAZARDS; k++) if (sv_run.hazards[k].alive && sv_run.hazards[k].kind == HZ_PROJ) antes_do_cuspe++;
-        for (int i = 0; i < 60 * 1; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // até 5 s: o cuspe saiu (aos 4,5 s)
+        for (int i = 0; i < 60 * 1; i++) { if (e) e->pos = presa; sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f}); }   // até 5 s: o cuspe saiu (aos 4,5 s)
         for (int k = 0; k < SV_MAX_HAZARDS; k++)
         {
             if (sv_run.hazards[k].alive && sv_run.hazards[k].kind == HZ_PROJ)
@@ -13753,42 +13543,6 @@ static void test_passo36(void)
     }
     remove(TEST_META_PATH);
     sv_meta_reset();
-}
-
-
-// Passo 33b: o Corretivo vira Marca-texto (nome, tom sutil, rastro 1 s mais longo)
-static void test_passo33b(void)
-{
-    const float antes[10] = {2.5f, 2.7f, 2.9f, 3.1f, 3.3f, 3.5f, 3.7f, 3.8f, 3.9f, 4.0f};
-    bool mais_um = true;
-
-    printf("\nPasso 33b: Marca-texto (antes Corretivo), tom sutil e rastro 1 s mais longo\n");
-    for (int l = 1; l <= 10; l++)
-        if (fabsf(sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, l) - (antes[l - 1] + 1.0f)) > 0.001f) mais_um = false;
-    check("SV-1860", "o poder se chama Marca-texto na carta e no relatório (o id interno W_CORRETIVO e o som continuam)", strcmp(sv_weapon_name(W_CORRETIVO), "Marca-texto") == 0 && W_CORRETIVO == 18);
-    check("SV-1861", "a descrição fala de marca-texto, sem o corretivo branco", strstr(sv_choice_text(&(SvChoice){.kind = 1, .id = W_CORRETIVO}), "marca-texto") && !strstr(sv_choice_text(&(SvChoice){.kind = 1, .id = W_CORRETIVO}), "corretivo"));
-    check("SV-1862", "o rastro dura 1 s a mais em todos os 10 níveis (3,5 a 5 s), com dano, intervalo, raio e lentidão como estavam",
-          mais_um && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 1) == 3.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) == 7.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 1) == 35.0f &&
-          sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 10) == 50.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 1) == 16.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COOLDOWN, 1) == 0.4f);
-    {
-        float vida_zona = 0.0f;
-
-        partida_so_com_poder(3400, W_CORRETIVO, 1);
-        sv_run.player.weapons[0].cooldown = 0.0f;
-        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vida_zona = sv_run.zones[i].max_life;
-        check("SV-1863", "em jogo a poça do nível 1 nasce com 3,5 s de vida (e a lentidão e o dano valem enquanto ela existe)", fabsf(vida_zona - 3.5f * sv_run.player.duration_mult) < 0.01f);
-    }
-    {
-        // O efeito: um inimigo que fica parado no trecho leva mais golpes e mais tempo de lentidão que com os 2,5 s de antes
-        float golpes = 0.0f;
-
-        golpes = floorf(sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) / SV_CORRETIVO_TICK) - floorf(antes[0] / SV_CORRETIVO_TICK);
-        check("SV-1864", "um trecho do nível 1 dá 2 queimaduras a mais (7 contra 5) a quem fica nele até o fim, e o do nível 10 também (10 contra 8)",
-              golpes == 2.0f && floorf(5.0f / SV_CORRETIVO_TICK) - floorf(4.0f / SV_CORRETIVO_TICK) == 2.0f);
-    }
-    check("SV-1865", "os ícones do poder existem e o texto do guia mudou de nome (arquivo do ícone recolorido continua no mesmo lugar)",
-          arquivo_existe("code/assets/sprites/sobrevivencia/ic_corretivo.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_corretivo.png"));
 }
 
 
@@ -14509,11 +14263,9 @@ int main(void)
     test_passo31();
     test_passo28();
     test_passo30();
-    test_passo33();
     test_passo34();
     test_passo35();
     test_passo36();
-    test_passo33b();
     test_passo37();
     test_passo38();
     test_passo39();

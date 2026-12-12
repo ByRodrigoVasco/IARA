@@ -141,7 +141,7 @@ Os desbloqueios seguem os atos: derrotar a Impressora abre a Laura, a Modelo o J
   <img src="../assets/conquista.png" alt="Notificação de conquista ao liberar a Laura" width="420">
 </p>
 
-Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Marca-texto** (pinta o chão com uma faixa contínua de marca-texto, em amarelo apagado e 80% opaca, que dura 1 s a mais que antes por onde você anda; quem pisa nela leva dano e fica mais lento) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
+Os poderes **Caneca Arremessada**, **Tabela-Verdade** e **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
 
 | Poder | Como liberar |
 |---|---|
@@ -149,7 +149,7 @@ Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástic
 | Fibra Óptica | Elimine 900 inimigos em uma partida |
 | Aviso Prévio | Derrote 4 chefes em uma partida |
 
-Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico, Marca-texto), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
+Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
 
 A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 1,0% a 2,0% ao longo da curva da partida (a moeda do Banco de Horas cai de 7% a 11% dos inimigos, conforme o ato). As regras ficam em `code/src/survival/sv_rules.c`.
 

@@ -831,7 +831,7 @@ bool sv_weapon_unlocked(int weapon, SvProgress progress)
 }
 
 // Tiers, pela dificuldade de liberar e pela força (peso no sorteio: quanto maior, mais aparece):
-//   C (10): Grampeador, Caneca, Tabela-Verdade, Elástico, Corretivo
+//   C (10): Grampeador, Caneca, Tabela-Verdade, Elástico
 //   B  (8): Nova Conversa, Post-its, Vera Fischer, Deploy
 //   A  (6): Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA
 //   S  (4): Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens
@@ -880,31 +880,6 @@ bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phas
 
     if (gx < gx0 || gy < gy0 || gx >= gx0 + cells || gy >= gy0 + cells) return false;
     return sv_tabela_cell_hot(gx, gy, phase);
-}
-
-float sv_ponto_segmento_dist(float px, float py, float ax, float ay, float bx, float by)
-{
-    float dx = bx - ax, dy = by - ay;
-    float len2 = dx * dx + dy * dy;
-    float t = 0.0f;
-
-    if (len2 > 0.0001f)
-    {
-        t = ((px - ax) * dx + (py - ay) * dy) / len2;
-        if (t < 0.0f) t = 0.0f;
-        if (t > 1.0f) t = 1.0f;
-    }
-    return hypotf(px - (ax + dx * t), py - (ay + dy * t));
-}
-
-bool sv_corretivo_atinge(float px, float py, float ax, float ay, float bx, float by, float raio, float folga)
-{
-    return sv_ponto_segmento_dist(px, py, ax, ay, bx, by) < raio + folga;
-}
-
-bool sv_corretivo_liga(float ax, float ay, bool anterior_vivo, float bx, float by)
-{
-    return anterior_vivo && hypotf(bx - ax, by - ay) <= SV_CORRETIVO_LIGACAO_MAX;
 }
 
 int sv_passive_slots(int passive_count, bool has_lanterna)

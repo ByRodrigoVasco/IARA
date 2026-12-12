@@ -48,7 +48,7 @@ typedef enum
 {
     W_GRAMPEADOR, W_AVISO, W_CANECA, W_POSTITS, W_NAOPERTURBE, W_DEPLOY, W_NOTA, W_MODUS,
     W_TABELA, W_COLEGA, W_NOVACONVERSA, W_PROMPT, W_VERA, W_FIBRA, W_CALOR, W_NEGACAO, W_RECURSAO,
-    W_ELASTICO, W_CORRETIVO, W_COUNT   // Os dois últimos entram no passo 24: os números dos poderes antigos não mudam
+    W_ELASTICO, W_COUNT   // O último entra no passo 24: os números dos poderes antigos não mudam
 } SvWeaponId;
 
 typedef enum
@@ -73,8 +73,6 @@ typedef struct
     float timer;          // Relógio próprio (zigue-zague, cuspe, puxão)
     float confused;       // Segundos de confusão (inimigo desorientado, anda sem rumo)
     float wcd[W_COUNT];   // Intervalo de dano de cada arma sobre este inimigo
-    float slowed;         // Corretivo: segundos que faltam da lentidão (renovada a cada quadro em que está na poça)
-    float slow_pct;       // Corretivo: fração da velocidade que ele perde (0,35 = 35% mais lento)
     float aux_angle;      // Direção fixa (Dado Enviesado)
     float detour;         // Segundos desviando de um objeto
     float warn;           // Eco: segundos que faltam do círculo de aviso do puxão (acertá-lo cancela)
@@ -120,7 +118,7 @@ typedef struct
 } SvShot;
 
 typedef enum { ZONE_CIRCLE, ZONE_RECT } SvZoneShape;
-typedef enum { ZK_CANECA, ZK_DEPLOY, ZK_AVISO, ZK_PROMPT, ZK_VERA, ZK_FIBRA, ZK_CALOR, ZK_NEGACAO, ZK_CORRETIVO } SvZoneKind;
+typedef enum { ZK_CANECA, ZK_DEPLOY, ZK_AVISO, ZK_PROMPT, ZK_VERA, ZK_FIBRA, ZK_CALOR, ZK_NEGACAO } SvZoneKind;
 
 typedef struct
 {
@@ -131,8 +129,6 @@ typedef struct
     float delay, life, max_life;
     float damage;
     float confuse;
-    float slow;            // Corretivo: fração da velocidade que o inimigo na poça perde
-    Vector2 from;          // Corretivo (passo 33): início do trecho do rastro (a poça vai de from até pos; sem ligação, from == pos)
     int shape, kind;
     unsigned target_id;    // Prompt da IARA: o inimigo que recebe o comando (0xB055 é o chefe)
     bool target_boss;
@@ -209,8 +205,8 @@ typedef struct
     int level;
     float cooldown;
     float angle;
-    Vector2 mark;          // Corretivo: onde caiu a última poça
-    float flash;           // Corretivo: segundos que faltam da última poça. Tabela-Verdade: o pulso acabou de sair (a casa acesa some aos poucos)
+    Vector2 mark;          // Tabela-Verdade: a primeira casa do tabuleiro do pulso
+    float flash;           // Tabela-Verdade: o pulso acabou de sair (a casa acesa some aos poucos)
     int pulse;             // Tabela-Verdade: número do pulso (par = as casas V são as do xadrez de fase 0, ímpar = as de fase 1)
 } SvWeapon;
 typedef struct { int id; int level; } SvPassive;

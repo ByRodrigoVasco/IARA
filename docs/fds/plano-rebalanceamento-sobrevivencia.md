@@ -865,3 +865,7 @@ Ordem: passo 8a (Renê) e depois passo 8b (IARA), cada um com dev, testes e audi
 - `run_tests.ps1`: faltava `sv_ajustes_cloud.c` no `test_fluxo` e no `test_sprint03`.
 
 **Testes desatualizados, ajustados:** horários dos eventos e da calmaria (passo 37), fluxo por ato (passo 39), inversão do Canto de 1 s e aviso do Diego (passo 35), Baudel e Zito (passo 36). Os testes de multidão medem agora com 160 inimigos (o teto do ato V) e contam como chegada 120 px, porque a dispersão aumenta o espaço que o bando ocupa.
+
+## Passo 40: Marca-texto removido (11/12/2026)
+
+Pedido do usuário: "remova o poder do marcador". O Marca-texto (antes Corretivo, passos 24, 33 e 33b) saiu do jogo por inteiro: poder, regras, desenho, lentidão nos inimigos (só ele usava), arte, som e geradores. Era o último id (18), então os números dos outros poderes não mudam. Ficam 18 poderes, 4 deles liberados no save novo: Grampeador, Caneca, Tabela-Verdade e Elástico. Testes SV-1618 a SV-1623, SV-1625, SV-1626, SV-1730 a SV-1736 e SV-1860 a SV-1865 removidos.
