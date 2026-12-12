@@ -14,8 +14,8 @@
 
 static const Color OURO_COR = {255, 220, 110, 255};
 
-// Cor de cada casa (a mesma de bp_casacor, gerada em tools/sprites/gerar_prova.py): vermelho círculo, azul triângulo, amarelo quadrado, verde losango
-static const Color COR_DA_CASA[SV_PROVA_COLORS] = {{232, 84, 76, 255}, {84, 148, 244, 255}, {244, 204, 72, 255}, {84, 208, 128, 255}};
+// Cor de cada casa (a mesma de bp_casacor, gerada em tools/sprites/gerar_prova.py): vermelho círculo, azul triângulo, amarelo quadrado, verde losango, em neon
+static const Color COR_DA_CASA[SV_PROVA_COLORS] = {{255, 32, 84, 255}, {0, 196, 255, 255}, {255, 236, 0, 255}, {56, 255, 40, 255}};
 
 // O símbolo da cor, centrado em c, com raio r e contorno escuro
 static void draw_symbol(int color, Vector2 c, float r, Color fill)
@@ -43,6 +43,15 @@ static void draw_symbol(int color, Vector2 c, float r, Color fill)
         DrawTriangle((Vector2){c.x - r, c.y}, (Vector2){c.x, c.y + r}, (Vector2){c.x + r, c.y}, fill);
         break;
     }
+}
+
+// O miolo claro do símbolo, sem contorno: dá o aspecto de tubo de neon aceso
+static void draw_symbol_core(int color, Vector2 c, float r, Color fill)
+{
+    if (color == 0) DrawCircleV(c, r, fill);
+    else if (color == 1) DrawTriangle((Vector2){c.x, c.y - r}, (Vector2){c.x - r, c.y + r * 0.8f}, (Vector2){c.x + r, c.y + r * 0.8f}, fill);
+    else if (color == 2) DrawRectangleV((Vector2){c.x - r, c.y - r}, (Vector2){2.0f * r, 2.0f * r}, fill);
+    else DrawPoly(c, 4, r, 0.0f, fill);
 }
 
 // A grade da Tabela-Verdade: só as casas que a câmera vê. V verde, F vermelha; no aviso aparece pálida, e depois de cada inversão a F ainda não machuca (fica pálida também)
@@ -129,7 +138,7 @@ static void draw_plates(void)
         if (state == PLATE_LIT) tint = (Color){255, 255, 235, 255};
         if (sv_boss_swap_warn() > 0.0f)
         {
-            // Prova Final: nos 0,8 s antes da troca as casas piscam e um aro avisa
+            // Prova Final: nos SV_PROVA_SWAP_WARN segundos antes da troca as casas piscam e um aro avisa
             bool on = (int)(t * 14.0f) % 2 == 0;
 
             tint = (Color){255, 255, 255, on ? 255 : 90};
@@ -154,11 +163,60 @@ void sv_draw_prova_floor(Camera2D camera)
     draw_plates();
 }
 
+// Neon das casas por cima de tudo (inimigos, poderes e escuro): a moldura acesa na cor da casa e o símbolo dela flutuando logo acima,
+// para dar para ler a prova com o chão coberto. Só a borda passa na frente: o meio fica livre para ver quem está em cima.
+void sv_draw_prova_neon(Camera2D camera)
+{
+    int count = sv_boss_plate_count();
+    float t = (float)GetTime();
+    float warn = sv_boss_swap_warn();
+
+    if (sv_boss_chain_length() <= 0) return;
+    BeginMode2D(camera);
+    for (int i = 0; i < count && sv_boss_window_rearm_left() <= 0.0f; i++)   // Na recarga as casas ficam apagadas, sem neon
+    {
+        Vector2 pos, mark;
+        int color, state;
+        Color neon;
+        float pulse, bright;
+
+        if (!sv_boss_plate_info(i, &pos, &color, NULL, &state, NULL)) continue;
+        neon = COR_DA_CASA[color];
+        pulse = 0.5f + 0.5f * sinf(t * 3.0f + (float)color);
+        bright = state == PLATE_LIT ? 1.0f : 0.75f + 0.25f * pulse;
+        if (warn > 0.0f && (int)(t * 8.0f) % 2) bright *= 0.35f;   // Vai trocar de lugar: o neon pisca
+
+        // Halo em volta da moldura, somado à imagem como luz
+        BeginBlendMode(BLEND_ADDITIVE);
+        for (int k = 1; k <= 4; k++)
+        {
+            float grow = 34.0f + (float)k * 3.0f;
+
+            DrawRectangleLinesEx((Rectangle){pos.x - grow, pos.y - grow, grow * 2.0f, grow * 2.0f}, 3.0f, Fade(neon, bright * 0.34f / (float)k));
+        }
+        EndBlendMode();
+        DrawRectangleLinesEx((Rectangle){pos.x - 35.0f, pos.y - 35.0f, 70.0f, 70.0f}, 3.0f, Fade(neon, bright));
+        DrawRectangleLinesEx((Rectangle){pos.x - 33.0f, pos.y - 33.0f, 66.0f, 66.0f}, 1.0f, Fade(WHITE, bright * 0.75f));
+
+        mark = (Vector2){pos.x, pos.y - 52.0f - 2.0f * pulse};
+        draw_symbol(color, mark, 9.0f, Fade(neon, fmaxf(bright, 0.5f)));
+        draw_symbol_core(color, mark, 4.0f, Fade(WHITE, bright * 0.8f));
+    }
+    {
+        // Com o Renê no alto da tela o quadro desce, para não ficar embaixo do relógio e da barra do chefe
+        Vector2 board = {sv_run.boss.pos.x, sv_run.boss.pos.y - 78.0f};
+        float hud_bottom = GetScreenToWorld2D((Vector2){0.0f, 200.0f * sv_ui()}, camera).y;
+
+        board.y = fmaxf(board.y, hud_bottom + 46.0f);
+        sv_draw_prova_board(board);
+    }
+    EndMode2D();
+}
+
 // O quadro acima da cadeira: a sequência de cores, cada uma com o seu símbolo. A da vez fica marcada; as já pisadas, esmaecidas com um traço de ouro.
-void sv_draw_prova_board(Vector2 boss_pos)
+void sv_draw_prova_board(Vector2 center)
 {
     int length = sv_boss_chain_length();
-    Vector2 center = {boss_pos.x, boss_pos.y - 78.0f};
     float slot_w;
     float qed = sv_boss_qed_flash();
     float wrong = sv_boss_wrong_flash();

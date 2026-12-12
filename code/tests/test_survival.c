@@ -8913,7 +8913,7 @@ static void test_prova_furia_dupla_hora_extra(void)
     {
         bool avisou = false;
 
-        for (int f = 0; f < 300; f++)
+        for (int f = 0; f < 600; f++)
         {
             boss_passos(1);
             avisou = avisou || sv_boss_swap_warn() > 0.0f;
@@ -8922,7 +8922,7 @@ static void test_prova_furia_dupla_hora_extra(void)
             bool todas_mudaram = true;
 
             for (int i = 0; i < b->plate_count; i++) todas_mudaram = todas_mudaram && Vector2Distance(antes[i], b->plates[i].pos) > 1.0f;
-            check("SV-1332", "na Prova Final as casas trocam de lugar a cada 5 s (todas saem do lugar) e avisam nos 0,8 s antes", todas_mudaram && avisou);
+            check("SV-1332", "na Prova Final as casas trocam de lugar a cada 10 s (todas saem do lugar) e avisam nos 1,5 s antes", todas_mudaram && avisou);
         }
     }
     {
@@ -11149,14 +11149,14 @@ static void test_passo16(void)
     // O que a fúria faz de cada chefe aparece já no nascimento
     b = boss_pronto(BOSS_RENE, 8, -1);
     {
-        // Passo 19: a Prova Final é as casas girando de lugar a cada 5 s (o jogador longe delas, para não pisar em nenhuma)
+        // Passo 19: a Prova Final é as casas girando de lugar a cada 10 s (o jogador longe delas, para não pisar em nenhuma)
         Vector2 antes_casas[SV_PROVA_MAX_PLATES];
         int n = sv_boss_plate_count();
         bool giraram = false;
 
         for (int i = 0; i < n; i++) sv_boss_plate_info(i, &antes_casas[i], NULL, NULL, NULL, NULL);
         sv_run.player.pos = Vector2Add(b->pos, (Vector2){1500.0f, 0.0f});
-        boss_passos(60 * 6);
+        boss_passos(60 * 11);
         for (int i = 0; i < n && i < sv_boss_plate_count(); i++)
         {
             Vector2 depois;
@@ -11164,7 +11164,7 @@ static void test_passo16(void)
             sv_boss_plate_info(i, &depois, NULL, NULL, NULL, NULL);
             if (Vector2Distance(depois, antes_casas[i]) > 1.0f) giraram = true;
         }
-        check("SV-1196", "Renê da Hora Extra nasce na Prova Final (casas coloridas girando de lugar a cada 5 s) com os 3 escudos e 4 casas",
+        check("SV-1196", "Renê da Hora Extra nasce na Prova Final (casas coloridas girando de lugar a cada 10 s) com os 3 escudos e 4 casas",
               b->rage && b->shields == 3 && n >= 4 && giraram);
     }
     b = boss_pronto(BOSS_IARA, 9, -1);

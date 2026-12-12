@@ -54,12 +54,12 @@ def contornar(img):
     return saida
 
 
-# Cor de cada casa: (base escura, cor principal, cor clara). A ordem é a de SV_PROVA_COLORS no jogo.
+# Cor de cada casa, em tons de neon: (base escura, cor principal, cor clara). A ordem é a de SV_PROVA_COLORS no jogo.
 CASAS = [
-    ((110, 26, 30, 255), (232, 84, 76, 255), (255, 170, 160, 255)),    # círculo, vermelho
-    ((24, 52, 112, 255), (84, 148, 244, 255), (176, 212, 255, 255)),   # triângulo, azul
-    ((120, 92, 14, 255), (244, 204, 72, 255), (255, 240, 170, 255)),   # quadrado, amarelo
-    ((18, 84, 48, 255), (84, 208, 128, 255), (170, 244, 196, 255)),    # losango, verde
+    ((96, 0, 30, 255), (255, 32, 84, 255), (255, 170, 196, 255)),      # círculo, vermelho neon
+    ((0, 44, 110, 255), (0, 196, 255, 255), (176, 244, 255, 255)),     # triângulo, azul neon
+    ((104, 88, 0, 255), (255, 236, 0, 255), (255, 252, 176, 255)),     # quadrado, amarelo neon
+    ((4, 84, 12, 255), (56, 255, 40, 255), (196, 255, 188, 255)),      # losango, verde neon
 ]
 
 
@@ -82,7 +82,7 @@ def casa_cor(cor):
     d = ImageDraw.Draw(img)
     d.rectangle([2, 2, 69, 69], fill=PEDRA_ESCURA)
     d.rectangle([4, 4, 67, 67], fill=base)
-    d.rectangle([4, 4, 67, 67], outline=principal)
+    d.rectangle([4, 4, 67, 67], outline=principal, width=3)
     d.rectangle([7, 7, 64, 64], outline=clara)
     # Cantos de pedra, como nas lajes do ato
     for x, y in ((8, 8), (56, 8), (8, 56), (56, 56)):
