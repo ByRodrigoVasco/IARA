@@ -487,6 +487,9 @@ typedef struct
     int enemy_count;
     float banner;          // Aviso grande na tela (novo ato, chefe)
     const char *banner_text;
+    float banner_age;      // Há quanto tempo o aviso atual está na tela (segundos reais)
+    const char *banner_next;   // O aviso que espera a vez: entra quando o atual já pôde ser lido
+    float banner_next_seconds;
     float shake;
     int bonus_points;            // Pontos de ranking das cartas do nível máximo (somam na pontuação)
     int score_kills[SV_SCORE_LEVELS];        // Abates fora da Hora Extra, por nível de força (índice 0 = nível 1); sem os clones falsos
@@ -750,7 +753,8 @@ void sv_spawn_enemy_at(int type, Vector2 pos, bool fake);
 void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit);
 void sv_spawn_fx(int kind, Vector2 pos, float life, float scale);
 bool sv_add_gem(Vector2 pos, int kind, float value);   // Falso se o chão está cheio e a gema não coube
-void sv_banner(const char *text, float seconds);
+void sv_banner(const char *text, float seconds);       // Aviso grande; se outro acabou de entrar, este espera a vez (NULL limpa tudo)
+void sv_banner_now(const char *text, float seconds);   // O mesmo, trocando na hora o que estiver na tela
 void sv_boss_spawn(int id);
 void sv_boss_update(float dt);
 void sv_hazards_update(float dt);
@@ -794,6 +798,23 @@ int sv_boss_shields(void);             // Escudos que o Renê ainda tem (0 se o 
 float sv_boss_hp_floor_fraction(void); // O mesmo piso como fração da vida máxima (para o traço na barra)
 bool sv_boss_immune(void);             // Renê: a vida está no piso dos escudos e bater agora não adianta (o dano se perde)
 float sv_boss_hp_floor(void);          // Renê: piso da vida enquanto há escudo (escudos x 25% da vida máxima); 0 sem escudo ou se o chefe é outro
+
+// A única linha de instrução da luta, embaixo da barra do chefe: o que fazer agora. seconds: a contagem da linha (0 = sem contagem)
+typedef enum
+{
+    TIP_NONE,
+    TIP_ATTACK,     // Vulnerável: atacar
+    TIP_WAIT,       // Recarga: quanto falta para poder ficar vulnerável de novo
+    TIP_PLATES,     // Renê: pisar nas cores do quadro
+    TIP_TERMINAL,   // IARA: entrar num terminal verde
+    TIP_CABLE,      // IARA: seguir o cabo aceso até a tomada
+    TIP_FAKE,       // IARA: está no terminal falso
+    TIP_BACK,       // IARA: todos desligados, esperando voltarem
+    TIP_ANSWER      // IARA: Resposta Confiante, entrar no círculo inteiro
+} SvBossTip;
+SvBossTip sv_boss_tip(float *seconds);
+const char *sv_boss_tip_text(SvBossTip tip, float seconds);   // "" se não há o que dizer
+int sv_boss_guide_terminal(Vector2 from);   // O terminal verdadeiro e ligado mais perto de from (-1 se não há ou na recarga)
 
 // IARA, "Desligar a IARA" (passo 8b). Consultas para a barra do chefe e o desenho (valem 0/falso se o chefe em cena não é a IARA).
 int sv_boss_phase(void);               // 1 Assistente, 2 Treinamento, 3 Maré

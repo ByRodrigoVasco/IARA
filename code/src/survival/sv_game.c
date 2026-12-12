@@ -322,8 +322,34 @@ Vector2 sv_player_pos(void)
 
 void sv_banner(const char *text, float seconds)
 {
+    // Um aviso por vez: quem chega logo depois de outro espera ele ser lido. Na fila só fica o mais novo
+    if (text && sv_run.banner > 0.0f && sv_run.banner_text && sv_run.banner_text != text && sv_run.banner_age < SV_BANNER_READ)
+    {
+        sv_run.banner_next = text;
+        sv_run.banner_next_seconds = seconds;
+        return;
+    }
+    sv_banner_now(text, seconds);
+}
+
+void sv_banner_now(const char *text, float seconds)
+{
     sv_run.banner_text = text;
-    sv_run.banner = seconds;
+    sv_run.banner = text ? fmaxf(seconds, SV_BANNER_MIN) : 0.0f;
+    sv_run.banner_age = 0.0f;
+    sv_run.banner_next = NULL;
+}
+
+// O relógio dos avisos anda em segundos reais, para o x2 e o x3 não os encurtarem
+static void banner_update(float dt)
+{
+    dt /= sv_time_scale_factor(sv_time_scale);
+    if (sv_run.banner > 0.0f)
+    {
+        sv_run.banner -= dt;
+        sv_run.banner_age += dt;
+    }
+    if (sv_run.banner_next && (sv_run.banner <= 0.0f || sv_run.banner_age >= SV_BANNER_READ)) sv_banner_now(sv_run.banner_next, sv_run.banner_next_seconds);
 }
 
 static Vector2 clamp_to_world(Vector2 p, float margin)
@@ -699,7 +725,7 @@ bool sv_game_continue(void)
     sv_run.spawn_accumulator = 0.0f;
     sv_run.phase = SV_PLAYING;
     sv_act_advance();   // O ato VI repete a Impressora; o aviso abaixo cobre o do ato
-    sv_banner("HORA EXTRA", 4.0f);
+    sv_banner_now("HORA EXTRA", 4.0f);
     sv_sfx(SND_horaExtra);
     return true;
 }
@@ -2791,14 +2817,15 @@ static void update_colegas(SvWeapon *w, float dt)
 
         if (c == COLEGA_SUPORTE)
         {
-            // Pacote de dados: um tiro por vez, mais lento que o golpe do Segurança
+            // Pacotes de dados: no chefe, se ele está perto, vão todos em leque; senão, um em cada um dos inimigos mais próximos
             if (near_enemy.found)
             {
                 SvShot *s = new_shot();
 
                 if (s)
                 {
-                    Vector2 dir = direction_of(*pos, near_enemy.pos);
+                    SvShot *s;
+                    Vector2 dir;
 
                     s->pos = *pos;
                     s->vel = Vector2Scale(dir, 330.0f);
@@ -5138,7 +5165,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     follow_stats_adjust();
     if (sv_run.act_number >= SV_OVERTIME_FIRST_ACT) sv_run.extra_time += dt;   // Segundo vivo da Hora Extra vale mais
     if (sv_run.eco_cooldown > 0.0f) sv_run.eco_cooldown -= dt;
-    if (sv_run.banner > 0.0f) sv_run.banner -= dt;
+    banner_update(dt);
     if (sv_run.shake > 0.0f) sv_run.shake -= dt;
 
     // Chefe do ato: surge depois de 2:30 de ondas no ato I e 2:00 nos outros. O ato seguinte só começa quando ele morre (sv_act_advance)
