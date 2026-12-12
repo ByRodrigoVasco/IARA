@@ -80,7 +80,7 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 - **Fase 1, Assistente (100% a 66%):** golpes um pouco mais lentos. A Resposta Confiante é uma escolha: o aviso de 2 s ("ESCOLHA UMA RESPOSTA", com a tela tingida de azul) mostra duas zonas grandes, em lados opostos de você. Uma é segura de verdade e a outra é falsa (borda quebrada, tremida e piscando; machuca 6% por segundo e prende por 0,5 s). **Quando o aviso acaba, quem está fora das duas zonas leva um golpe de 10% da vida máxima**, uma vez só.
 - **Fase 2, Treinamento (66% a 33%):** a IARA copia o padrão de disparo do poder que mais causou dano a ela (a barra mostra "IMITANDO").
 - **Fase 3, Maré (abaixo de 33%):** a água avança das bordas e a área seca encolhe, mas sempre sobra espaço para você e os terminais. Na água você anda 50% mais devagar e leva um dano leve a cada 2 s. Desligar um terminal real baixa a maré. O Canto e as Mãos d'Água saem mais vezes e a Onda vem em par cruzado, sempre com um vão.
-- **Golpes revistos:** o Canto avisa 1 s antes e inverte os controles por no máximo 1,5 s; as Mãos avisam 0,8 s antes; a Onda é uma faixa de água inteira, com espuma nas bordas do vão.
+- **Golpes revistos:** o Canto avisa 1 s antes e inverte os controles por no máximo 1 s; as Mãos avisam 0,8 s antes; a Onda é uma faixa de água inteira, com espuma nas bordas do vão.
 - **Hora Extra:** cada ciclo exige mais um terminal desligado ao mesmo tempo (2 no ciclo 2, 3 do ciclo 3 em diante, mas no máximo 2 durante a fúria), a IARA repetida já começa na fase 2, com o dobro da vida e em fúria (o teto de 20% da janela vale sobre a vida máxima dobrada).
 
 ### Build, tetos e cartas do nível máximo
@@ -141,7 +141,7 @@ Os desbloqueios seguem os atos: derrotar a Impressora abre a Laura, a Modelo o J
   <img src="../assets/conquista.png" alt="Notificação de conquista ao liberar a Laura" width="420">
 </p>
 
-Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Marca-texto** (pinta o chão com uma faixa contínua de marca-texto, em amarelo apagado e 80% opaca, que dura 1 s a mais que antes por onde você anda; quem pisa nela leva dano e fica mais lento) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
+Os poderes **Caneca Arremessada**, **Tabela-Verdade** e **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
 
 | Poder | Como liberar |
 |---|---|
@@ -149,7 +149,7 @@ Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástic
 | Fibra Óptica | Elimine 900 inimigos em uma partida |
 | Aviso Prévio | Derrote 4 chefes em uma partida |
 
-Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico, Marca-texto), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
+Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
 
 A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 1,0% a 2,0% ao longo da curva da partida (a moeda do Banco de Horas cai de 7% a 11% dos inimigos, conforme o ato). As regras ficam em `code/src/survival/sv_rules.c`.
 
@@ -169,7 +169,7 @@ Cada save da dupla é uma dupla (o nome aparece no ranking, por exemplo `Ana e B
 
 No Modo Sobrevivência, **Shift+F1** liga o modo debug, depois de pedir a senha dos cheats, e desliga. Ligado, ele mostra por cima do jogo os obstáculos do mapa (caixa de colisão em vermelho), os círculos de colisão dos inimigos e do jogador, o alcance de coleta, os chefes, as zonas dos poderes, os perigos dos chefes, os tiros com o caminho que ainda vão percorrer, e um painel com os números da partida (FPS, tempo de cada quadro, inimigos, poderes e atributos). Também libera todos os personagens e todos os poderes.
 
-Com o debug ligado, **F2** abre o menu de cheats e para a partida: dar ou tirar poderes e passivos no nível escolhido (**Esq/Dir** muda o nível, **Del** tira), chamar qualquer chefe ou qualquer inimigo (em 1, 5, 10, 25 ou 50 de uma vez), ficar invulnerável, curar, subir de nível, derrubar tudo com um golpe, pular o tempo, ir para antes de cada chefe, parar os nascimentos e congelar os inimigos. **Setas/WASD** escolhem, **Enter** aplica, **Esc** volta e o mouse também funciona. A página **AJUSTES** muda a dificuldade só neste computador (vida, dano, velocidade e quantidade dos inimigos, vida, dano e velocidade do jogador, XP, Marmita, moeda, vida dos chefes e a janela); com "Ignorar configurações gerais" ligado a partida **não** conta como cheat e vale no ranking (detalhes em `docs/fds/ajustes-remotos.md`).
+Com o debug ligado, **F2** abre o menu de cheats e para a partida: dar ou tirar poderes e passivos no nível escolhido (**Esq/Dir** muda o nível, **Del** tira), chamar qualquer chefe ou qualquer inimigo (em 1, 5, 10, 25 ou 50 de uma vez), ficar invulnerável, curar, subir de nível, derrubar tudo com um golpe, pular o tempo, ir para antes de cada chefe, parar os nascimentos e congelar os inimigos. **Setas/WASD** escolhem, **Enter** aplica, **Esc** volta e o mouse também funciona.
 
 Uma partida em que qualquer cheat foi usado **não conta para o progresso do save**: não dá Banco de Horas, não conta vitória nem recorde, e não libera conquista. A tela de fim avisa.
 

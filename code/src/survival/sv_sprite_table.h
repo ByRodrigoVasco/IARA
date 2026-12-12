@@ -78,8 +78,6 @@
     X(fx_recursao, "fx_recursao", 20, 12, 1) \
     X(ic_elastico, "ic_elastico", 24, 24, 4) \
     X(fx_elastico, "fx_elastico", 20, 12, 1) \
-    X(ic_corretivo, "ic_corretivo", 24, 24, 4) \
-    X(fx_corretivo, "fx_corretivo", 32, 20, 4) \
     X(ic_fibra, "ic_fibra", 24, 24, 4) \
     X(ps_cafe, "ps_cafe", 24, 24, 4) \
     X(ps_manual, "ps_manual", 24, 24, 4) \

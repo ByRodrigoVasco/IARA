@@ -17,6 +17,7 @@
  * pausa e áudio seguem o tempo real. O relógio da tela mostra tempo de jogo: no x1 ele avança 1,25 s a cada segundo real.
  */
 #define SV_TIME_SCALE_X1 1.25f
+#define SV_STEP_MAX (0.05f * SV_TIME_SCALE_X1)        // Maior passo de simulação: um quadro de 0,05 s (20 fps) já no ritmo do x1
 float sv_time_scale_factor(int scale);                 // Quantos segundos de jogo passam por segundo real: 1,25 / 2 / 3 (fora da faixa vale como x1)
 int sv_time_scale_steps(int scale);                    // Quantos passos de simulação por quadro: 1 no x1 (um passo maior) e 2 / 3 nos outros
 float sv_time_scale_step_dt(int scale, float dt);      // O dt de cada passo: dt do quadro x fator / passos
@@ -809,23 +810,6 @@ bool sv_start_guarantee_due(int level_ups_before);
 
 // Vagas de passiva em uso: as passivas que o jogador tem menos a Lanterna, que é um espaço extra (5 passivas + a Lanterna)
 int sv_passive_slots(int passive_count, bool has_lanterna);
-
-/*
- * Poderes novos do passo 24: Elástico (ricocheteia entre inimigos) e Corretivo (rastro que machuca e atola). Os dois são do tier C,
- * sem dono e sem conquista: valem desde a primeira partida. Os números por nível ficam na tabela de poderes de sv_game.c.
- */
-#define SV_CORRETIVO_TICK 0.5f          // Segundos entre uma queimadura e a próxima de quem está na poça
-#define SV_CORRETIVO_SLOW_TIME 0.2f     // Segundos de lentidão que cada quadro dentro da poça renova
-#define SV_CORRETIVO_LIGACAO_MAX 160.0f // Passo 33: o trecho ligado a um ponto anterior do rastro não passa disso (um salto de longe não vira faixa)
-
-/*
- * Passo 33: o rastro do Corretivo é uma faixa contínua. Cada trecho vai do ponto anterior (ax, ay) ao atual (bx, by) com a largura do
- * raio, e o efeito vale em qualquer ponto a até (raio + folga) do segmento, que é o que se desenha (faixa com pontas redondas). Sem lacuna
- * entre pontos, ande o jogador devagar ou rápido.
- */
-float sv_ponto_segmento_dist(float px, float py, float ax, float ay, float bx, float by);   // Distância do ponto ao segmento AB (A == B vira a distância ao ponto)
-bool sv_corretivo_atinge(float px, float py, float ax, float ay, float bx, float by, float raio, float folga);   // O ponto (com folga = raio do inimigo) toca a faixa?
-bool sv_corretivo_liga(float ax, float ay, bool anterior_vivo, float bx, float by);   // O trecho novo se liga ao ponto anterior? Só se ele ainda vive e está a no máximo SV_CORRETIVO_LIGACAO_MAX
 
 /*
  * Tabela-Verdade (poder, passo 25): um tabuleiro de casas de 32 px preso à grade do mundo e centrado na casa em que o jogador está. As

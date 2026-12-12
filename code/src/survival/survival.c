@@ -246,7 +246,6 @@ void unload_survival(void)
     sv_unload_characters();   // Também solta os conjuntos dos jogadores
     sv_unload_sprites();
     sv_light_unload();
-    sv_render_unload();
     SetMouseCursor(MOUSE_CURSOR_ARROW);
     sv_ranking_set_path(NULL);
     duo = false;

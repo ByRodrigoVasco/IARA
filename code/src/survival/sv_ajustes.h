@@ -15,7 +15,7 @@
  *     na próxima janela, nunca corta a que está aberta;
  *   - sem nuvem, sem internet ou com o servidor sem a função: tudo no padrão, idêntico ao jogo sem ajustes.
  *
- * Ajuste local (menu de cheats, F2): os mesmos campos, guardados no iara.ini. Com "ignorar configurações gerais" ligado
+ * Ajuste local (menu de cheats, F2): os mesmos campos, guardados no iara.ini. Com "Usar os valores desta página" ligado
  * o jogo ignora o site e usa só os locais. Isso é ajuste de acessibilidade: NÃO marca a partida como cheat
  * (sv_run.cheated), e o ranking recebe o rótulo "local".
  */
