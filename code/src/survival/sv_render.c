@@ -981,8 +981,8 @@ static void draw_broken_ring(Vector2 pos, float radius, Color color)
 
 // Eventos (passo 13): durante o aviso de 2 s, e de novo 1 s antes de cada grupo seguinte, o chão mostra onde a formação vai nascer.
 // As marcas seguem quem está em cena, porque o grupo nasce onde elas estão na hora. O grupo mais próximo é forte; os de depois, fracos.
-// Tabela-Verdade (passo 25): o tabuleiro fica no chão, antes de todo inimigo e objeto, preso à grade do mundo. Fora do pulso só o contorno
-// bem fraco; no pulso as casas V acendem com um "V" (são exatamente as que machucam) e vão apagando. Cores frias, para não lembrar do
+// Tabela-Verdade: o tabuleiro no chão, antes de todo inimigo e objeto, preso à grade do mundo e centrado no jogador. As casas V ficam
+// acesas, sem piscar (são exatamente as que machucam), e na troca uma apaga enquanto a outra acende. Cores frias, para não lembrar do
 // evento Tabela-Verdade (V verde e F vermelho, que machuca o jogador).
 static void draw_tabela_floor(void)
 {
@@ -994,50 +994,24 @@ static void draw_tabela_floor(void)
         for (int i = 0; i < p->weapon_count; i++)
         {
             const SvWeapon *w = &p->weapons[i];
-            int cells, gx0, gy0;
-            float cell = SV_TABELA_CELL;
+            float cell = SV_TABELA_CELL, in;
+            int phase = (w->pulse - 1) & 1;
 
-            if (w->id != W_TABELA) continue;
-            cells = sv_tabela_cells(sv_weapon_stat(W_TABELA, WSTAT_AREA, w->level), p->area_mult);
-
-            // O contorno fraco acompanha o jogador pela grade
-            sv_tabela_board(p->pos.x, p->pos.y, cells, &gx0, &gy0);
+            if (w->id != W_TABELA || w->board_cells <= 0 || w->pulse <= 0) continue;
+            in = Clamp((SV_TABELA_SWAP - w->swap) / SV_TABELA_FADE, 0.0f, 1.0f);
+            for (int cy = 0; cy < w->board_cells; cy++)
             {
-                Rectangle board = {(float)gx0 * cell, (float)gy0 * cell, (float)cells * cell, (float)cells * cell};
-                Color faint = {90, 230, 255, 46};
-
-                DrawRectangleLinesEx(board, 1.0f, faint);
-                for (int c = 1; c < cells; c++)
+                for (int cx = 0; cx < w->board_cells; cx++)
                 {
-                    DrawLineV((Vector2){board.x + (float)c * cell, board.y}, (Vector2){board.x + (float)c * cell, board.y + board.height}, (Color){90, 230, 255, 18});
-                    DrawLineV((Vector2){board.x, board.y + (float)c * cell}, (Vector2){board.x + board.width, board.y + (float)c * cell}, (Color){90, 230, 255, 18});
-                }
-            }
+                    int gx = (int)w->mark.x + cx, gy = (int)w->mark.y + cy;
+                    float lit = sv_tabela_cell_hot(gx, gy, phase) ? in : (w->pulse > 1 ? 1.0f - in : 0.0f);
+                    Rectangle r = {(float)gx * cell, (float)gy * cell, cell, cell};
 
-            // O pulso: o tabuleiro de quando o pulso saiu (não anda com o jogador), com as casas V acesas
-            if (w->flash > 0.0f && w->pulse > 0)
-            {
-                float t = w->flash / SV_TABELA_FLASH;
-                int phase = (w->pulse - 1) & 1;
-                int px0 = (int)w->mark.x, py0 = (int)w->mark.y;
-
-                for (int cy = 0; cy < cells; cy++)
-                {
-                    for (int cx = 0; cx < cells; cx++)
-                    {
-                        Rectangle r = {(float)(px0 + cx) * cell, (float)(py0 + cy) * cell, cell, cell};
-
-                        if (sv_tabela_cell_hot(px0 + cx, py0 + cy, phase))
-                        {
-                            DrawRectangleRec(r, (Color){70, 235, 200, (unsigned char)(60.0f + 130.0f * t)});
-                            DrawRectangleLinesEx(r, 1.0f, (Color){170, 255, 235, (unsigned char)(90.0f + 150.0f * t)});
-                            sv_text_centered("V", r.x + cell / 2.0f, r.y + cell / 2.0f - 7.0f, 14.0f, (Color){230, 255, 250, (unsigned char)(120.0f + 135.0f * t)});
-                        }
-                        else
-                        {
-                            DrawRectangleRec(r, (Color){20, 60, 90, (unsigned char)(40.0f * t)});
-                        }
-                    }
+                    DrawRectangleRec(r, (Color){20, 60, 90, (unsigned char)(45.0f * (1.0f - lit))});
+                    if (lit <= 0.0f) continue;
+                    DrawRectangleRec(r, (Color){70, 235, 200, (unsigned char)(95.0f * lit)});
+                    DrawRectangleLinesEx(r, 1.0f, (Color){170, 255, 235, (unsigned char)(170.0f * lit)});
+                    sv_text_centered("V", r.x + cell / 2.0f, r.y + cell / 2.0f - 7.0f, 14.0f, (Color){230, 255, 250, (unsigned char)(200.0f * lit)});
                 }
             }
         }

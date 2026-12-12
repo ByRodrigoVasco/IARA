@@ -205,9 +205,10 @@ typedef struct
     int level;
     float cooldown;
     float angle;
-    Vector2 mark;          // Tabela-Verdade: a primeira casa do tabuleiro do pulso
-    float flash;           // Tabela-Verdade: o pulso acabou de sair (a casa acesa some aos poucos)
-    int pulse;             // Tabela-Verdade: número do pulso (par = as casas V são as do xadrez de fase 0, ímpar = as de fase 1)
+    Vector2 mark;          // Tabela-Verdade: a primeira casa do tabuleiro
+    float swap;            // Tabela-Verdade: segundos até o V e o F trocarem de lugar
+    int board_cells;       // Tabela-Verdade: casas do lado do tabuleiro (0 = ainda não abriu)
+    int pulse;             // Tabela-Verdade: quantas trocas já houve (a 1a abre com o xadrez de fase 0, a 2a com o de fase 1...)
 } SvWeapon;
 typedef struct { int id; int level; } SvPassive;
 

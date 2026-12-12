@@ -184,9 +184,9 @@ static const WeaponDef weapon_defs[W_COUNT] = {
     [W_DEPLOY]       = {{28, 29.8f, 31.6f, 33.3f, 35.1f, 37.3f, 40, 42.7f, 45.3f, 48}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {38, 39, 41, 42, 43, 45, 46, 47, 49, 50}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_NOTA]         = {{11, 11.9f, 12.8f, 13.7f, 14.6f, 15.7f, 17, 18.3f, 19.7f, 21}, {2.6f, 2.53f, 2.47f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f, 1.9f, 1.8f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {210, 217, 223, 230, 240, 250, 260, 270, 280, 290}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_MODUS]        = {{14, 14.9f, 15.8f, 16.7f, 17.6f, 18.7f, 20, 21.3f, 22.7f, 24}, {1.8f, 1.75f, 1.7f, 1.65f, 1.58f, 1.52f, 1.45f, 1.4f, 1.35f, 1.3f}, {3, 3, 3, 4, 4, 4, 4, 5, 5, 5}, {170, 175, 180, 185, 190, 195, 200, 207, 213, 220}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    // Tabela-Verdade (passo 25): a área é o lado do tabuleiro em casas de 32 px (3x3 a 7x7); o dano subiu de 6 para 8 no nível 1 (curva antiga x 4/3), já que agora acerta só quem está na casa V
-    [W_TABELA]       = {{8, 8.9f, 9.7f, 10.7f, 11.6f, 12.5f, 13.7f, 14.9f, 16.1f, 17.3f}, {0.6f, 0.58f, 0.57f, 0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {3, 3, 3, 5, 5, 5, 5, 7, 7, 7}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    [W_COLEGA]       = {{13, 14.1f, 15.2f, 16.3f, 17.4f, 18.9f, 20.7f, 22.4f, 24.2f, 26}, {0.75f, 0.72f, 0.68f, 0.65f, 0.62f, 0.58f, 0.55f, 0.53f, 0.52f, 0.5f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {28, 29, 29, 30, 31, 33, 34, 35, 37, 38}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
+    // Tabela-Verdade (passo 25): a área é o lado do tabuleiro em casas de 32 px (3x3 a 7x7); o dano subiu de 6 para 8 no nível 1 (curva antiga x 4/3), já que agora acerta só quem está na casa V. O dano sobe mais depressa do nível 5 em diante
+    [W_TABELA]       = {{10, 11.2f, 12.5f, 13.9f, 15.5f, 18.5f, 22, 26, 30.5f, 35}, {0.6f, 0.58f, 0.57f, 0.55f, 0.53f, 0.52f, 0.5f, 0.48f, 0.47f, 0.45f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {3, 3, 3, 5, 5, 5, 5, 7, 7, 7}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    [W_COLEGA]       = {{15, 16.2f, 17.4f, 18.7f, 20, 21.7f, 23.6f, 25.5f, 27.5f, 29.5f}, {0.75f, 0.72f, 0.68f, 0.65f, 0.62f, 0.58f, 0.55f, 0.53f, 0.52f, 0.5f}, {1, 1, 1, 2, 2, 2, 2, 3, 3, 3}, {28, 29, 29, 30, 31, 33, 34, 35, 37, 38}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
     [W_NOVACONVERSA] = {{8, 8.9f, 9.8f, 10.7f, 11.6f, 12.7f, 14, 15.3f, 16.7f, 18}, {15.0f, 14.5f, 14.0f, 13.5f, 13.0f, 12.5f, 12.0f, 11.33f, 10.67f, 10.0f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {240, 250, 260, 270, 280, 290, 300, 310, 320, 330}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_PROMPT]       = {{60, 64.4f, 68.9f, 73.3f, 77.8f, 83.9f, 91.7f, 99.4f, 107.2f, 115}, {3.0f, 2.9f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.27f, 2.13f, 2.0f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {72, 74, 76, 78, 81, 85, 88, 91, 95, 98}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     [W_FIBRA]        = {{34, 37.1f, 40.2f, 43.3f, 46.4f, 50.4f, 55.3f, 60.2f, 65.1f, 70}, {2.9f, 2.8f, 2.7f, 2.6f, 2.5f, 2.4f, 2.3f, 2.2f, 2.1f, 2.0f}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, {300, 307, 313, 320, 330, 340, 350, 360, 370, 380}, {14, 15, 15, 16, 17, 17, 18, 19, 21, 22}},
@@ -2631,6 +2631,10 @@ static float recharge_pace(void);
 // Funções dos colegas, na ordem em que entram: Segurança, Suporte de TI, Enfermeira do RH e Entregador
 enum { COLEGA_SEGURANCA, COLEGA_SUPORTE, COLEGA_ENFERMEIRA, COLEGA_ENTREGADOR };
 #define COLEGA_CURA_A_CADA 6.0f
+#define COLEGA_VIZINHO 56.0f          // O golpe de perto passa para quem está a até isto (px) de um inimigo já atingido
+#define COLEGA_MIRA_CHEFE 300.0f      // O Suporte de TI mira primeiro no chefe a até isto (px) dele
+#define COLEGA_SUPORTE_RITMO 1.2f     // Recarga do Suporte de TI sobre o intervalo do poder (antes 1,6)
+#define COLEGA_LEQUE 0.08f            // Abertura (radianos) entre dois pacotes no mesmo alvo
 
 // Valores efetivos da build, para a ficha e o HUD lerem (veja sv_game.h)
 float sv_player_armor(const SvPlayer *p)
@@ -2692,6 +2696,51 @@ static void colega_virar(int c, Vector2 vel)
     else sv_run.colega_dir[c] = (Vector2){0.0f, vel.y < 0.0f ? -1.0f : 1.0f};
 }
 
+// Golpe de perto: acerta todos ao alcance e, se forem menos que targets, passa para os vizinhos de quem foi atingido
+static bool colega_strike(Vector2 from, float reach, float damage, float push, int targets)
+{
+    static Vector2 spot[SV_MAX_ENEMIES];
+    static bool hit[SV_MAX_ENEMIES];
+    int count = 0;
+
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        SvEnemy *e = &sv_run.enemies[i];
+
+        hit[i] = e->alive && Vector2Distance(e->pos, from) < reach;
+        if (hit[i]) spot[count++] = e->pos;   // A posição de antes do empurrão
+    }
+    if (count == 0) return false;
+    while (count < targets)
+    {
+        int next = -1;
+        float best = COLEGA_VIZINHO;
+
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            if (hit[i] || !sv_run.enemies[i].alive) continue;
+            for (int k = 0; k < count; k++)
+            {
+                float d = Vector2Distance(sv_run.enemies[i].pos, spot[k]);
+
+                if (d < best)
+                {
+                    best = d;
+                    next = i;
+                }
+            }
+        }
+        if (next < 0) break;
+        hit[next] = true;
+        spot[count++] = sv_run.enemies[next].pos;
+    }
+    for (int i = 0; i < SV_MAX_ENEMIES; i++)
+    {
+        if (hit[i] && sv_run.enemies[i].alive) damage_enemy(&sv_run.enemies[i], damage, from, push);
+    }
+    return true;
+}
+
 static void update_colegas(SvWeapon *w, float dt)
 {
     SvPlayer *p = &sv_run.player;
@@ -2749,6 +2798,12 @@ static void update_colegas(SvWeapon *w, float dt)
 
             if (threat.found) target = Vector2Add(p->pos, Vector2Scale(direction_of(threat.pos, p->pos), 46.0f));
             near_enemy = nearest_target(*pos, 260.0f, NULL, 0);
+            if (sv_run.boss.active && Vector2Distance(*pos, sv_run.boss.pos) - sv_run.boss.radius <= COLEGA_MIRA_CHEFE)
+            {
+                near_enemy = (Target){0};
+                near_enemy.found = near_enemy.is_boss = true;
+                near_enemy.pos = sv_run.boss.pos;
+            }
             break;
         }
         case COLEGA_ENFERMEIRA:
@@ -2820,13 +2875,29 @@ static void update_colegas(SvWeapon *w, float dt)
             // Pacotes de dados: no chefe, se ele está perto, vão todos em leque; senão, um em cada um dos inimigos mais próximos
             if (near_enemy.found)
             {
-                SvShot *s = new_shot();
+                int packets = sv_colega_targets(level), used = 0;
+                unsigned chosen[SV_COLEGA_TARGETS_MAX];
+                Target aim = near_enemy;
 
-                if (s)
+                sv_run.colega_dir[c] = direction_of(*pos, near_enemy.pos);
+                for (int k = 0; k < packets; k++)
                 {
                     SvShot *s;
                     Vector2 dir;
 
+                    if (k > 0 && !near_enemy.is_boss)
+                    {
+                        Target other = nearest_target(*pos, 260.0f, chosen, used);
+
+                        aim = other.found ? other : near_enemy;   // Faltou alvo: os que sobram vão no primeiro, em leque
+                    }
+                    if (aim.enemy && aim.pos.x == near_enemy.pos.x && aim.pos.y == near_enemy.pos.y && k > 0)
+                        dir = Vector2Rotate(direction_of(*pos, aim.pos), (k % 2 ? 1.0f : -1.0f) * COLEGA_LEQUE);
+                    else if (aim.is_boss) dir = Vector2Rotate(direction_of(*pos, aim.pos), ((float)k - (float)(packets - 1) / 2.0f) * COLEGA_LEQUE);
+                    else dir = direction_of(*pos, aim.pos);
+                    if (aim.enemy && used < SV_COLEGA_TARGETS_MAX) chosen[used++] = aim.enemy->id;
+                    s = new_shot();
+                    if (!s) break;
                     s->pos = *pos;
                     s->vel = Vector2Scale(dir, 330.0f);
                     s->damage = damage;
@@ -2834,11 +2905,10 @@ static void update_colegas(SvWeapon *w, float dt)
                     s->life = 0.9f;
                     s->pierce = 1;
                     s->kind = 1;
-                    sv_run.colega_dir[c] = dir;
-                    sv_run.colega_cd[c] = interval * 1.6f;
+                    sv_run.colega_cd[c] = interval * COLEGA_SUPORTE_RITMO;
                     sv_run.colega_attack[c] = 0.25f;
-                    sv_sfx(SND_colega);
                 }
+                if (sv_run.colega_attack[c] > 0.0f) sv_sfx(SND_colega);
             }
         }
         else
@@ -2849,16 +2919,7 @@ static void update_colegas(SvWeapon *w, float dt)
             float wait = c == COLEGA_ENFERMEIRA ? interval * 1.6f : c == COLEGA_ENTREGADOR ? interval * 0.9f : interval;
             bool attacked = false;
 
-            for (int i = 0; i < SV_MAX_ENEMIES; i++)
-            {
-                SvEnemy *e = &sv_run.enemies[i];
-
-                if (e->alive && Vector2Distance(e->pos, *pos) < strike_reach)
-                {
-                    damage_enemy(e, strike_damage, *pos, push);
-                    attacked = true;
-                }
-            }
+            attacked = colega_strike(*pos, strike_reach, strike_damage, push, sv_colega_targets(level));
             if (sv_run.boss.active && Vector2Distance(sv_run.boss.pos, *pos) < strike_reach + sv_run.boss.radius)
             {
                 sv_damage_boss(strike_damage * p->dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
@@ -2940,39 +3001,40 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
     }
     else if (w->id == W_TABELA)
     {
-        if (w->flash > 0.0f) w->flash -= dt;
-        if (w->cooldown > 0.0f)
+        // O tabuleiro anda com o jogador, preso à grade do mundo. O V e o F trocam de lugar a cada SV_TABELA_SWAP segundos; entre uma
+        // troca e outra, quem está em cima de um V toma um golpe por intervalo
+        int bx, by;
+
+        w->board_cells = sv_tabela_cells(WS(W_TABELA, WSTAT_AREA, level), p->area_mult);
+        sv_tabela_board(p->pos.x, p->pos.y, w->board_cells, &bx, &by);
+        w->mark = (Vector2){(float)bx, (float)by};
+        w->swap -= dt;
+        if (w->swap <= 0.0f)
         {
-            w->cooldown -= dt;
-            return;
+            w->swap += SV_TABELA_SWAP;
+            if (w->swap <= 0.0f) w->swap = SV_TABELA_SWAP;
+            w->pulse++;
+            sv_sfx(SND_tabela);
         }
+        if (w->cooldown > 0.0f) w->cooldown -= dt;
+        if (w->cooldown > 0.0f) return;
         w->cooldown = WS(W_TABELA, WSTAT_COOLDOWN, level) * p->cooldown_mult;
-        w->level = level;
         {
-            // O tabuleiro do pulso: preso à grade do mundo, centrado na casa do jogador (o desenho usa o mesmo, guardado em mark).
-            // As casas V do xadrez machucam e o pulso seguinte inverte: quem está numa casa F espera o próximo
-            int cells = sv_tabela_cells(WS(W_TABELA, WSTAT_AREA, level), p->area_mult);
-            int phase = w->pulse & 1;
-            int gx0, gy0;
+            int phase = (w->pulse - 1) & 1, gx0 = (int)w->mark.x, gy0 = (int)w->mark.y;
             float damage = WS(W_TABELA, WSTAT_DAMAGE, level);
 
-            sv_tabela_board(p->pos.x, p->pos.y, cells, &gx0, &gy0);
-            w->mark = (Vector2){(float)gx0, (float)gy0};
-            w->flash = SV_TABELA_FLASH;
-            w->pulse++;
             for (int i = 0; i < SV_MAX_ENEMIES; i++)
             {
                 SvEnemy *e = &sv_run.enemies[i];
 
-                if (e->alive && sv_tabela_point_hot(e->pos.x, e->pos.y, gx0, gy0, cells, phase)) damage_enemy(e, damage, p->pos, 0.0f);
+                if (e->alive && sv_tabela_point_hot(e->pos.x, e->pos.y, gx0, gy0, w->board_cells, phase)) damage_enemy(e, damage, p->pos, 0.0f);
             }
             // O chefe só toma se o centro dele estiver numa casa V
-            if (sv_run.boss.active && sv_tabela_point_hot(sv_run.boss.pos.x, sv_run.boss.pos.y, gx0, gy0, cells, phase))
+            if (sv_run.boss.active && sv_tabela_point_hot(sv_run.boss.pos.x, sv_run.boss.pos.y, gx0, gy0, w->board_cells, phase))
             {
                 sv_damage_boss(damage * p->dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
             }
         }
-        sv_sfx(SND_tabela);
     }
     else if (w->id == W_COLEGA)
     {
@@ -4510,6 +4572,9 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
             if (from < 1) snprintf(lines[count++], 96, "%s: %s%s", label, b, is_time ? " s" : "");
             else snprintf(lines[count++], 96, "%.20s: %s%s -> %s%s", label, a, is_time ? " s" : "", b, is_time ? " s" : "");
         }
+        // Colega de Plantão: nos níveis 3 e 6 cada um passa a acertar um inimigo a mais
+        if (c->id == W_COLEGA && from >= 1 && sv_colega_targets(to) != sv_colega_targets(from) && count < SV_CHOICE_LINES)
+            snprintf(lines[count++], 96, "Alvos por ataque: %d -> %d", sv_colega_targets(from), sv_colega_targets(to));
         return count;
     }
 

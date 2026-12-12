@@ -71,7 +71,7 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 
 **Tabela-Verdade (evento).** Do ato IV em diante, e na Hora Extra, fora da luta com o chefe, o chão do mapa inteiro vira uma grade de casas V e F em xadrez (casas grandes, de 96 px), com aviso de 2 s. Dura 9 s e as casas se invertem a cada 2 s; as casas F machucam pouco (3% da vida máxima a cada 0,7 s), depois de uma folga curta após cada inversão. Sempre há uma casa V ao lado.
 
-**Tabela-Verdade (poder).** Um tabuleiro de casas de 32 px aparece no chão em volta de você, preso à grade do mundo (3x3 casas no nível 1, até 7x7 no nível 10). A cada pulso as casas V acendem em ciano com um "V": são exatamente as que machucam, e cada inimigo nelas pisca e mostra o dano. O pulso seguinte inverte o xadrez, então em dois pulsos tudo foi atingido. Fora do pulso só um contorno fraco acompanha você. O chefe só toma dano se o centro dele estiver numa casa V. É diferente do evento de mesmo nome, que cobre o mapa e machuca o jogador nas casas F.
+**Tabela-Verdade (poder).** Um tabuleiro de casas de 32 px aparece no chão em volta de você, preso à grade do mundo (3x3 casas no nível 1, até 7x7 no nível 10). As casas V ficam acesas em ciano por 2 s e só então trocam de lugar com as F, sem parar. Enquanto a casa está acesa, quem está em cima toma dano contínuo: um golpe a cada 0,6 s no nível 1 e 0,45 s no 10. O dano vai de 10 no nível 1 a 15,5 no 5 e sobe mais depressa daí em diante, até 35 no 10. O tabuleiro acompanha você. O chefe só toma dano se o centro dele estiver numa casa V. É diferente do evento de mesmo nome, que cobre o mapa e machuca o jogador nas casas F.
 
 **Desligar a IARA.** A luta tem três fases pela vida dela e uma arena marcada com terminais (3 reais e 1 falso; 2 falsos na Hora Extra), sempre alcançáveis a pé. Embaixo da barra dela uma linha só diz o que fazer agora (entrar no terminal verde, seguir o cabo amarelo, atacar, esperar). Os terminais reais ligados têm um anel verde neon, um feixe de luz e a máquina desenhada por cima do escuro; o falso tem anel rosa e um X. Uma seta verde curta ao lado do jogador aponta o terminal real mais perto. Fora da janela os números de dano nela aparecem pequenos e cinza; dentro, grandes e amarelos.
 
@@ -153,7 +153,7 @@ Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Gramp
 
 A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 1,0% a 2,0% ao longo da curva da partida (a moeda do Banco de Horas cai de 7% a 11% dos inimigos, conforme o ato). As regras ficam em `code/src/survival/sv_rules.c`.
 
-Quem pega o **Colega de Plantão** luta acompanhado, cada colega com uma função: Segurança, Suporte de TI, Enfermeira do RH e Entregador.
+Quem pega o **Colega de Plantão** luta acompanhado, cada colega com uma função: Segurança, Suporte de TI, Enfermeira do RH e Entregador. Cada ataque pega 1 inimigo, 2 a partir do nível 3 e 3 a partir do nível 6: quem luta de perto passa o golpe para os vizinhos de quem foi atingido (e segue acertando todos ao alcance), e o Suporte de TI atira um pacote em cada alvo. Com um chefe a até 300 px, todos os pacotes do Suporte vão nele.
 
 <p align="center">
   <img src="../assets/colegas.png" alt="Os quatro Colegas de Plantão" width="420">

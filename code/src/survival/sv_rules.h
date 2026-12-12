@@ -816,14 +816,20 @@ int sv_passive_slots(int passive_count, bool has_lanterna);
 
 /*
  * Tabela-Verdade (poder, passo 25): um tabuleiro de casas de 32 px preso à grade do mundo e centrado na casa em que o jogador está. As
- * casas que acendem em cada pulso (as V) são exatamente as que machucam, e o pulso seguinte inverte o xadrez. O número de casas do
+ * tabuleiro fica sempre aberto e anda com o jogador. Quem está em cima de um V toma dano contínuo (um golpe por intervalo do poder), e
+ * o V e o F trocam de lugar a cada SV_TABELA_SWAP segundos, como no evento Tabela-Verdade. O número de casas do
  * lado vem da tabela do poder (3 no nível 1, 7 no nível 10) e a área do jogador só aumenta se passar de meia casa (sempre ímpar, para o
  * jogador ficar no meio).
  */
 #define SV_TABELA_CELL 32.0f        // Lado de cada casa em px (um jogador tem uns 16 px)
-#define SV_TABELA_FLASH 0.45f       // Segundos que as casas V do pulso ficam acesas (apagando aos poucos)
+#define SV_TABELA_SWAP 2.0f         // Segundos que cada V fica aceso antes de trocar com o F
+#define SV_TABELA_FADE 0.25f        // Segundos da passagem de um para o outro no desenho
 #define SV_TABELA_MIN_CELLS 3
 #define SV_TABELA_MAX_CELLS 9
+
+// Colega de Plantão: quantos inimigos cada golpe de perto alcança e quantos pacotes o Suporte de TI atira: 1, 2 no nível 3 e 3 no 6
+#define SV_COLEGA_TARGETS_MAX 3
+int sv_colega_targets(int level);
 
 int sv_tabela_cells(float base_cells, float area_mult);                                    // Casas do lado, ímpar, de 3 a 9
 void sv_tabela_board(float px, float py, int cells, int *gx0, int *gy0);                    // Casa (grade do mundo) do canto de cima e da esquerda do tabuleiro centrado em (px, py)
