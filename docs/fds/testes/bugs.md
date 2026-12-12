@@ -859,3 +859,11 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 | Bug | Descrição | Como estava | Situação |
 |---|---|---|---|
 | BUG-56 | O `test_controle` não ligava (link) na `develop` atual | A lista de arquivos do `run_tests.ps1` foi feita quando a branch do controle estava atrás da `develop`, e faltavam `audio.c`, `preferences.c`, `sv_ajustes.c`, `sv_ajustes_cloud.c`, `sv_render_iara.c`, `sv_render_prova.c`, `sv_medicao.c` e `sv_nav.c` | Corrigido na branch `feature/dois-controles` (lista do `test_controle` em `tools/tests/run_tests.ps1`). **Issue a critério do Rodrigo** |
+
+<a id="bug-57"></a>
+
+## BUG-57: anel verde em volta do chefe vulnerável (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-57 | O anel verde que aparecia em volta do chefe na janela de vulnerabilidade poluía a tela e não ficou bom | `draw_boss_open_ring`, em `sv_render.c`, desenhava um anel verde pulsando em volta do chefe enquanto a janela estava aberta | Corrigido na branch `fix/sem-circulo-chefe-vulneravel`: o anel saiu. A janela continua avisada pela linha "ATAQUE AGORA" embaixo da barra do chefe. **Issue a critério do Rodrigo** |
