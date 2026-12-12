@@ -13,7 +13,7 @@ Controle da dificuldade do Sobrevivência pelo site (`/admin`), ao vivo e sem ni
 
 ## Ajustes individuais
 
-Além dos 14 números gerais, o site ajusta cada inimigo, cada chefe, as ondas, o jogador e as recompensas. São 164 campos, todos com o padrão igual às regras do jogo: sem mudança no site, a partida é a mesma de antes, inclusive nos sorteios. Geral e individual se multiplicam.
+Além dos 14 números gerais, o site ajusta cada inimigo, cada chefe, as ondas, cada poder, cada passiva, cada personagem, o jogador, as recompensas, a dupla e as regras da partida. São cerca de 600 campos, todos com o padrão igual às regras do jogo: sem mudança no site, a partida é a mesma de antes, inclusive nos sorteios. Geral e individual se multiplicam.
 
 | Grupo | Chaves | O que muda |
 |---|---|---|
@@ -22,10 +22,21 @@ Além dos 14 números gerais, o site ajusta cada inimigo, cada chefe, as ondas, 
 | Próprios de um chefe | `rene_troca`, `iara_terminal`, `iara_mare` | Segundos entre as trocas de lugar das casas do Renê, volta do terminal e velocidade da maré da IARA |
 | Ondas | `max_total`, `max_ato1..5`, `duracao_ato1..5`, `onda_ritmo`, `onda_chefe`, `evento_*`, `extra_forca` | Máximo de vivos (geral e por ato), tempo até o chefe, ritmo, nascimentos durante o chefe, eventos ligados ou não e a força somada a cada volta da Hora Extra |
 | Jogador e recompensas | `jogador_regen`, `jogador_coleta`, `marmita_cura`, `moedas_chefe` | Vida por segundo, alcance de coleta, cura da Marmita e moedas por chefe |
+| Poder | `hab_<nome>_dano`, `_recarga`, `_quantidade`, `_area`, `_extra`, `_chance` | Só aquele poder, em todos os níveis. Quantidade soma (no máximo 8 de uma vez); `_extra` é o efeito próprio (alcance, duração, imunidade...) e soma na perfuração do Grampeador e na profundidade da Recursão; `_chance` pesa a carta nova e 0 tira o poder das cartas. Só existem os campos que o poder usa (`sv_ajuste_existe`) |
+| Passiva | `pas_<nome>_efeito`, `_chance` | Quanto cada nível vale e a chance da carta. A luz da Lanterna não se ajusta |
+| Personagem | `pe_<nome>_<atributo>` (21 atributos) | O próprio valor do atributo; o padrão é o da ficha de `sv_rules.c`. `_poder` é o poder inicial e vale na próxima partida |
+| Regras | `jogo_ritmo`, `nivel_*`, `vagas_*`, `max_poder`, `max_passiva`, `ctrlz_*`, `verdade_*`, `eventos_ato`, `evento_fluxo`, `calmaria` | Ritmo, cartas, vagas, Ctrl+Z, casas V e F, eventos por ato e a calmaria antes da IARA |
+| Todos os personagens | `jogador_recarga`, `_area`, `_duracao`, `_critico`, `_armadura`, `critico_dano`, `armadura_teto`, `cura_teto`, `invulneravel`, `hab_quantidade` | Entra por cima da ficha de cada um |
+| Dupla | `dupla_*` | Inimigos, vida dos chefes, XP e o tempo e a vida de quem cai |
+| Próprios de um inimigo ou chefe | `chefe_teto`, `chefe_combo`, `furia_*`, `rene_*`, `iara_*`, `chamado_forte`, `afogado_*`, `eco_*`, `auditor_bonus` | As regras de cada luta |
 
-Limites que continuam valendo com qualquer ajuste: nenhum golpe de chefe passa de 30% da vida inicial, a tela comporta 660 inimigos e a velocidade de cada inimigo respeita o teto das regras. O Renê só anda na fúria, então a velocidade dele só aparece nela. A Auto-Resposta menor nasce da Auto-Resposta: o ato dela serve para atrasar ou desligar, não para adiantar. Na Hora Extra, o primeiro ato da volta usa o máximo e a duração do ato II.
+Os pontos do ranking ficam de fora de propósito, para as partidas continuarem comparáveis.
 
-Um jogo antigo ignora as chaves que não conhece. As dificuldades prontas mexem só nos 14 números gerais. O site guarda configurações com nome em `iara_ajustes_perfis` (`iara_admin_perfis`, com a senha do admin, até 30).
+Mudança no meio da partida: os atributos do personagem e das passivas caminham em 20 s, com a vida atual na mesma proporção (`follow_stats_adjust`). Vagas, cartas e níveis são números inteiros e valem na próxima escolha.
+
+Limites que continuam valendo com qualquer ajuste: nenhum golpe de chefe passa do teto (`chefe_teto`, 30% da vida inicial no padrão), a tela comporta 660 inimigos e a velocidade de cada inimigo respeita o teto das regras. O Renê só anda na fúria, então a velocidade dele só aparece nela. A Auto-Resposta menor nasce da Auto-Resposta: o ato dela serve para atrasar ou desligar, não para adiantar. Na Hora Extra, o primeiro ato da volta usa o máximo e a duração do ato II.
+
+Um jogo antigo ignora as chaves que não conhece. As configurações prontas do site trocam todos os números da tela; no banco só `facil`, `normal` e `dificil` têm nome próprio, e as outras ficam como `personalizado`. O site guarda configurações com nome em `iara_ajustes_perfis` (`iara_admin_perfis`, com a senha do admin, até 30).
 
 ## Ajuste local (acessibilidade)
 
@@ -43,4 +54,4 @@ A partida manda `p_dificuldade`: o preset do site que valeu a partida inteira (`
 
 ## Testes
 
-`code/tests/test_survival.c`, SV-1900 a SV-1936 (`test_ajustes_remotos`) e SV-2200 a SV-2219 (`test_ajustes_individuais`).
+`code/tests/test_survival.c`, SV-1900 a SV-1936 (`test_ajustes_remotos`) e SV-2200 a SV-2219 (`test_ajustes_individuais`) e SV-2220 a SV-2234 (`test_ajustes_poderes_e_personagens`).
