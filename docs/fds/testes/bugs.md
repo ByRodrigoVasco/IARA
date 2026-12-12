@@ -819,3 +819,27 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 | Bug | Descrição | Como estava | Situação |
 |---|---|---|---|
 | BUG-51 | As casas coloridas sumiam sob inimigos e poderes, trocavam de lugar rápido demais, e o quadro da sequência ficava embaixo do relógio e da barra do chefe | As casas eram desenhadas só no chão, antes do escuro; a troca era a cada 5 s com 0,8 s de aviso; o quadro ficava sempre 78 px acima da cadeira | Corrigido na branch `feature/sv-rene-neon`: moldura e símbolo neon por cima de tudo, troca a cada 10 s (ajustável no admin) com 1,5 s de aviso, e o quadro desce quando a cadeira está no alto da tela. **Issue a critério do Rodrigo** |
+
+<a id="bug-52"></a>
+
+## BUG-52: chefe blindado pela multidão (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-52 | Com muitos inimigos em volta, os poderes que miram quase não acertavam o chefe, mesmo com ele perto e vulnerável | O alvo era sempre o inimigo mais próximo; o chefe só virava alvo se fosse ele o mais perto | Corrigido na branch `feature/sv-mira-no-chefe`: cada poder que mira prioriza o chefe até a distância dele (ajustável no admin). Testes SV-2235 a SV-2237. **Issue a critério do Rodrigo** |
+
+<a id="bug-53"></a>
+
+## BUG-53: luta da IARA sem dizer o que fazer (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-53 | Era difícil achar os terminais, saber qual cabo puxar e entender a Resposta Confiante | Os terminais sumiam no escuro, o cabo certo só piscava com a cor dos outros e a resposta falsa, depois de revelada, mostrava um "certo" verde enquanto machucava | Corrigido na branch `feature/sv-iara-neon`: anel neon verde nos terminais reais e rosa com X no falso, cabo certo em amarelo, círculos da resposta por cima do escuro e a falsa vira uma poça vermelha com X. Testes SV-2240 e SV-2241. **Issue a critério do Rodrigo** |
+
+<a id="bug-54"></a>
+
+## BUG-54: avisos demais, rápidos demais e piscando (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-54 | A tela juntava faixa, dica, barra do chefe e textos no mapa ao mesmo tempo, e muitos sumiam antes de dar para ler | Um aviso novo trocava o anterior na hora, no x3 a faixa durava um terço do tempo, e vários desenhos piscavam de 8 a 30 vezes por segundo | Corrigido na branch `feature/sv-iara-neon`: um aviso por vez, com 2 s no mínimo em tempo real; uma linha só de instrução embaixo da barra do chefe; piscadas rápidas removidas ou trocadas por pulsos lentos. Testes SV-2238, SV-2239 e SV-2242. **Issue a critério do Rodrigo** |
