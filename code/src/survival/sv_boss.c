@@ -109,7 +109,7 @@ static float boss_hit(float percent)
     float damage = sv_boss_hit_damage(percent) * boss_damage_scale[id] * sv_ajuste_chefe(id, AJ_CH_DANO);
 
     // Ajustar a dificuldade nunca fura o teto de 30% da vida base
-    if (damage > SV_BASE_HP * SV_BOSS_HIT_CAP) damage = SV_BASE_HP * SV_BOSS_HIT_CAP;
+    if (damage > SV_BASE_HP * (sv_ajuste(AJ_CHEFE_TETO) / 100.0f)) damage = SV_BASE_HP * (sv_ajuste(AJ_CHEFE_TETO) / 100.0f);
     return damage;
 }
 
@@ -446,13 +446,13 @@ static void tiles_step(SvBoss *b, float dt)
         if (plate_occupied(p)) p->hold += dt;
         else p->hold -= dt * 2.0f;
         if (p->hold < 0.0f) p->hold = 0.0f;
-        if (p->hold > SV_PROVA_HOLD_SECONDS) p->hold = SV_PROVA_HOLD_SECONDS;
+        if (p->hold > sv_ajuste(AJ_RENE_SEGURAR)) p->hold = sv_ajuste(AJ_RENE_SEGURAR);
         if (p->color == need)
         {
             count++;
-            if (p->hold >= SV_PROVA_HOLD_SECONDS) full++;
+            if (p->hold >= sv_ajuste(AJ_RENE_SEGURAR)) full++;
         }
-        else if (p->hold >= SV_PROVA_HOLD_SECONDS && wrong < 0)
+        else if (p->hold >= sv_ajuste(AJ_RENE_SEGURAR) && wrong < 0)
         {
             wrong = i;
         }
@@ -469,7 +469,7 @@ static void tiles_step(SvBoss *b, float dt)
         {
             SvPlate *p = &b->plates[i];
 
-            if (p->color != need || p->hold < SV_PROVA_HOLD_SECONDS) continue;
+            if (p->color != need || p->hold < sv_ajuste(AJ_RENE_SEGURAR)) continue;
             p->state = PLATE_LIT;
             p->flash = PLATE_LIT_SECONDS;
             p->hold = 0.0f;
@@ -1083,7 +1083,7 @@ static void tide_update(SvBoss *b, float dt)
         {
             b->water_tick[k] = SV_IARA_WATER_TICK;
             sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, b->id);
-            hurt_target_boss(k, boss_hit(SV_IARA_WATER_PERCENT), EFF_NONE, 0.0f);
+            hurt_target_boss(k, boss_hit(sv_ajuste(AJ_IARA_AGUA)), EFF_NONE, 0.0f);
         }
     }
 }
@@ -1199,7 +1199,7 @@ static void iara_cast_copy(SvBoss *b)
     iara_copy_cast(pattern, b->pos, 1.0f);
     for (int i = 0; i < SV_IARA_COPIES; i++)
     {
-        if (b->clones[i].alive) iara_copy_cast(pattern, b->clones[i].pos, SV_IARA_COPY_DAMAGE);
+        if (b->clones[i].alive) iara_copy_cast(pattern, b->clones[i].pos, sv_ajuste(AJ_IARA_COPIAS));
     }
     b->copy_cast_flash = 0.6f;
     sv_sfx(SND_iaraRiso);
@@ -1373,7 +1373,7 @@ static void iara_cast(SvBoss *b, int pattern)
         sv_sfx(SND_iaraMaos);
         for (int i = 0; i < SV_IARA_COPIES; i++)
         {
-            if (b->clones[i].alive) iara_hands_cast(clamp_world(Vector2Add(player, (Vector2){sv_rand_range(-80.0f, 80.0f), sv_rand_range(-80.0f, 80.0f)})), SV_IARA_COPY_DAMAGE);
+            if (b->clones[i].alive) iara_hands_cast(clamp_world(Vector2Add(player, (Vector2){sv_rand_range(-80.0f, 80.0f), sv_rand_range(-80.0f, 80.0f)})), sv_ajuste(AJ_IARA_COPIAS));
         }
     }
 }
@@ -1691,7 +1691,7 @@ bool sv_boss_plate_info(int index, Vector2 *pos, int *color, float *hold, int *s
     p = &b->plates[index];
     if (pos) *pos = p->pos;
     if (color) *color = p->color;
-    if (hold) *hold = p->hold / SV_PROVA_HOLD_SECONDS;
+    if (hold) *hold = p->hold / sv_ajuste(AJ_RENE_SEGURAR);
     if (state) *state = p->state;
     if (twin)
     {
@@ -2028,7 +2028,7 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
     case BOSS_RENE:
         if (pattern == 0) // Decisão Final: aviso de 2 s, o golpe mais forte do Renê
         {
-            add_circle(player, 62.0f, 2.0f, 0.3f, SV_PROVA_DECISION_PERCENT, EFF_NONE, 0.0f, SPR_bp_martelo);
+            add_circle(player, 62.0f, 2.0f, 0.3f, sv_ajuste(AJ_RENE_DECISAO), EFF_NONE, 0.0f, SPR_bp_martelo);
             sv_sfx(SND_reneDecisao);
         }
         else if (pattern == 2) // Premissa D -> C: a corrente liga duas casas
@@ -2102,7 +2102,7 @@ static void run_scheduled(SvBoss *b)
         iara_canto_ring(b->pos, 1.0f);
         for (int i = 0; i < SV_IARA_COPIES; i++)
         {
-            if (b->clones[i].alive) iara_canto_ring(b->clones[i].pos, SV_IARA_COPY_DAMAGE);
+            if (b->clones[i].alive) iara_canto_ring(b->clones[i].pos, sv_ajuste(AJ_IARA_COPIAS));
         }
     }
     else if (b->id == BOSS_IARA && b->scheduled_id == 3)

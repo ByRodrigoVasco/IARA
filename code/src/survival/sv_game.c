@@ -221,6 +221,17 @@ static const WeaponInfo weapon_infos[W_COUNT] = {
     [W_ELASTICO]     = {"Intervalo", "Ricochetes", NULL, NULL, false, false, false},
 };
 
+#define WEAPON_COUNT_MAX 8   // Com os ajustes, um poder solta no máximo isto de uma vez
+
+// Contagem da tabela com o ajuste somado: nunca menos que 1 nem mais que o teto. Quem não tem contagem (0) fica sem
+static float count_with_bonus(float base, int bonus, int most)
+{
+    float count = base + (float)bonus;
+
+    if (base <= 0.0f || bonus == 0) return base;
+    return count < 1.0f ? 1.0f : count > (float)most ? (float)most : count;
+}
+
 float sv_weapon_stat(int weapon, int stat, int level)
 {
     const WeaponDef *def = &weapon_defs[weapon];
@@ -229,11 +240,15 @@ float sv_weapon_stat(int weapon, int stat, int level)
     if (level > SV_WEAPON_MAX_LEVEL) level = SV_WEAPON_MAX_LEVEL;
     switch (stat)
     {
-    case WSTAT_DAMAGE: return def->dmg[level - 1];
-    case WSTAT_COOLDOWN: return def->cd[level - 1];
-    case WSTAT_COUNT: return def->n[level - 1];
-    case WSTAT_AREA: return def->area[level - 1];
-    default: return def->extra[level - 1];
+    case WSTAT_DAMAGE: return def->dmg[level - 1] * sv_ajuste_habilidade(weapon, AJ_HB_DANO);
+    case WSTAT_COOLDOWN: return def->cd[level - 1] * sv_ajuste_habilidade(weapon, AJ_HB_RECARGA);
+    case WSTAT_COUNT: return count_with_bonus(def->n[level - 1], sv_ajuste_inteiro(sv_ajuste_id_habilidade(weapon, AJ_HB_QUANTIDADE)) + sv_ajuste_inteiro(AJ_HAB_QUANTIDADE), WEAPON_COUNT_MAX);
+    case WSTAT_AREA: return def->area[level - 1] * sv_ajuste_habilidade(weapon, AJ_HB_AREA);
+    default:
+        // A perfuração do Grampeador e a profundidade da Recursão são contagens: o ajuste soma
+        if (weapon == W_GRAMPEADOR || weapon == W_RECURSAO)
+            return count_with_bonus(def->extra[level - 1], sv_ajuste_inteiro(sv_ajuste_id_habilidade(weapon, AJ_HB_EXTRA)), weapon == W_RECURSAO ? 5 : WEAPON_COUNT_MAX);
+        return def->extra[level - 1] * sv_ajuste_habilidade(weapon, AJ_HB_EXTRA);
     }
 }
 
@@ -364,6 +379,20 @@ static SvWeapon *find_weapon(int id)
     return NULL;
 }
 
+// Quanto uma passiva soma: o valor de cada nível x o nível x o ajuste dela
+static float passive_gain(int id, float step)
+{
+    return step * (float)passive_level(id) * sv_ajuste_passiva(id, AJ_PS_EFEITO);
+}
+
+// XP para o próximo nível, com o ajuste
+static int xp_needed(int level)
+{
+    int needed = (int)lroundf((float)sv_xp_to_next(level) * sv_ajuste_target(AJ_NIVEL_XP));
+
+    return needed < 1 ? 1 : needed;
+}
+
 static void recompute_stats(void)
 {
     SvPlayer *p = &sv_run.player;
@@ -371,47 +400,51 @@ static void recompute_stats(void)
     const int *u = sv_meta.upgrades;
 
     // Banco de Horas: o efeito de cada nível vem da tabela de sv_rules.c (ganhos que diminuem a cada nível)
-    p->max_hp = SV_BASE_HP + sv_upgrade_effect(UPG_VIDA, u[UPG_VIDA]) + 6.0f * passive_level(P_SAUDE);
+    p->max_hp = SV_BASE_HP + sv_upgrade_effect(UPG_VIDA, u[UPG_VIDA]) + passive_gain(P_SAUDE, 6.0f);
     p->hp_adj = 0.0f;   // Recalculado abaixo, depois do bônus do personagem
     p->dmg_mult = SV_BASE_DAMAGE + sv_upgrade_effect(UPG_DANO, u[UPG_DANO]);
-    p->speed_mult = 1.0f + sv_upgrade_effect(UPG_VELOCIDADE, u[UPG_VELOCIDADE]) + 0.03f * passive_level(P_ERGONOMIA);
-    p->cooldown_mult = (1.0f - sv_upgrade_effect(UPG_RECARGA, u[UPG_RECARGA])) * (1.0f - 0.03f * passive_level(P_CAFE));
+    p->speed_mult = 1.0f + sv_upgrade_effect(UPG_VELOCIDADE, u[UPG_VELOCIDADE]) + passive_gain(P_ERGONOMIA, 0.03f);
+    p->cooldown_mult = (1.0f - sv_upgrade_effect(UPG_RECARGA, u[UPG_RECARGA])) * (1.0f - passive_gain(P_CAFE, 0.03f));
     if (p->cooldown_mult < 0.4f) p->cooldown_mult = 0.4f;
-    p->area_mult = 1.0f + sv_upgrade_effect(UPG_AREA, u[UPG_AREA]) + 0.04f * passive_level(P_MANUAL);
-    p->area_mult *= sv_character_area_mult(p->character);   // Lei de Fitts (Baudel): alvos maiores
-    p->magnet_range = SV_BASE_MAGNET * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + 0.1f * passive_level(P_NETWORK));
-    p->xp_mult = SV_BASE_XP + sv_upgrade_effect(UPG_XP, u[UPG_XP]) + 0.05f * passive_level(P_COLINHA);   // Colinha: +5% por nível, +50% no nível 10
-    p->armor = sv_upgrade_effect(UPG_ARMADURA, u[UPG_ARMADURA]) + SV_CRACHA_STEP * (float)passive_level(P_CRACHA);   // Fração do golpe (veja sv_damage_reduction)
-    p->duration_mult = 1.0f + 0.05f * passive_level(P_HORAEXTRA);
-    p->dmg_mult += 0.03f * passive_level(P_FOCO);
-    p->regen = 0.2f * passive_level(P_REGEN);
-    p->vision_mult = 1.0f + 0.075f * passive_level(P_LANTERNA);
+    p->area_mult = 1.0f + sv_upgrade_effect(UPG_AREA, u[UPG_AREA]) + passive_gain(P_MANUAL, 0.04f);
+    p->area_mult *= sv_ajuste_personagem(p->character, AJ_PE_AREA) * sv_ajuste(AJ_JOGADOR_AREA);   // Lei de Fitts (Baudel): alvos maiores
+    p->magnet_range = SV_BASE_MAGNET * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + passive_gain(P_NETWORK, 0.1f));
+    p->xp_mult = SV_BASE_XP + sv_upgrade_effect(UPG_XP, u[UPG_XP]) + passive_gain(P_COLINHA, 0.05f);   // Colinha: +5% por nível, +50% no nível 10
+    p->armor = sv_upgrade_effect(UPG_ARMADURA, u[UPG_ARMADURA]) + passive_gain(P_CRACHA, SV_CRACHA_STEP);   // Fração do golpe (veja sv_damage_reduction)
+    p->duration_mult = 1.0f + passive_gain(P_HORAEXTRA, 0.05f);
+    p->dmg_mult += passive_gain(P_FOCO, 0.03f);
+    p->regen = passive_gain(P_REGEN, 0.2f);
+    p->vision_mult = 1.0f + passive_gain(P_LANTERNA, 0.075f);
 
     // Habilidade do personagem escolhido
     {
-        const SvCharacter *c = sv_character(p->character);
-
-        p->max_hp += c->hp_bonus;
+        // Os números da ficha passam pelos ajustes: no padrão são exatamente os de sv_rules.c
+        #define PE(campo) sv_ajuste_personagem(p->character, AJ_PE_##campo)
+        p->max_hp += PE(VIDA) - SV_BASE_HP;
         p->max_hp *= sv_ajuste(AJ_JOGADOR_VIDA);   // Ajustes remotos: o padrão é 1,0
         p->hp_adj = sv_ajuste(AJ_JOGADOR_VIDA);
-        p->armor += c->armor_bonus;
-        p->speed_mult *= c->speed_mult;
-        p->cooldown_mult *= c->cooldown_mult;
+        p->armor += PE(ARMADURA) / 100.0f + sv_ajuste(AJ_JOGADOR_ARMADURA) / 100.0f;
+        p->regen += PE(REGEN);
+        p->speed_mult *= PE(VELOCIDADE);
+        p->cooldown_mult *= PE(RECARGA);
         if (p->cooldown_mult < 0.4f) p->cooldown_mult = 0.4f;
-        p->duration_mult *= c->duration_mult;
-        p->magnet_range *= c->magnet_mult;
-        p->xp_mult *= c->xp_mult;
-        p->dmg_mult *= c->damage_mult;
+        p->cooldown_mult *= sv_ajuste(AJ_JOGADOR_RECARGA);
+        p->duration_mult *= PE(DURACAO) * sv_ajuste(AJ_JOGADOR_DURACAO);
+        p->magnet_range *= PE(COLETA);
+        p->xp_mult *= PE(XP);
+        p->dmg_mult *= PE(DANO);
         p->dmg_mult *= SV_PLAYER_DAMAGE_MULT;   // passo 28: +12% para todos, por cima do bônus do personagem
-        p->crit_chance = c->crit_chance;
-        p->coin_mult = c->coin_mult;
-        p->coin_luck = c->coin_luck;
-        p->move_recharge = c->move_recharge;
-        p->kill_heal = c->kill_heal;
-        p->kill_heal_every = c->kill_heal_every;
-        p->extra_colleagues = c->extra_colleagues;
-        p->pure_every = c->pure_every;
-        p->feedback_every = c->feedback_every;
+        p->crit_chance = PE(CRITICO) / 100.0f + sv_ajuste(AJ_JOGADOR_CRITICO) / 100.0f;
+        p->coin_mult = PE(MOEDAS);
+        p->coin_luck = (int)lroundf(PE(SORTE));
+        p->move_recharge = PE(ANDANDO) / 100.0f;
+        p->kill_heal = PE(CURA);
+        p->kill_heal_every = (int)lroundf(PE(CURA_CADA));
+        p->extra_colleagues = (int)lroundf(PE(COLEGAS));
+        p->pure_every = PE(ANULA);
+        p->feedback_every = PE(DISPARA);
+        #undef PE
+        p->adj_signature = sv_ajustes_assinatura(p->character);
     }
 
     if (old_max > 0.0f) p->hp += p->max_hp - old_max;
@@ -639,7 +672,7 @@ static int enemy_limit(void)
     if (sv_ajuste(cap_id) != sv_ajuste_default(cap_id)) amount *= sv_ajuste(cap_id) / sv_ajuste_default(cap_id) * 1.0001f;   // Teto do ato ajustado (a folga evita perder 1 no arredondamento)
 
     // Ato I (passo 18): teto baixo de vivos; na dupla ele acompanha o fluxo maior
-    if (sv_start_flow(sv_run.act_number)) return (int)((float)SV_START_ENEMY_CAP * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f) * amount);
+    if (sv_start_flow(sv_run.act_number)) return (int)((float)SV_START_ENEMY_CAP * (sv_run.duo ? sv_ajuste(AJ_DUPLA_INIMIGOS) : 1.0f) * amount);
     limit = (int)((float)sv_enemy_cap(sv_run.act_number) * amount);   // Passo 39: 130 a 160 por ato (antes 320), x o ciclo da Hora Extra
 
     return limit < SV_MAX_ENEMIES - 20 ? limit : SV_MAX_ENEMIES - 20;
@@ -734,7 +767,7 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         }
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
-        else if (sv_run.duo) e->max_hp *= SV_DUO_ENEMY_HP_MULT;
+        else if (sv_run.duo) e->max_hp *= sv_ajuste(AJ_DUPLA_INIMIGO_VIDA);
         if (!fake) e->max_hp *= sv_ajuste(AJ_INIMIGO_VIDA) * sv_ajuste_inimigo(type, AJ_EN_VIDA);   // Ajustes remotos: só vale para quem nasce agora
         e->hp = e->max_hp;
         e->id = ++sv_run.next_enemy_id;
@@ -1125,7 +1158,7 @@ static void truth_event_update(SvEventState *ev, float dt)
         if (sv_truth_cell_true(sv_truth_cell_of(pos.x), sv_truth_cell_of(pos.y), phase)) continue;
         ev->truth_tick[k] = SV_TRUTH_TICK;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, BOSS_RENE);
-        sv_hurt_target(k, sv_boss_hit_on_max_hp(sv_boss_hit_damage(SV_TRUTH_PERCENT), sv_target_max_hp(k)), EFF_NONE, 0.0f);
+        sv_hurt_target(k, sv_boss_hit_on_max_hp(sv_boss_hit_damage(sv_ajuste(AJ_VERDADE_DANO)), sv_target_max_hp(k)), EFF_NONE, 0.0f);
     }
 }
 
@@ -1284,7 +1317,7 @@ static float event_flux(void)
 {
     for (int i = 0; i < SV_MAX_EVENTS; i++)
     {
-        if (sv_run.events[i].alive && sv_run.events[i].warn <= 0.0f && sv_event_cuts_flux(sv_run.events[i].id)) return SV_EVENT_FLUX;
+        if (sv_run.events[i].alive && sv_run.events[i].warn <= 0.0f && sv_event_cuts_flux(sv_run.events[i].id)) return sv_ajuste(AJ_EVENTO_FLUXO);
     }
     return 1.0f;
 }
@@ -1405,7 +1438,7 @@ static void update_events(float dt)
         return;
     }
 
-    if (!sv_run.cheats[CHEAT_NO_SPAWN] && sv_run.event_launched < SV_EVENTS_PER_ACT && sv_event_active_count() == 0 &&
+    if (!sv_run.cheats[CHEAT_NO_SPAWN] && sv_run.event_launched < SV_EVENTS_PER_ACT && sv_run.event_launched < sv_ajuste_inteiro(AJ_EVENTOS_ATO) && sv_event_active_count() == 0 &&
         sv_act_elapsed() >= sv_run.event_time[sv_run.event_launched])
     {
         unsigned mask = adjusted_event_mask(sv_run.act_number);
@@ -1504,7 +1537,7 @@ static void update_specials(float dt)
 // Fora da luta com o chefe e sem o cheat de não nascer. O mínimo e o teto crescem na dupla.
 static void refill_start_enemies(float dt)
 {
-    float duo = sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f;
+    float duo = sv_run.duo ? sv_ajuste(AJ_DUPLA_INIMIGOS) : 1.0f;
     int minimum = (int)((float)sv_start_min_alive(sv_run.act_number, sv_act_elapsed()) * duo * sv_ajuste(AJ_INIMIGO_QUANTIDADE) * mix_amount());
 
     if (!sv_start_flow(sv_run.act_number) || sv_run.boss.active || sv_run.cheats[CHEAT_NO_SPAWN] || sv_run.enemy_count >= minimum)
@@ -1528,7 +1561,7 @@ static void credit_xp(Vector2 near, float value)
 
     if (target < 0) target = 0;
     p = sv_duo_player(target);
-    if (sv_run.duo) value *= SV_DUO_XP_MULT;
+    if (sv_run.duo) value *= sv_ajuste(AJ_DUPLA_XP);
     p->xp += value * p->xp_mult * sv_ajuste(AJ_XP);
     if (sv_run.duo)
     {
@@ -1553,7 +1586,7 @@ static float heal_continuous(SvPlayer *p, float amount)
 
 int sv_coin_drop_chance(void)
 {
-    return 7 + sv_run.act + passive_level(P_SORTE) + sv_run.player.coin_luck;   // base 7% (era 4% antes do passo 30)
+    return 7 + sv_run.act + (int)lroundf(passive_gain(P_SORTE, 1.0f)) + sv_run.player.coin_luck;   // base 7% (era 4% antes do passo 30)
 }
 
 static void kill_enemy(SvEnemy *e)
@@ -1589,7 +1622,7 @@ static void kill_enemy(SvEnemy *e)
 
     if (e->type == EN_CHAMADO) sv_sfx(SND_chamadoMorre);
     // Cada chip vale o dobro do XP do inimigo; os mais fracos nem sempre soltam um
-    if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY || (int)(sv_rand() * 100.0f) < SV_WEAK_CHIP_PERCENT)
+    if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY || (int)(sv_rand() * 100.0f) < sv_ajuste_inteiro(AJ_XP_CHIP))
         sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * SV_CHIP_XP_MULT * sv_ajuste_inimigo(e->type, AJ_EN_XP) * (e->type == EN_CHAMADO ? sv_chamado_xp_mult(e->tier) : 1.0f));   // Passos 37 e 39: +50% de XP por chip (atos de 2:00 e menos inimigos vivos)
 
     if (e->type == EN_AUTORESPOSTA)
@@ -1623,7 +1656,7 @@ static void kill_enemy(SvEnemy *e)
     {
         sv_add_gem(Vector2Add(e->pos, (Vector2){8, 4}), 1, 1.0f);
     }
-    else if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY && sv_rand() * 1000.0f < (float)sv_heal_drop_chance(sv_curve_seconds(sv_run.act_number, sv_act_elapsed()), passive_level(P_SORTE)) * sv_ajuste(AJ_CHANCE_CURA))
+    else if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY && sv_rand() * 1000.0f < (float)sv_heal_drop_chance(sv_curve_seconds(sv_run.act_number, sv_act_elapsed()), (int)lroundf(passive_gain(P_SORTE, 1.0f))) * sv_ajuste(AJ_CHANCE_CURA))
     {
         sv_add_gem(Vector2Add(e->pos, (Vector2){-8, 4}), 2, 25.0f);
     }
@@ -1681,7 +1714,7 @@ static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback
     damage *= sv_run.player.dmg_mult * sv_ajuste(AJ_JOGADOR_DANO);
     if (sv_run.player.crit_chance > 0.0f && sv_rand() < sv_run.player.crit_chance)
     {
-        damage *= 2.0f;
+        damage *= sv_ajuste(AJ_CRITICO_DANO);
         crit = true;
     }
     if (sv_run.cheats[CHEAT_ONE_HIT]) damage *= 1000.0f;
@@ -1746,7 +1779,7 @@ void sv_hurt_player(float amount, int effect, float effect_time)
     {
         p->pure_timer = p->pure_every;
         p->pure_flash = 0.9f;
-        p->invulnerable = 0.45f;
+        p->invulnerable = sv_ajuste(AJ_INVULNERAVEL);
         sv_spawn_fx(FX_FLASH, p->pos, 0.25f, 1.0f);
         sv_sfx(SND_novaconversa);
         return;
@@ -1762,7 +1795,7 @@ void sv_hurt_player(float amount, int effect, float effect_time)
         p->stats.killed_by_kind = cause_kind;
         p->stats.killed_by_id = cause_id;
     }
-    p->invulnerable = 0.45f;
+    p->invulnerable = sv_ajuste(AJ_INVULNERAVEL);
     p->hurt_flash = 0.25f;
     sv_run.shake = 0.15f;
     sv_sfx(SND_dano);
@@ -2170,11 +2203,11 @@ static void fire_weapon(SvWeapon *w)
         // Um avião por alvo, do mais distante para o mais perto; sem ninguém ao alcance, sai para a frente
         int count = (int)WS(W_AVISO, WSTAT_COUNT, level);
         float range = WS(W_AVISO, WSTAT_EXTRA, level);
-        unsigned chosen[3];
+        unsigned chosen[WEAPON_COUNT_MAX];
         int chosen_count = 0;
 
         base_cd = WS(W_AVISO, WSTAT_COOLDOWN, level);
-        for (int i = 0; i < count && i < 3; i++)
+        for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
             Target t = farthest_target(p->pos, range, chosen, chosen_count);
             Vector2 dir = t.found ? direction_of(p->pos, t.pos) : p->facing_vector;
@@ -2203,11 +2236,11 @@ static void fire_weapon(SvWeapon *w)
     case W_CANECA:
     {
         int count = (int)WS(W_CANECA, WSTAT_COUNT, level);
-        unsigned thrown[3];
+        unsigned thrown[WEAPON_COUNT_MAX];
         int thrown_count = 0;
 
         base_cd = WS(W_CANECA, WSTAT_COOLDOWN, level);
-        for (int i = 0; i < count && i < 3; i++)
+        for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
             // Cai sobre os inimigos mais próximos, um por caneca, já contando o passo que eles dão até o impacto
             Target t = nearest_target(p->pos, CANECA_RANGE, thrown, thrown_count);
@@ -2240,11 +2273,11 @@ static void fire_weapon(SvWeapon *w)
     case W_DEPLOY:
     {
         int count = (int)WS(W_DEPLOY, WSTAT_COUNT, level);
-        unsigned struck[3];
+        unsigned struck[WEAPON_COUNT_MAX];
         int struck_count = 0;
 
         base_cd = WS(W_DEPLOY, WSTAT_COOLDOWN, level);
-        for (int i = 0; i < count && i < 3; i++)
+        for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
             Target t = nearest_target(p->pos, DEPLOY_RANGE, struck, struck_count);
             Vector2 target;
@@ -2339,11 +2372,11 @@ static void fire_weapon(SvWeapon *w)
     {
         // A IARA digita um comando sobre o inimigo mais forte (e depois o próximo mais forte) e o executa
         int count = (int)WS(W_PROMPT, WSTAT_COUNT, level);
-        unsigned chosen[2];
+        unsigned chosen[WEAPON_COUNT_MAX];
         int chosen_count = 0;
 
         base_cd = WS(W_PROMPT, WSTAT_COOLDOWN, level);
-        for (int i = 0; i < count && i < 2; i++)
+        for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
             Target t = strongest_target(p->pos, PROMPT_RANGE, chosen, chosen_count);
             SvZone *z;
@@ -2372,11 +2405,11 @@ static void fire_weapon(SvWeapon *w)
         // Prof. Baudel: um mapa de calor em cima de cada aglomeração, que queima quem fica dentro
         int count = (int)WS(W_CALOR, WSTAT_COUNT, level);
         float radius = WS(W_CALOR, WSTAT_AREA, level) * p->area_mult;
-        Vector2 spots[3];
+        Vector2 spots[WEAPON_COUNT_MAX];
         int spot_count = 0;
 
         base_cd = WS(W_CALOR, WSTAT_COOLDOWN, level);
-        for (int i = 0; i < count && i < 3; i++)
+        for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
             SvZone *z;
 
@@ -2401,11 +2434,11 @@ static void fire_weapon(SvWeapon *w)
         // Prof. Guilherme: um ¬ cai sobre cada aglomeração e nega quem está embaixo (dano e confusão)
         int count = (int)WS(W_NEGACAO, WSTAT_COUNT, level);
         float radius = WS(W_NEGACAO, WSTAT_AREA, level) * p->area_mult;
-        Vector2 spots[2];
+        Vector2 spots[WEAPON_COUNT_MAX];
         int spot_count = 0;
 
         base_cd = WS(W_NEGACAO, WSTAT_COOLDOWN, level);
-        for (int i = 0; i < count && i < 2; i++)
+        for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
             SvZone *z;
 
@@ -3759,7 +3792,7 @@ static void update_enemies(float dt)
         }
 
         // Comportamentos próprios
-        if (e->type == EN_AFOGADO && distance < 280.0f && e->timer > SV_AFOGADO_SHOT_INTERVAL)
+        if (e->type == EN_AFOGADO && distance < sv_ajuste(AJ_AFOGADO_ALCANCE) && e->timer > sv_ajuste(AJ_AFOGADO_INTERVALO))
         {
             SvHazard *h = NULL;
 
@@ -3775,10 +3808,10 @@ static void update_enemies(float dt)
                 h->kind = HZ_PROJ;
                 h->sprite = -2;
                 h->pos = e->pos;
-                h->vel = Vector2Scale(toward, SV_AFOGADO_SHOT_SPEED);
+                h->vel = Vector2Scale(toward, sv_ajuste(AJ_AFOGADO_TIRO));
                 h->radius = 6.0f;
                 h->life = h->max_life = 3.0f;
-                h->damage = SV_AFOGADO_SHOT_DAMAGE * danger_scale * sv_ajuste_inimigo(EN_AFOGADO, AJ_EN_DANO);
+                h->damage = sv_ajuste(AJ_AFOGADO_TIRO_DANO) * danger_scale * sv_ajuste_inimigo(EN_AFOGADO, AJ_EN_DANO);
                 sv_sfx(SND_afogadoCospe);
             }
         }
@@ -3787,7 +3820,7 @@ static void update_enemies(float dt)
             if (e->pull > 0.0f)
             {
                 // O puxão: um único empurrão de SV_ECO_PULL px, espalhado em SV_ECO_PULL_TIME para não parecer teletransporte
-                float step = SV_ECO_PULL / SV_ECO_PULL_TIME * (dt < e->pull ? dt : e->pull);
+                float step = sv_ajuste(AJ_ECO_PUXAO) / SV_ECO_PULL_TIME * (dt < e->pull ? dt : e->pull);
 
                 if (step > distance - 20.0f) step = distance - 20.0f;
                 if (step > 0.0f)
@@ -3803,14 +3836,14 @@ static void update_enemies(float dt)
                 if (e->warn <= 0.0f)
                 {
                     e->warn = 0.0f;
-                    if (distance < SV_ECO_RANGE * 1.25f) e->pull = SV_ECO_PULL_TIME;   // Quem já se afastou demais não é puxado
+                    if (distance < sv_ajuste(AJ_ECO_ALCANCE) * 1.25f) e->pull = SV_ECO_PULL_TIME;   // Quem já se afastou demais não é puxado
                 }
             }
-            else if (distance < SV_ECO_RANGE && sv_run.eco_cooldown <= 0.0f)
+            else if (distance < sv_ajuste(AJ_ECO_ALCANCE) && sv_run.eco_cooldown <= 0.0f)
             {
                 // Só um Eco puxa por vez: a espera começa no aviso e vale para todos os Ecos
-                e->warn = SV_ECO_WARNING;
-                sv_run.eco_cooldown = SV_ECO_WARNING + SV_ECO_COOLDOWN;
+                e->warn = sv_ajuste(AJ_ECO_AVISO);
+                sv_run.eco_cooldown = sv_ajuste(AJ_ECO_AVISO) + sv_ajuste(AJ_ECO_RECARGA);
                 sv_sfx(SND_ecoSussurro);
             }
         }
@@ -3864,7 +3897,7 @@ static void update_enemies(float dt)
             {
                 e->wcd[W_GRAMPEADOR] = 0.5f;
                 damage_source = -1;   // Espinhos é passivo: conta em "Outros"
-                damage_enemy(e, 4.0f * (float)passive_level(P_ESPINHOS), p->pos, 80.0f);
+                damage_enemy(e, passive_gain(P_ESPINHOS, 4.0f), p->pos, 80.0f);
             }
         }
 
@@ -4016,7 +4049,7 @@ static void update_gems(float dt)
             case 0:
             {
                 // Na dupla cada chip vale menos (SV_DUO_XP_MULT): caem mais chips e os dois ganham o valor inteiro
-                float value = g->value * (sv_run.duo ? SV_DUO_XP_MULT : 1.0f);
+                float value = g->value * (sv_run.duo ? sv_ajuste(AJ_DUPLA_XP) : 1.0f);
 
                 p->xp += value * p->xp_mult * sv_ajuste(AJ_XP);
                 share_with_partner(0, value);
@@ -4054,18 +4087,41 @@ static void update_gems(float dt)
 
 static void check_level_up_duo(void);
 
+// Peso de uma carta nova com a chance que o ajuste dá. Os pesos são inteiros: uma chance pequena ainda pesa 1
+static int card_weight(int weight, float chance)
+{
+    int scaled = (int)lroundf((float)weight * chance);
+
+    return scaled < 1 ? 1 : scaled;
+}
+
+static int new_weapon_weight(int weapon)
+{
+    return card_weight(sv_weapon_weight(weapon), sv_ajuste_target(sv_ajuste_id_habilidade(weapon, AJ_HB_CHANCE)));
+}
+
+// O poder pode vir como carta nova: liberado e com a chance acima de zero
+static bool weapon_offered(int weapon)
+{
+    return sv_weapon_available(weapon) && sv_ajuste_target(sv_ajuste_id_habilidade(weapon, AJ_HB_CHANCE)) > 0.0f;
+}
+
+static int weapon_slots(void) { return sv_ajuste_inteiro(AJ_VAGAS_PODERES); }
+static int weapon_level_cap(void) { return sv_ajuste_inteiro(AJ_MAX_PODER); }
+
 // Passo 23: a carta de subir o poder inicial do personagem pesa 4x enquanto ele está abaixo do nível 5
 static int choice_weight(const SvChoice *c)
 {
-    if (c->kind == 0) return sv_weapon_weight(c->id);
+    if (c->kind == 0) return new_weapon_weight(c->id);
     if (c->kind == 1)
     {
         SvWeapon *owned = find_weapon(c->id);
 
-        if (owned && c->id == sv_character(sv_run.player.character)->start_weapon) return sv_start_card_weight(CARD_WEIGHT, owned->level);
+        if (owned && c->id == sv_run.player.start_weapon) return sv_start_card_weight(CARD_WEIGHT, owned->level);
         return CARD_WEIGHT;
     }
-    return (c->kind == 2 || c->kind == 3) && c->id == P_LANTERNA ? LANTERNA_WEIGHT : CARD_WEIGHT;
+    if (c->kind == 2) return card_weight(c->id == P_LANTERNA ? LANTERNA_WEIGHT : CARD_WEIGHT, sv_ajuste_target(sv_ajuste_id_passiva(c->id, AJ_PS_CHANCE)));
+    return c->kind == 3 && c->id == P_LANTERNA ? LANTERNA_WEIGHT : CARD_WEIGHT;
 }
 
 int sv_passive_slots_used(const SvPlayer *p)
@@ -4083,7 +4139,7 @@ int sv_passive_slots_used(const SvPlayer *p)
 bool sv_passive_has_room(const SvPlayer *p, int passive)
 {
     if (passive == P_LANTERNA) return p->passive_count < SV_PASSIVE_SLOTS;
-    return sv_passive_slots_used(p) < SV_MAX_PASSIVES;
+    return sv_passive_slots_used(p) < sv_ajuste_inteiro(AJ_VAGAS_PASSIVAS);
 }
 
 static int max_int(int a, int b)
@@ -4137,7 +4193,7 @@ bool sv_weapon_available(int weapon)
 // personagem; com ele no máximo (ou sem ele), vira a de um poder novo sorteado com o peso do tier. Sem nenhum dos dois, fica como está.
 static void guarantee_power_card(SvPlayer *p)
 {
-    int start = sv_character(p->character)->start_weapon;
+    int start = p->start_weapon;
     SvWeapon *own = find_weapon(start);
     SvChoice card = {-1, 0};
     int last = sv_run.choice_count - 1;
@@ -4148,14 +4204,14 @@ static void guarantee_power_card(SvPlayer *p)
     }
     if (last < 0) return;
 
-    if (own && own->level < SV_WEAPON_MAX_LEVEL) card = (SvChoice){1, start};
-    else if (p->weapon_count < SV_MAX_WEAPONS)
+    if (own && own->level < weapon_level_cap()) card = (SvChoice){1, start};
+    else if (p->weapon_count < weapon_slots())
     {
         int total = 0;
 
         for (int w = 0; w < W_COUNT; w++)
         {
-            if (!find_weapon(w) && sv_weapon_available(w)) total += sv_weapon_weight(w);
+            if (!find_weapon(w) && weapon_offered(w)) total += new_weapon_weight(w);
         }
         if (total > 0)
         {
@@ -4163,15 +4219,15 @@ static void guarantee_power_card(SvPlayer *p)
 
             for (int w = 0; w < W_COUNT && card.kind < 0; w++)
             {
-                if (find_weapon(w) || !sv_weapon_available(w)) continue;
-                roll -= (float)sv_weapon_weight(w);
+                if (find_weapon(w) || !weapon_offered(w)) continue;
+                roll -= (float)new_weapon_weight(w);
                 if (roll < 0.0f) card = (SvChoice){0, w};
             }
             if (card.kind < 0)
             {
                 for (int w = W_COUNT - 1; w >= 0 && card.kind < 0; w--)
                 {
-                    if (!find_weapon(w) && sv_weapon_available(w)) card = (SvChoice){0, w};
+                    if (!find_weapon(w) && weapon_offered(w)) card = (SvChoice){0, w};
                 }
             }
         }
@@ -4185,28 +4241,28 @@ static void guarantee_power_card(SvPlayer *p)
 static void build_choices(void)
 {
     SvChoice pool[32];
-    int count = 0;
+    int count = 0, cards = sv_ajuste_inteiro(AJ_NIVEL_CARTAS);
     SvPlayer *p = &sv_run.player;
 
     for (int w = 0; w < W_COUNT; w++)
     {
         SvWeapon *owned = find_weapon(w);
 
-        if (owned && owned->level < SV_WEAPON_MAX_LEVEL) pool[count++] = (SvChoice){1, w};
-        else if (!owned && p->weapon_count < SV_MAX_WEAPONS && sv_weapon_available(w)) pool[count++] = (SvChoice){0, w};
+        if (owned && owned->level < weapon_level_cap()) pool[count++] = (SvChoice){1, w};
+        else if (!owned && p->weapon_count < weapon_slots() && weapon_offered(w)) pool[count++] = (SvChoice){0, w};
     }
 
     for (int i = 0; i < P_COUNT; i++)
     {
         int level = passive_level(i);
 
-        if (level > 0 && level < SV_PASSIVE_MAX_LEVEL) pool[count++] = (SvChoice){3, i};
-        else if (level == 0 && sv_passive_has_room(p, i)) pool[count++] = (SvChoice){2, i};
+        if (level > 0 && level < sv_ajuste_inteiro(AJ_MAX_PASSIVA)) pool[count++] = (SvChoice){3, i};
+        else if (level == 0 && sv_passive_has_room(p, i) && sv_ajuste_target(sv_ajuste_id_passiva(i, AJ_PS_CHANCE)) > 0.0f) pool[count++] = (SvChoice){2, i};
     }
 
     // Sorteia até 3 cartas sem repetir. A Lanterna pesa mais que as outras: no escuro ela faz falta
     sv_run.choice_count = 0;
-    while (count > 0 && sv_run.choice_count < 3)
+    while (count > 0 && sv_run.choice_count < cards)
     {
         int total = 0, pick = count - 1;
         float roll;
@@ -4227,9 +4283,9 @@ static void build_choices(void)
     }
     // Nível máximo (nada mais para subir): Marmita só com a vida abaixo de 50%, Banco de Horas e pontos de ranking.
     // Nenhuma dessas cartas deixa o jogador mais difícil de matar; sem a Marmita podem sobrar só duas cartas.
-    if (sv_run.choice_count < 3 && sv_marmita_card_available(p->hp, p->max_hp)) sv_run.choices[sv_run.choice_count++] = (SvChoice){4, 0};
-    if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){5, 0};
-    if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){6, 0};
+    if (sv_run.choice_count < cards && sv_marmita_card_available(p->hp, p->max_hp)) sv_run.choices[sv_run.choice_count++] = (SvChoice){4, 0};
+    if (sv_run.choice_count < cards) sv_run.choices[sv_run.choice_count++] = (SvChoice){5, 0};
+    if (sv_run.choice_count < cards) sv_run.choices[sv_run.choice_count++] = (SvChoice){6, 0};
 
     // Dupla: com o parceiro caído (esperando ou já fora), a carta Socorro entra na primeira posição.
     // Só aparece nesse caso; as outras duas continuam sorteadas
@@ -4289,7 +4345,7 @@ static void format_number(char *out, size_t size, float value)
 static void format_passive_value(char *out, size_t size, int passive, int level)
 {
     const PassiveDef *def = &passive_defs[passive];
-    float value = def->step * (float)level;
+    float value = def->step * (float)level * sv_ajuste_passiva(passive, AJ_PS_EFEITO);
     char number[32];
 
     format_number(number, sizeof(number), value);
@@ -4423,7 +4479,7 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
     {
         SvPlayer *partner = sv_duo_player(c->id);
 
-        format_number(b, sizeof(b), ceilf(partner->max_hp * SV_DUO_REVIVE_HP));
+        format_number(b, sizeof(b), ceilf(partner->max_hp * (sv_ajuste(AJ_DUPLA_VIDA) / 100.0f)));
         snprintf(lines[count++], 96, "Vida do J%d: 0 -> %s", c->id + 1, b);
         format_number(b, sizeof(b), SV_DUO_REVIVE_INVULNERABLE);
         snprintf(lines[count++], 96, "Invencível: %s s", b);
@@ -4431,7 +4487,7 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
     else if (c->kind == 5)
     {
         format_number(a, sizeof(a), (float)sv_run.coins);
-        format_number(b, sizeof(b), (float)(sv_run.coins + SV_BANCO_CARD_COINS));
+        format_number(b, sizeof(b), (float)(sv_run.coins + sv_ajuste_inteiro(AJ_MOEDAS_CARTA)));
         snprintf(lines[count++], 96, "Banco de Horas: %s -> %s", a, b);
     }
     else
@@ -4629,7 +4685,7 @@ static void check_level_up_duo(void)
         {
             p->xp -= (float)p->xp_needed;
             p->level++;
-            p->xp_needed = sv_xp_to_next(p->level);
+            p->xp_needed = xp_needed(p->level);
             p->pending_levels++;
         }
     }
@@ -4704,8 +4760,8 @@ void sv_game_choose(int index)
         break;
     }
     default:
-        sv_run.coins += SV_BANCO_CARD_COINS;
-        p->stats.coins += SV_BANCO_CARD_COINS;   // Dupla: p é quem escolheu a carta
+        sv_run.coins += sv_ajuste_inteiro(AJ_MOEDAS_CARTA);
+        p->stats.coins += sv_ajuste_inteiro(AJ_MOEDAS_CARTA);   // Dupla: p é quem escolheu a carta
         sv_sfx(SND_coletaMoeda);
         break;
     }
@@ -4732,7 +4788,7 @@ static void check_level_up(void)
     {
         p->xp -= (float)p->xp_needed;
         p->level++;
-        p->xp_needed = sv_xp_to_next(p->level);
+        p->xp_needed = xp_needed(p->level);
         p->pending_levels++;
     }
 
@@ -4759,18 +4815,26 @@ static void setup_player(Vector2 pos, int character)
     p->facing_vector = (Vector2){0.0f, 1.0f};
     p->direction = SOUTH;
     p->level = 1;
-    p->xp_needed = sv_xp_to_next(1);
+    p->xp_needed = xp_needed(1);
 
     // Personagem ainda bloqueado volta para o Estagiário
     p->character = sv_playable_character(character);
-    p->weapons[0] = (SvWeapon){sv_character(p->character)->start_weapon, 1, 0.5f, 0.0f};
+    p->start_weapon = sv_ajuste_inteiro(sv_ajuste_id_personagem(p->character, AJ_PE_PODER));   // Vale até o fim da partida
+    p->weapons[0] = (SvWeapon){p->start_weapon, 1, 0.5f, 0.0f};
     p->weapon_count = 1;
     p->hp = 0.0f;
     p->max_hp = 0.0f;
     recompute_stats();
     p->hp = p->max_hp;
     p->heal_bucket = sv_heal_cap_per_second(p->max_hp) * SV_HEAL_BUCKET_SECONDS;   // Começa cheio: a primeira cura não espera
-    p->revive_ready = sv_meta.upgrades[UPG_RECOMECO] > 0 || sv_character(p->character)->free_revive;
+    p->revive_ready = sv_meta.upgrades[UPG_RECOMECO] > 0 || sv_ajuste_inteiro(sv_ajuste_id_personagem(p->character, AJ_PE_CTRLZ)) > 0 || sv_ajuste_inteiro(AJ_CTRLZ_TODOS) > 0;
+    if (sv_ajuste_inteiro(AJ_NIVEL_INICIAL) > 1)
+    {
+        // Começa mais adiante: cada nível pulado vira uma escolha logo na abertura
+        p->level = sv_ajuste_inteiro(AJ_NIVEL_INICIAL);
+        p->pending_levels = p->level - 1;
+        p->xp_needed = xp_needed(p->level);
+    }
 }
 
 // Onde a partida começa: no meio da célula (coluna 3, linha 2) do mapa
@@ -4870,6 +4934,24 @@ static void follow_hp_adjust(void)
     }
 }
 
+// Os atributos do personagem e das passivas também acompanham os ajustes, com a vida atual na mesma proporção
+static void follow_stats_adjust(void)
+{
+    int active = sv_run.active;
+
+    for (int k = 0; k < sv_duo_count(); k++)
+    {
+        float ratio;
+
+        if (sv_duo_player(k)->adj_signature == sv_ajustes_assinatura(sv_duo_player(k)->character)) continue;
+        if (sv_run.duo) sv_duo_use(k);
+        ratio = sv_run.player.max_hp > 0.0f ? sv_run.player.hp / sv_run.player.max_hp : 1.0f;
+        recompute_stats();
+        sv_run.player.hp = ratio * sv_run.player.max_hp;
+    }
+    if (sv_run.duo) sv_duo_use(active);
+}
+
 static void update_player(float dt, Vector2 move)
 {
     SvPlayer *p = &sv_run.player;
@@ -4958,7 +5040,7 @@ static bool use_ctrl_z(void)
     {
         // Ctrl+Z: volta com metade da vida e empurra todo mundo para longe
         p->revive_ready = false;
-        p->hp = p->max_hp * 0.5f;
+        p->hp = p->max_hp * (sv_ajuste(AJ_CTRLZ_VIDA) / 100.0f);
         p->invulnerable = 2.5f;
         for (int i = 0; i < SV_MAX_ENEMIES; i++)
         {
@@ -5018,6 +5100,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
 
     sv_run.time += dt;
     follow_hp_adjust();
+    follow_stats_adjust();
     if (sv_run.act_number >= SV_OVERTIME_FIRST_ACT) sv_run.extra_time += dt;   // Segundo vivo da Hora Extra vale mais
     if (sv_run.eco_cooldown > 0.0f) sv_run.eco_cooldown -= dt;
     if (sv_run.banner > 0.0f) sv_run.banner -= dt;
@@ -5030,7 +5113,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
         sv_boss_spawn(sv_act_boss(sv_run.act_number));
         if (sv_run.duo)
         {
-            sv_run.boss.max_hp *= SV_DUO_BOSS_HP_MULT;
+            sv_run.boss.max_hp *= sv_ajuste(AJ_DUPLA_CHEFE_VIDA);
             sv_run.boss.hp = sv_run.boss.max_hp;
         }
     }
@@ -5060,7 +5143,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     }
 
     // Nascimentos
-    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? sv_ajuste(AJ_ONDA_CHEFE) : 1.0f) * event_flux() * (sv_calm_before_iara(sv_run.act_number, sv_act_elapsed()) ? 0.0f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f) * sv_ajuste(AJ_INIMIGO_QUANTIDADE) * sv_ajuste(AJ_ONDA_RITMO) * mix_amount();
+    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? sv_ajuste(AJ_ONDA_CHEFE) : 1.0f) * event_flux() * (sv_calm_before_iara(sv_run.act_number, sv_act_elapsed()) ? 0.0f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? sv_ajuste(AJ_DUPLA_INIMIGOS) : 1.0f) * sv_ajuste(AJ_INIMIGO_QUANTIDADE) * sv_ajuste(AJ_ONDA_RITMO) * mix_amount();
     budget = sv_act_cycle(sv_run.act_number) > 1 ? 12 : 6;
     while (sv_run.spawn_accumulator >= 1.0f && budget-- > 0 && sv_run.enemy_count < enemy_limit())
     {
@@ -5117,8 +5200,9 @@ int sv_game_finish(void)
     if (sv_run.cheated) return 0;   // Partida com trapaça não conta para o progresso do save
 
     // Moedas do chão e dos atos concluídos (já somadas em sv_run.coins quando cada chefe caiu) e a vitória; o tempo não rende mais moeda
-    earned = sv_run.coins + (sv_run_won() ? SV_WIN_COINS : 0);
+    earned = sv_run.coins + (sv_run_won() ? sv_ajuste_inteiro(AJ_MOEDAS_VITORIA) : 0);
     if (sv_run.player.coin_mult > 0.0f) earned = (int)((float)earned * sv_run.player.coin_mult + 0.5f);
+    if (sv_ajuste(AJ_MOEDAS_TOTAL) != 1.0f) earned = (int)((float)earned * sv_ajuste(AJ_MOEDAS_TOTAL) + 0.5f);
     sv_meta.coins += earned;
     sv_meta.runs++;
     sv_meta.kills += sv_run.kills;
@@ -5303,7 +5387,7 @@ static void apply_bancada_build(int build)
 
     p->level = sv_bancada_player_level(build);
     p->xp = 0.0f;
-    p->xp_needed = sv_xp_to_next(p->level);
+    p->xp_needed = xp_needed(p->level);
     p->pending_levels = 0;
     recompute_stats();
     p->hp = p->max_hp;

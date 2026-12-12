@@ -355,6 +355,8 @@ typedef struct
     int direction;         // Índice de direção do personagem (EAST, SOUTH...)
     float walk_time;
     float hp, max_hp;
+    unsigned adj_signature;   // Ajustes remotos: os valores que já estão nos atributos (sv_ajustes_assinatura)
+    int start_weapon;         // Poder com que a partida começou: o do personagem, ou o que o ajuste pediu
     float hp_adj;          // Ajustes remotos (sv_ajustes.h): o fator de vida que já está dentro de max_hp (0 = ainda sem, vale 1)
     float invulnerable;
     float hurt_flash;

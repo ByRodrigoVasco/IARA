@@ -14462,6 +14462,269 @@ static void test_ajustes_individuais(void)
 }
 
 // -----------------------------------------------------------------------------
+// Ajustes de poderes, passivas, personagens e regras da partida (SV-2220 em diante)
+// -----------------------------------------------------------------------------
+
+// Partida com estes ajustes e este personagem, com tudo liberado
+static void ajuste_com_personagem(const SvAjustesData *d, unsigned seed, int personagem)
+{
+    individual_comecar(d, seed, 0);
+    sv_meta.runs = sv_meta.wins = 20;
+    sv_meta.kills = 9000;
+    sv_meta.best_act = sv_meta.run_bosses = 20;
+    sv_meta.best_seconds = 3000;
+    sv_meta.character = personagem;
+    sv_game_start(seed);
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+}
+
+static void test_ajustes_poderes_e_personagens(void)
+{
+    SvAjustesData d;
+
+    printf("\nAjustes de poderes, passivas, personagens e regras\n");
+
+    {
+        bool fichas = true;
+
+        check("SV-2220", "tabela: um bloco por poder, passiva e personagem; o atributo que o poder não tem e o tamanho da Lanterna ficam presos no padrão",
+              SV_AJUSTE_HABILIDADES == W_COUNT && SV_AJUSTE_PASSIVAS == P_COUNT && SV_AJUSTE_PERSONAGENS == CH_COUNT && strcmp(sv_ajuste_key(sv_ajuste_id_habilidade(W_ELASTICO, AJ_HB_DANO)), "hab_elastico_dano") == 0 &&
+              strcmp(sv_ajuste_key(sv_ajuste_id_passiva(P_LANTERNA, AJ_PS_CHANCE)), "pas_lanterna_chance") == 0 && strcmp(sv_ajuste_key(sv_ajuste_id_personagem(CH_DANILO, AJ_PE_PODER)), "pe_danilo_poder") == 0 &&
+              !sv_ajuste_existe(sv_ajuste_id_habilidade(W_POSTITS, AJ_HB_QUANTIDADE)) && !sv_ajuste_existe(sv_ajuste_id_passiva(P_LANTERNA, AJ_PS_EFEITO)) && sv_ajuste_existe(sv_ajuste_id_habilidade(W_CANECA, AJ_HB_AREA)) &&
+              sv_ajuste_clamp(sv_ajuste_id_passiva(P_LANTERNA, AJ_PS_EFEITO), 5.0f) == 1.0f);
+
+        for (int c = 0; c < CH_COUNT; c++)
+        {
+            const SvCharacter *s = sv_character(c);
+            const float ficha[AJ_PE_CAMPOS] = {SV_BASE_HP + s->hp_bonus, s->armor_bonus * 100.0f, 0.0f, s->speed_mult, s->damage_mult, s->crit_chance * 100.0f, s->cooldown_mult, s->move_recharge * 100.0f,
+                                               sv_character_area_mult(c), s->duration_mult, s->magnet_mult, s->xp_mult, s->coin_mult, (float)s->coin_luck, s->kill_heal, (float)s->kill_heal_every,
+                                               (float)s->extra_colleagues, s->pure_every, s->feedback_every, s->free_revive ? 1.0f : 0.0f, (float)s->start_weapon};
+
+            for (int k = 0; k < AJ_PE_CAMPOS; k++)
+                if (fabsf(sv_ajuste_default(sv_ajuste_id_personagem(c, (SvAjustePersonagem)k)) - ficha[k]) > 0.0001f) { fichas = false; printf("      difere: personagem %d, campo %d\n", c, k); }
+        }
+        check("SV-2221", "padrões: os 21 números de cada um dos 12 personagens são os da ficha do jogo", fichas);
+        check("SV-2222", "padrões: as regras da partida, da dupla, da fúria e dos especiais são as constantes do jogo",
+              sv_ajuste_default(AJ_ARMADURA_TETO) == SV_DAMAGE_REDUCTION_CAP * 100.0f && sv_ajuste_default(AJ_CURA_TETO) == 2.0f && sv_ajuste_default(AJ_NIVEL_GARANTIA) == SV_START_GUARANTEE_LEVEL_UPS &&
+              sv_ajuste_default(AJ_VAGAS_PODERES) == SV_MAX_WEAPONS && sv_ajuste_default(AJ_VAGAS_PASSIVAS) == SV_MAX_PASSIVES && sv_ajuste_default(AJ_MAX_PODER) == SV_WEAPON_MAX_LEVEL &&
+              sv_ajuste_default(AJ_MAX_PASSIVA) == SV_PASSIVE_MAX_LEVEL && sv_ajuste_default(AJ_XP_CHIP) == SV_WEAK_CHIP_PERCENT && sv_ajuste_default(AJ_MOEDAS_VITORIA) == SV_WIN_COINS &&
+              sv_ajuste_default(AJ_MOEDAS_CARTA) == SV_BANCO_CARD_COINS && sv_ajuste_default(AJ_EVENTOS_ATO) == SV_EVENTS_PER_ACT && sv_ajuste_default(AJ_EVENTO_FLUXO) == SV_EVENT_FLUX &&
+              sv_ajuste_default(AJ_CALMARIA) == SV_IARA_CALM_SECONDS && sv_ajuste_default(AJ_VERDADE_DANO) == SV_TRUTH_PERCENT && sv_ajuste_default(AJ_VERDADE_TROCA) == SV_TRUTH_FLIP_SECONDS &&
+              sv_ajuste_default(AJ_DUPLA_INIMIGOS) == SV_DUO_SPAWN_MULT && sv_ajuste_default(AJ_DUPLA_INIMIGO_VIDA) == SV_DUO_ENEMY_HP_MULT && sv_ajuste_default(AJ_DUPLA_CHEFE_VIDA) == SV_DUO_BOSS_HP_MULT &&
+              sv_ajuste_default(AJ_DUPLA_XP) == SV_DUO_XP_MULT && sv_ajuste_default(AJ_DUPLA_ESPERA) == SV_DUO_DOWN_TIME && sv_ajuste_default(AJ_DUPLA_LEVANTAR) == SV_DUO_REVIVE_TIME &&
+              sv_ajuste_default(AJ_CHEFE_COMBO) == SV_BOSS_COMBO_MAX && sv_ajuste_default(AJ_FURIA_RECARGA) == SV_FURY_COOLDOWN_MULT && sv_ajuste_default(AJ_FURIA_AREA) == SV_FURY_AREA_MULT &&
+              sv_ajuste_default(AJ_FURIA_VELOCIDADE) == SV_FURY_SPEED_MULT && sv_ajuste_default(AJ_RENE_SEGURAR) == SV_PROVA_HOLD_SECONDS && sv_ajuste_default(AJ_RENE_DECISAO) == SV_PROVA_DECISION_PERCENT &&
+              sv_ajuste_default(AJ_IARA_JANELA) == SV_IARA_WINDOW_PERCENT && sv_ajuste_default(AJ_IARA_JANELA_DUPLA) == SV_IARA_PAIR_PERCENT && sv_ajuste_default(AJ_IARA_FALSO_CURA) == SV_IARA_FALSE_HEAL_PERCENT &&
+              sv_ajuste_default(AJ_IARA_AGUA) == SV_IARA_WATER_PERCENT && sv_ajuste_default(AJ_IARA_COPIAS) == SV_IARA_COPY_DAMAGE && sv_ajuste_default(AJ_AFOGADO_INTERVALO) == SV_AFOGADO_SHOT_INTERVAL &&
+              sv_ajuste_default(AJ_AFOGADO_TIRO) == SV_AFOGADO_SHOT_SPEED && sv_ajuste_default(AJ_AFOGADO_TIRO_DANO) == SV_AFOGADO_SHOT_DAMAGE && sv_ajuste_default(AJ_AFOGADO_ALCANCE) == SV_AFOGADO_SHOT_RANGE &&
+              sv_ajuste_default(AJ_ECO_AVISO) == SV_ECO_WARNING && sv_ajuste_default(AJ_ECO_PUXAO) == SV_ECO_PULL && sv_ajuste_default(AJ_ECO_RECARGA) == SV_ECO_COOLDOWN && sv_ajuste_default(AJ_ECO_ALCANCE) == SV_ECO_RANGE);
+        check("SV-2223", "padrões em fração: teto do golpe 30%, carta Marmita 50% e 20%, vida ao levantar 20%, fases da IARA 66% e 33%, maré 25%, versão forte 25%, Auditor 50%",
+              fabsf(sv_ajuste_default(AJ_CHEFE_TETO) - SV_BOSS_HIT_CAP * 100.0f) < 0.001f && fabsf(sv_ajuste_default(AJ_MARMITA_VIDA) - SV_MARMITA_CARD_BELOW * 100.0f) < 0.001f &&
+              fabsf(sv_ajuste_default(AJ_MARMITA_CARTA) - SV_MARMITA_CARD_HEAL * 100.0f) < 0.001f && fabsf(sv_ajuste_default(AJ_DUPLA_VIDA) - SV_DUO_REVIVE_HP * 100.0f) < 0.001f &&
+              fabsf(sv_ajuste_default(AJ_IARA_FASE2) - SV_IARA_PHASE2_HP * 100.0f) < 0.001f && fabsf(sv_ajuste_default(AJ_IARA_FASE3) - SV_IARA_PHASE3_HP * 100.0f) < 0.001f &&
+              fabsf(sv_ajuste_default(AJ_IARA_MARE_QUEDA) - SV_IARA_TIDE_DROP * 100.0f) < 0.001f && fabsf(sv_ajuste_default(AJ_CHAMADO_FORTE) - SV_CHAMADO_FORTE_CHANCE * 100.0f) < 0.001f &&
+              fabsf(sv_ajuste_default(AJ_AUDITOR_BONUS) - SV_AUDITOR_BONUS * 100.0f) < 0.001f);
+    }
+
+    // Poderes
+    {
+        float antes[W_COUNT][5];
+        bool so_ele = true;
+
+        d = ajustes_site("personalizado", 1);
+        individual_comecar(&d, 8860u, 0);
+        for (int w = 0; w < W_COUNT; w++) for (int s = 0; s < 5; s++) antes[w][s] = sv_weapon_stat(w, s, 5);
+        d.value[sv_ajuste_id_habilidade(W_CANECA, AJ_HB_DANO)] = 2.0f;
+        d.value[sv_ajuste_id_habilidade(W_CANECA, AJ_HB_RECARGA)] = 0.5f;
+        d.value[sv_ajuste_id_habilidade(W_CANECA, AJ_HB_QUANTIDADE)] = 3.0f;
+        d.value[sv_ajuste_id_habilidade(W_CANECA, AJ_HB_AREA)] = 1.5f;
+        d.value[sv_ajuste_id_habilidade(W_GRAMPEADOR, AJ_HB_EXTRA)] = 2.0f;
+        individual_comecar(&d, 8860u, 0);
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            if (w == W_CANECA || w == W_GRAMPEADOR) continue;
+            for (int s = 0; s < 5; s++) if (sv_weapon_stat(w, s, 5) != antes[w][s]) so_ele = false;
+        }
+        check("SV-2224", "poder: dano x2, recarga x0,5, +3 canecas e raio x1,5 mudam só a Caneca; +2 de perfuração só o Grampeador",
+              so_ele && fabsf(sv_weapon_stat(W_CANECA, WSTAT_DAMAGE, 5) - antes[W_CANECA][0] * 2.0f) < 0.001f && fabsf(sv_weapon_stat(W_CANECA, WSTAT_COOLDOWN, 5) - antes[W_CANECA][1] * 0.5f) < 0.001f &&
+              sv_weapon_stat(W_CANECA, WSTAT_COUNT, 5) == antes[W_CANECA][2] + 3.0f && fabsf(sv_weapon_stat(W_CANECA, WSTAT_AREA, 5) - antes[W_CANECA][3] * 1.5f) < 0.001f &&
+              sv_weapon_stat(W_GRAMPEADOR, WSTAT_EXTRA, 5) == antes[W_GRAMPEADOR][4] + 2.0f && sv_weapon_stat(W_GRAMPEADOR, WSTAT_DAMAGE, 5) == antes[W_GRAMPEADOR][0]);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_HAB_QUANTIDADE] = -2.0f;
+        individual_comecar(&d, 8861u, 0);
+        so_ele = sv_weapon_stat(W_MODUS, WSTAT_COUNT, 1) == 1.0f && sv_weapon_stat(W_GRAMPEADOR, WSTAT_COUNT, 1) == 1.0f && sv_weapon_stat(W_POSTITS, WSTAT_COUNT, 1) == 0.0f;
+        d.value[AJ_HAB_QUANTIDADE] = 5.0f;
+        d.value[sv_ajuste_id_habilidade(W_GRAMPEADOR, AJ_HB_QUANTIDADE)] = 5.0f;
+        individual_comecar(&d, 8861u, 0);
+        check("SV-2225", "projéteis a mais para todos: nunca menos que 1 nem mais que 8, e quem não tem contagem continua sem",
+              so_ele && sv_weapon_stat(W_GRAMPEADOR, WSTAT_COUNT, 10) == 8.0f && sv_weapon_stat(W_POSTITS, WSTAT_COUNT, 10) == 0.0f);
+
+        // Todos os poderes soltando o máximo de uma vez, com tela cheia: nada fora do lugar
+        so_ele = true;
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            d = ajustes_site("personalizado", 1);
+            d.value[AJ_HAB_QUANTIDADE] = 5.0f;
+            for (int k = 0; k < W_COUNT; k++) { d.value[sv_ajuste_id_habilidade(k, AJ_HB_QUANTIDADE)] = 5.0f; d.value[sv_ajuste_id_habilidade(k, AJ_HB_EXTRA)] = 5.0f; d.value[sv_ajuste_id_habilidade(k, AJ_HB_RECARGA)] = 0.2f; }
+            individual_comecar(&d, 8862u + (unsigned)w, 1);
+            sv_run.cheats[CHEAT_GOD] = true;
+            sv_cheat_set_weapon(w, 10);
+            sv_boss_spawn(BOSS_MODELO);
+            for (int i = 0; i < 60; i++) sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 60.0f + (float)(i % 10) * 18.0f, sv_run.player.pos.y - 60.0f + (float)(i / 10) * 20.0f}, false);
+            for (int f = 0; f < 300; f++)
+            {
+                if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            }
+            if (!isfinite(sv_run.boss.hp) || !isfinite(sv_run.player.hp)) so_ele = false;
+        }
+        check("SV-2226", "os 18 poderes com +10 de quantidade, efeito x5 e recarga mínima rodam 5 s com o chefe e 60 inimigos sem erro", so_ele);
+    }
+
+    // Personagens
+    {
+        float vida_antes, meio, laura_vida;
+        bool zito_igual;
+
+        d = ajustes_site("personalizado", 1);
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_VIDA)] = 200.0f;
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_CRITICO)] = 60.0f;
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_ARMADURA)] = 25.0f;
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_REGEN)] = 1.5f;
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_VELOCIDADE)] = 1.5f;
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_PODER)] = (float)W_DEPLOY;
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_CTRLZ)] = 1.0f;
+        ajuste_com_personagem(&d, 8870u, CH_ZITO);
+        zito_igual = sv_run.player.max_hp == 100.0f && sv_run.player.crit_chance == 0.0f && sv_run.player.weapons[0].id == W_NOTA && !sv_run.player.revive_ready;
+        ajuste_com_personagem(&d, 8870u, CH_LAURA);
+        check("SV-2227", "personagem: vida 200, crítico 60%, armadura 25%, cura, velocidade, poder inicial e Ctrl+Z mudam só a Laura",
+              zito_igual && sv_run.player.character == CH_LAURA && fabsf(sv_run.player.max_hp - 200.0f) < 0.01f && fabsf(sv_run.player.hp - 200.0f) < 0.01f && fabsf(sv_run.player.crit_chance - 0.6f) < 0.001f &&
+              fabsf(sv_run.player.armor - 0.25f) < 0.001f && fabsf(sv_run.player.regen - 1.5f) < 0.001f && fabsf(sv_run.player.speed_mult - 1.5f) < 0.001f && sv_run.player.weapons[0].id == W_DEPLOY && sv_run.player.revive_ready);
+
+        // No meio da partida: anda em 20 s, com a vida na mesma proporção, sem degrau
+        d = ajustes_site("normal", 1);
+        ajuste_com_personagem(&d, 8871u, CH_LAURA);
+        sv_run.cheats[CHEAT_GOD] = true;
+        vida_antes = sv_run.player.max_hp;
+        sv_run.player.hp = vida_antes * 0.5f;
+        d = ajustes_site("personalizado", 2);
+        d.value[sv_ajuste_id_personagem(CH_LAURA, AJ_PE_VIDA)] = 190.0f;
+        sv_ajustes_set_site(&d);
+        for (int f = 0; f < 600; f++) { sv_ajustes_tick(1.0f / 60.0f); sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f}); }
+        meio = sv_run.player.max_hp;
+        for (int f = 0; f < 660; f++) { sv_ajustes_tick(1.0f / 60.0f); sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f}); }
+        laura_vida = sv_run.player.max_hp;
+        check("SV-2228", "personagem no meio da partida: a vida máxima vai de 90 a 190 em 20 s e a vida atual fica na mesma proporção",
+              vida_antes == 90.0f && fabsf(meio - 140.0f) < 1.5f && fabsf(laura_vida - 190.0f) < 0.1f && fabsf(sv_run.player.hp / sv_run.player.max_hp - 0.5f) < 0.01f);
+    }
+
+    // Passivas e cartas
+    {
+        float base;
+        bool so_caneca = true;
+        int novas = 0;
+
+        d = ajustes_site("personalizado", 1);
+        individual_comecar(&d, 8880u, 0);
+        sv_cheat_set_passive(P_SAUDE, 3);
+        base = sv_run.player.max_hp;
+        d.value[sv_ajuste_id_passiva(P_SAUDE, AJ_PS_EFEITO)] = 2.0f;
+        individual_comecar(&d, 8880u, 0);
+        sv_cheat_set_passive(P_SAUDE, 3);
+        check("SV-2229", "passiva: com o efeito em 2x, três níveis de Plano de Saúde somam 36 de vida em vez de 18", fabsf(base - 118.0f) < 0.01f && fabsf(sv_run.player.max_hp - 136.0f) < 0.01f);
+
+        d = ajustes_site("personalizado", 1);
+        for (int w = 0; w < W_COUNT; w++) if (w != W_CANECA) d.value[sv_ajuste_id_habilidade(w, AJ_HB_CHANCE)] = 0.0f;
+        for (int p = 0; p < P_COUNT; p++) d.value[sv_ajuste_id_passiva(p, AJ_PS_CHANCE)] = 0.0f;
+        for (unsigned n = 0; n < 20; n++)
+        {
+            ajuste_com_personagem(&d, 8881u + n, CH_LAURA);
+            sv_cheat_level_up();
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            for (int i = 0; i < sv_run.choice_count; i++)
+            {
+                if (sv_run.choices[i].kind == 2) so_caneca = false;
+                if (sv_run.choices[i].kind != 0) continue;
+                novas++;
+                if (sv_run.choices[i].id != W_CANECA) so_caneca = false;
+            }
+        }
+        check("SV-2230", "cartas: com a chance dos outros em 0, o único poder novo oferecido em 20 subidas de nível é a Caneca", so_caneca && novas > 0);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_VAGAS_PODERES] = 1.0f;
+        d.value[AJ_VAGAS_PASSIVAS] = 0.0f;
+        d.value[AJ_NIVEL_CARTAS] = 2.0f;
+        d.value[AJ_MAX_PODER] = 3.0f;
+        d.value[AJ_NIVEL_INICIAL] = 6.0f;
+        ajuste_com_personagem(&d, 8882u, CH_LAURA);
+        so_caneca = sv_run.player.level == 6 && sv_run.player.pending_levels == 5;
+        novas = 0;
+        for (int f = 0; f < 60 && novas < 5; f++)
+        {
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_run.phase != SV_LEVELUP) continue;
+            novas++;
+            if (sv_run.choice_count > 2) so_caneca = false;
+            for (int i = 0; i < sv_run.choice_count; i++) if (sv_run.choices[i].kind == 0 || (sv_run.choices[i].kind == 2 && sv_run.choices[i].id != P_LANTERNA)) so_caneca = false;
+            sv_game_choose(0);
+        }
+        check("SV-2231", "cartas: começar no nível 6 abre 5 escolhas; com 1 vaga de poder, nenhuma de passiva, 2 cartas e teto 3, só o poder inicial sobe, até o 3",
+              so_caneca && novas == 5 && sv_run.player.weapon_count == 1 && sv_run.player.weapons[0].level <= 3);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_NIVEL_XP] = 0.5f;
+        individual_comecar(&d, 8883u, 0);
+        check("SV-2232", "XP: com 0,5x o primeiro nível pede metade", sv_run.player.xp_needed == (int)lroundf((float)sv_xp_to_next(1) * 0.5f));
+    }
+
+    // Regras
+    {
+        bool sem_evento = true;
+        float x1 = sv_time_scale_step_dt(1, 0.016f);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_EVENTOS_ATO] = 0.0f;
+        d.value[AJ_JOGO_RITMO] = 1.5f;
+        d.value[AJ_INVULNERAVEL] = 2.0f;
+        d.value[AJ_MOEDAS_CARTA] = 40.0f;
+        individual_comecar(&d, 8890u, 1);
+        sv_run.cheats[CHEAT_GOD] = true;
+        for (int f = 0; f < 60 * 100; f++)
+        {
+            if (sv_run.phase == SV_LEVELUP) { sv_game_choose(0); continue; }
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_event_active_count() > 0) sem_evento = false;
+        }
+        sv_run.cheats[CHEAT_GOD] = false;
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.hp = sv_run.player.max_hp;
+        sv_run.phase = SV_PLAYING;
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+        check("SV-2233", "regras: zero eventos no ato, ritmo 1,5x no passo do jogo e 2 s de invencibilidade depois do golpe",
+              sem_evento && fabsf(sv_time_scale_step_dt(1, 0.016f) - x1 * 1.5f) < 0.00001f && fabsf(sv_run.player.invulnerable - 2.0f) < 0.001f);
+    }
+
+    // O JSON do banco com todos os campos mudados
+    {
+        static char json[40000];
+        SvAjustesData lido;
+        int n = snprintf(json, sizeof(json), "{\"versao\":9,\"dados\":{\"preset\":\"personalizado\"");
+        bool todos = true;
+
+        for (int i = 0; i < AJ_COUNT; i++) n += snprintf(json + n, sizeof(json) - (size_t)n, ",\"%s\":%g", sv_ajuste_key((SvAjusteId)i), sv_ajuste_max((SvAjusteId)i));
+        snprintf(json + n, sizeof(json) - (size_t)n, "}}");
+        todos = sv_ajustes_parse(json, &lido);
+        for (int i = 0; i < AJ_COUNT; i++) if (fabsf(lido.value[i] - sv_ajuste_max((SvAjusteId)i)) > 0.0001f) todos = false;
+        printf("      %d campos, JSON de %d bytes\n", AJ_COUNT, n);
+        check("SV-2234", "leitura: um JSON com todos os campos fora do padrão é lido inteiro", todos && n < (int)sizeof(json) - 100);
+    }
+    sv_ajustes_reset();
+    sv_cheat_clear_toggles();
+}
+
+// -----------------------------------------------------------------------------
 // Teste final dos passos 23 a 40 e dos ajustes remotos (SV-1950 em diante): o que a suíte dos passos não cobria
 // -----------------------------------------------------------------------------
 
@@ -15488,6 +15751,7 @@ int main(void)
     test_passo39();
     test_ajustes_remotos();
     test_ajustes_individuais();
+    test_ajustes_poderes_e_personagens();
     test_final_23_a_40();
     test_final_parte2();
     test_final_parte3();

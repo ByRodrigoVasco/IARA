@@ -491,7 +491,7 @@ end $function$;
 
 -- Valida e limita cada campo a faixa do contrato (campo desconhecido e descartado; ausente = padrao do jogo)
 -- Todos os campos que o admin ajusta, com a faixa de cada um (a mesma tabela de code/src/survival/sv_ajustes.c): os gerais,
--- um bloco en_<inimigo>_<campo> por inimigo e um bloco ch_<chefe>_<campo> por chefe
+-- e um bloco por inimigo (en_), chefe (ch_), poder (hab_), passiva (pas_) e personagem (pe_)
 CREATE OR REPLACE FUNCTION public.iara_ajustes_faixas()
  RETURNS TABLE(chave text, minimo numeric, maximo numeric)
  LANGUAGE sql
@@ -507,7 +507,21 @@ AS $function$
            ('evento_caixa', 0, 1), ('evento_parede', 0, 1), ('evento_alucinacoes', 0, 1), ('evento_crachas', 0, 1),
            ('evento_resposta', 0, 1), ('evento_mare', 0, 1), ('evento_tabela', 0, 1),
            ('jogador_regen', 0.0, 5.0), ('jogador_coleta', 0.5, 5.0), ('marmita_cura', 0.25, 4.0), ('moedas_chefe', 0.0, 5.0),
-           ('rene_troca', 3, 60), ('iara_terminal', 4, 90), ('iara_mare', 0.0, 3.0)
+           ('rene_troca', 3, 60), ('iara_terminal', 4, 90), ('iara_mare', 0.0, 3.0),
+           ('jogo_ritmo', 0.5, 2), ('jogador_recarga', 0.2, 3), ('jogador_area', 0.25, 4), ('jogador_duracao', 0.25, 4), ('jogador_critico', 0, 100),
+           ('critico_dano', 1, 10), ('jogador_armadura', 0, 90), ('armadura_teto', 0, 90), ('cura_teto', 0, 20), ('invulneravel', 0.05, 3),
+           ('hab_quantidade', -2, 5), ('ctrlz_todos', 0, 1), ('ctrlz_vida', 10, 100), ('nivel_xp', 0.1, 5), ('nivel_inicial', 1, 30),
+           ('nivel_cartas', 1, 3), ('nivel_garantia', 0, 30), ('vagas_poderes', 1, 5), ('vagas_passivas', 0, 5), ('max_poder', 1, 10),
+           ('max_passiva', 1, 10), ('xp_chip', 0, 100), ('moedas_vitoria', 0, 5000), ('moedas_carta', 0, 500), ('moedas_total', 0, 10),
+           ('marmita_vida', 0, 100), ('marmita_carta', 0, 100), ('eventos_ato', 0, 2), ('evento_fluxo', 0, 1), ('calmaria', 0, 90),
+           ('verdade_dano', 0, 30), ('verdade_troca', 1, 10), ('dupla_inimigos', 0.5, 3), ('dupla_inimigo_vida', 0.5, 5),
+           ('dupla_chefe_vida', 0.5, 5), ('dupla_xp', 0.1, 3), ('dupla_espera', 5, 120), ('dupla_levantar', 0.5, 15), ('dupla_vida', 5, 100),
+           ('chefe_teto', 5, 100), ('chefe_combo', 0, 5), ('furia_recarga', 0.2, 1), ('furia_area', 1, 3), ('furia_velocidade', 1, 3),
+           ('rene_segurar', 0.2, 5), ('rene_decisao', 0, 60), ('iara_fase2', 1, 99), ('iara_fase3', 1, 99), ('iara_janela', 5, 100),
+           ('iara_janela_dupla', 5, 100), ('iara_falso_cura', 0, 50), ('iara_agua', 0, 20), ('iara_copias', 0, 2), ('iara_mare_queda', 0, 100),
+           ('chamado_forte', 0, 100), ('afogado_intervalo', 1, 20), ('afogado_tiro', 30, 400), ('afogado_tiro_dano', 0, 50),
+           ('afogado_alcance', 50, 700), ('eco_aviso', 0.2, 5), ('eco_puxao', 0, 400), ('eco_recarga', 0, 60), ('eco_alcance', 50, 700),
+           ('auditor_bonus', 0, 300)
     union all
     select 'en_' || quem || '_' || campo, menor, maior
     from unnest(array['chamado', 'notificacao', 'esvaziado', 'dado', 'alucinacao', 'autoresposta', 'cracha', 'afogado', 'auditor', 'eco', 'mini']) quem
@@ -518,6 +532,32 @@ AS $function$
     from unnest(array['impressora', 'modelo', 'diego', 'rene', 'iara']) quem
     cross join (values ('vida', 0.1, 10.0), ('dano', 0.0, 5.0), ('velocidade', 0.0, 3.0), ('recarga', 0.25, 5.0), ('furia', 10, 600),
                        ('janela_dano', 0.25, 5.0), ('janela_duracao', 0.25, 5.0), ('janela_recarga', 0.0, 5.0), ('fora', 0.0, 4.0)) c(campo, menor, maior)
+    union all
+    -- Poderes: quantidade, area, extra e chefe so existem em quem usa
+    select 'hab_' || quem || '_' || campo, menor, maior
+    from (values ('dano', 0, 10, array['grampeador', 'aviso', 'caneca', 'postits', 'naoperturbe', 'deploy', 'nota', 'modus', 'tabela', 'colega', 'novaconversa', 'prompt', 'vera', 'fibra', 'calor', 'negacao', 'recursao', 'elastico']),
+                 ('recarga', 0.2, 5, array['grampeador', 'aviso', 'caneca', 'postits', 'naoperturbe', 'deploy', 'nota', 'modus', 'tabela', 'colega', 'novaconversa', 'prompt', 'vera', 'fibra', 'calor', 'negacao', 'recursao', 'elastico']),
+                 ('quantidade', -2, 5, array['grampeador', 'aviso', 'caneca', 'deploy', 'nota', 'modus', 'colega', 'prompt', 'vera', 'calor', 'negacao', 'recursao', 'elastico']),
+                 ('extra', -2, 5, array['grampeador', 'recursao']),
+                 ('extra', 0, 5, array['aviso', 'colega', 'vera', 'fibra', 'calor', 'negacao']),
+                 ('chance', 0, 10, array['grampeador', 'aviso', 'caneca', 'postits', 'naoperturbe', 'deploy', 'nota', 'modus', 'tabela', 'colega', 'novaconversa', 'prompt', 'vera', 'fibra', 'calor', 'negacao', 'recursao', 'elastico']),
+                 ('chefe', 0, 600, array['grampeador', 'aviso', 'caneca', 'deploy', 'nota', 'modus', 'fibra', 'calor', 'negacao', 'recursao', 'elastico']),
+                 ('area', 0.25, 4, array['aviso', 'caneca', 'postits', 'naoperturbe', 'deploy', 'nota', 'modus', 'tabela', 'colega', 'novaconversa', 'prompt', 'vera', 'fibra', 'calor', 'negacao', 'recursao', 'elastico'])) c(campo, menor, maior, poderes)
+    cross join unnest(c.poderes) quem
+    union all
+    -- Passivas (o tamanho da luz da Lanterna nao se ajusta)
+    select 'pas_' || quem || '_' || campo, menor, maior
+    from unnest(array['cafe', 'manual', 'colinha', 'ergonomia', 'cracha', 'saude', 'network', 'horaextra', 'regen', 'sorte', 'espinhos', 'foco', 'lanterna']) quem
+    cross join (values ('efeito', 0.0, 10.0), ('chance', 0.0, 10.0)) c(campo, menor, maior)
+    where not (quem = 'lanterna' and campo = 'efeito')
+    union all
+    -- Personagens: o proprio valor do atributo
+    select 'pe_' || quem || '_' || campo, menor, maior
+    from unnest(array['estagiario', 'laura', 'anderson', 'julio', 'nicollas', 'vasco', 'zito', 'jv', 'lucas', 'baudel', 'guilherme', 'danilo']) quem
+    cross join (values ('vida', 10, 1000), ('armadura', 0, 90), ('regen', 0, 10), ('velocidade', 0.25, 3), ('dano', 0.1, 10), ('critico', 0, 100),
+                       ('recarga', 0.2, 3), ('andando', 0, 200), ('area', 0.25, 4), ('duracao', 0.25, 4), ('coleta', 0.25, 5), ('xp', 0.1, 10),
+                       ('moedas', 0.1, 10), ('sorte', 0, 100), ('cura', 0, 50), ('cura_cada', 0, 200), ('colegas', 0, 3), ('anula', 0, 120),
+                       ('dispara', 0, 120), ('ctrlz', 0, 1), ('poder', 0, 17)) c(campo, menor, maior)
 $function$;
 
 -- Deixa so os campos conhecidos, cada um dentro da faixa, e o rotulo da dificuldade. Devolve null se os dados nao servem

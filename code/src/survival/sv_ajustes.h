@@ -61,19 +61,106 @@ typedef enum
     AJ_IARA_TERMINAL,               // Segundos até um terminal desconectado voltar (na fúria, metade)
     AJ_IARA_MARE,                   // Velocidade da maré
 
+    // Regras da partida, da dupla, da fúria e de cada inimigo especial (o rótulo de cada um está na tabela de sv_ajustes.c)
+    AJ_JOGO_RITMO,
+    AJ_JOGADOR_RECARGA,
+    AJ_JOGADOR_AREA,
+    AJ_JOGADOR_DURACAO,
+    AJ_JOGADOR_CRITICO,
+    AJ_CRITICO_DANO,
+    AJ_JOGADOR_ARMADURA,
+    AJ_ARMADURA_TETO,
+    AJ_CURA_TETO,
+    AJ_INVULNERAVEL,
+    AJ_HAB_QUANTIDADE,
+    AJ_CTRLZ_TODOS,
+    AJ_CTRLZ_VIDA,
+    AJ_NIVEL_XP,
+    AJ_NIVEL_INICIAL,
+    AJ_NIVEL_CARTAS,
+    AJ_NIVEL_GARANTIA,
+    AJ_VAGAS_PODERES,
+    AJ_VAGAS_PASSIVAS,
+    AJ_MAX_PODER,
+    AJ_MAX_PASSIVA,
+    AJ_XP_CHIP,
+    AJ_MOEDAS_VITORIA,
+    AJ_MOEDAS_CARTA,
+    AJ_MOEDAS_TOTAL,
+    AJ_MARMITA_VIDA,
+    AJ_MARMITA_CARTA,
+    AJ_EVENTOS_ATO,
+    AJ_EVENTO_FLUXO,
+    AJ_CALMARIA,
+    AJ_VERDADE_DANO,
+    AJ_VERDADE_TROCA,
+    AJ_DUPLA_INIMIGOS,
+    AJ_DUPLA_INIMIGO_VIDA,
+    AJ_DUPLA_CHEFE_VIDA,
+    AJ_DUPLA_XP,
+    AJ_DUPLA_ESPERA,
+    AJ_DUPLA_LEVANTAR,
+    AJ_DUPLA_VIDA,
+    AJ_CHEFE_TETO,
+    AJ_CHEFE_COMBO,
+    AJ_FURIA_RECARGA,
+    AJ_FURIA_AREA,
+    AJ_FURIA_VELOCIDADE,
+    AJ_RENE_SEGURAR,
+    AJ_RENE_DECISAO,
+    AJ_IARA_FASE2,
+    AJ_IARA_FASE3,
+    AJ_IARA_JANELA,
+    AJ_IARA_JANELA_DUPLA,
+    AJ_IARA_FALSO_CURA,
+    AJ_IARA_AGUA,
+    AJ_IARA_COPIAS,
+    AJ_IARA_MARE_QUEDA,
+    AJ_CHAMADO_FORTE,
+    AJ_AFOGADO_INTERVALO,
+    AJ_AFOGADO_TIRO,
+    AJ_AFOGADO_TIRO_DANO,
+    AJ_AFOGADO_ALCANCE,
+    AJ_ECO_AVISO,
+    AJ_ECO_PUXAO,
+    AJ_ECO_RECARGA,
+    AJ_ECO_ALCANCE,
+    AJ_AUDITOR_BONUS,
+
     AJ_INIMIGO_PRIMEIRO,            // Um bloco de AJ_EN_CAMPOS por inimigo, na ordem de EN_* (sv_ajuste_inimigo)
     AJ_CHEFE_PRIMEIRO = AJ_INIMIGO_PRIMEIRO + 11 * 7,   // Um bloco de AJ_CH_CAMPOS por chefe, na ordem de SvBossId (sv_ajuste_chefe)
-    AJ_COUNT = AJ_CHEFE_PRIMEIRO + 5 * 9
+    AJ_HABILIDADE_PRIMEIRO = AJ_CHEFE_PRIMEIRO + 5 * 9,       // Um bloco de AJ_HB_CAMPOS por poder, na ordem de W_* (sv_ajuste_habilidade)
+    AJ_PASSIVA_PRIMEIRO = AJ_HABILIDADE_PRIMEIRO + 18 * 6,    // Um bloco de AJ_PS_CAMPOS por passiva, na ordem de P_* (sv_ajuste_passiva)
+    AJ_PERSONAGEM_PRIMEIRO = AJ_PASSIVA_PRIMEIRO + 13 * 2,    // Um bloco de AJ_PE_CAMPOS por personagem, na ordem de CH_* (sv_ajuste_personagem)
+    AJ_COUNT = AJ_PERSONAGEM_PRIMEIRO + 12 * 21
 } SvAjusteId;
 
 #define SV_AJUSTE_INIMIGOS 11   // EN_COUNT (este arquivo não inclui o jogo)
 #define SV_AJUSTE_CHEFES 5      // BOSS_COUNT
+#define SV_AJUSTE_HABILIDADES 18   // W_COUNT
+#define SV_AJUSTE_PASSIVAS 13      // P_COUNT
+#define SV_AJUSTE_PERSONAGENS 12   // CH_COUNT
 
 // Campos de cada inimigo: multiplicam o geral (inimigo_*) e o número do próprio inimigo
 typedef enum { AJ_EN_VIDA, AJ_EN_DANO, AJ_EN_VELOCIDADE, AJ_EN_XP, AJ_EN_QUANTIDADE, AJ_EN_MAXIMO, AJ_EN_ATO, AJ_EN_CAMPOS } SvAjusteInimigo;
 
 // Campos de cada chefe. AJ_CH_FURIA é em segundos; os outros multiplicam
 typedef enum { AJ_CH_VIDA, AJ_CH_DANO, AJ_CH_VELOCIDADE, AJ_CH_RECARGA, AJ_CH_FURIA, AJ_CH_JANELA_DANO, AJ_CH_JANELA_DURACAO, AJ_CH_JANELA_RECARGA, AJ_CH_FORA, AJ_CH_CAMPOS } SvAjusteChefe;
+
+// Campos de cada poder. Quantidade soma; o Extra soma (perfuração do Grampeador, profundidade da Recursão) ou multiplica;
+// os outros multiplicam todos os níveis. Um campo que o poder não usa fica preso no padrão (sv_ajuste_existe)
+typedef enum { AJ_HB_DANO, AJ_HB_RECARGA, AJ_HB_QUANTIDADE, AJ_HB_AREA, AJ_HB_EXTRA, AJ_HB_CHANCE, AJ_HB_CAMPOS } SvAjusteHabilidade;
+
+// Campos de cada passiva: quanto vale cada nível e a chance de a carta nova aparecer
+typedef enum { AJ_PS_EFEITO, AJ_PS_CHANCE, AJ_PS_CAMPOS } SvAjustePassiva;
+
+// Campos de cada personagem: o próprio valor do atributo (o padrão é o da ficha em sv_rules.c)
+typedef enum
+{
+    AJ_PE_VIDA, AJ_PE_ARMADURA, AJ_PE_REGEN, AJ_PE_VELOCIDADE, AJ_PE_DANO, AJ_PE_CRITICO, AJ_PE_RECARGA, AJ_PE_ANDANDO,
+    AJ_PE_AREA, AJ_PE_DURACAO, AJ_PE_COLETA, AJ_PE_XP, AJ_PE_MOEDAS, AJ_PE_SORTE, AJ_PE_CURA, AJ_PE_CURA_CADA,
+    AJ_PE_COLEGAS, AJ_PE_ANULA, AJ_PE_DISPARA, AJ_PE_CTRLZ, AJ_PE_PODER, AJ_PE_CAMPOS
+} SvAjustePersonagem;
 
 #define SV_AJUSTE_SMOOTH_SECONDS 20.0f   // O valor em vigor leva isto para chegar ao novo alvo
 #define SV_AJUSTE_PRESET_BYTES 16
@@ -98,6 +185,12 @@ float sv_ajuste_clamp(SvAjusteId id, float value);
 /** @brief Id do campo de um inimigo (type = EN_*) ou de um chefe (boss = SvBossId). AJ_COUNT se não existe. */
 SvAjusteId sv_ajuste_id_inimigo(int type, SvAjusteInimigo campo);
 SvAjusteId sv_ajuste_id_chefe(int boss, SvAjusteChefe campo);
+SvAjusteId sv_ajuste_id_habilidade(int weapon, SvAjusteHabilidade campo);
+SvAjusteId sv_ajuste_id_passiva(int passive, SvAjustePassiva campo);
+SvAjusteId sv_ajuste_id_personagem(int character, SvAjustePersonagem campo);
+
+/** @brief O campo tem efeito? Falso para o atributo que o poder não tem (ele fica sempre no padrão). */
+bool sv_ajuste_existe(SvAjusteId id);
 
 // -----------------------------------------------------------------------------
 // Leitura do servidor
@@ -132,6 +225,15 @@ float sv_ajuste(SvAjusteId id);
 /** @brief O valor em vigor de um campo do inimigo ou do chefe. */
 float sv_ajuste_inimigo(int type, SvAjusteInimigo campo);
 float sv_ajuste_chefe(int boss, SvAjusteChefe campo);
+float sv_ajuste_habilidade(int weapon, SvAjusteHabilidade campo);
+float sv_ajuste_passiva(int passive, SvAjustePassiva campo);
+float sv_ajuste_personagem(int character, SvAjustePersonagem campo);
+
+/** @brief Campo de número inteiro (vagas, cartas, quantidade): o alvo arredondado, sem caminhar. */
+int sv_ajuste_inteiro(SvAjusteId id);
+
+/** @brief Resumo dos valores em vigor que entram nos atributos do personagem: muda quando algum deles muda. */
+unsigned sv_ajustes_assinatura(int character);
 
 /** @brief O evento (SvEventId) está ligado? */
 bool sv_ajuste_evento_ligado(int event);

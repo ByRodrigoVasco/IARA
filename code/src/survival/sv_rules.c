@@ -72,7 +72,7 @@ int sv_time_scale_steps(int scale)
 
 float sv_time_scale_step_dt(int scale, float dt)
 {
-    return dt * sv_time_scale_factor(scale) / (float)sv_time_scale_steps(scale);
+    return dt * sv_time_scale_factor(scale) * sv_ajuste(AJ_JOGO_RITMO) / (float)sv_time_scale_steps(scale);
 }
 
 float sv_act_seconds(int act)
@@ -167,15 +167,15 @@ int sv_enemy_cap(int act)
 
 float sv_afogado_warn_progress(float timer)
 {
-    float start = SV_AFOGADO_SHOT_INTERVAL - SV_AFOGADO_SHOT_WARN;
+    float start = sv_ajuste(AJ_AFOGADO_INTERVALO) - SV_AFOGADO_SHOT_WARN;
 
     if (timer <= start) return 0.0f;
-    return timer >= SV_AFOGADO_SHOT_INTERVAL ? 1.0f : (timer - start) / SV_AFOGADO_SHOT_WARN;
+    return timer >= sv_ajuste(AJ_AFOGADO_INTERVALO) ? 1.0f : (timer - start) / SV_AFOGADO_SHOT_WARN;
 }
 
 bool sv_calm_before_iara(int act, float seconds_in_act)
 {
-    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= sv_act_seconds(act) - SV_IARA_CALM_SECONDS && seconds_in_act < sv_act_seconds(act);
+    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= sv_act_seconds(act) - sv_ajuste(AJ_CALMARIA) && seconds_in_act < sv_act_seconds(act);
 }
 
 float sv_enemy_hp_scale(int act, float seconds_in_act)
@@ -207,7 +207,7 @@ int sv_chamado_tier(int act)
 
 bool sv_chamado_forte(int act, float roll)
 {
-    return sv_chamado_tier(act) > 0 && roll < SV_CHAMADO_FORTE_CHANCE;
+    return sv_chamado_tier(act) > 0 && roll < (sv_ajuste(AJ_CHAMADO_FORTE) / 100.0f);
 }
 
 int sv_chamado_spawn_tier(int act, float roll)
@@ -357,7 +357,7 @@ float sv_boss_hit_damage(float percent_of_base_hp)
 {
     float fraction = percent_of_base_hp / 100.0f;
 
-    if (fraction > SV_BOSS_HIT_CAP) fraction = SV_BOSS_HIT_CAP;
+    if (fraction > (sv_ajuste(AJ_CHEFE_TETO) / 100.0f)) fraction = (sv_ajuste(AJ_CHEFE_TETO) / 100.0f);
     if (fraction < 0.0f) fraction = 0.0f;
     return fraction * SV_BASE_HP;
 }
@@ -369,7 +369,7 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp)
     if (max_hp <= 0.0f) max_hp = SV_BASE_HP;
     if (hit < 0.0f) hit = 0.0f;
     result = hit / SV_BASE_HP * max_hp;
-    if (result > SV_BOSS_HIT_CAP * max_hp) result = SV_BOSS_HIT_CAP * max_hp;
+    if (result > (sv_ajuste(AJ_CHEFE_TETO) / 100.0f) * max_hp) result = (sv_ajuste(AJ_CHEFE_TETO) / 100.0f) * max_hp;
     return result;
 }
 
@@ -441,24 +441,24 @@ int sv_truth_cell_of(float coordinate)
 
 int sv_truth_phase(int start, float elapsed)
 {
-    int flips = elapsed > 0.0f ? (int)(elapsed / SV_TRUTH_FLIP_SECONDS) : 0;
+    int flips = elapsed > 0.0f ? (int)(elapsed / sv_ajuste(AJ_VERDADE_TROCA)) : 0;
 
     return ((start + flips) % 2 + 2) % 2;
 }
 
 bool sv_truth_in_grace(float elapsed)
 {
-    return elapsed >= 0.0f && fmodf(elapsed, SV_TRUTH_FLIP_SECONDS) < SV_TRUTH_GRACE;
+    return elapsed >= 0.0f && fmodf(elapsed, sv_ajuste(AJ_VERDADE_TROCA)) < SV_TRUTH_GRACE;
 }
 
 float sv_truth_flip_in(float elapsed)
 {
-    return SV_TRUTH_FLIP_SECONDS - fmodf(elapsed > 0.0f ? elapsed : 0.0f, SV_TRUTH_FLIP_SECONDS);
+    return sv_ajuste(AJ_VERDADE_TROCA) - fmodf(elapsed > 0.0f ? elapsed : 0.0f, sv_ajuste(AJ_VERDADE_TROCA));
 }
 
 int sv_iara_phase(float hp_fraction, int cycle)
 {
-    int phase = hp_fraction > SV_IARA_PHASE2_HP ? 1 : hp_fraction > SV_IARA_PHASE3_HP ? 2 : 3;
+    int phase = hp_fraction > (sv_ajuste(AJ_IARA_FASE2) / 100.0f) ? 1 : hp_fraction > (sv_ajuste(AJ_IARA_FASE3) / 100.0f) ? 2 : 3;
 
     if (cycle >= 2 && phase < 2) phase = 2;   // A IARA repetida da Hora Extra pula o Assistente
     return phase;
@@ -480,7 +480,7 @@ int sv_iara_terminals_needed(int cycle)
 
 float sv_iara_window_cap_percent(bool paired)
 {
-    return paired ? SV_IARA_PAIR_PERCENT : SV_IARA_WINDOW_PERCENT;
+    return paired ? sv_ajuste(AJ_IARA_JANELA_DUPLA) : sv_ajuste(AJ_IARA_JANELA);
 }
 
 int sv_iara_false_terminals(int cycle)
@@ -490,7 +490,7 @@ int sv_iara_false_terminals(int cycle)
 
 float sv_iara_false_heal(float hp, float max_hp)
 {
-    float healed = hp + max_hp * SV_IARA_FALSE_HEAL_PERCENT / 100.0f;
+    float healed = hp + max_hp * sv_ajuste(AJ_IARA_FALSO_CURA) / 100.0f;
 
     return healed > max_hp ? max_hp : healed;
 }
@@ -585,7 +585,7 @@ float sv_iara_tide_rise(float level, float dt)
 
 float sv_iara_tide_after_disconnect(float level)
 {
-    level -= SV_IARA_TIDE_DROP;
+    level -= (sv_ajuste(AJ_IARA_MARE_QUEDA) / 100.0f);
     return level < 0.0f ? 0.0f : level > 1.0f ? 1.0f : level;
 }
 
@@ -680,12 +680,12 @@ bool sv_boss_rage_no_window(SvBossId boss)
 
 float sv_boss_rage_cooldown(SvBossId boss, bool rage, float cooldown)
 {
-    return rage && sv_boss_rage_no_window(boss) ? cooldown * SV_FURY_COOLDOWN_MULT : cooldown;
+    return rage && sv_boss_rage_no_window(boss) ? cooldown * sv_ajuste(AJ_FURIA_RECARGA) : cooldown;
 }
 
 float sv_boss_rage_area(SvBossId boss, bool rage)
 {
-    return rage && sv_boss_rage_no_window(boss) ? SV_FURY_AREA_MULT : 1.0f;
+    return rage && sv_boss_rage_no_window(boss) ? sv_ajuste(AJ_FURIA_AREA) : 1.0f;
 }
 
 float sv_boss_rage_speed(SvBossId boss, bool rage, float speed)
@@ -693,7 +693,7 @@ float sv_boss_rage_speed(SvBossId boss, bool rage, float speed)
     float fast;
 
     if (!rage || !sv_boss_rage_no_window(boss)) return speed;
-    fast = speed * SV_FURY_SPEED_MULT;
+    fast = speed * sv_ajuste(AJ_FURIA_VELOCIDADE);
     if (fast > SV_PLAYER_BASE_SPEED) fast = SV_PLAYER_BASE_SPEED;
     return fast > speed ? fast : speed;
 }
@@ -705,10 +705,10 @@ bool sv_boss_prediction_missed(float distance_to_prediction)
 
 int sv_boss_combo_count(int cycle)
 {
-    int count = cycle - 1;
+    int count = cycle - 1, most = sv_ajuste_inteiro(AJ_CHEFE_COMBO);
 
     if (count < 0) count = 0;
-    return count > SV_BOSS_COMBO_MAX ? SV_BOSS_COMBO_MAX : count;
+    return count > most ? most : count;
 }
 
 // Ordem dos poderes iniciais (11 Prompt, do Prof. Lucas; 14 Mapa de Calor, do Prof. Baudel): 0 Grampeador, 1 Aviso Prévio, 2 Caneca, 3 Post-its, 4 Não Perturbe, 5 Deploy, 6 Nota Fiscal, 7 Modus, 12 Vera Fischer
@@ -852,7 +852,7 @@ int sv_start_card_weight(int base_weight, int power_level)
 
 bool sv_start_guarantee_due(int level_ups_before)
 {
-    return level_ups_before >= 0 && level_ups_before < SV_START_GUARANTEE_LEVEL_UPS;
+    return level_ups_before >= 0 && level_ups_before < sv_ajuste_inteiro(AJ_NIVEL_GARANTIA);
 }
 
 int sv_tabela_cells(float base_cells, float area_mult)
@@ -903,8 +903,10 @@ int sv_heal_drop_chance(float seconds, int luck)
 
 float sv_damage_reduction(float armor)
 {
+    float cap = sv_ajuste(AJ_ARMADURA_TETO) / 100.0f;
+
     if (!(armor > 0.0f)) return 0.0f;   // Inclui NaN
-    return armor > SV_DAMAGE_REDUCTION_CAP ? SV_DAMAGE_REDUCTION_CAP : armor;
+    return armor > cap ? cap : armor;
 }
 
 float sv_damage_after_armor(float amount, float armor)
@@ -916,7 +918,7 @@ float sv_damage_after_armor(float amount, float armor)
 
 float sv_heal_cap_per_second(float max_hp)
 {
-    return max_hp > 0.0f ? max_hp * SV_HEAL_CAP_PERCENT : 0.0f;
+    return max_hp > 0.0f ? max_hp * (sv_ajuste(AJ_CURA_TETO) / 100.0f) : 0.0f;
 }
 
 float sv_heal_bucket_refill(float bucket, float max_hp, float dt)
@@ -955,12 +957,12 @@ float sv_vera_immunity(float immunity, float cooldown)
 
 bool sv_marmita_card_available(float hp, float max_hp)
 {
-    return max_hp > 0.0f && hp < max_hp * SV_MARMITA_CARD_BELOW;
+    return max_hp > 0.0f && hp < max_hp * (sv_ajuste(AJ_MARMITA_VIDA) / 100.0f);
 }
 
 float sv_marmita_card_heal(float max_hp)
 {
-    return max_hp > 0.0f ? max_hp * SV_MARMITA_CARD_HEAL * sv_ajuste(AJ_MARMITA_CURA) : 0.0f;
+    return max_hp > 0.0f ? max_hp * (sv_ajuste(AJ_MARMITA_CARTA) / 100.0f) * sv_ajuste(AJ_MARMITA_CURA) : 0.0f;
 }
 
 int sv_bonus_card_points(int cycle)
@@ -1191,7 +1193,7 @@ int sv_enemy_debut(int type)
 
 float sv_auditor_refund(float carried)
 {
-    return carried > 0.0f ? carried * (1.0f + SV_AUDITOR_BONUS) : 0.0f;
+    return carried > 0.0f ? carried * (1.0f + (sv_ajuste(AJ_AUDITOR_BONUS) / 100.0f)) : 0.0f;
 }
 
 int sv_nav_tier(int level)
