@@ -2115,8 +2115,8 @@ void sv_boss_update(float dt)
     b->fight += dt;
     if (b->window > 0.0f)
     {
-        b->window -= dt;
-        if (b->window <= 0.0f) close_window(b);   // O tempo acabou: começa a recarga de 20 s
+        if (b->window <= dt) close_window(b);   // O tempo acabou: começa a recarga (close_window só a liga com a janela ainda aberta)
+        else b->window -= dt;
     }
     else
     {

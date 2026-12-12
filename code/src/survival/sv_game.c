@@ -783,7 +783,7 @@ static int spawn_event(void)
 // Eventos do ato e especiais com teto (Parte 2 do plano)
 // -----------------------------------------------------------------------------
 
-#define SPECIAL_RESERVE 16      // Quantos especiais cabem acima do limite de inimigos (o limite nunca passa de SV_MAX_ENEMIES - 20)
+#define SPECIAL_RESERVE 20      // Quantos especiais cabem acima do limite de inimigos (o limite nunca passa de SV_MAX_ENEMIES - 20)
 // De onde as formações surgem (passo 13): dentro da tela, num anel em volta de quem está em cena, perto da borda visível.
 // O raio vem do tamanho da tela (sv_event_ring_radius); sem janela (testes) vale a tela de 1280x720.
 static float event_ring(void)
@@ -793,10 +793,10 @@ static float event_ring(void)
 
 static const int special_types[SV_SPECIAL_COUNT] = {EN_AFOGADO, EN_ECO, EN_AUDITOR};
 
-// Há espaço para mais um da formação de um evento? Eles usam metade da reserva acima do limite, para não saírem pela metade com o mapa cheio.
+// Há espaço para mais um da formação de um evento? Eles usam 8 vagas acima do limite, para não saírem pela metade com o mapa cheio.
 static bool has_room(void)
 {
-    return sv_run.enemy_count < enemy_limit() + SPECIAL_RESERVE / 2;
+    return sv_run.enemy_count < enemy_limit() + 8;
 }
 
 // Os especiais usam a reserva inteira: sobram vagas para eles mesmo depois de um evento
@@ -3611,7 +3611,9 @@ static void update_enemies(float dt)
             // Passo 39: todos (não só o nível 3 em diante) mantêm distância dos vizinhos, para não formar bolos; a fila de Crachás fica como está
             if (!e->wall && e->confused <= 0.0f && e->type != EN_CRACHA)
             {
-                desired = safe_unit(Vector2Add(desired, Vector2Scale(nav_separation(i), 0.9f)), desired);
+                float pace = fmaxf(Vector2Length(desired), 1.0f);   // O desvio não tira velocidade de ninguém (a Notificação, em zigue-zague, passa de 1)
+
+                desired = Vector2Scale(safe_unit(Vector2Add(desired, Vector2Scale(nav_separation(i), 0.9f)), safe_unit(desired, toward)), pace);
             }
         }
 
