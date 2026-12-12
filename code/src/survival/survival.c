@@ -1570,7 +1570,12 @@ static void draw_report_players(float x, float y, float width)
         snprintf(label, sizeof(label), "J%d", k + 1);
         sv_text_centered(label, tab.x + tab.width / 2.0f, tab.y + 8.0f * ui, 34.0f * ui, active ? color : (Color){160, 150, 165, 255});
     }
-    sv_text("Q / E: trocar", x + width - sv_text_width("Q / E: trocar", 22.0f * ui), y + 14.0f * ui, 22.0f * ui, (Color){160, 150, 165, 255});
+    {
+        // A troca de aba também vale no L1/R1 do controle, então a dica mostra o que estiver em uso
+        const char *switch_hint = controle_em_uso() ? "L1 / R1: trocar poderes" : "Q / E: trocar poderes";
+
+        sv_text(switch_hint, x + width - sv_text_width(switch_hint, 22.0f * ui), y + 14.0f * ui, 22.0f * ui, (Color){160, 150, 165, 255});
+    }
     y += 70.0f * ui;
 
     {
