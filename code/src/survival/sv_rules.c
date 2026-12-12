@@ -125,6 +125,11 @@ float sv_spawn_rate(int act, float seconds_in_act)
     return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act));
 }
 
+bool sv_calm_before_iara(int act, float seconds_in_act)
+{
+    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= SV_ACT_SECONDS - SV_IARA_CALM_SECONDS && seconds_in_act < SV_ACT_SECONDS;
+}
+
 float sv_enemy_hp_scale(int act, float seconds_in_act)
 {
     return (1.0f + sv_curve_seconds(act, seconds_in_act) / 90.0f) * sv_cycle_mult(sv_act_cycle(act));
@@ -277,27 +282,63 @@ int sv_prova_chain_length(int cycle)
     return length > SV_PROVA_MAX_CHAIN ? SV_PROVA_MAX_CHAIN : length;
 }
 
-void sv_prova_label(int index, int count, char *out, int size)
+int sv_prova_next_color(int previous, float roll)
 {
-    // As letras seguem a cadeia: P, Q, R, S, T. A premissa i (1 até count - 2) é "letra(i-1) -> letra(i)"; a última é a conclusão
-    char from = (char)('P' + (index > 0 ? index - 1 : 0));
-    char to = (char)('P' + (index >= count - 1 ? count - 2 : index));
+    int pool = previous >= 0 && previous < SV_PROVA_COLORS ? SV_PROVA_COLORS - 1 : SV_PROVA_COLORS;
+    int color = (int)(roll * (float)pool);
 
-    if (size <= 0) return;
-    if (count < 2) count = 2;
-    if (index <= 0) snprintf(out, (size_t)size, "P");
-    else if (index >= count - 1) snprintf(out, (size_t)size, "%c", to);
-    else snprintf(out, (size_t)size, "%c -> %c", from, to);
+    if (color < 0) color = 0;
+    if (color >= pool) color = pool - 1;
+    if (previous >= 0 && previous < SV_PROVA_COLORS && color >= previous) color++;   // Pula a cor anterior
+    return color;
 }
 
-bool sv_prova_conjunction_ok(float gap)
+bool sv_prova_sequence_ok(const int *colors, int count)
 {
-    return gap >= 0.0f && gap < SV_PROVA_CONJ_SECONDS;
+    if (!colors || count < 1) return false;
+    for (int i = 0; i < count; i++)
+    {
+        if (colors[i] < 0 || colors[i] >= SV_PROVA_COLORS) return false;
+        if (i > 0 && colors[i] == colors[i - 1]) return false;
+    }
+    return true;
+}
+
+bool sv_prova_need_both(bool duo, int vivos, int chain_next)
+{
+    return duo && vivos >= 2 && chain_next == 0;
+}
+
+bool sv_event_cuts_flux(int id)
+{
+    return id != EV_TABELA;
 }
 
 bool sv_truth_cell_true(int col, int row, int phase)
 {
     return (((col + row + phase) % 2) + 2) % 2 == 0;
+}
+
+int sv_truth_cell_of(float coordinate)
+{
+    return (int)floorf(coordinate / SV_TRUTH_CELL);
+}
+
+int sv_truth_phase(int start, float elapsed)
+{
+    int flips = elapsed > 0.0f ? (int)(elapsed / SV_TRUTH_FLIP_SECONDS) : 0;
+
+    return ((start + flips) % 2 + 2) % 2;
+}
+
+bool sv_truth_in_grace(float elapsed)
+{
+    return elapsed >= 0.0f && fmodf(elapsed, SV_TRUTH_FLIP_SECONDS) < SV_TRUTH_GRACE;
+}
+
+float sv_truth_flip_in(float elapsed)
+{
+    return SV_TRUTH_FLIP_SECONDS - fmodf(elapsed > 0.0f ? elapsed : 0.0f, SV_TRUTH_FLIP_SECONDS);
 }
 
 int sv_iara_phase(float hp_fraction, int cycle)
@@ -322,11 +363,68 @@ int sv_iara_terminals_needed(int cycle)
     return needed > SV_IARA_MAX_TERMINALS ? SV_IARA_MAX_TERMINALS : needed;
 }
 
-float sv_iara_window_seconds(int cycle, bool paired)
+float sv_iara_window_cap_percent(bool paired)
 {
-    float seconds = sv_boss_window_seconds(cycle);
+    return paired ? SV_IARA_PAIR_PERCENT : SV_IARA_WINDOW_PERCENT;
+}
 
-    return paired ? seconds * SV_IARA_PAIR_MULT : seconds;
+int sv_iara_false_terminals(int cycle)
+{
+    return cycle >= 2 ? 2 : 1;
+}
+
+float sv_iara_false_heal(float hp, float max_hp)
+{
+    float healed = hp + max_hp * SV_IARA_FALSE_HEAL_PERCENT / 100.0f;
+
+    return healed > max_hp ? max_hp : healed;
+}
+
+int sv_iara_cables_to_pull(int cycle)
+{
+    return cycle >= 2 ? 3 : 2;
+}
+
+int sv_iara_cables_shown(int cycle)
+{
+    return cycle >= 2 ? 4 : 3;
+}
+
+void sv_iara_socket_pos(float tx, float ty, float base, int index, int count, float *x, float *y)
+{
+    float angle = base + (count > 0 ? (float)index / (float)count : 0.0f) * 2.0f * 3.14159265f;
+
+    *x = tx + cosf(angle) * SV_IARA_SOCKET_DISTANCE;
+    *y = ty + sinf(angle) * SV_IARA_SOCKET_DISTANCE;
+}
+
+void sv_iara_cable_shuffle(int *perm, int count, const float *rolls)
+{
+    bool identity = true;
+
+    for (int i = 0; i < count; i++) perm[i] = i;
+    for (int i = count - 1; i > 0; i--)
+    {
+        int j = (int)(rolls[i] * (float)(i + 1));
+        int tmp;
+
+        if (j > i) j = i;
+        if (j < 0) j = 0;
+        tmp = perm[i];
+        perm[i] = perm[j];
+        perm[j] = tmp;
+    }
+    for (int i = 0; i < count; i++)
+    {
+        if (perm[i] != i) identity = false;
+    }
+    if (identity && count > 1)
+    {
+        int tmp = perm[0];
+
+        perm[0] = perm[1];
+        perm[1] = tmp;
+    }
 }
 
 bool sv_iara_pair_ok(float gap)
@@ -337,6 +435,24 @@ bool sv_iara_pair_ok(float gap)
 float sv_iara_terminal_back(bool rage)
 {
     return rage ? SV_IARA_TERMINAL_BACK_RAGE : SV_IARA_TERMINAL_BACK;
+}
+
+void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, float *safe_y, float *fake_x, float *fake_y)
+{
+    *safe_x = px + cosf(angle) * SV_IARA_ANSWER_DISTANCE;
+    *safe_y = py + sinf(angle) * SV_IARA_ANSWER_DISTANCE;
+    *fake_x = px - cosf(angle) * SV_IARA_ANSWER_DISTANCE;
+    *fake_y = py - sinf(angle) * SV_IARA_ANSWER_DISTANCE;
+}
+
+bool sv_iara_answer_outside(float dist_safe, float dist_fake)
+{
+    return dist_safe > SV_IARA_ANSWER_RADIUS && dist_fake > SV_IARA_ANSWER_RADIUS;
+}
+
+float sv_iara_answer_reach(void)
+{
+    return SV_PLAYER_BASE_SPEED * SV_IARA_ANSWER_WARN + SV_IARA_ANSWER_RADIUS + SV_IARA_ANSWER_REACH_SLACK;
 }
 
 float sv_iara_invert_seconds(float requested)
@@ -706,7 +822,7 @@ float sv_event_trigger_time(int index)
 }
 
 static const char *const event_titles[EV_COUNT] = {
-    "CAIXA DE ENTRADA CHEIA", "PAREDE DE DADOS", "BANDO DE ALUCINAÇÕES", "INVASÃO DE CRACHÁS", "RESPOSTA AUTOMÁTICA EM MASSA", "MARÉ"};
+    "CAIXA DE ENTRADA CHEIA", "PAREDE DE DADOS", "BANDO DE ALUCINAÇÕES", "INVASÃO DE CRACHÁS", "RESPOSTA AUTOMÁTICA EM MASSA", "MARÉ", "TABELA-VERDADE"};
 
 const char *sv_event_title(SvEventId event)
 {
@@ -714,7 +830,7 @@ const char *sv_event_title(SvEventId event)
 }
 
 // Duração depois do aviso e instantes em que cada passo solta o seu grupo (a lista termina em -1)
-static const float event_duration[EV_COUNT] = {12.0f, 13.0f, 10.0f, 12.0f, 12.0f, 14.0f};
+static const float event_duration[EV_COUNT] = {12.0f, 13.0f, 10.0f, 12.0f, 12.0f, 14.0f, 9.0f};
 static const float event_steps[EV_COUNT][6] = {
     {0.0f, 6.0f, -1.0f},                        // Caixa: dois cercos
     {0.0f, 3.5f, 7.0f, -1.0f},                  // Parede: três paredes, uma de cada lado, com menos intervalo (passo 13: eram 5 s)
@@ -722,6 +838,7 @@ static const float event_steps[EV_COUNT][6] = {
     {0.0f, 2.5f, 5.0f, 7.5f, 10.0f, -1.0f},     // Crachás: cinco levas em linha
     {0.0f, 6.0f, -1.0f},                        // Resposta em massa: dois grupos
     {0.0f, 8.0f, -1.0f},                        // Maré: o semicírculo e a segunda leva
+    {-1.0f},                                    // Tabela-Verdade: o chão machuca, não solta inimigos
 };
 
 float sv_event_duration(SvEventId event)
@@ -763,12 +880,12 @@ float sv_event_ring_radius(float screen_w, float screen_h)
 unsigned sv_event_mask(int act)
 {
     // Estreia por ato (Parte 2): I a caixa; II a parede e o bando; III a parede, os crachás e a resposta em massa;
-    // IV a parede e o bando (o plano não lista evento novo para o ato do Afogado); V todos, com a Maré
+    // IV a parede, o bando e a Tabela-Verdade (passo 19); V todos, com a Maré
     static const unsigned by_slot[SV_ACT_COUNT] = {
         1u << EV_CAIXA,
         (1u << EV_PAREDE) | (1u << EV_ALUCINACOES),
         (1u << EV_PAREDE) | (1u << EV_CRACHAS) | (1u << EV_RESPOSTA),
-        (1u << EV_PAREDE) | (1u << EV_ALUCINACOES),
+        (1u << EV_PAREDE) | (1u << EV_ALUCINACOES) | (1u << EV_TABELA),
         (1u << EV_COUNT) - 1u,
     };
 
