@@ -1590,21 +1590,6 @@ static void draw_boss_tip(float center_x, float y, float ui)
     sv_text_centered(text, center_x, y, size, color);
 }
 
-// O chefe vulnerável ganha um anel verde, a mesma cor de "ATAQUE AGORA"
-static void draw_boss_open_ring(Camera2D camera)
-{
-    const SvBoss *b = &sv_run.boss;
-    float r = b->radius + 20.0f + 3.0f * sinf((float)GetTime() * 4.0f);
-
-    if (!b->active || !sv_boss_window_open()) return;
-    BeginMode2D(camera);
-    BeginBlendMode(BLEND_ADDITIVE);
-    DrawRing(b->pos, r - 6.0f, r + 8.0f, 0.0f, 360.0f, 48, (Color){56, 255, 40, 60});
-    EndBlendMode();
-    DrawRing(b->pos, r - 1.5f, r + 1.5f, 0.0f, 360.0f, 48, (Color){120, 255, 110, 255});
-    EndMode2D();
-}
-
 static void draw_hud(Camera2D camera)
 {
     SvPlayer *p = &sv_run.player;
@@ -1825,7 +1810,6 @@ void sv_render_game(void)
     draw_glows(camera);
     sv_draw_prova_neon(camera);   // As casas do Renê e o quadro ficam legíveis com inimigos e poderes em cima
     sv_draw_iara_neon(camera);    // Os terminais da IARA e o cabo certo, do mesmo jeito
-    draw_boss_open_ring(camera);
     sv_draw_iara_tint((float)GetScreenWidth(), (float)GetScreenHeight());
     draw_damage_texts(camera);
     draw_hud(camera);
