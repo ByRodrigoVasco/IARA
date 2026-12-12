@@ -80,7 +80,7 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 - **Fase 1, Assistente (100% a 66%):** golpes um pouco mais lentos. A Resposta Confiante é uma escolha: o aviso de 2 s ("ESCOLHA UMA RESPOSTA", com a tela tingida de azul) mostra duas zonas grandes, em lados opostos de você. Uma é segura de verdade e a outra é falsa (borda quebrada, tremida e piscando; machuca 6% por segundo e prende por 0,5 s). **Quando o aviso acaba, quem está fora das duas zonas leva um golpe de 10% da vida máxima**, uma vez só.
 - **Fase 2, Treinamento (66% a 33%):** a IARA copia o padrão de disparo do poder que mais causou dano a ela (a barra mostra "IMITANDO").
 - **Fase 3, Maré (abaixo de 33%):** a água avança das bordas e a área seca encolhe, mas sempre sobra espaço para você e os terminais. Na água você anda 50% mais devagar e leva um dano leve a cada 2 s. Desligar um terminal real baixa a maré. O Canto e as Mãos d'Água saem mais vezes e a Onda vem em par cruzado, sempre com um vão.
-- **Golpes revistos:** o Canto avisa 1 s antes e inverte os controles por no máximo 1,5 s; as Mãos avisam 0,8 s antes; a Onda é uma faixa de água inteira, com espuma nas bordas do vão.
+- **Golpes revistos:** o Canto avisa 1 s antes e inverte os controles por no máximo 1 s; as Mãos avisam 0,8 s antes; a Onda é uma faixa de água inteira, com espuma nas bordas do vão.
 - **Hora Extra:** cada ciclo exige mais um terminal desligado ao mesmo tempo (2 no ciclo 2, 3 do ciclo 3 em diante, mas no máximo 2 durante a fúria), a IARA repetida já começa na fase 2, com o dobro da vida e em fúria (o teto de 20% da janela vale sobre a vida máxima dobrada).
 
 ### Build, tetos e cartas do nível máximo
