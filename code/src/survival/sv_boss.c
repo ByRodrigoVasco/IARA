@@ -511,7 +511,7 @@ static void plates_update(SvBoss *b, float dt)
     if (b->rage && b->plate_count > 1)
     {
         b->swap_timer -= dt;
-        b->swap_warn = b->swap_timer < 0.8f ? b->swap_timer : 0.0f;
+        b->swap_warn = b->swap_timer < SV_PROVA_SWAP_WARN ? b->swap_timer : 0.0f;
         if (b->swap_timer <= 0.0f)
         {
             Vector2 old[SV_PROVA_MAX_PLATES];

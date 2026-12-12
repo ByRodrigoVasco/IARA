@@ -306,7 +306,8 @@ int sv_boss_combo_count(int cycle);
 #define SV_PROVA_MAX_CHAIN 5           // Teto da sequência na Hora Extra
 #define SV_PROVA_HOLD_SECONDS 1.0f     // Quanto ficar parado em cima da casa da vez
 #define SV_PROVA_TILE_RADIUS 34.0f     // Quem está a menos disto do centro da casa está em cima dela
-#define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as casas trocam de lugar
+#define SV_PROVA_SWAP_SECONDS 10.0f    // Fúria: de quanto em quanto tempo as casas trocam de lugar (eram 5: não dava tempo de ler as cores)
+#define SV_PROVA_SWAP_WARN 1.5f        // Aviso antes da troca (era 0,8)
 #define SV_PROVA_DECISION_PERCENT 20.0f // Decisão Final: cerca de 20% da vida máxima (passo 35: era 25)
 
 // Quantas cores tem a sequência no ciclo: 3 no ciclo 1, 4 no ciclo 2, 5 do ciclo 3 em diante.

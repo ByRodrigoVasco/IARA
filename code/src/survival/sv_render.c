@@ -1820,7 +1820,6 @@ void sv_render_game(void)
     sv_draw_prova_floor(camera);
     sv_draw_iara_floor();
     draw_world_objects(camera);
-    if (sv_run.boss.active) sv_draw_prova_board(sv_run.boss.pos);
     draw_shots();
     draw_lightning();
     draw_prompt_windows();
@@ -1836,6 +1835,7 @@ void sv_render_game(void)
 
     sv_light_draw(camera);
     draw_glows(camera);
+    sv_draw_prova_neon(camera);   // As casas do Renê e o quadro ficam legíveis com inimigos e poderes em cima
     sv_draw_iara_tint((float)GetScreenWidth(), (float)GetScreenHeight());
     draw_damage_texts(camera);
     draw_hud(camera);

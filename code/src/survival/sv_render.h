@@ -15,7 +15,9 @@ void sv_render_game(void);
 // A prova do Renê (sv_render_prova.c): o chão (casas coloridas do Renê e a grade do evento Tabela-Verdade, só o que a câmera vê) e o quadro
 // com a sequência de cores, acima do chefe. As casas e o quadro não desenham nada se o chefe em cena não é o Renê.
 void sv_draw_prova_floor(Camera2D camera);
-void sv_draw_prova_board(Vector2 boss_pos);
+void sv_draw_prova_board(Vector2 center);
+// O neon das casas e o quadro da sequência, por cima dos inimigos, dos poderes e do escuro (chame depois da lanterna)
+void sv_draw_prova_neon(Camera2D camera);
 
 // A luta da IARA (sv_render_iara.c): chão (maré e terminais), reflexo e cópias da fúria, e o texto da barra do chefe.
 // Não desenham nada se o chefe em cena não é a IARA.
