@@ -11,13 +11,13 @@
 #define SV_CURVA_SECONDS 600.0f // Referência da curva de dificuldade de um ciclo (atos I a V); não é mais o fim da partida
 #define SV_ACT_SECONDS 150.0f   // Cada ato tem 2:30 de ondas, e então surge o chefe do ato
 #define SV_ACT_COUNT 5          // Atos de um ciclo (I a V); na Hora Extra a contagem continua (VI, VII...)
-#define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, vida dos chefes e ondas somam +50% sobre a base
+#define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, as ondas somam +50% sobre a base (a vida dos chefes tem a própria regra, sv_boss_hp_mult)
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
-#define SV_WEAK_CHIP_PERCENT 80 //Chance de um inimigo de nível 1 ou 2 soltar o chip de XP
+#define SV_WEAK_CHIP_PERCENT 50 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
 
 // Os 5 chefes, na ordem em que aparecem.
 typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, BOSS_COUNT } SvBossId;
@@ -44,7 +44,15 @@ int sv_act_cycle(int act);
 // Multiplicador do ciclo: 1,0 no primeiro, 1,5 no segundo, 2,0 no terceiro...
 float sv_cycle_mult(int cycle);
 
-// Vida do chefe no ato informado (a base do chefe vezes o multiplicador do ciclo do ato).
+// Multiplicador da vida do chefe no ciclo (passo 16): 1,0 no primeiro ciclo; 2,0 no primeiro ciclo da Hora Extra (ciclo 2);
+// depois sobe 50% da base por ciclo (2,5 no ciclo 3, 3,0 no 4...). Só a vida do chefe: os inimigos comuns seguem sv_cycle_mult.
+#define SV_BOSS_HP_EXTRA_FIRST 2.0f
+float sv_boss_hp_mult(int cycle);
+
+// Na Hora Extra (ciclo 2 em diante) os chefes já nascem em fúria.
+bool sv_boss_born_in_rage(int cycle);
+
+// Vida do chefe no ato informado (a base do chefe vezes o multiplicador de vida do ciclo do ato, sv_boss_hp_mult).
 float sv_boss_hp_for_act(int act);
 
 // Segundo da partida em que o ato começa se os chefes anteriores caíssem sem luta (só para a bancada do debug).
@@ -59,7 +67,30 @@ void sv_act_label(int act, char *out, int size);
 float sv_curve_seconds(int act, float seconds_in_act);
 
 // Quantos inimigos por segundo nascem no ato, no segundo dentro dele. Inclui o multiplicador do ciclo.
+// No ato I (passo 18) é o inverso do intervalo de nascimento do começo (sv_start_spawn_interval).
 float sv_spawn_rate(int act, float seconds_in_act);
+
+/*
+ * Começo menos lotado (passo 18), na linha do Mad Forest do Vampire Survivors: no ato I do ciclo 1 não há fluxo fixo
+ * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,
+ * acima dele, faz nascer um Chamado por intervalo, sem grupos. Os atos II em diante e a Hora Extra seguem a curva de antes.
+ */
+#define SV_START_ENEMY_CAP 80           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
+#define SV_START_REFILL_RATE 4.0f       // Quantos inimigos por segundo o jogo repõe até o mínimo em tela
+#define SV_START_CHAMADO_HP 3.5f        // Vida do Chamado no ato I: morre em um golpe do poder inicial mais fraco (Não Perturbe, 3,68 por golpe)
+#define SV_START_MAGNET_MULT 1.3f       // Raio de coleta dos itens no ato I (+30%), para pegar o XP no meio da multidão
+#define SV_GEM_MERGE_COUNT 30           // Com tantos chips de XP no chão, o chip novo se junta a um vizinho
+#define SV_GEM_MERGE_RADIUS 70.0f       // Distância máxima (px) para o chip novo se juntar a um que já está no chão
+
+// O ato tem o começo suave? Só o ato I do ciclo 1 (act 0); o ato VI da Hora Extra usa a mesma tabela de inimigos, mas a curva de sempre.
+bool sv_start_flow(int act);
+
+// Mínimo de inimigos em tela no ato I, no segundo dentro dele: 10 no começo, 15 no primeiro minuto, 30 no segundo,
+// 50 de 2:00 até o chefe. Fora do ato I devolve 0 (sem mínimo).
+int sv_start_min_alive(int act, float seconds_in_act);
+
+// Segundos entre um nascimento e o seguinte no ato I: 1 s, e 0,5 s de 2:00 até o chefe. Fora do ato I devolve 0.
+float sv_start_spawn_interval(int act, float seconds_in_act);
 
 // Multiplicador da vida dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_hp_scale(int act, float seconds_in_act);
@@ -123,16 +154,16 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
 
 /*
  * Resistência e janela de vulnerabilidade dos chefes (passo 5 do rebalanceamento, Parte 1 do plano).
- * Fora da janela o chefe toma só uma fração do dano; dentro dela, 150%. A janela é aberta jogando a mecânica do chefe.
+ * Fora da janela o chefe toma só uma fração do dano; dentro dela, 100% (o dano normal). A janela é aberta jogando a mecânica do chefe.
  * Valem para todos os chefes: a Impressora e a Modelo com resistência leve, Diego, Renê (a prova dele abre a janela) e IARA (os terminais abrem a janela) com resistência cheia.
  */
-#define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela
+#define SV_BOSS_WINDOW_MULT 1.0f        // Dano dentro da janela (o dano normal; passo 11: era 1,5)
 #define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
 #define SV_BOSS_RESIST_LIGHT 0.50f      // Dano fora da janela da Impressora e da Modelo (o começo do jogo já está bom)
 #define SV_BOSS_WINDOW_SECONDS 3.0f     // Duração da janela no primeiro ciclo
 #define SV_BOSS_WINDOW_CUT 0.15f        // A cada ciclo da Hora Extra a janela encurta 15% da duração base
 #define SV_BOSS_WINDOW_MIN 1.5f         // Piso da duração da janela
-#define SV_BOSS_RAGE_SECONDS 180.0f     // Depois de 3 min de luta o chefe entra em fúria (uma vez só)
+#define SV_BOSS_RAGE_SECONDS 120.0f     // Depois de 2 min de luta o chefe entra em fúria (uma vez só; eram 3 min até o passo 15)
 #define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
 
 // O chefe usa resistência, janela, fúria e golpes extras? (Todos, desde o passo 8b.)
@@ -141,7 +172,7 @@ bool sv_boss_has_window(SvBossId boss);
 // Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego, Renê e IARA).
 float sv_boss_resist(SvBossId boss);
 
-// Multiplicador de dano do chefe agora: 1,5 com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
+// Multiplicador de dano do chefe agora: 1,0 (dano normal) com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
 float sv_boss_damage_mult(SvBossId boss, bool window_open);
 
 // Duração de cada janela no ciclo: 3 s no ciclo 1, -15% da base por ciclo (2,55; 2,1; 1,65), com piso de 1,5 s.
@@ -151,8 +182,30 @@ float sv_boss_window_seconds(int cycle);
 #define SV_BOSS_WINDOW_SECONDS_RENE 5.0f
 float sv_boss_window_seconds_for(SvBossId boss, int cycle);
 
-// A luta passou dos 180 s? (gatilho da fúria)
+// A luta passou dos 120 s? (gatilho da fúria)
 bool sv_boss_rage_due(float fight_seconds);
+
+/*
+ * Fúria da Impressora e da Modelo (passo 12): nos atos I e II a fúria não abre mais janela, só ataca.
+ * Eles tomam a resistência de 50% o tempo todo, atacam mais rápido, com a área maior, e andam mais rápido
+ * (sem passar da velocidade base do jogador, para ainda dar para fugir).
+ */
+#define SV_FURY_COOLDOWN_MULT 0.7f   // Recarga dos golpes 30% menor
+#define SV_FURY_AREA_MULT 1.3f       // Área dos golpes (e do aviso) 30% maior
+#define SV_FURY_SPEED_MULT 1.25f     // Velocidade de movimento 25% maior
+#define SV_PLAYER_BASE_SPEED 78.0f   // Velocidade base do jogador em px/s (sem bônus); teto da velocidade do chefe na fúria
+
+// A fúria deste chefe só ataca, sem janela de vulnerabilidade? (Impressora e Modelo)
+bool sv_boss_rage_no_window(SvBossId boss);
+
+// Recarga de um golpe na fúria: a do chefe vezes 0,7 na Impressora e na Modelo; igual nos outros ou fora da fúria.
+float sv_boss_rage_cooldown(SvBossId boss, bool rage, float cooldown);
+
+// Multiplicador da área dos golpes: 1,3 na fúria da Impressora e da Modelo, 1,0 no resto.
+float sv_boss_rage_area(SvBossId boss, bool rage);
+
+// Velocidade de movimento do chefe: na fúria da Impressora e da Modelo vale 1,25x, nunca acima da velocidade base do jogador (nem abaixo da que ele já tinha).
+float sv_boss_rage_speed(SvBossId boss, bool rage, float speed);
 
 // Sobreajuste da Modelo: ela mira onde o jogador estará. Se ele chega ao alvo previsto a mais de SV_SOBREAJUSTE_TOLERANCE px
 // de distância (mudou de direção no último instante), ela errou e fica recalibrando (abre a janela).
@@ -395,6 +448,18 @@ int sv_event_steps(SvEventId event);
 
 // Segundo do evento (depois do aviso) em que o passo solta o grupo.
 float sv_event_step_time(SvEventId event, int step);
+
+/*
+ * Eventos à vista (passo 13): as formações nascem dentro da tela, num anel em volta de quem está em cena, e o aviso de 2 s
+ * marca no chão onde cada grupo vai aparecer. A câmera mostra 720 unidades de mundo na altura (zoom = altura da tela / 720,
+ * com piso de 0,75), então o raio do anel vem do tamanho da tela e fica perto da borda visível, não de um número fixo.
+ */
+#define SV_EVENT_RING_FRACTION 0.85f    // O anel fica a 85% do menor meio-lado visível da tela
+#define SV_EVENT_MARK_LEAD 1.0f         // Os grupos de depois do primeiro são marcados de novo 1 s antes de nascer
+#define SV_DADO_SPEED 110.0f            // Velocidade do Dado em px/s (era 74: a parede cruza a tela mais rápido)
+
+// Raio do anel dos eventos em unidades de mundo para uma tela de largura x altura em pixels (tela inválida vale 1280x720).
+float sv_event_ring_radius(float screen_w, float screen_h);
 
 // Os eventos que o ato pode sortear: máscara de bits (1 << SvEventId). Na Hora Extra (ciclo 2 em diante) entram todos.
 unsigned sv_event_mask(int act);

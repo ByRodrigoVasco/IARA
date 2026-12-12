@@ -36,9 +36,20 @@ float sv_cycle_mult(int cycle)
     return 1.0f + SV_CYCLE_STEP * (float)(cycle - 1);
 }
 
+float sv_boss_hp_mult(int cycle)
+{
+    if (cycle <= 1) return 1.0f;
+    return SV_BOSS_HP_EXTRA_FIRST + SV_CYCLE_STEP * (float)(cycle - 2);
+}
+
+bool sv_boss_born_in_rage(int cycle)
+{
+    return cycle >= 2;
+}
+
 float sv_boss_hp_for_act(int act)
 {
-    return sv_boss_hp(sv_act_boss(act)) * sv_cycle_mult(sv_act_cycle(act));
+    return sv_boss_hp(sv_act_boss(act)) * sv_boss_hp_mult(sv_act_cycle(act));
 }
 
 float sv_act_nominal_start(int act)
@@ -88,8 +99,29 @@ static float base_spawn_rate(float curve_seconds)
     return 2.0f + 0.40f * minutes + 0.04f * minutes * minutes;
 }
 
+bool sv_start_flow(int act)
+{
+    return act == 0;
+}
+
+int sv_start_min_alive(int act, float seconds_in_act)
+{
+    if (!sv_start_flow(act)) return 0;
+    if (seconds_in_act < 10.0f) return 10;
+    if (seconds_in_act < 60.0f) return 15;
+    if (seconds_in_act < 120.0f) return 30;
+    return 50;
+}
+
+float sv_start_spawn_interval(int act, float seconds_in_act)
+{
+    if (!sv_start_flow(act)) return 0.0f;
+    return seconds_in_act < 120.0f ? 1.0f : 0.5f;
+}
+
 float sv_spawn_rate(int act, float seconds_in_act)
 {
+    if (sv_start_flow(act)) return 1.0f / sv_start_spawn_interval(act, seconds_in_act);
     return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act));
 }
 
@@ -382,6 +414,31 @@ bool sv_boss_rage_due(float fight_seconds)
     return fight_seconds >= SV_BOSS_RAGE_SECONDS;
 }
 
+bool sv_boss_rage_no_window(SvBossId boss)
+{
+    return boss == BOSS_IMPRESSORA || boss == BOSS_MODELO;
+}
+
+float sv_boss_rage_cooldown(SvBossId boss, bool rage, float cooldown)
+{
+    return rage && sv_boss_rage_no_window(boss) ? cooldown * SV_FURY_COOLDOWN_MULT : cooldown;
+}
+
+float sv_boss_rage_area(SvBossId boss, bool rage)
+{
+    return rage && sv_boss_rage_no_window(boss) ? SV_FURY_AREA_MULT : 1.0f;
+}
+
+float sv_boss_rage_speed(SvBossId boss, bool rage, float speed)
+{
+    float fast;
+
+    if (!rage || !sv_boss_rage_no_window(boss)) return speed;
+    fast = speed * SV_FURY_SPEED_MULT;
+    if (fast > SV_PLAYER_BASE_SPEED) fast = SV_PLAYER_BASE_SPEED;
+    return fast > speed ? fast : speed;
+}
+
 bool sv_boss_prediction_missed(float distance_to_prediction)
 {
     return distance_to_prediction > SV_SOBREAJUSTE_TOLERANCE;
@@ -657,10 +714,10 @@ const char *sv_event_title(SvEventId event)
 }
 
 // Duração depois do aviso e instantes em que cada passo solta o seu grupo (a lista termina em -1)
-static const float event_duration[EV_COUNT] = {12.0f, 15.0f, 10.0f, 12.0f, 12.0f, 14.0f};
+static const float event_duration[EV_COUNT] = {12.0f, 13.0f, 10.0f, 12.0f, 12.0f, 14.0f};
 static const float event_steps[EV_COUNT][6] = {
     {0.0f, 6.0f, -1.0f},                        // Caixa: dois cercos
-    {0.0f, 5.0f, 10.0f, -1.0f},                 // Parede: três paredes, uma de cada lado
+    {0.0f, 3.5f, 7.0f, -1.0f},                  // Parede: três paredes, uma de cada lado, com menos intervalo (passo 13: eram 5 s)
     {0.0f, 3.0f, 6.0f, 9.0f, -1.0f},            // Bando: quatro grupos
     {0.0f, 2.5f, 5.0f, 7.5f, 10.0f, -1.0f},     // Crachás: cinco levas em linha
     {0.0f, 6.0f, -1.0f},                        // Resposta em massa: dois grupos
@@ -685,6 +742,22 @@ float sv_event_step_time(SvEventId event, int step)
 {
     if (step < 0 || step >= sv_event_steps(event)) return -1.0f;
     return event_steps[event][step];
+}
+
+float sv_event_ring_radius(float screen_w, float screen_h)
+{
+    float zoom, half_w, half_h;
+
+    if (screen_w <= 0.0f || screen_h <= 0.0f)
+    {
+        screen_w = 1280.0f;
+        screen_h = 720.0f;
+    }
+    zoom = screen_h / 720.0f;
+    if (zoom < 0.75f) zoom = 0.75f;
+    half_w = screen_w / 2.0f / zoom;
+    half_h = screen_h / 2.0f / zoom;
+    return SV_EVENT_RING_FRACTION * (half_w < half_h ? half_w : half_h);
 }
 
 unsigned sv_event_mask(int act)
@@ -738,7 +811,7 @@ bool sv_special_in_act(SvSpecialId special, int act)
 
 int sv_enemy_debut(int type)
 {
-    static const int debut[11] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 2};
+    static const int debut[11] = {0, 1, 0, 1, 1, 2, 2, 3, 3, 4, 2};   // A Notificação estreia no ato II (passo 17)
 
     return type >= 0 && type < 11 ? debut[type] : 0;
 }

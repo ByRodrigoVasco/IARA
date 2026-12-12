@@ -32,25 +32,25 @@ O `MODO SOBREVIVÊNCIA`, na escolha do modo depois de `INICIAR`, é separado da 
 - **Cada ato tem 2:30 de ondas, e então surge o chefe do ato.** O ato seguinte só começa quando o chefe cai; durante a luta as ondas continuam, mais fracas (25%). O relógio do HUD conta o tempo total da partida, junto do nome do ato.
 - **A força das ondas vem do ato, não do relógio:** demorar num chefe não traz ondas piores no ato seguinte.
 - **Derrotar a IARA (ato V) vence a partida**, e o jogo pergunta se você quer **encerrar** ou **continuar na Hora Extra**. Perder durante a Hora Extra não tira a vitória.
-- **A Hora Extra repete os cinco chefes em ciclos** (ato VI é a Impressora de novo, depois VII, VIII...). A cada ciclo, a vida dos chefes e as ondas (quantidade, vida e dano dos inimigos) sobem 50% sobre a base: 1,5x no 2º ciclo, 2x no 3º, e assim por diante. O chefe repetido também ganha mais golpes em sequência e janelas de vulnerabilidade mais curtas. Não há mais "tudo em dobro".
+- **A Hora Extra repete os cinco chefes em ciclos** (ato VI é a Impressora de novo, depois VII, VIII...). A cada ciclo, as ondas (quantidade, vida e dano dos inimigos) sobem 50% sobre a base: 1,5x no 2º ciclo, 2x no 3º, e assim por diante. Os chefes repetidos têm o dobro da vida no 2º ciclo (2,5x no 3º, 3x no 4º) e **já nascem em fúria**, com a faixa do nome da fúria; também ganham mais golpes em sequência e janelas de vulnerabilidade mais curtas (a Impressora e a Modelo, em fúria, não abrem janela). Não há mais "tudo em dobro".
 
 ### Inimigos, eventos e especiais
 
 Cada ato apresenta inimigos novos, e os antigos perdem espaço no fluxo base. Os especiais têm teto de vivos ao mesmo tempo e um intervalo entre um e outro, para o mapa não lotar: o **Afogado** (atirador) até 6 vivos, o **Eco** até 2 e o **Auditor** só 1.
 
-- **Eventos:** são 2 por ato, perto de 1:00 e de 2:00 das ondas, sorteados da lista do ato (Caixa de entrada cheia, Parede de Dados, Bando de Alucinações, Invasão de Crachás, Resposta automática em massa e Maré). Um aviso de 2 s com faixa, som e marcas na borda da tela mostra o nome e de onde vem. Dura de 10 a 15 s, e o fluxo base cai à metade enquanto ele acontece. Na Hora Extra todos entram no sorteio.
+- **Eventos:** são 2 por ato, perto de 1:00 e de 2:00 das ondas, sorteados da lista do ato (Caixa de entrada cheia, Parede de Dados, Bando de Alucinações, Invasão de Crachás, Resposta automática em massa e Maré). Um aviso de 2 s com faixa e som mostra o nome, e **marcas no chão** mostram onde cada grupo vai nascer: as formações aparecem **dentro da tela**, num anel em volta de você, e as marcas acompanham o seu movimento até o grupo nascer. A Parede de Dados é mais rápida (os Dados andam a 110 px/s) e as três paredes saem com 3,5 s entre elas. Dura de 10 a 15 s, e o fluxo base cai à metade enquanto ele acontece. Na Hora Extra todos entram no sorteio.
 - **Eco:** um círculo avisa por 1 s e vem um puxão de cerca de 120 px. Só um Eco puxa por vez (6 s de espera comum), e acertar o Eco durante o aviso cancela o puxão.
 - **Auditor:** não dá mais nível nem penalidade. Ele recolhe os chips de XP do chão, ficando maior a cada um, e foge de você. Se morrer, devolve tudo o que recolheu com 50% de bônus, mais Banco de Horas.
 - **Navegação:** os inimigos desviam dos obstáculos em vez de ficarem presos. Quanto maior o nível do inimigo, mais esperto: os de nível 1 e 2 escolhem o lado livre e contornam, os de nível 3 olham à frente e mantêm distância dos vizinhos, e os de nível 4 e 5 (e os chefes) seguem um mapa de caminho até o jogador. O Dado e o Crachá continuam atravessando objetos.
 
 ### Chefes: janela de vulnerabilidade e fúria
 
-Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, 150%, por cerca de 3 s (5 s no Renê). Cada chefe abre a janela de um jeito:
+Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, o dano normal (100%), por cerca de 3 s (5 s no Renê). Cada chefe abre a janela de um jeito:
 
-| Chefe | Como abrir a janela | Fúria (depois de 3 min de luta) |
+| Chefe | Como abrir a janela | Fúria (depois de 2 min de luta) |
 |---|---|---|
-| Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 3 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena |
-| Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais |
+| Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 3 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena; ela não atola mais (sem janela, sempre com 50% de resistência), ataca mais rápido, com a área 30% maior, e anda 25% mais rápido |
+| Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais; ela não recalibra mais (sem janela, sempre com 50% de resistência), ataca mais rápido, com a área 30% maior, e anda 25% mais rápido |
 | Diego (ato III) | Atrair o Diego para atravessar a porta aberta, ou o Pelas Costas, que o deixa exposto | Duas portas abertas ao mesmo tempo e Pelas Costas a cada poucos segundos |
 | Renê (ato IV) | A prova: acenda as placas de premissa na ordem da cadeia (P, P -> Q, Q) até dar "Q.E.D." | Prova Final: as placas trocam de lugar a cada 5 s, o quadro embaralha a cadeia e a cadeira desliza devagar atrás de você |
 | IARA (ato V) | Desligar os terminais: fique parado 2 s em cima de um terminal sem levar golpe; a IARA trava por 3 s | Alucinação Total: duas cópias repetem o Canto, as Mãos e o golpe imitado, com metade do dano; só a verdadeira toma dano |
@@ -67,7 +67,7 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 
 **Desligar a IARA.** A luta tem três fases pela vida dela e uma arena marcada com três terminais, sempre alcançáveis a pé.
 
-- **Terminais:** fique parado 2 s em cima de um terminal. Andar ou levar um golpe zera o progresso. Cada terminal desligado trava a IARA por 3 s (150% de dano) e volta em 20 s (10 s na fúria). Dois terminais desligados com menos de 1 s de diferença dão uma janela de 4,5 s; na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
+- **Terminais:** fique parado 2 s em cima de um terminal. Andar ou levar um golpe zera o progresso. Cada terminal desligado trava a IARA por 3 s (dano normal, sem a resistência) e volta em 20 s (10 s na fúria). Dois terminais desligados com menos de 1 s de diferença dão uma janela de 4,5 s; na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
 - **Fase 1, Assistente (100% a 66%):** golpes um pouco mais lentos. A Resposta Confiante cria duas zonas de aviso iguais: uma é segura de verdade e a outra é falsa e machuca a cada segundo depois do aviso. A pista é a borda da falsa, que fica quebrada (com três vãos) e tremida e pisca; a segura tem o aro inteiro e parado. Fora das duas zonas nada machuca.
 - **Fase 2, Treinamento (66% a 33%):** a IARA copia o padrão de disparo do poder que mais causou dano a ela (a barra mostra "IMITANDO").
 - **Fase 3, Maré (abaixo de 33%):** a água avança das bordas e a área seca encolhe, mas sempre sobra espaço para você e os terminais. Na água você anda 50% mais devagar e leva um dano leve a cada 2 s. Desligar um terminal baixa a maré. O Canto e as Mãos d'Água saem mais vezes e a Onda vem em par cruzado, sempre com um vão.

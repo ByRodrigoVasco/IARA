@@ -256,10 +256,10 @@ typedef struct
     // Passo 5: resistência, janela de vulnerabilidade, fúria e golpes combinados (só Impressora, Modelo e Diego)
     float fight;           // Segundos de luta desde que o chefe surgiu (a fúria vem aos SV_BOSS_RAGE_SECONDS)
     int cycle;             // Ciclo do ato em que ele surgiu (1 = primeiro; define janela mais curta e golpes extras)
-    float window;          // Segundos que faltam da janela aberta (0 = fechada); dentro dela o chefe toma 150%
+    float window;          // Segundos que faltam da janela aberta (0 = fechada); dentro dela o chefe toma 100% (dano normal)
     float window_total;    // Duração da última janela aberta (a interface usa para encher a barra)
     bool rage;             // Fúria: acontece uma vez por chefe
-    int rage_count;        // Impressora na fúria: quantos Leques já saíram (a cada três ela atola)
+    int rage_count;        // Sem uso desde o passo 12 (a Impressora na fúria não atola mais)
     int combo_left;        // Golpes combinados que ainda faltam sair (Hora Extra)
     float combo_timer;     // Tempo até o próximo golpe combinado
     int combo_from;        // O golpe que originou o combo
@@ -415,6 +415,7 @@ typedef struct
     int coins;             // Banco de Horas coletado na partida
     int bosses_defeated;
     float spawn_accumulator;
+    float refill_accumulator;   // Ato I (passo 18): reposição dos inimigos até o mínimo em tela
     SvEventState events[SV_MAX_EVENTS];   // Eventos avisando ou em andamento
     int event_launched;                   // Quantos eventos do ato já foram disparados (0 a SV_EVENTS_PER_ACT)
     float event_time[SV_EVENTS_PER_ACT];  // Segundo do ato em que cada evento dispara
@@ -528,7 +529,26 @@ int sv_event_active_count(void);                // Eventos avisando ou em andame
 const char *sv_event_name_at(int index);        // Nome em maiúsculas ("MARÉ")
 float sv_event_warning_left(int index);         // Segundos de aviso que faltam (0 quando já começou)
 float sv_event_time_left(int index);            // Segundos que faltam do evento; durante o aviso é a duração toda
-Vector2 sv_event_origin(int index);             // Ponto do mundo de onde o evento vem (para marcar a borda da tela)
+Vector2 sv_event_origin(int index);             // Ponto do mundo de onde o evento vem (no anel em volta de quem está em cena, dentro da tela)
+
+// Marca no chão de um grupo do evento (passo 13): onde ele vai nascer, segundo a posição de quem está em cena agora.
+// kind 0 é uma mancha circular; kind 1 é a faixa da parede de Dados (de lado a lado, de comprimento 2 * half_length, andando para heading);
+// kind 2 é a fila de Crachás (de comprimento 2 * half_length ao longo de heading).
+// seconds é o tempo que falta para o grupo nascer (durante o aviso, conta o aviso); strong é verdadeiro para o próximo grupo a nascer.
+typedef struct
+{
+    Vector2 pos;
+    float radius;          // Raio da mancha (kind 0)
+    float heading;         // Direção em que a formação anda, em radianos (kind 1)
+    float half_length;     // Metade do comprimento da faixa (kind 1)
+    float seconds;
+    int kind;
+    int step;              // Passo da formação a que a marca pertence
+    bool strong;
+} SvEventMark;
+
+// Marcas do evento de índice index (as de grupos que já nasceram saem). Preenche até max marcas e devolve quantas são.
+int sv_event_marks(int index, SvEventMark *out, int max);
 
 // Eco: tempo até o próximo puxão poder começar (comum a todos os Ecos).
 float sv_eco_cooldown(void);
@@ -564,6 +584,9 @@ void sv_cheat_bancada(int act, int build);
 
 void sv_cheat_spawn_boss(int boss);
 void sv_cheat_kill_boss(void);
+/** Adianta o relógio da luta até a fúria, que entra pelo caminho normal no próximo quadro.
+ *  @return 0 sem chefe na tela, 1 fúria pedida, 2 o chefe já está em fúria */
+int sv_cheat_boss_rage(void);
 void sv_cheat_spawn_enemies(int type, int count);
 void sv_cheat_event(int event);                   // Dispara o evento agora, com o aviso (0 a EV_COUNT - 1)
 void sv_cheat_level_up(void);
