@@ -6,6 +6,7 @@
 #include "fonts.h"
 #include "helper.h"
 #include "macros.h"
+#include "controle.h"
 
 #define ARROW_ICON_PATH "code/assets/icons/arrow-icon.png"
 #define ARROW_ICON_SCALE_DIVISOR 2.5f
@@ -43,6 +44,7 @@ void style_backdrop(void)
 
 void style_hint(const char *text)
 {
+    text = controle_dica(text);
     float scale = get_ui_scale();
     float size = DEFAULT_TEXT_FONT_SIZE * scale;
     Vector2 measure = MeasureTextEx(default_game_font, text, size, letter_spacing(size));

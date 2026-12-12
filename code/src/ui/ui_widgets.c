@@ -6,6 +6,7 @@
 #include "fonts.h"
 #include "helper.h"
 #include "macros.h"
+#include "controle.h"
 
 static float spacing_for(float size)
 {
@@ -114,6 +115,7 @@ void ui_draw_centered(const char *text, float center_x, float y, float size, Col
 
 void ui_draw_hint(const char *text)
 {
+    text = controle_dica(text);
     float size = ui_font_size(1.0f);
     Vector2 measure = MeasureTextEx(default_game_font, text, size, spacing_for(size));
 

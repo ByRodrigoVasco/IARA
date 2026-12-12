@@ -372,10 +372,10 @@ void render_menu(void)
 
     // As teclas do menu ficam sempre à vista, inclusive o atalho da tela cheia
     float hint_size = DEFAULT_TEXT_FONT_SIZE * menu_scale;
-    Vector2 hint_measure = MeasureTextEx(default_game_font, MENU_HINT, hint_size, menu_letter_spacing / 2.0f);
+    Vector2 hint_measure = MeasureTextEx(default_game_font, controle_dica(MENU_HINT), hint_size, menu_letter_spacing / 2.0f);
     Vector2 hint_position = {(window_w - hint_measure.x) / 2.0f, window_h - hint_measure.y - (TEXT_VERTICAL_MARGIN * menu_scale)};
 
-    DrawTextEx(default_game_font, MENU_HINT, hint_position, hint_size, menu_letter_spacing / 2.0f, texture_color_to_fade);
+    DrawTextEx(default_game_font, controle_dica(MENU_HINT), hint_position, hint_size, menu_letter_spacing / 2.0f, texture_color_to_fade);
 
     if (confirm_is_open())
     {

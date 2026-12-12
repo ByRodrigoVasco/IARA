@@ -867,3 +867,11 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 | Bug | Descrição | Como estava | Situação |
 |---|---|---|---|
 | BUG-57 | O anel verde que aparecia em volta do chefe na janela de vulnerabilidade poluía a tela e não ficou bom | `draw_boss_open_ring`, em `sv_render.c`, desenhava um anel verde pulsando em volta do chefe enquanto a janela estava aberta | Corrigido na branch `fix/sem-circulo-chefe-vulneravel`: o anel saiu. A janela continua avisada pela linha "ATAQUE AGORA" embaixo da barra do chefe. **Issue a critério do Rodrigo** |
+
+<a id="bug-58"></a>
+
+## BUG-58: dupla com dois controles, toques e telas (12/12/2026, revisão antes do evento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-58 | Com dois controles, toques se perdiam e um jogador escolhia pelo outro | Um jogador segurando o analógico engolia o toque do outro na mesma direção, o X de qualquer um confirmava a carta de nível do parceiro, as dicas só mostravam teclas e o nome do save exigia teclado | Corrigido na branch `feature/controle-complementos`: o toque é contado por controle, a carta é de quem está na vez, as dicas mostram os botões quando o controle está em uso e o nome pode ser escrito pelo controle. Testes CTRL-20 a CTRL-23. **Issue a critério do Rodrigo** |

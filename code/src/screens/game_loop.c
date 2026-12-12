@@ -1183,7 +1183,7 @@ static void handle_day_transition(void)
 
     if (transition_time < FLASH_MIN_TIME) return;
 
-    draw_transition_text("ESPAÇO ou clique para continuar", center_y + (SUBTITLE_FONT_SIZE * scale * 3.0f), SUBTITLE_FONT_SIZE * scale * 0.7f, GRAY);
+    draw_transition_text(controle_dica("ESPAÇO ou clique para continuar"), center_y + (SUBTITLE_FONT_SIZE * scale * 3.0f), SUBTITLE_FONT_SIZE * scale * 0.7f, GRAY);
 
     if (acao_pressionada(ACAO_CONFIRMAR) || controle_clique_pressionado()) advance_to_next_day();
 }

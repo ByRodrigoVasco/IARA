@@ -26,6 +26,7 @@
 #include "cloud_sync.h"
 #include "confirm_dialog.h"
 #include "help.h"
+#include "fonts.h"
 #include "notice.h"
 #include "ui_theme.h"
 #include "controle.h"
@@ -773,7 +774,7 @@ static void render_characters(void)
         static const Color colors[2] = {{255, 90, 100, 255}, {90, 170, 255, 255}};
 
         sv_text_centered(char_editing == 0 ? "PERSONAGEM DO JOGADOR 1" : "PERSONAGEM DO JOGADOR 2", w / 2.0f, 40.0f * ui, 64.0f * ui, colors[char_editing]);
-        sv_text_centered("TAB troca de jogador", w / 2.0f, 112.0f * ui, 24.0f * ui, (Color){190, 180, 195, 255});
+        sv_text_centered(controle_dica("TAB troca de jogador"), w / 2.0f, 112.0f * ui, 24.0f * ui, (Color){190, 180, 195, 255});
     }
     else sv_text_centered("PERSONAGEM", w / 2.0f, 40.0f * ui, 80.0f * ui, (Color){230, 40, 50, 255});
 
@@ -793,7 +794,7 @@ static void render_characters(void)
     sv_text_centered(c->ability_name, w / 2.0f, 600.0f * ui, 38.0f * ui, (Color){255, 214, 80, 255});
     sv_text_centered(c->ability_text, w / 2.0f, 650.0f * ui, 26.0f * ui, (Color){225, 215, 225, 255});
 
-    if (unlocked) sv_text_centered(char_cursor == saved_character() ? "EM USO" : "ENTER para escolher", w / 2.0f, 715.0f * ui, 30.0f * ui, char_cursor == saved_character() ? (Color){120, 230, 140, 255} : (Color){190, 180, 195, 255});
+    if (unlocked) sv_text_centered(char_cursor == saved_character() ? "EM USO" : controle_dica("ENTER para escolher"), w / 2.0f, 715.0f * ui, 30.0f * ui, char_cursor == saved_character() ? (Color){120, 230, 140, 255} : (Color){190, 180, 195, 255});
     else
     {
         char text[160];
@@ -842,7 +843,7 @@ static void render_characters(void)
         }
     }
 
-    sv_text_centered(duo ? "Setas ou A/D trocam. Enter escolhe. TAB troca de jogador. ESC volta." : "Setas ou A/D trocam. Enter escolhe. ESC volta.", w / 2.0f, GetScreenHeight() - 60.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
+    sv_text_centered(controle_dica(duo ? "Setas ou A/D trocam. Enter escolhe. TAB troca de jogador. ESC volta." : "Setas ou A/D trocam. Enter escolhe. ESC volta."), w / 2.0f, GetScreenHeight() - 60.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
     if (char_message_timer > 0.0f) sv_text_centered(char_message, w / 2.0f, GetScreenHeight() - 105.0f * ui, 30.0f * ui, (Color){255, 214, 80, 255});
 
     end_frame();
@@ -940,7 +941,7 @@ static void render_shop(void)
         sv_text(text, row.x + row.width - 120.0f * ui, row.y + 12.0f * ui, 34.0f * ui, cost >= 0 && sv_meta.coins >= cost ? (Color){255, 214, 80, 255} : (Color){150, 120, 120, 255});
     }
 
-    sv_text_centered("Setas e Enter para comprar. ESC volta.", w / 2.0f, GetScreenHeight() - 70.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
+    sv_text_centered(controle_dica("Setas e Enter para comprar. ESC volta."), w / 2.0f, GetScreenHeight() - 70.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
     if (shop_message_timer > 0.0f) sv_text_centered(shop_message, w / 2.0f, GetScreenHeight() - 110.0f * ui, 30.0f * ui, (Color){255, 214, 80, 255});
 
     end_frame();
@@ -985,8 +986,14 @@ static void render_run(void)
     {
         bool clicked = false;
 
-        if (pressed_left()) { levelup_selected = (levelup_selected + sv_run.choice_count - 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
-        if (pressed_right()) { levelup_selected = (levelup_selected + 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
+        // Na dupla cada um escolhe a sua carta: só vale o controle de quem está na vez (o teclado vale sempre)
+        int owner = sv_run.chooser;
+        bool left = duo ? acao_do_jogador_pressionada(owner, ACAO_ESQUERDA) : pressed_left();
+        bool right = duo ? acao_do_jogador_pressionada(owner, ACAO_DIREITA) : pressed_right();
+        bool confirm = duo ? acao_do_jogador_pressionada(owner, ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER) : pressed_confirm();
+
+        if (left) { levelup_selected = (levelup_selected + sv_run.choice_count - 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
+        if (right) { levelup_selected = (levelup_selected + 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
 
         for (int i = 0; i < sv_run.choice_count; i++)
         {
@@ -1004,10 +1011,11 @@ static void render_run(void)
             }
         }
 
-        if (pressed_confirm() || clicked)
+        if (confirm || clicked)
         {
             sv_game_choose(levelup_selected);
             levelup_selected = 0;
+            controle_pausar_repeticao();
         }
     }
     else if (!debug_pause)
@@ -1239,13 +1247,20 @@ static void draw_report_portrait(int index, float x, float y, float box, Color f
     if (sv_run.duo) sv_use_player_slot(0);
 }
 
+// Dupla: a comparação dos dois fica no alto da coluna e as abas logo abaixo, junto da tabela de poderes que elas trocam
+#define COMPARE_ROWS 5
+#define COMPARE_ROW_H 30.0f
+#define COMPARE_SPLIT_H 10.0f   // Folga em volta da linha que separa as barras das contagens
+#define COMPARE_PIPS_MAX 8      // Passou disso, o último quadradinho vira "+"
+#define REPORT_TABS_Y (COMPARE_ROWS * COMPARE_ROW_H + COMPARE_SPLIT_H + 8.0f)
+
 static Rectangle report_tab(int index)
 {
     float ui = sv_ui();
     float x0 = GetScreenWidth() / 2.0f - (REPORT_LEFT_W + REPORT_GAP + REPORT_RIGHT_W) * ui / 2.0f;
     float right = x0 + (REPORT_LEFT_W + REPORT_GAP) * ui;
 
-    return (Rectangle){right + (float)index * 190.0f * ui, REPORT_TOP * ui, 180.0f * ui, 50.0f * ui};
+    return (Rectangle){right + (float)index * 190.0f * ui, (REPORT_TOP + REPORT_TABS_Y) * ui, 180.0f * ui, 44.0f * ui};
 }
 
 // Coluna da esquerda: quem jogou, os números da partida, os pontos e o Banco de Horas
@@ -1279,7 +1294,8 @@ static void draw_report_summary(float x, float y, float width, bool won)
                 float band = 22.0f * ui;
 
                 DrawRectangleRec((Rectangle){px, y + box - band, box, band}, gold);
-                sv_text_centered("MVP", px + box / 2.0f, y + box - band + 1.0f * ui, 20.0f * ui, (Color){40, 26, 6, 255});
+                // Sem a sombra do sv_text: escura no dourado, ela embola as letras
+                DrawTextEx(default_game_font, "MVP", (Vector2){px + (box - sv_text_width("MVP", 22.0f * ui)) / 2.0f, y + box - band}, 22.0f * ui, 22.0f * ui / 12.0f, (Color){40, 26, 6, 255});
             }
         }
         snprintf(text, sizeof(text), "%s e %s", sv_character(sv_duo_player(0)->character)->name, sv_character(sv_duo_player(1)->character)->name);
@@ -1470,9 +1486,6 @@ static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
 // posição diz quem é, não só a cor). No meio, dano, abates e Banco de Horas têm uma barra fina dividida
 // na parte de cada um; quedas e levantadas, que são poucas, têm um quadradinho por vez, o do J1 crescendo
 // da esquerda e o do J2 da direita. ("Foi levantado" sai: é o "levantou o parceiro" do outro.)
-#define COMPARE_ROWS 5
-#define COMPARE_ROW_H 25.0f
-#define COMPARE_PIPS_MAX 8   // Passou disso, o último quadradinho vira "+"
 
 static void draw_compare_pips(float x, float y, float width, float pip, int count, Color color, bool from_right)
 {
@@ -1494,9 +1507,9 @@ static void draw_duo_compare(float x, float y, float width)
     static const char *labels[COMPARE_ROWS] = {"DANO", "ABATES", "BANCO DE HORAS", "QUEDAS", "LEVANTOU O PARCEIRO"};
     float ui = sv_ui();
     float row = COMPARE_ROW_H * ui;
-    float size = 20.0f * ui;
-    float label_w = 250.0f * ui;
-    float value_w = 100.0f * ui;
+    float size = 24.0f * ui;
+    float label_w = 280.0f * ui;
+    float value_w = 125.0f * ui;
     float mid_x = x + label_w + value_w + 16.0f * ui;
     float mid_w = width - label_w - 2.0f * value_w - 32.0f * ui;
     const SvPlayerStats *a = &sv_duo_player(0)->stats, *b = &sv_duo_player(1)->stats;
@@ -1506,12 +1519,12 @@ static void draw_duo_compare(float x, float y, float width)
 
     for (int i = 0; i < COMPARE_ROWS; i++)
     {
-        float cy = y + (float)i * row;
+        float cy = y + (float)i * row + (i >= 3 ? COMPARE_SPLIT_H * ui : 0.0f);
         float center = cy + size / 2.0f + 1.0f * ui;
         Color c0 = sv_duo_color(0), c1 = sv_duo_color(1);
 
         // Uma linha bem fina separa as barras das contagens
-        if (i == 3) DrawRectangle((int)x, (int)(cy - 4.0f * ui), (int)width, (int)(1.0f * ui + 0.5f), (Color){70, 50, 70, 255});
+        if (i == 3) DrawRectangle((int)x, (int)(cy - 8.0f * ui), (int)width, (int)(1.0f * ui + 0.5f), (Color){70, 50, 70, 255});
 
         sv_text(labels[i], x, cy, size, (Color){160, 150, 165, 255});
         format_thousands(text, sizeof(text), values[i][0]);
@@ -1523,7 +1536,7 @@ static void draw_duo_compare(float x, float y, float width)
         c1.a = 200;
         if (i < 3)
         {
-            float bar_h = 8.0f * ui;
+            float bar_h = 12.0f * ui;
             float share = sv_duo_share((float)values[i][0], (float)values[i][1]);
 
             if (values[i][0] == 0 && values[i][1] == 0) DrawRectangleRec((Rectangle){mid_x, center - bar_h / 2.0f, mid_w, bar_h}, (Color){60, 50, 65, 255});
@@ -1535,7 +1548,7 @@ static void draw_duo_compare(float x, float y, float width)
         }
         else
         {
-            float pip = 12.0f * ui;
+            float pip = 14.0f * ui;
             float half = mid_w / 2.0f - 6.0f * ui;
 
             // Nenhuma vez: um traço apagado no lugar, para a linha não parecer vazia por engano
@@ -1568,23 +1581,16 @@ static void draw_report_players(float x, float y, float width)
         DrawRectangleRec(tab, active ? (Color){(unsigned char)(color.r / 4), (unsigned char)(color.g / 4), (unsigned char)(color.b / 4), 240} : (Color){10, 4, 16, 200});
         DrawRectangleLinesEx(tab, (active ? 3.0f : 2.0f) * ui, active ? color : (Color){90, 70, 90, 255});
         snprintf(label, sizeof(label), "J%d", k + 1);
-        sv_text_centered(label, tab.x + tab.width / 2.0f, tab.y + 8.0f * ui, 34.0f * ui, active ? color : (Color){160, 150, 165, 255});
+        sv_text_centered(label, tab.x + tab.width / 2.0f, tab.y + 6.0f * ui, 32.0f * ui, active ? color : (Color){160, 150, 165, 255});
     }
     {
         // A troca de aba também vale no L1/R1 do controle, então a dica mostra o que estiver em uso
         const char *switch_hint = controle_em_uso() ? "L1 / R1: trocar poderes" : "Q / E: trocar poderes";
 
-        sv_text(switch_hint, x + width - sv_text_width(switch_hint, 22.0f * ui), y + 14.0f * ui, 22.0f * ui, (Color){160, 150, 165, 255});
+        sv_text(switch_hint, x + width - sv_text_width(switch_hint, 22.0f * ui), y + (REPORT_TABS_Y + 11.0f) * ui, 22.0f * ui, (Color){160, 150, 165, 255});
     }
-    y += 70.0f * ui;
-
-    {
-        const SvPlayer *p = sv_duo_player(over_tab);
-
-        draw_duo_compare(x, y, width);
-        y += (float)COMPARE_ROWS * COMPARE_ROW_H * ui + 1.0f * ui;   // A mesma altura dos números de antes: nada mais sai do lugar
-        draw_report_powers(p, x, y, width);
-    }
+    draw_duo_compare(x, y, width);
+    draw_report_powers(sv_duo_player(over_tab), x, y + (REPORT_TABS_Y + 56.0f) * ui, width);
 }
 
 // -----------------------------------------------------------------------------

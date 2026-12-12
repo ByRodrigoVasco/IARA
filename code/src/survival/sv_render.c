@@ -15,6 +15,7 @@
 #include "sv_debug.h"
 #include "sv_duo.h"
 #include "accessibility.h"
+#include "controle.h"
 
 static const SvSpriteId boss_sprites[BOSS_COUNT] = {SPR_bo_impressora, SPR_bo_modelo, SPR_bo_diego, SPR_bo_rene, SPR_bo_iara};
 
@@ -1320,7 +1321,7 @@ Rectangle sv_speed_button_rect(void)
 {
     float ui = sv_ui();
     float pad = 18.0f * ui;
-    float width = sv_text_width("TEMPO  x3  [TAB]", SPEED_BUTTON_TEXT_SIZE * ui) + 36.0f * ui;
+    float width = sv_text_width(controle_dica("TEMPO  x3  [TAB]"), SPEED_BUTTON_TEXT_SIZE * ui) + 36.0f * ui;
     float height = 44.0f * ui;
 
     return (Rectangle){(float)GetScreenWidth() - pad - width, (float)GetScreenHeight() - pad - height, width, height};
@@ -1630,7 +1631,7 @@ static void draw_hud(Camera2D camera)
         DrawRectangleRec(button, hot ? (Color){120, 40, 40, 230} : (Color){20, 20, 28, hover ? 230 : 170});
         DrawRectangleLinesEx(button, 2.0f * ui, hot ? (Color){255, 120, 100, 255} : (Color){160, 160, 175, 255});
         snprintf(text, sizeof(text), "TEMPO  x%d  [TAB]", sv_time_scale);
-        sv_text_centered(text, button.x + button.width / 2.0f, button.y + (button.height - SPEED_BUTTON_TEXT_SIZE * ui) / 2.0f - 2.0f * ui, SPEED_BUTTON_TEXT_SIZE * ui, WHITE);
+        sv_text_centered(controle_dica(text), button.x + button.width / 2.0f, button.y + (button.height - SPEED_BUTTON_TEXT_SIZE * ui) / 2.0f - 2.0f * ui, SPEED_BUTTON_TEXT_SIZE * ui, WHITE);
     }
 
     // Poderes e contadores, na linha abaixo da barra de XP.
@@ -2001,7 +2002,7 @@ void sv_render_levelup(int selected)
     draw_xp_strip();   // A barra de XP continua visível, por cima do escurecimento
     if (sv_run.duo) sv_text_centered(sv_run.chooser == 0 ? "NOVO NÍVEL: JOGADOR 1 ESCOLHE" : "NOVO NÍVEL: JOGADOR 2 ESCOLHE", center, GetScreenHeight() / 2.0f - 340.0f * ui, 70.0f * ui, duo_colors[sv_run.chooser]);
     else sv_text_centered("NOVO NÍVEL", center, GetScreenHeight() / 2.0f - 340.0f * ui, 70.0f * ui, (Color){230, 40, 50, 255});
-    sv_text_centered("Escolha um poder. Setas ou 1, 2, 3 e Enter.", center, GetScreenHeight() / 2.0f - 260.0f * ui, 28.0f * ui, (Color){210, 200, 210, 255});
+    sv_text_centered(controle_dica("Escolha um poder. Setas ou 1, 2, 3 e Enter."), center, GetScreenHeight() / 2.0f - 260.0f * ui, 28.0f * ui, (Color){210, 200, 210, 255});
     draw_ficha(selected >= 0 && selected < sv_run.choice_count ? &sv_run.choices[selected] : NULL);
 
     for (int i = 0; i < sv_run.choice_count; i++)
