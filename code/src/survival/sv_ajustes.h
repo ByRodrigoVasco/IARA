@@ -130,7 +130,7 @@ typedef enum
     AJ_INIMIGO_PRIMEIRO,            // Um bloco de AJ_EN_CAMPOS por inimigo, na ordem de EN_* (sv_ajuste_inimigo)
     AJ_CHEFE_PRIMEIRO = AJ_INIMIGO_PRIMEIRO + 11 * 7,   // Um bloco de AJ_CH_CAMPOS por chefe, na ordem de SvBossId (sv_ajuste_chefe)
     AJ_HABILIDADE_PRIMEIRO = AJ_CHEFE_PRIMEIRO + 5 * 9,       // Um bloco de AJ_HB_CAMPOS por poder, na ordem de W_* (sv_ajuste_habilidade)
-    AJ_PASSIVA_PRIMEIRO = AJ_HABILIDADE_PRIMEIRO + 18 * 6,    // Um bloco de AJ_PS_CAMPOS por passiva, na ordem de P_* (sv_ajuste_passiva)
+    AJ_PASSIVA_PRIMEIRO = AJ_HABILIDADE_PRIMEIRO + 18 * 7,    // Um bloco de AJ_PS_CAMPOS por passiva, na ordem de P_* (sv_ajuste_passiva)
     AJ_PERSONAGEM_PRIMEIRO = AJ_PASSIVA_PRIMEIRO + 13 * 2,    // Um bloco de AJ_PE_CAMPOS por personagem, na ordem de CH_* (sv_ajuste_personagem)
     AJ_COUNT = AJ_PERSONAGEM_PRIMEIRO + 12 * 21
 } SvAjusteId;
@@ -148,8 +148,8 @@ typedef enum { AJ_EN_VIDA, AJ_EN_DANO, AJ_EN_VELOCIDADE, AJ_EN_XP, AJ_EN_QUANTID
 typedef enum { AJ_CH_VIDA, AJ_CH_DANO, AJ_CH_VELOCIDADE, AJ_CH_RECARGA, AJ_CH_FURIA, AJ_CH_JANELA_DANO, AJ_CH_JANELA_DURACAO, AJ_CH_JANELA_RECARGA, AJ_CH_FORA, AJ_CH_CAMPOS } SvAjusteChefe;
 
 // Campos de cada poder. Quantidade soma; o Extra soma (perfuração do Grampeador, profundidade da Recursão) ou multiplica;
-// os outros multiplicam todos os níveis. Um campo que o poder não usa fica preso no padrão (sv_ajuste_existe)
-typedef enum { AJ_HB_DANO, AJ_HB_RECARGA, AJ_HB_QUANTIDADE, AJ_HB_AREA, AJ_HB_EXTRA, AJ_HB_CHANCE, AJ_HB_CAMPOS } SvAjusteHabilidade;
+// Chefe é a distância, em px, em que o poder mira primeiro no chefe (0 = nunca); os outros multiplicam todos os níveis. Um campo que o poder não usa fica preso no padrão (sv_ajuste_existe)
+typedef enum { AJ_HB_DANO, AJ_HB_RECARGA, AJ_HB_QUANTIDADE, AJ_HB_AREA, AJ_HB_EXTRA, AJ_HB_CHANCE, AJ_HB_CHEFE, AJ_HB_CAMPOS } SvAjusteHabilidade;
 
 // Campos de cada passiva: quanto vale cada nível e a chance de a carta nova aparecer
 typedef enum { AJ_PS_EFEITO, AJ_PS_CHANCE, AJ_PS_CAMPOS } SvAjustePassiva;

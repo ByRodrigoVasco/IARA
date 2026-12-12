@@ -162,7 +162,10 @@ static const AjusteInfo weapon_field[AJ_HB_CAMPOS] = {
     [AJ_HB_AREA]       = {"area",       "Alcance ou área", 1.0f, 0.25f, 4.0f,  0.05f},
     [AJ_HB_EXTRA]      = {"extra",      "Efeito próprio",  1.0f, 0.0f,  5.0f,  0.05f},
     [AJ_HB_CHANCE]     = {"chance",     "Chance da carta", 1.0f, 0.0f,  10.0f, 0.1f},
+    [AJ_HB_CHEFE]      = {"chefe",      "Mira no chefe a até", 0.0f, 0.0f, 600.0f, 10.0f},
 };
+// Distância em que cada poder que mira prioriza o chefe, mesmo com inimigos mais perto; -1 = não mira (ou, no Prompt, já escolhe o mais forte)
+static const float weapon_boss_reach[SV_AJUSTE_HABILIDADES] = {260, 300, 260, -1, -1, 300, 300, 0, -1, -1, -1, -1, -1, 320, 300, 260, 240, 0};
 // O que cada poder tem além de dano, recarga e chance: q = quantidade, a = área, x = extra que multiplica, s = extra que soma
 static const char *const weapon_has[SV_AJUSTE_HABILIDADES] = {"qs", "qax", "qa", "a", "a", "qa", "qa", "qa", "a", "qax", "a", "qa", "qax", "ax", "qax", "qax", "qas", "qa"};
 
@@ -253,6 +256,11 @@ static void build_info(void)
                 bool adds = strchr(weapon_has[who], 's') != NULL, scales = strchr(weapon_has[who], 'x') != NULL;
 
                 if (field == AJ_HB_EXTRA && adds) { out->def = 0.0f; out->min = -2.0f; out->step = 1.0f; }
+                if (field == AJ_HB_CHEFE)
+                {
+                    if (weapon_boss_reach[who] < 0.0f) out->max = 0.0f;
+                    else out->def = weapon_boss_reach[who];
+                }
                 if ((field == AJ_HB_QUANTIDADE && !counts) || (field == AJ_HB_AREA && !reaches) || (field == AJ_HB_EXTRA && !adds && !scales)) out->min = out->max = out->def;
             }
             // A Lanterna não muda de tamanho: só a chance da carta
