@@ -62,12 +62,10 @@ typedef enum
 
 // Desliga o áudio de vez (os testes automáticos não devem tocar nada no alto-falante).
 void sv_audio_disable(bool disabled);
-void sv_audio_init(void);
 
 /** @brief Abre o áudio e carrega o próximo som a cada chamada. Devolve o andamento, de 0 a 1. Para a tela de carregamento. */
 float sv_audio_init_step(void);
 void sv_audio_close(void);
-bool sv_audio_ready(void);
 
 void sv_sfx(SvSound sound);
 
@@ -85,8 +83,5 @@ void sv_audio_prepare(SvMusic music, int ambient);
 
 // Chamar uma vez por quadro: alimenta os streams e aplica o abaixamento.
 void sv_audio_update(float dt);
-
-// Quantos sons pequenos foram tocados no último segundo (para os testes e a depuração).
-int sv_audio_small_per_second(void);
 
 #endif // SV_AUDIO_H

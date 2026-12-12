@@ -383,11 +383,6 @@ save_name_check save_select_create_named(const char *name)
     return SAVE_NAME_OK;
 }
 
-void save_select_go_back(void)
-{
-    save_select_result = SAVE_SELECT_BACK;
-}
-
 // No modo sobrevivência cada save é um jogador (o nome do save é o nome no ranking); na dupla, cada save é uma dupla
 static bool is_player_mode(void)
 {

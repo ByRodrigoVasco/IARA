@@ -27,6 +27,9 @@
 #define SV_MAX_HAZARDS 140
 #define SV_MAX_GEMS 700
 #define SV_MAX_FX 160
+#define SV_MAX_DAMAGE_TEXT 80       // Números de dano em tela ao mesmo tempo; o mais velho dá lugar ao novo
+#define SV_DAMAGE_TEXT_LIFE 0.7f    // Segundos que um número fica subindo até sumir
+#define SV_DAMAGE_TEXT_MERGE 0.25f  // Golpes no mesmo alvo dentro desse tempo somam no mesmo número
 #define SV_MAX_WEAPONS 6
 #define SV_MAX_PASSIVES 6
 #define SV_WEAPON_MAX_LEVEL 5
@@ -95,6 +98,7 @@ typedef struct
     unsigned target_id;    // Aviso prévio: o inimigo que o avião persegue (0 = nenhum, 0xB055 é o chefe)
     float blast;           // Aviso prévio: raio do carimbo na chegada
     int owner;             // Dupla: quem disparou (0 ou 1). No solo é sempre 0
+    int weapon;            // Poder que disparou (-1 = Outros), para o dano por poder do relatório
     bool alive;
 } SvShot;
 
@@ -115,6 +119,7 @@ typedef struct
     bool target_boss;
     int text;              // Prompt da IARA: qual comando é digitado
     int owner;             // Dupla: quem criou a área (0 ou 1). No solo é sempre 0
+    int weapon;            // Poder que criou a área (-1 = Outros)
     float tick;            // Mapa de Calor: tempo até a próxima queimadura
     bool fired;
     bool alive;
@@ -163,6 +168,19 @@ typedef struct
     bool alive;
 } SvFx;
 
+// Número de dano que sobe do alvo e some. Golpes seguidos no mesmo alvo, do mesmo jogador, somam no
+// mesmo número (assim o dano contínuo das áreas não vira uma chuva de números)
+typedef struct
+{
+    Vector2 pos;
+    float value;           // Dano que de fato saiu da vida do alvo
+    float t;               // Tempo de vida, de 0 a SV_DAMAGE_TEXT_LIFE
+    int target;            // Índice do inimigo, ou -1 para o chefe
+    int owner;             // Dupla: índice de quem acertou (0 no solo)
+    bool crit;             // Algum dos golpes somados foi crítico
+    bool alive;
+} SvDamageText;
+
 typedef struct { int id; int level; float cooldown; float angle; } SvWeapon;
 typedef struct { int id; int level; } SvPassive;
 
@@ -196,7 +214,17 @@ typedef struct
     int revived;           // Vezes que o parceiro o levantou
     int revives_given;     // Vezes que levantou o parceiro
     float damage_dealt;    // Dano em inimigos e chefes (só o que de fato saiu da vida deles)
+    int coins;             // Banco de Horas que este jogador pegou (o total da partida segue em sv_run.coins)
+    float weapon_damage[W_COUNT];  // Parte de damage_dealt que veio de cada poder
+    float other_damage;            // O resto: Espinhos e o que não vem de um poder
+    float weapon_since[W_COUNT];   // Segundo da partida em que o poder entrou (para o DPS do relatório)
+    int killed_by_kind;            // Quem derrubou da última vez: SV_HIT_* (SV_HIT_NONE = ninguém)
+    int killed_by_id;              // Tipo do inimigo ou id do chefe
 } SvPlayerStats;
+
+// Origem de um golpe no jogador, para o "Demitido por" do relatório. Quando a medição do
+// rebalanceamento (sv_medicao_causa) entrar na develop, ela passa a ser a única origem.
+enum { SV_HIT_NONE, SV_HIT_ENEMY, SV_HIT_BOSS };
 
 typedef struct
 {
@@ -231,6 +259,8 @@ typedef struct
     float pure_timer;      // Tempo até a Função Pura voltar; 0 = pronta para anular o próximo golpe
     float pure_flash;      // Aviso na tela logo depois que a Função Pura anula um golpe
     bool moving;           // Andando neste quadro
+    float down_time;       // Dupla: segundos que quem caiu ainda pode esperar o parceiro (veja SV_DUO_DOWN_TIME)
+    bool out;              // Dupla: o tempo de quem caiu acabou; continua caído e não pode mais ser levantado
     bool down;             // Dupla: caiu e espera o parceiro levantar (nunca acontece no solo)
     float revive;          // Dupla: segundos que o parceiro já passou ao lado para levantar este jogador
     SvPlayerStats stats;   // Números da partida, zerados no começo junto com o resto de sv_run
@@ -260,7 +290,7 @@ typedef struct
 
 #define SV_DUO_PLAYERS 2
 
-typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita, 5 banco de horas
+typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita, 5 banco de horas, 6 chip de XP, 7 socorro (dupla: levanta o parceiro caído; id = índice dele)
 
 typedef struct
 {
@@ -282,6 +312,7 @@ typedef struct
     SvHazard hazards[SV_MAX_HAZARDS];
     SvGem gems[SV_MAX_GEMS];
     SvFx fx[SV_MAX_FX];
+    SvDamageText damage_text[SV_MAX_DAMAGE_TEXT];
     Vector2 trail[SV_TRAIL];
     Vector2 colega_pos[SV_MAX_COLEGAS];   // Colegas de Plantão
     Vector2 colega_dir[SV_MAX_COLEGAS];   // Para onde cada um olha
@@ -419,10 +450,8 @@ float sv_weapon_stat(int weapon, int stat, int level);
 
 // Dados para os menus e o desenho.
 const char *sv_weapon_name(int weapon);
-const char *sv_weapon_description(int weapon);
 SvSpriteId sv_weapon_icon(int weapon);
 const char *sv_passive_name(int passive);
-const char *sv_passive_description(int passive);
 SvSpriteId sv_passive_icon(int passive);
 const char *sv_choice_title(const SvChoice *choice);
 const char *sv_choice_text(const SvChoice *choice);
@@ -432,9 +461,46 @@ const char *sv_choice_text(const SvChoice *choice);
 int sv_choice_lines(const SvChoice *choice, char lines[SV_CHOICE_LINES][96]);
 SvSpriteId sv_choice_icon(const SvChoice *choice);
 int sv_choice_level(const SvChoice *choice);
+
+// -----------------------------------------------------------------------------
+// Ficha do funcionário (tela de novo nível): os atributos do jogador em cena (sv_run.player),
+// com o valor que vale de verdade no jogo, lido das mesmas contas que o jogo usa.
+// -----------------------------------------------------------------------------
+
+typedef enum
+{
+    SV_STAT_VIDA, SV_STAT_REGEN, SV_STAT_ARMADURA, SV_STAT_VELOCIDADE,              // Sobrevivência
+    SV_STAT_DANO, SV_STAT_RECARGA, SV_STAT_AREA, SV_STAT_DURACAO, SV_STAT_CRITICO,  // Ataque
+    SV_STAT_COLETA, SV_STAT_XP, SV_STAT_SORTE, SV_STAT_VISAO,                       // Coleta
+    SV_STAT_COUNT
+} SvStat;
+
+#define SV_STAT_GROUPS 3
+const char *sv_stat_group_name(int group);
+int sv_stat_group(SvStat stat);
+const char *sv_stat_label(SvStat stat);
+
+/** @brief Valor do atributo como a ficha mostra ("120 / 150", "-12%"...).
+ *  @return false quando o atributo não está em uso (zero), para a ficha mostrar apagado. */
+bool sv_stat_value(SvStat stat, char *out, size_t size);
+
+/** @brief Linha da ficha que a carta muda, ou -1. A Marmita muda a Vida; Banco de Horas e Chip de XP, nenhuma. */
+int sv_choice_stat(const SvChoice *choice);
+
+/** @brief Valor do atributo depois da escolha, calculado aplicando a carta numa cópia do jogador.
+ *  @return false se a carta não muda esse atributo. */
+bool sv_stat_preview(const SvChoice *choice, SvStat stat, char *out, size_t size);
+
+/** @brief Chance, em %, de um inimigo soltar Banco de Horas agora (a mesma conta do abate). */
+int sv_coin_drop_chance(void);
 const char *sv_boss_name(int boss);
+
+// Relatório: de onde vem o próximo golpe no jogador e de qual poder vem o próximo dano causado.
+// O poder -1 é "Outros". sv_credit_damage soma o dano no jogador em cena e no poder atual.
+void sv_hit_cause(int kind, int id);
+void sv_credit_damage(float amount);
+const char *sv_killer_name(const SvPlayerStats *stats);
 const char *sv_act_name(int act);
-int sv_area_ambient(int area);
 int sv_start_ambient(void);   // Ambiente da área onde a partida começa (para deixá-lo pronto no carregamento)
 int sv_area_room(int row, int col);
 
@@ -453,6 +519,8 @@ void sv_hurt_target(int index, float amount, int effect, float effect_time);
 void sv_apply_status_to(int index, int effect, float effect_time);
 SvSpriteId sv_enemy_sprite(int type);
 void sv_spawn_enemy_at(int type, Vector2 pos, bool fake);
+/** @brief Mostra o dano amount subindo de pos (target: índice do inimigo, ou -1 para o chefe). Golpes seguidos no mesmo alvo somam. */
+void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit);
 void sv_spawn_fx(int kind, Vector2 pos, float life, float scale);
 void sv_add_gem(Vector2 pos, int kind, float value);
 void sv_banner(const char *text, float seconds);

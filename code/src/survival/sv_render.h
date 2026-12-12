@@ -34,6 +34,9 @@ Rectangle sv_levelup_card(int index);
 #define SV_CARD_CHANGE_MIN 14.0f
 #define SV_CARD_CHANGE_STEP 28.0f
 #define SV_CARD_GAP 10.0f
+#define SV_FICHA_W 340.0f     // Ficha do funcionário, à esquerda das cartas
+#define SV_FICHA_GAP 30.0f
+#define SV_FICHA_TOP 130.0f   // Quanto a ficha sobe acima das cartas
 #define SV_CARD_BOTTOM_MARGIN 16.0f
 #define SV_CARD_MAX_DESC_LINES 8
 #define SV_CARD_LINE_CHARS 260

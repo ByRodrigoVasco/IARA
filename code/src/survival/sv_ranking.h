@@ -52,7 +52,6 @@ void sv_ranking_clear(void);
 
 /** @brief Arquivo em uso. NULL volta ao padrão (SV_RANKING_PATH). */
 void sv_ranking_set_path(const char *path);
-const char *sv_ranking_path(void);
 
 bool sv_ranking_load(void);
 bool sv_ranking_save(void);

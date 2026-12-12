@@ -54,11 +54,9 @@ extern unsigned int middle_screen_y;
 // IMPORTANTE: MELHOR TER CUIDADO COM HEX COLOR! NO FIGMA, USAMOS O "SHORT HEX COLOR" QUE SÓ TEM ---6 DÍGITOS---
 // AQUI NO RAYLIB PRECISAMOS DE ---8 DÍGITOS--- NO FORMATO "0xRRGGBBAA"
 #define BG_COLOR_HEX 0x140b15FF
-#define DEFAULT_TEXTURE_COLOR 0xFFFFFFFF
 #define CYAN_HEX_COLOR 0x00FFFFFF
 
 #define BG_COLOR GetColor(BG_COLOR_HEX)
-#define COMPUTER_BG_COLOR GetColor(CYAN_HEX_COLOR)
 
 // TIPOS DE TELAS
 #define PRE_MENU_SCREEN 0
@@ -81,7 +79,6 @@ extern unsigned int middle_screen_y;
 // PATHS PARA ASSETS
 #define SPRITES_PATH "code/assets/sprites/"
 #define PERSONAGENS_PATH    SPRITES_PATH "PERSONAGENS/"
-#define IARA_NOME_PNG_PATH "code/assets/sprites/tela-inicial/iara-nome.png"
 #define ESCRITORIO_TELA_PNG_PATH "code/assets/sprites/tela-inicial/escritorio-tela-inicial.png"
 
 
@@ -89,9 +86,6 @@ extern unsigned int middle_screen_y;
 #define ACTION_BUTTONS_SPRITES_PATH    ENVIRONMENT_SPRITES_PATH "action.png"
 #define MOVE_BUTTONS_SPRITES_PATH      ENVIRONMENT_SPRITES_PATH "move.png"
 #define MOVE_OR_BUTTONS_SPRITES_PATH   ENVIRONMENT_SPRITES_PATH "move-or.png"
-
-// Icon de indicação de interação com o computador
-#define ARROW_DOWN_PNG_PATH  "code/assets/icons/arrow-down.png"
 
 // Ícone da janela e da barra de tarefas (gerado por tools/release/gerar_icone.py)
 #define IARA_ICON_PNG_PATH   "code/assets/icons/iara.png"

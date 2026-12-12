@@ -210,10 +210,8 @@ float sv_weapon_stat(int weapon, int stat, int level)
 #define WS(id, stat, level) sv_weapon_stat((id), (stat), (level))
 
 const char *sv_weapon_name(int weapon) { return weapon_names[weapon]; }
-const char *sv_weapon_description(int weapon) { return weapon_descriptions[weapon]; }
 SvSpriteId sv_weapon_icon(int weapon) { return weapon_icons[weapon]; }
 const char *sv_passive_name(int passive) { return passive_names[passive]; }
-const char *sv_passive_description(int passive) { return passive_descriptions[passive]; }
 SvSpriteId sv_passive_icon(int passive) { return passive_icons[passive]; }
 const char *sv_boss_name(int boss) { return boss_names[boss]; }
 const char *sv_act_name(int act) { return act_names[act]; }
@@ -233,11 +231,6 @@ static const int area_grid[SV_ROWS][SV_COLS] = {
 // Ambiente sonoro de cada área, na ordem de sv_audio.c.
 static const int area_ambient[14] = {0, 1, 2, 3, 4, 5, 0, 6, 7, 8, 9, 10, 11, 12};
 
-
-int sv_area_ambient(int area)
-{
-    return area_ambient[area];
-}
 
 int sv_area_room(int row, int col)
 {
@@ -381,6 +374,43 @@ static void recompute_stats(void)
 // -----------------------------------------------------------------------------
 // Efeitos, itens e inimigos
 // -----------------------------------------------------------------------------
+
+void sv_spawn_damage_text(Vector2 pos, float amount, int target, bool crit)
+{
+    int owner = sv_run.duo ? sv_run.active : 0;
+    int free_slot = -1, oldest_slot = 0, slot;
+    float oldest_t = -1.0f;
+
+    if (amount <= 0.0f) return;
+
+    for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+    {
+        SvDamageText *d = &sv_run.damage_text[i];
+
+        if (!d->alive)
+        {
+            if (free_slot < 0) free_slot = i;
+            continue;
+        }
+        if (d->target == target && d->owner == owner && d->t < SV_DAMAGE_TEXT_MERGE)
+        {
+            d->value += amount;
+            d->crit = d->crit || crit;
+            return;
+        }
+        if (d->t > oldest_t)
+        {
+            oldest_t = d->t;
+            oldest_slot = i;
+        }
+    }
+    slot = (free_slot >= 0) ? free_slot : oldest_slot;
+
+    // Um leve desvio para o lado, tirado da vaga (não do sorteio do jogo), para números seguidos não se taparem
+    sv_run.damage_text[slot] = (SvDamageText){
+        .pos = Vector2Add(pos, (Vector2){(float)((slot * 37) % 17 - 8), -14.0f}),
+        .value = amount, .t = 0.0f, .target = target, .owner = owner, .crit = crit, .alive = true};
+}
 
 void sv_spawn_fx(int kind, Vector2 pos, float life, float scale)
 {
@@ -579,9 +609,14 @@ static int spawn_event(void)
     return count;
 }
 
+int sv_coin_drop_chance(void)
+{
+    return 4 + sv_run.act + 2 * passive_level(P_SORTE) + sv_run.player.coin_luck;
+}
+
 static void kill_enemy(SvEnemy *e)
 {
-    int coin_chance = 4 + sv_run.act + 2 * passive_level(P_SORTE) + sv_run.player.coin_luck;
+    int coin_chance = sv_coin_drop_chance();
 
     e->alive = false;
     sv_run.enemy_count--;
@@ -625,6 +660,33 @@ static void kill_enemy(SvEnemy *e)
     }
 }
 
+// Relatório: o poder que está causando dano agora (-1 = Outros) e a origem do golpe que vem a seguir
+static int damage_source = -1;
+static int hit_kind = SV_HIT_NONE, hit_id = 0;
+
+void sv_hit_cause(int kind, int id)
+{
+    hit_kind = kind;
+    hit_id = id;
+}
+
+void sv_credit_damage(float amount)
+{
+    SvPlayerStats *st = &sv_run.player.stats;   // Dupla: quem está em cena é o dono do golpe
+
+    if (amount <= 0.0f) return;
+    st->damage_dealt += amount;
+    if (damage_source >= 0 && damage_source < W_COUNT) st->weapon_damage[damage_source] += amount;
+    else st->other_damage += amount;
+}
+
+const char *sv_killer_name(const SvPlayerStats *stats)
+{
+    if (stats->killed_by_kind == SV_HIT_ENEMY) return sv_enemy_name(stats->killed_by_id);
+    if (stats->killed_by_kind == SV_HIT_BOSS) return sv_boss_name(stats->killed_by_id);
+    return NULL;
+}
+
 static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback)
 {
     if (!e->alive) return;
@@ -636,10 +698,19 @@ static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback
         return;
     }
 
+    bool crit = false;
+    float dealt;
+
     damage *= sv_run.player.dmg_mult;
-    if (sv_run.player.crit_chance > 0.0f && sv_rand() < sv_run.player.crit_chance) damage *= 2.0f;
+    if (sv_run.player.crit_chance > 0.0f && sv_rand() < sv_run.player.crit_chance)
+    {
+        damage *= 2.0f;
+        crit = true;
+    }
     if (sv_run.cheats[CHEAT_ONE_HIT]) damage *= 1000.0f;
-    sv_run.player.stats.damage_dealt += fminf(damage, fmaxf(e->hp, 0.0f));   // Dupla: quem está em cena é o dono do golpe
+    dealt = fminf(damage, fmaxf(e->hp, 0.0f));
+    sv_credit_damage(dealt);   // O mesmo valor do número na tela: a soma dos números bate com o relatório
+    sv_spawn_damage_text(e->pos, dealt, (int)(e - sv_run.enemies), crit);
     e->hp -= damage;
     e->hurt_flash = 0.1f;
     sv_sfx(SND_acertaInimigo);
@@ -662,8 +733,10 @@ void sv_hurt_player(float amount, int effect, float effect_time)
 {
     SvPlayer *p = &sv_run.player;
     float damage;
+    int cause_kind = hit_kind, cause_id = hit_id;
 
     sv_medicao_golpe_inicio();   // A causa declarada é deste golpe, mesmo que ele seja bloqueado logo abaixo
+    hit_kind = SV_HIT_NONE;   // A origem vale só para este golpe, mesmo que ele seja anulado
     if (sv_run.cheats[CHEAT_GOD]) return;
     if (p->invulnerable > 0.0f || sv_run.phase != SV_PLAYING || p->down) return;
 
@@ -695,6 +768,11 @@ void sv_hurt_player(float amount, int effect, float effect_time)
 
     p->hp -= damage;
     sv_medicao_dano(damage);
+    if (p->hp <= 0.0f && cause_kind != SV_HIT_NONE)
+    {
+        p->stats.killed_by_kind = cause_kind;
+        p->stats.killed_by_id = cause_id;
+    }
     p->invulnerable = 0.45f;
     p->hurt_flash = 0.25f;
     sv_run.shake = 0.15f;
@@ -943,6 +1021,7 @@ static SvShot *new_shot(void)
             memset(&sv_run.shots[i], 0, sizeof(SvShot));
             sv_run.shots[i].alive = true;
             sv_run.shots[i].owner = sv_run.active;
+            sv_run.shots[i].weapon = damage_source;
             return &sv_run.shots[i];
         }
     }
@@ -958,6 +1037,7 @@ static SvZone *new_zone(void)
             memset(&sv_run.zones[i], 0, sizeof(SvZone));
             sv_run.zones[i].alive = true;
             sv_run.zones[i].owner = sv_run.active;
+            sv_run.zones[i].weapon = damage_source;
             return &sv_run.zones[i];
         }
     }
@@ -970,7 +1050,9 @@ static void vera_release(SvWeapon *w)
     SvPlayer *p = &sv_run.player;
     int level = w->level;
     int pulses = (int)WS(W_VERA, WSTAT_COUNT, level);
+    int was = damage_source;
 
+    damage_source = W_VERA;   // Também é chamada de dentro de sv_hurt_player, fora do laço dos poderes
     for (int i = 0; i < pulses; i++)
     {
         SvZone *z = new_zone();
@@ -984,6 +1066,7 @@ static void vera_release(SvWeapon *w)
         z->delay = 0.3f * (float)i;
         z->life = z->max_life = z->delay + 0.3f;
     }
+    damage_source = was;
 
     w->cooldown = WS(W_VERA, WSTAT_COOLDOWN, level) * p->cooldown_mult;
     if (p->invulnerable < WS(W_VERA, WSTAT_EXTRA, level)) p->invulnerable = WS(W_VERA, WSTAT_EXTRA, level);
@@ -1725,6 +1808,7 @@ static void update_weapons(float dt)
     {
         SvWeapon *w = &p->weapons[i];
 
+        damage_source = w->id;
         if (w->id == W_POSTITS || w->id == W_NAOPERTURBE || w->id == W_TABELA || w->id == W_COLEGA)
         {
             update_continuous_weapon(w, dt);
@@ -1734,6 +1818,7 @@ static void update_weapons(float dt)
         w->cooldown -= dt * recharge_pace();
         if (w->cooldown <= 0.0f) fire_weapon(w);
     }
+    damage_source = -1;
 }
 
 static void apply_zone(SvZone *z)
@@ -1797,6 +1882,7 @@ static void update_zones(float dt)
 
         if (!z->alive) continue;
         sv_duo_use(z->owner);   // Dupla: a área usa os bônus de quem a criou
+        damage_source = z->weapon;
 
         // A janela do Prompt acompanha o alvo enquanto o comando é digitado
         if (z->kind == ZK_PROMPT && z->delay > 0.0f)
@@ -1998,6 +2084,7 @@ static void update_shots(float dt)
 
         if (!s->alive) continue;
         sv_duo_use(s->owner);   // Dupla: o tiro usa os bônus de quem atirou, e a nota volta para ele
+        damage_source = s->weapon;
 
         if (s->kind == 2 && !update_nota_flight(s, dt)) continue;
         if (s->kind == 4 && !update_aviso_flight(s, dt)) continue;
@@ -2216,12 +2303,14 @@ static void update_enemies(float dt)
                 continue;
             }
             sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
+            sv_hit_cause(SV_HIT_ENEMY, e->type);
             sv_hurt_player(stats->damage * danger_scale, EFF_NONE, 0.0f);
 
             // Espinhos Corporativos: quem encosta também leva dano
             if (passive_level(P_ESPINHOS) > 0 && e->wcd[W_GRAMPEADOR] <= 0.0f)
             {
                 e->wcd[W_GRAMPEADOR] = 0.5f;
+                damage_source = -1;   // Espinhos é passivo: conta em "Outros"
                 damage_enemy(e, 8.0f * (float)passive_level(P_ESPINHOS), p->pos, 80.0f);
             }
         }
@@ -2241,6 +2330,7 @@ static void update_enemies(float dt)
                     continue;
                 }
                 sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
+                sv_hit_cause(SV_HIT_ENEMY, e->type);
                 sv_hurt_target(other, stats->damage * danger_scale, EFF_NONE, 0.0f);
             }
         }
@@ -2281,13 +2371,16 @@ static void update_enemies(float dt)
 // Itens
 // -----------------------------------------------------------------------------
 
-// Dupla: um chip de XP pego por um sobe a barra dos dois (cada um com o seu bônus de XP)
+// Dupla: um chip de XP pego por um sobe a barra dos dois (cada um com o seu bônus de XP).
+// Quem está caído (esperando ou já fora) não ganha nada: nem XP nem o nível do baú. Senão, ao
+// levantar, subiria vários níveis de uma vez com o que o parceiro juntou sozinho
 static void share_with_partner(int kind, float value)
 {
     SvPlayer *partner;
 
     if (!sv_run.duo) return;
     partner = sv_duo_player(1 - sv_run.active);
+    if (partner->down) return;
     if (kind == 0) partner->xp += value * partner->xp_mult;
     else if (kind == 3) partner->pending_levels++;
 }
@@ -2334,9 +2427,14 @@ static void update_gems(float dt)
                 break;
             }
             case 1:
-                sv_run.coins += sv_run.endless ? (int)SV_OVERTIME_MULT : 1;
+            {
+                int amount = sv_run.endless ? (int)SV_OVERTIME_MULT : 1;
+
+                sv_run.coins += amount;
+                p->stats.coins += amount;   // Dupla: p é quem pegou a moeda (sv_duo_use acima)
                 sv_sfx(SND_coletaMoeda);
                 break;
+            }
             case 2:
                 p->hp += g->value;
                 if (p->hp > p->max_hp) p->hp = p->max_hp;
@@ -2452,6 +2550,15 @@ static void build_choices(void)
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){4, 0};
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){5, 0};
     if (sv_run.choice_count < 3) sv_run.choices[sv_run.choice_count++] = (SvChoice){6, 0};
+
+    // Dupla: com o parceiro caído (esperando ou já fora), a carta Socorro entra na primeira posição.
+    // Só aparece nesse caso; as outras duas continuam sorteadas
+    if (sv_run.duo && sv_duo_player(1 - sv_run.chooser)->down)
+    {
+        for (int i = 2; i > 0; i--) sv_run.choices[i] = sv_run.choices[i - 1];
+        sv_run.choices[0] = (SvChoice){7, 1 - sv_run.chooser};
+        if (sv_run.choice_count < 3) sv_run.choice_count++;
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -2612,6 +2719,15 @@ int sv_choice_lines(const SvChoice *c, char lines[SV_CHOICE_LINES][96])
         format_number(b, sizeof(b), ceilf(after));
         snprintf(lines[count++], 96, "Vida: %s -> %s", a, b);
     }
+    else if (c->kind == 7)
+    {
+        SvPlayer *partner = sv_duo_player(c->id);
+
+        format_number(b, sizeof(b), ceilf(partner->max_hp * SV_DUO_REVIVE_HP));
+        snprintf(lines[count++], 96, "Vida do J%d: 0 -> %s", c->id + 1, b);
+        format_number(b, sizeof(b), SV_DUO_REVIVE_INVULNERABLE);
+        snprintf(lines[count++], 96, "Invencível: %s s", b);
+    }
     else if (c->kind == 5)
     {
         format_number(a, sizeof(a), (float)sv_run.coins);
@@ -2637,6 +2753,7 @@ const char *sv_choice_title(const SvChoice *c)
     case 2: case 3: return passive_names[c->id];
     case 4: return "Marmita";
     case 6: return "Chip de XP";
+    case 7: return c->id == 0 ? "Socorro ao J1" : "Socorro ao J2";
     default: return "Banco de Horas";
     }
 }
@@ -2649,6 +2766,7 @@ const char *sv_choice_text(const SvChoice *c)
     case 2: case 3: return passive_descriptions[c->id];
     case 4: return "Recupera 40% da vida.";
     case 6: return "Ganha metade do XP do próximo nível.";
+    case 7: return "Levanta o parceiro na hora, ao seu lado, mesmo que ele já esteja fora.";
     default: return "Ganha 15 de Banco de Horas.";
     }
 }
@@ -2661,6 +2779,7 @@ SvSpriteId sv_choice_icon(const SvChoice *c)
     case 2: case 3: return passive_icons[c->id];
     case 4: return SPR_it_marmita;
     case 6: return SPR_it_xp;
+    case 7: return SPR_ps_saude;
     default: return SPR_it_moeda;
     }
 }
@@ -2679,6 +2798,127 @@ int sv_choice_level(const SvChoice *c)
     case 3: return passive_level(c->id) + 1;
     default: return 0;
     }
+}
+
+// -----------------------------------------------------------------------------
+// Ficha do funcionário
+// -----------------------------------------------------------------------------
+
+static const struct { const char *label; int group; } stat_defs[SV_STAT_COUNT] = {
+    [SV_STAT_VIDA] = {"Vida", 0},
+    [SV_STAT_REGEN] = {"Vida por segundo", 0},
+    [SV_STAT_ARMADURA] = {"Dano a menos", 0},
+    [SV_STAT_VELOCIDADE] = {"Velocidade", 0},
+    [SV_STAT_DANO] = {"Dano", 1},
+    [SV_STAT_RECARGA] = {"Recarga", 1},
+    [SV_STAT_AREA] = {"Área", 1},
+    [SV_STAT_DURACAO] = {"Duração", 1},
+    [SV_STAT_CRITICO] = {"Crítico", 1},
+    [SV_STAT_COLETA] = {"Alcance de coleta", 2},
+    [SV_STAT_XP] = {"XP ganho", 2},
+    [SV_STAT_SORTE] = {"Chance de Banco de Horas", 2},
+    [SV_STAT_VISAO] = {"Campo de visão", 2},
+};
+
+// Linha da ficha de cada passivo. Os Espinhos não têm linha: acendem só o ícone dele.
+static const int passive_stat[P_COUNT] = {
+    [P_CAFE] = SV_STAT_RECARGA, [P_MANUAL] = SV_STAT_AREA, [P_COLINHA] = SV_STAT_XP,
+    [P_ERGONOMIA] = SV_STAT_VELOCIDADE, [P_CRACHA] = SV_STAT_ARMADURA, [P_SAUDE] = SV_STAT_VIDA,
+    [P_NETWORK] = SV_STAT_COLETA, [P_HORAEXTRA] = SV_STAT_DURACAO, [P_REGEN] = SV_STAT_REGEN,
+    [P_SORTE] = SV_STAT_SORTE, [P_ESPINHOS] = -1, [P_FOCO] = SV_STAT_DANO, [P_LANTERNA] = SV_STAT_VISAO,
+};
+
+const char *sv_stat_group_name(int group)
+{
+    static const char *names[SV_STAT_GROUPS] = {"SOBREVIVÊNCIA", "ATAQUE", "COLETA"};
+    return group >= 0 && group < SV_STAT_GROUPS ? names[group] : "";
+}
+
+int sv_stat_group(SvStat stat) { return stat_defs[stat].group; }
+const char *sv_stat_label(SvStat stat) { return stat_defs[stat].label; }
+
+// Multiplicador como variação sobre 100%: 1,06 vira "+6%", 0,88 vira "-12%"
+static bool format_mult(char *out, size_t size, float mult)
+{
+    int percent = (int)lroundf((mult - 1.0f) * 100.0f);
+
+    if (percent == 0) snprintf(out, size, "0%%");
+    else snprintf(out, size, "%+d%%", percent);
+    return percent != 0;
+}
+
+bool sv_stat_value(SvStat stat, char *out, size_t size)
+{
+    const SvPlayer *p = &sv_run.player;
+    char number[32];
+
+    switch (stat)
+    {
+    case SV_STAT_VIDA:
+        snprintf(out, size, "%d / %d", (int)ceilf(p->hp > 0.0f ? p->hp : 0.0f), (int)ceilf(p->max_hp));
+        return true;
+    case SV_STAT_REGEN:
+        format_number(number, sizeof(number), p->regen);
+        snprintf(out, size, "%s/s", number);
+        return p->regen > 0.0f;
+    case SV_STAT_ARMADURA:
+        format_number(number, sizeof(number), p->armor);
+        snprintf(out, size, "%s por golpe", number);
+        return p->armor > 0.0f;
+    case SV_STAT_VELOCIDADE: return format_mult(out, size, p->speed_mult);
+    case SV_STAT_DANO: return format_mult(out, size, p->dmg_mult);
+    case SV_STAT_RECARGA: return format_mult(out, size, p->cooldown_mult);
+    case SV_STAT_AREA: return format_mult(out, size, p->area_mult);
+    case SV_STAT_DURACAO: return format_mult(out, size, p->duration_mult);
+    case SV_STAT_CRITICO:
+        snprintf(out, size, "%d%%", (int)lroundf(p->crit_chance * 100.0f));
+        return p->crit_chance > 0.0f;
+    case SV_STAT_COLETA:
+        snprintf(out, size, "%d", (int)lroundf(p->magnet_range));
+        return true;
+    case SV_STAT_XP: return format_mult(out, size, p->xp_mult);
+    case SV_STAT_SORTE:
+        snprintf(out, size, "%d%%", sv_coin_drop_chance());
+        return true;
+    case SV_STAT_VISAO: return format_mult(out, size, p->vision_mult);
+    default:
+        snprintf(out, size, "-");
+        return false;
+    }
+}
+
+int sv_choice_stat(const SvChoice *c)
+{
+    if (c->kind == 2 || c->kind == 3) return passive_stat[c->id];
+    if (c->kind == 4) return SV_STAT_VIDA;
+    return -1;
+}
+
+bool sv_stat_preview(const SvChoice *c, SvStat stat, char *out, size_t size)
+{
+    SvPlayer saved;
+
+    if (sv_choice_stat(c) != (int)stat) return false;
+
+    // Aplica a carta numa cópia e recalcula com as mesmas contas do jogo; depois devolve o jogador como estava
+    saved = sv_run.player;
+    if (c->kind == 4)
+    {
+        sv_run.player.hp = fminf(sv_run.player.max_hp, sv_run.player.hp + sv_run.player.max_hp * 0.4f);
+    }
+    else
+    {
+        SvPlayer *p = &sv_run.player;
+        int i;
+
+        for (i = 0; i < p->passive_count && p->passives[i].id != c->id; i++) { }
+        if (i < p->passive_count) p->passives[i].level++;
+        else if (p->passive_count < SV_MAX_PASSIVES) p->passives[p->passive_count++] = (SvPassive){c->id, 1};
+        recompute_stats();
+    }
+    sv_stat_value(stat, out, size);
+    sv_run.player = saved;
+    return true;
 }
 
 // Dupla: os dois sobem de nível juntos (a XP é dividida) e escolhem um de cada vez, primeiro o jogador 1
@@ -2726,6 +2966,7 @@ void sv_game_choose(int index)
     switch (c.kind)
     {
     case 0:
+        p->stats.weapon_since[c.id] = sv_run.time;
         p->weapons[p->weapon_count++] = (SvWeapon){c.id, 1, 0.3f, 0.0f};
         break;
     case 1:
@@ -2754,8 +2995,20 @@ void sv_game_choose(int index)
         p->xp += (float)p->xp_needed * 0.5f;
         sv_sfx(SND_coletaXp);
         break;
+    case 7:
+    {
+        // O parceiro volta ao lado de quem escolheu: se voltasse onde caiu, longe, a dupla seria
+        // puxada de uma vez para o meio (veja keep_together em sv_duo.c)
+        SvPlayer *partner = sv_duo_player(c.id);
+
+        partner->pos = Vector2Add(p->pos, (Vector2){24.0f, 0.0f});
+        sv_map_collide(&partner->pos, 7.0f, 10.0f);
+        sv_duo_raise(c.id, sv_run.chooser);
+        break;
+    }
     default:
         sv_run.coins += 15;
+        p->stats.coins += 15;   // Dupla: p é quem escolheu a carta
         sv_sfx(SND_coletaMoeda);
         break;
     }
@@ -2958,6 +3211,14 @@ static void update_fx(float dt)
         fx->t += dt;
         if (fx->t >= fx->life) fx->alive = false;
     }
+    for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+    {
+        SvDamageText *d = &sv_run.damage_text[i];
+
+        if (!d->alive) continue;
+        d->t += dt;
+        if (d->t >= SV_DAMAGE_TEXT_LIFE) d->alive = false;
+    }
 }
 
 // Ctrl+Z: o jogador em cena volta com metade da vida e empurra todo mundo para longe. Falso se não tinha.
@@ -3094,6 +3355,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     }
     update_shots(dt);
     update_zones(dt);
+    damage_source = -1;   // Daqui em diante, o dano não vem de um poder
     update_enemies(dt);
 
     // Dupla: o chefe mira em quem está de pé e mais perto dele
@@ -3210,6 +3472,7 @@ static bool set_weapon_on_active(int weapon, int level)
     {
         if (p->weapon_count >= SV_MAX_WEAPONS) return false;
         sv_run.cheated = true;
+        p->stats.weapon_since[weapon] = sv_run.time;
         p->weapons[p->weapon_count++] = (SvWeapon){weapon, level, 0.3f, 0.0f};
     }
 
@@ -3402,6 +3665,7 @@ void sv_cheat_heal(void)
         SvPlayer *p = sv_duo_player(i);
 
         p->down = false;
+        p->out = false;
         p->revive = 0.0f;
         p->hp = p->max_hp;
     }

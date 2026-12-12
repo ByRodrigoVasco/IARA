@@ -45,16 +45,6 @@ int sv_ach_check(SvProgress progress)
     return added;
 }
 
-int sv_ach_current(void)
-{
-    return queued > 0 ? queue[0] : -1;
-}
-
-int sv_ach_pending(void)
-{
-    return queued;
-}
-
 void sv_ach_draw(float dt)
 {
     const char *title, *objective, *power;

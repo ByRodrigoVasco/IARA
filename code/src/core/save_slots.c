@@ -31,11 +31,6 @@ void save_slots_set_root(const char *root)
     snprintf(saves_root, sizeof(saves_root), "%s", (root != NULL && root[0] != '\0') ? root : SAVES_ROOT_DEFAULT);
 }
 
-const char *save_slots_root(void)
-{
-    return saves_root;
-}
-
 const char *save_mode_folder(save_mode mode)
 {
     if (mode == SAVE_MODE_DUO) return "dupla";

@@ -191,7 +191,8 @@ bool sv_damage_boss(float amount)
     if (!b->active || b->invulnerable > 0.0f) return false;
 
     if (sv_run.cheats[CHEAT_ONE_HIT]) amount *= 1000.0f;
-    sv_run.player.stats.damage_dealt += fminf(amount, fmaxf(b->hp, 0.0f));   // Dupla: quem está em cena é o dono do golpe
+    sv_credit_damage(fminf(amount, fmaxf(b->hp, 0.0f)));
+    sv_spawn_damage_text(b->pos, fminf(amount, fmaxf(b->hp, 0.0f)), -1, false);
     b->hp -= amount;
     b->hurt_flash = 0.08f;
     sv_sfx(SND_acertaInimigo);
@@ -481,6 +482,7 @@ void sv_boss_update(float dt)
     {
         if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), b->pos) >= b->radius + 8.0f) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_CONTATO, b->id);
+        sv_hit_cause(SV_HIT_BOSS, b->id);
         sv_hurt_target(k, sv_boss_hit_damage(10.0f), EFF_NONE, 0.0f);
     }
 
@@ -583,6 +585,7 @@ static void hurt_targets_in_circle(Vector2 pos, float radius, float damage, int 
     {
         if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), pos) >= radius) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+        sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
         sv_hurt_target(k, damage, effect, effect_time);
     }
 }
@@ -612,6 +615,7 @@ static void hurt_targets_in_beam(const SvHazard *h)
     {
         if (!sv_target_alive(k) || distance_to_segment(sv_target_pos(k), h->pos, h->angle, h->length) >= h->radius + 6.0f) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+        sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
         sv_hurt_target(k, h->damage, EFF_NONE, 0.0f);
     }
 }
@@ -646,6 +650,7 @@ void sv_hazards_update(float dt)
             if (hit >= 0)
             {
                 sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+                sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
                 sv_hurt_target(hit, h->damage, h->effect, h->effect_time);
                 h->alive = false;
             }

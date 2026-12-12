@@ -6,6 +6,9 @@
     Uso:
         powershell -ExecutionPolicy Bypass -File tools/pacote/testar_pacote.ps1
 
+    Os dados de quem roda (Documentos\IARA: saves, preferencias e ranking) sao postos de lado
+    antes do teste e devolvidos no fim, mesmo que o teste pare no meio.
+
     Nao substitui o teste numa maquina real sem o ambiente de desenvolvimento:
     os drivers de video e as permissoes desta maquina continuam os mesmos.
 #>
@@ -47,6 +50,16 @@ $exe = Join-Path $pasta "iara.exe"
 # O executavel grava os dados em Documentos\IARA (code/src/core/data_dir.c), nao ao lado dele
 $dados = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "IARA"
 $saves = Join-Path $dados "saves"
+
+# BUG-47: o teste apaga e corrompe saves, entao nunca roda sobre os dados de verdade
+$guardado = "$dados.antes-do-teste"
+if (Test-Path -LiteralPath $guardado) {
+    throw "Ja existe '$guardado', de um teste interrompido. Devolva essa pasta para '$dados' antes de rodar de novo."
+}
+if (Get-Process -Name "iara" -ErrorAction SilentlyContinue) { throw "Feche o jogo antes de rodar o teste." }
+if (Test-Path -LiteralPath $dados) { Move-Item -LiteralPath $dados -Destination $guardado }
+
+try {
 
 Write-Host ""
 Write-Host "Pasta do teste: $pasta"
@@ -147,6 +160,15 @@ if (-not $jogo.HasExited) {
 & icacls $pasta /remove:d $usuario | Out-Null
 
 Remove-Item -Recurse -Force $pasta
+
+}
+finally {
+    Get-Process -Name "iara" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $guardado) {
+        if (Test-Path -LiteralPath $dados) { Remove-Item -LiteralPath $dados -Recurse -Force }
+        Move-Item -LiteralPath $guardado -Destination $dados
+    }
+}
 
 Write-Host ""
 if ($falhas -eq 0) { Write-Host " Todos os casos passaram." -ForegroundColor Green; exit 0 }
