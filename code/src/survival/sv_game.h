@@ -138,6 +138,7 @@ typedef struct
 } SvZone;
 
 typedef enum { HZ_CIRCLE, HZ_PROJ, HZ_BEAM } SvHazardKind;
+typedef enum { HZT_NONE, HZT_SAFE, HZT_FALSE } SvHazardTag;   // IARA, Resposta Confiante: a zona segura de verdade e a falsa
 typedef enum { EFF_NONE, EFF_SLOW, EFF_ROOT, EFF_INVERT } SvEffect;
 
 typedef struct
@@ -157,6 +158,7 @@ typedef struct
     bool homing;
     bool applied;
     bool teleport_boss;    // Diego sai por esta porta
+    int tag;               // SvHazardTag (só a Resposta Confiante da IARA usa)
     bool alive;
 } SvHazard;
 
@@ -196,6 +198,41 @@ typedef struct
 typedef struct { int id; int level; float cooldown; float angle; } SvWeapon;
 typedef struct { int id; int level; } SvPassive;
 
+// Renê, "A Prova" (passo 8a): placa de premissa. O jogador a acende com tiros e poderes, na ordem da cadeia.
+typedef enum { PLATE_OFF, PLATE_LIT, PLATE_WRONG } SvPlateState;
+
+typedef struct
+{
+    Vector2 pos;
+    int order;             // Posição na cadeia (0 = primeira premissa)
+    int state;             // SvPlateState
+    float flash;           // Estado errado: quanto falta para a placa voltar a apagada
+    float cooldown;        // Antirrepique: o mesmo golpe não acerta a mesma placa duas vezes
+    float half;            // Conjunção (dupla): tempo que falta para a metade acesa apagar de novo
+    bool twin;             // Conjunção: esta é a placa gêmea (mesma ordem da outra)
+    bool alive;
+} SvPlate;
+
+// IARA, "Desligar a IARA" (passo 8b): terminal que o jogador desconecta ficando parado em cima
+typedef struct
+{
+    Vector2 pos;
+    bool on;               // Ligado (falso = desconectado, esperando voltar)
+    float progress;        // Segundos parado em cima (de 0 a SV_IARA_TERMINAL_HOLD)
+    float back;            // Desconectado: segundos até voltar
+    float down_at;         // Segundo da luta em que foi desconectado (para o par, com até 1 s de diferença)
+    float interrupted;     // Aceso por um instante quando um golpe zera o progresso
+    bool alive;
+} SvTerminal;
+
+// IARA na fúria ("Alucinação Total"): cópia que repete os golpes com dano reduzido; só a verdadeira toma dano
+typedef struct
+{
+    Vector2 pos;
+    float phase;           // Ângulo de órbita em volta da IARA, em radianos
+    bool alive;
+} SvIaraClone;
+
 typedef struct
 {
     bool active;
@@ -232,6 +269,39 @@ typedef struct
     Vector2 last_pos[2];   // Última posição de cada jogador (para estimar a velocidade)
     Vector2 pvel[2];       // Velocidade estimada de cada jogador em px/s
     bool tracking;         // last_pos já foi preenchida
+    // Passo 8a: a prova do Renê
+    SvPlate plates[SV_PROVA_MAX_PLATES];
+    int plate_count;       // Placas em cena (0 enquanto a cadeia se refaz)
+    int chain_len;         // Premissas da cadeia (3, 4 ou 5)
+    int chain_next;        // Ordem da próxima premissa a acertar
+    float prova_pause;     // Cadeia pausada: placas apagadas até este tempo acabar (depois de Q.E.D. ou falácia), e então nascem de novo
+    float qed_flash;       // Q.E.D. aceso no quadro
+    float swap_timer;      // Fúria: tempo até as placas trocarem de lugar
+    float swap_warn;       // Fúria: aviso de que a troca vem aí
+    int board_order[SV_PROVA_MAX_CHAIN]; // Ordem em que o quadro mostra as premissas (embaralhada na fúria)
+    bool truth_on;         // Tabela-Verdade em andamento
+    Vector2 truth_origin;  // Canto de cima e da esquerda da grade
+    float truth_life;      // Quanto falta para a grade sumir
+    float truth_warn;      // Aviso antes de a grade valer
+    float truth_flip;      // Tempo até a próxima inversão
+    float truth_grace;     // Depois da inversão, tempo em que a casa F ainda não machuca
+    int truth_phase;       // 0 ou 1: qual xadrez vale V
+    float truth_tick[2];   // Cada jogador: tempo até poder tomar outro dano da grade
+    // Passo 8b: "Desligar a IARA"
+    int iara_phase;        // 1 Assistente, 2 Treinamento, 3 Maré (0 até a primeira conta)
+    SvTerminal terminals[SV_IARA_MAX_TERMINALS];
+    int terminal_count;
+    SvAreaRect arena;      // A arena da luta: a maré avança dela para dentro
+    SvAreaRect min_dry;    // O mínimo seco: sempre contém os terminais e cabe o jogador
+    float tide;            // Nível da maré (0 = seca, 1 = só o mínimo seco)
+    float water_tick[2];   // Cada jogador: tempo até o próximo dano leve da água
+    bool water_in[2];      // Cada jogador: estava na água no último quadro (a interface mostra o aviso)
+    float copy_cd;         // Fase 2: segundos até o próximo golpe imitado
+    int copy_weapon;       // Fase 2: o poder imitado agora (-1 = padrão, sem dados)
+    float wave2_timer;     // Fase 3: segundos até a segunda onda do par (0 = não há)
+    Vector2 wave2_pos, wave2_dir;
+    SvIaraClone clones[SV_IARA_COPIES];
+    float copy_cast_flash; // As cópias acabaram de repetir um golpe (o desenho pisca)
 } SvBoss;
 
 // Números de um jogador na partida, para a tabela do fim da partida em dupla (veja sv_duo.h)
@@ -243,7 +313,7 @@ typedef struct
     int revives_given;     // Vezes que levantou o parceiro
     float damage_dealt;    // Dano em inimigos e chefes (só o que de fato saiu da vida deles)
     int coins;             // Banco de Horas que este jogador pegou (o total da partida segue em sv_run.coins)
-    float weapon_damage[W_COUNT];  // Parte de damage_dealt que veio de cada poder
+    float weapon_damage[W_COUNT];  // Parte de damage_dealt que veio de cada poder (a IARA da fase 2 imita o de maior valor)
     float other_damage;            // O resto: Espinhos e o que não vem de um poder
     float weapon_since[W_COUNT];   // Segundo da partida em que o poder entrou (para o DPS do relatório)
     int killed_by_kind;            // Quem derrubou da última vez: SV_HIT_* (SV_HIT_NONE = ninguém)
@@ -331,7 +401,7 @@ typedef struct
     bool alive;
 } SvEventState;
 
-typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita (só com vida < 50%), 5 banco de horas, 6 pontos de ranking, 7 socorro (dupla: levanta o parceiro caído; id = índice dele)
+typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita (só com vida < 50%), 5 banco de horas, 6 chip de XP (pontos de ranking), 7 socorro (dupla: levanta o parceiro caído; id = índice dele)
 
 typedef struct
 {
@@ -587,6 +657,7 @@ bool sv_stat_preview(const SvChoice *choice, SvStat stat, char *out, size_t size
 /** @brief Chance, em %, de um inimigo soltar Banco de Horas agora (a mesma conta do abate). */
 int sv_coin_drop_chance(void);
 const char *sv_boss_name(int boss);
+int sv_area_ambient(int area);
 
 // Relatório: de onde vem o próximo golpe no jogador e de qual poder vem o próximo dano causado.
 // O poder -1 é "Outros". sv_credit_damage soma o dano no jogador em cena e no poder atual.
@@ -594,7 +665,6 @@ void sv_hit_cause(int kind, int id);
 void sv_credit_damage(float amount);
 const char *sv_killer_name(const SvPlayerStats *stats);
 const char *sv_act_name(int act);   // act contado de 0, sem limite: "ATO I", "ATO VI"...
-int sv_area_ambient(int area);
 int sv_start_ambient(void);   // Ambiente da área onde a partida começa (para deixá-lo pronto no carregamento)
 int sv_area_room(int row, int col);
 
@@ -631,5 +701,61 @@ bool sv_boss_in_rage(void);           // O chefe está em fúria?
 float sv_boss_rage_left(void);        // Segundos até a fúria (0 se já está nela ou se o chefe não tem fúria)
 float sv_boss_damage_mult_now(void);  // O multiplicador de dano que o chefe aplica agora (1,5 na janela; 0,5 ou 0,25 fora)
 void sv_boss_clear_hazards(void);
+
+// O jogador está parado agora? (o terminal da IARA só desconecta com quem está parado em cima)
+bool sv_target_still(int index);
+// Dupla: o jogador está preso (Mãos d'Água)? e o parceiro o solta encostando nele
+float sv_target_root(int index);
+void sv_target_release(int index);
+// Um golpe acertou de fato o jogador index (a IARA interrompe o terminal em que ele estava)
+void sv_boss_player_hit(int index);
+
+// Dano causado ao chefe ou a um inimigo: soma no jogador em cena e no poder que está disparando (-1 = Outros)
+void sv_credit_damage(float amount);
+
+// Renê, "A Prova" (passo 8a). Quem causa dano ao chefe também chama estas funções, para acender as placas.
+// Cada uma devolve true se acertou alguma placa (acesa na ordem certa ou não: a falácia também conta como acerto).
+bool sv_boss_hit_plates_circle(Vector2 center, float radius);
+bool sv_boss_hit_plates_ring(Vector2 center, float radius, float half_thickness);      // Aro: poderes que giram em volta do jogador
+bool sv_boss_hit_plates_box(Vector2 center, float half_width, float half_height);      // Retângulo alinhado aos eixos
+bool sv_boss_hit_plates_strip(Vector2 origin, float angle_degrees, float length, float half_width);
+bool sv_boss_plates_active(void);      // O chefe é o Renê, está em cena e tem placas acertáveis agora?
+// A placa da vez que a mira automática dos poderes deve escolher: a mais perto de from entre as que a prova pede agora
+// (na dupla, a metade da conjunção que ainda não foi acesa). Falso se não há placa acertável.
+bool sv_boss_aim_plate(Vector2 from, Vector2 *pos);
+// Para onde a mira automática dos poderes aponta a partir de from (inimigo, chefe ou placa da vez); falso se não há alvo no alcance.
+bool sv_aim_point(Vector2 from, float max_distance, Vector2 *pos, bool *is_plate);
+float sv_boss_swap_warn(void);         // Prova Final: > 0 nos 0,8 s antes de as placas trocarem de lugar
+
+// Consultas para a interface (a barra do chefe e o desenho da prova)
+int sv_boss_plate_count(void);
+bool sv_boss_plate_info(int index, Vector2 *pos, char *label, int label_size, int *state, bool *conjunction);   // Falso se não existe
+int sv_boss_chain_length(void);        // Premissas da cadeia (0 fora da luta com o Renê)
+int sv_boss_chain_progress(void);      // Quantas premissas já foram acesas
+bool sv_boss_chain_scrambled(void);    // O quadro mostra a cadeia embaralhada (fúria "Prova Final")
+void sv_boss_chain_slot(int slot, char *label, int label_size, bool *done);   // Premissa mostrada no lugar slot do quadro
+float sv_boss_qed_flash(void);         // > 0 enquanto o "Q.E.D." está aceso
+bool sv_boss_truth_info(Vector2 *origin, int *phase, float *warn, float *flip_in, float *grace);  // Falso se não há Tabela-Verdade
+int sv_boss_shields(void);             // Escudos que o Renê ainda tem (0 se o chefe é outro)
+float sv_boss_hp_floor_fraction(void); // O mesmo piso como fração da vida máxima (para o traço na barra)
+bool sv_boss_immune(void);             // Renê: a vida está no piso dos escudos e bater agora não adianta (o dano se perde)
+float sv_boss_hp_floor(void);          // Renê: piso da vida enquanto há escudo (escudos x 25% da vida máxima); 0 sem escudo ou se o chefe é outro
+
+// IARA, "Desligar a IARA" (passo 8b). Consultas para a barra do chefe e o desenho (valem 0/falso se o chefe em cena não é a IARA).
+int sv_boss_phase(void);               // 1 Assistente, 2 Treinamento, 3 Maré
+const char *sv_boss_phase_name(void);  // Nome da fase em maiúsculas
+int sv_boss_terminal_count(void);
+bool sv_boss_terminal_info(int index, Vector2 *pos, float *progress, bool *connected, float *back_in);   // progress de 0 a 1; falso se não existe
+int sv_boss_terminals_needed(void);    // Quantos precisam estar desconectados ao mesmo tempo para abrir a janela (Hora Extra: 2, 3)
+int sv_boss_terminals_down(void);      // Quantos estão desconectados agora
+float sv_boss_terminal_flash(int index);   // > 0 por um instante depois que um golpe interrompe o terminal
+float sv_boss_tide_level(void);        // 0 (seca) a 1 (só o mínimo seco)
+bool sv_boss_tide_rects(SvAreaRect *arena, SvAreaRect *dry);   // Falso se a maré não está subindo (fora da fase 3)
+bool sv_boss_in_water(Vector2 pos);    // O ponto está na água da maré?
+int sv_boss_copy_count(void);          // Cópias da fúria em cena
+bool sv_boss_copy_info(int index, Vector2 *pos);
+int sv_boss_copy_weapon(void);         // Fase 2: o poder cujo padrão a IARA imita (-1 = padrão de reserva)
+int sv_iara_copy_for_weapon(int weapon);   // O padrão de disparo (SvIaraCopy) que cada poder vira; -1 ou inválido = ICOPY_VOLLEY
+int sv_iara_best_weapon(void);         // O poder que mais causou dano na partida (somando a dupla); -1 se nenhum causou
 
 #endif // SV_GAME_H

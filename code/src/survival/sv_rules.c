@@ -223,14 +223,13 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp)
 
 bool sv_boss_has_window(SvBossId boss)
 {
-    return boss == BOSS_IMPRESSORA || boss == BOSS_MODELO || boss == BOSS_DIEGO;
+    return (int)boss >= 0 && (int)boss < BOSS_COUNT;
 }
 
 float sv_boss_resist(SvBossId boss)
 {
     if (boss == BOSS_IMPRESSORA || boss == BOSS_MODELO) return SV_BOSS_RESIST_LIGHT;
-    if (boss == BOSS_DIEGO) return SV_BOSS_RESIST_FULL;
-    return 1.0f;
+    return SV_BOSS_RESIST_FULL;   // Diego, Renê e IARA
 }
 
 float sv_boss_damage_mult(SvBossId boss, bool window_open)
@@ -239,12 +238,142 @@ float sv_boss_damage_mult(SvBossId boss, bool window_open)
     return window_open ? SV_BOSS_WINDOW_MULT : sv_boss_resist(boss);
 }
 
+int sv_prova_chain_length(int cycle)
+{
+    int length = 2 + (cycle < 1 ? 1 : cycle);
+
+    return length > SV_PROVA_MAX_CHAIN ? SV_PROVA_MAX_CHAIN : length;
+}
+
+void sv_prova_label(int index, int count, char *out, int size)
+{
+    // As letras seguem a cadeia: P, Q, R, S, T. A premissa i (1 até count - 2) é "letra(i-1) -> letra(i)"; a última é a conclusão
+    char from = (char)('P' + (index > 0 ? index - 1 : 0));
+    char to = (char)('P' + (index >= count - 1 ? count - 2 : index));
+
+    if (size <= 0) return;
+    if (count < 2) count = 2;
+    if (index <= 0) snprintf(out, (size_t)size, "P");
+    else if (index >= count - 1) snprintf(out, (size_t)size, "%c", to);
+    else snprintf(out, (size_t)size, "%c -> %c", from, to);
+}
+
+bool sv_prova_conjunction_ok(float gap)
+{
+    return gap >= 0.0f && gap < SV_PROVA_CONJ_SECONDS;
+}
+
+bool sv_truth_cell_true(int col, int row, int phase)
+{
+    return (((col + row + phase) % 2) + 2) % 2 == 0;
+}
+
+int sv_iara_phase(float hp_fraction, int cycle)
+{
+    int phase = hp_fraction > SV_IARA_PHASE2_HP ? 1 : hp_fraction > SV_IARA_PHASE3_HP ? 2 : 3;
+
+    if (cycle >= 2 && phase < 2) phase = 2;   // A IARA repetida da Hora Extra pula o Assistente
+    return phase;
+}
+
+const char *sv_iara_phase_name(int phase)
+{
+    static const char *names[3] = {"ASSISTENTE", "TREINAMENTO", "MARÉ"};
+
+    return phase >= 1 && phase <= 3 ? names[phase - 1] : "";
+}
+
+int sv_iara_terminals_needed(int cycle)
+{
+    int needed = cycle < 1 ? 1 : cycle;
+
+    return needed > SV_IARA_MAX_TERMINALS ? SV_IARA_MAX_TERMINALS : needed;
+}
+
+float sv_iara_window_seconds(int cycle, bool paired)
+{
+    float seconds = sv_boss_window_seconds(cycle);
+
+    return paired ? seconds * SV_IARA_PAIR_MULT : seconds;
+}
+
+bool sv_iara_pair_ok(float gap)
+{
+    return gap >= 0.0f && gap <= SV_IARA_PAIR_SECONDS;
+}
+
+float sv_iara_terminal_back(bool rage)
+{
+    return rage ? SV_IARA_TERMINAL_BACK_RAGE : SV_IARA_TERMINAL_BACK;
+}
+
+float sv_iara_invert_seconds(float requested)
+{
+    if (requested < 0.0f) return 0.0f;
+    return requested > SV_IARA_INVERT_MAX ? SV_IARA_INVERT_MAX : requested;
+}
+
+float sv_iara_tide_rise(float level, float dt)
+{
+    level += dt / SV_IARA_TIDE_SECONDS;
+    return level > 1.0f ? 1.0f : level < 0.0f ? 0.0f : level;
+}
+
+float sv_iara_tide_after_disconnect(float level)
+{
+    level -= SV_IARA_TIDE_DROP;
+    return level < 0.0f ? 0.0f : level > 1.0f ? 1.0f : level;
+}
+
+SvAreaRect sv_iara_dry_rect(SvAreaRect arena, SvAreaRect min_dry, float level)
+{
+    float left, top, right, bottom;
+    SvAreaRect out;
+
+    if (level < 0.0f) level = 0.0f;
+    if (level > 1.0f) level = 1.0f;
+    left = arena.x + (min_dry.x - arena.x) * level;
+    top = arena.y + (min_dry.y - arena.y) * level;
+    right = arena.x + arena.w + ((min_dry.x + min_dry.w) - (arena.x + arena.w)) * level;
+    bottom = arena.y + arena.h + ((min_dry.y + min_dry.h) - (arena.y + arena.h)) * level;
+    out.x = left;
+    out.y = top;
+    out.w = right - left;
+    out.h = bottom - top;
+    return out;
+}
+
+bool sv_iara_in_water(SvAreaRect arena, SvAreaRect dry, float x, float y)
+{
+    bool in_arena = x >= arena.x && x <= arena.x + arena.w && y >= arena.y && y <= arena.y + arena.h;
+    bool in_dry = x >= dry.x && x <= dry.x + dry.w && y >= dry.y && y <= dry.y + dry.h;
+
+    return in_arena && !in_dry;
+}
+
+float sv_iara_cooldown_scale(int phase, int pattern)
+{
+    if (phase <= 1) return 1.25f;   // Assistente: os golpes de hoje, um pouco mais lentos
+    if (phase >= 3 && (pattern == 1 || pattern == 3)) return 0.6f;   // Maré: o Canto e as Mãos d'Água mais frequentes
+    return 1.0f;
+}
+
 float sv_boss_window_seconds(int cycle)
 {
     float seconds;
 
     if (cycle < 1) cycle = 1;
     seconds = SV_BOSS_WINDOW_SECONDS * (1.0f - SV_BOSS_WINDOW_CUT * (float)(cycle - 1));
+    return seconds < SV_BOSS_WINDOW_MIN ? SV_BOSS_WINDOW_MIN : seconds;
+}
+
+float sv_boss_window_seconds_for(SvBossId boss, int cycle)
+{
+    float base = boss == BOSS_RENE ? SV_BOSS_WINDOW_SECONDS_RENE : SV_BOSS_WINDOW_SECONDS;
+    float seconds;
+
+    if (cycle < 1) cycle = 1;
+    seconds = base * (1.0f - SV_BOSS_WINDOW_CUT * (float)(cycle - 1));
     return seconds < SV_BOSS_WINDOW_MIN ? SV_BOSS_WINDOW_MIN : seconds;
 }
 

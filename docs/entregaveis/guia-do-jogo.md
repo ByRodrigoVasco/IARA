@@ -45,15 +45,34 @@ Cada ato apresenta inimigos novos, e os antigos perdem espaço no fluxo base. Os
 
 ### Chefes: janela de vulnerabilidade e fúria
 
-Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego); dentro dela, 150%, por cerca de 3 s. Cada chefe abre a janela de um jeito:
+Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, 150%, por cerca de 3 s (5 s no Renê). Cada chefe abre a janela de um jeito:
 
 | Chefe | Como abrir a janela | Fúria (depois de 3 min de luta) |
 |---|---|---|
 | Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 3 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena |
 | Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais |
 | Diego (ato III) | Atrair o Diego para atravessar a porta aberta, ou o Pelas Costas, que o deixa exposto | Duas portas abertas ao mesmo tempo e Pelas Costas a cada poucos segundos |
+| Renê (ato IV) | A prova: acenda as placas de premissa na ordem da cadeia (P, P -> Q, Q) até dar "Q.E.D." | Prova Final: as placas trocam de lugar a cada 5 s, o quadro embaralha a cadeia e a cadeira desliza devagar atrás de você |
+| IARA (ato V) | Desligar os terminais: fique parado 2 s em cima de um terminal sem levar golpe; a IARA trava por 3 s | Alucinação Total: duas cópias repetem o Canto, as Mãos e o golpe imitado, com metade do dano; só a verdadeira toma dano |
 
-O Renê (ato IV) e a IARA (ato V) seguem com os golpes de antes: a janela e a fúria deles ainda não foram feitas. O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca mais de 30% da vida base.
+O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca mais de 30% da vida base.
+
+**A prova do Renê.** Ele não sai da cadeira, mas a arena ganha placas de premissa (3 no primeiro ciclo, 4 no segundo e 5 do terceiro em diante). Um quadro acima dele mostra a cadeia lógica, por exemplo "P, P -> Q, Q". Acenda cada placa com tiros e poderes **na ordem**: como os tiros vão no Renê, fique de modo que a placa fique no caminho entre você e ele, ou use poderes de área e os que giram em volta de você. Fechar a cadeia dá "Q.E.D.": um escudo cai e o Renê fica exposto por 5 s. Acertar uma placa fora de ordem é uma falácia: as placas se apagam, trocam de lugar e ele responde com a Decisão Final (aviso de 2 s, o golpe mais forte). Os escudos só caem pela prova, nunca por dano, e **a prova é obrigatória**: enquanto houver escudo a vida do Renê não desce de um piso (3 escudos, 75% da vida; 2, 50%; 1, 25%) e o dano que passa disso se perde. Com o piso, a barra mostra um traço e um escudo no meio ("IMUNE"); depois do Q.E.D. o escudo aparece quebrado e a barra avisa "ATAQUE AGORA". Sem escudo, não há piso e cada Q.E.D. abre a janela de novo. Os outros golpes dele:
+
+- **Tabela-Verdade:** o chão vira uma grade de casas V e F em xadrez, que se invertem a cada 2 s. As casas F machucam, depois de uma folga curta após cada inversão. Sempre há uma casa V ao lado.
+- **Corrente:** liga duas placas e fecha o caminho entre elas por alguns segundos.
+- **Contrato:** persegue você. Se bater numa placa fora de ordem, apaga a placa e some, sem punição.
+- **Dupla:** a primeira premissa vira uma conjunção (P ^ P'): são duas placas, e as duas precisam ser acesas com menos de 1 s de diferença, então cada jogador cuida de uma.
+- **Hora Extra:** a cada ciclo entra mais uma premissa (4 placas no ciclo 2, 5 no ciclo 3, o máximo) e a janela encurta 15% por ciclo (5; 4,25; 3,5; 2,75; 2; 1,5 s), até o mínimo de 1,5 s.
+
+**Desligar a IARA.** A luta tem três fases pela vida dela e uma arena marcada com três terminais, sempre alcançáveis a pé.
+
+- **Terminais:** fique parado 2 s em cima de um terminal. Andar ou levar um golpe zera o progresso. Cada terminal desligado trava a IARA por 3 s (150% de dano) e volta em 20 s (10 s na fúria). Dois terminais desligados com menos de 1 s de diferença dão uma janela de 4,5 s; na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
+- **Fase 1, Assistente (100% a 66%):** golpes um pouco mais lentos. A Resposta Confiante cria duas zonas de aviso iguais: uma é segura de verdade e a outra é falsa e machuca a cada segundo depois do aviso. A pista é a borda da falsa, que fica quebrada (com três vãos) e tremida e pisca; a segura tem o aro inteiro e parado. Fora das duas zonas nada machuca.
+- **Fase 2, Treinamento (66% a 33%):** a IARA copia o padrão de disparo do poder que mais causou dano a ela (a barra mostra "IMITANDO").
+- **Fase 3, Maré (abaixo de 33%):** a água avança das bordas e a área seca encolhe, mas sempre sobra espaço para você e os terminais. Na água você anda 50% mais devagar e leva um dano leve a cada 2 s. Desligar um terminal baixa a maré. O Canto e as Mãos d'Água saem mais vezes e a Onda vem em par cruzado, sempre com um vão.
+- **Golpes revistos:** o Canto avisa 1 s antes e inverte os controles por no máximo 1,5 s; as Mãos avisam 0,8 s antes.
+- **Hora Extra:** cada ciclo exige mais um terminal desligado ao mesmo tempo (2 no ciclo 2, 3 do ciclo 3 em diante, mas no máximo 2 durante a fúria), a janela encurta até 1,5 s e a IARA repetida já começa na fase 2.
 
 ### Build, tetos e cartas do nível máximo
 
