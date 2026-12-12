@@ -2009,6 +2009,39 @@ static Target strongest_target(Vector2 from, float max_distance, const unsigned 
     return best;
 }
 
+// O chefe como alvo, quando ele está perto o bastante para este poder: a multidão em volta não o protege da mira
+static Target boss_first(int weapon, Vector2 from, const unsigned *skip, int skip_count)
+{
+    Target t = {0};
+    float reach = sv_ajuste_habilidade(weapon, AJ_HB_CHEFE);
+
+    if (reach <= 0.0f || !sv_run.boss.active || id_listed(0xB055u, skip, skip_count)) return t;
+    if (Vector2Distance(from, sv_run.boss.pos) - sv_run.boss.radius > reach) return t;
+    t.found = true;
+    t.is_boss = true;
+    t.pos = sv_run.boss.pos;
+    return t;
+}
+
+// O alvo de um poder: o chefe, se estiver perto (boss_first), senão o inimigo mais próximo
+static Target weapon_target(int weapon, Vector2 from, float max_distance, const unsigned *skip, int skip_count)
+{
+    Target t = boss_first(weapon, from, skip, skip_count);
+
+    return t.found ? t : nearest_target(from, max_distance, skip, skip_count);
+}
+
+// Onde cai a próxima área: a primeira em cima do chefe, se ele estiver perto, e as outras na maior aglomeração
+static bool densest_spot(Vector2 from, float range, float radius, const Vector2 *avoid, int avoid_count, Vector2 *out);
+static bool weapon_spot(int weapon, Vector2 from, float range, float radius, const Vector2 *avoid, int avoid_count, Vector2 *out)
+{
+    Target t = avoid_count == 0 ? boss_first(weapon, from, NULL, 0) : (Target){0};
+
+    if (!t.found) return densest_spot(from, range, radius, avoid, avoid_count, out);
+    *out = t.pos;
+    return true;
+}
+
 // Mapa de Calor: o ponto com mais inimigos em volta (dentro do raio), longe dos mapas já escolhidos.
 // O chefe conta como cinco inimigos, para o mapa preferir ficar em cima dele.
 static bool densest_spot(Vector2 from, float range, float radius, const Vector2 *avoid, int avoid_count, Vector2 *out)
@@ -2132,9 +2165,9 @@ static void vera_release(SvWeapon *w)
     sv_sfx(SND_novaconversa);
 }
 
-static Vector2 aim_vector(float max_distance)
+static Vector2 aim_vector(int weapon, float max_distance)
 {
-    Target target = nearest_target(sv_run.player.pos, max_distance, NULL, 0);
+    Target target = weapon_target(weapon, sv_run.player.pos, max_distance, NULL, 0);
 
     if (target.found) return direction_of(sv_run.player.pos, target.pos);
     return sv_run.player.facing_vector;
@@ -2178,7 +2211,7 @@ static void fire_weapon(SvWeapon *w)
     case W_GRAMPEADOR:
     {
         int count = (int)WS(W_GRAMPEADOR, WSTAT_COUNT, level);
-        Vector2 aim = aim_vector(380.0f);
+        Vector2 aim = aim_vector(W_GRAMPEADOR, 380.0f);
         float base_angle = atan2f(aim.y, aim.x);
 
         base_cd = WS(W_GRAMPEADOR, WSTAT_COOLDOWN, level);
@@ -2209,10 +2242,12 @@ static void fire_weapon(SvWeapon *w)
         base_cd = WS(W_AVISO, WSTAT_COOLDOWN, level);
         for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
-            Target t = farthest_target(p->pos, range, chosen, chosen_count);
-            Vector2 dir = t.found ? direction_of(p->pos, t.pos) : p->facing_vector;
+            Target t = boss_first(W_AVISO, p->pos, chosen, chosen_count);
+            Vector2 dir;
             SvShot *s;
 
+            if (!t.found) t = farthest_target(p->pos, range, chosen, chosen_count);
+            dir = t.found ? direction_of(p->pos, t.pos) : p->facing_vector;
             if (!t.found && i > 0) break;
             s = new_shot();
             if (!s) break;
@@ -2243,7 +2278,7 @@ static void fire_weapon(SvWeapon *w)
         for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
             // Cai sobre os inimigos mais próximos, um por caneca, já contando o passo que eles dão até o impacto
-            Target t = nearest_target(p->pos, CANECA_RANGE, thrown, thrown_count);
+            Target t = weapon_target(W_CANECA, p->pos, CANECA_RANGE, thrown, thrown_count);
             Vector2 target;
             SvZone *z;
 
@@ -2279,7 +2314,7 @@ static void fire_weapon(SvWeapon *w)
         base_cd = WS(W_DEPLOY, WSTAT_COOLDOWN, level);
         for (int i = 0; i < count && i < WEAPON_COUNT_MAX; i++)
         {
-            Target t = nearest_target(p->pos, DEPLOY_RANGE, struck, struck_count);
+            Target t = weapon_target(W_DEPLOY, p->pos, DEPLOY_RANGE, struck, struck_count);
             Vector2 target;
             SvZone *z;
 
@@ -2310,7 +2345,7 @@ static void fire_weapon(SvWeapon *w)
         // Nota fiscal: vai até onde o alcance deixa, vira e volta ao jogador, ferindo quem estiver no caminho nas duas passagens
         int count = (int)WS(W_NOTA, WSTAT_COUNT, level);
         float range = WS(W_NOTA, WSTAT_AREA, level) * p->area_mult;
-        Vector2 aim = aim_vector(NOTA_AIM_RANGE);
+        Vector2 aim = aim_vector(W_NOTA, NOTA_AIM_RANGE);
         float base_angle = atan2f(aim.y, aim.x);
         float travel = range / NOTA_SPEED;
 
@@ -2347,7 +2382,7 @@ static void fire_weapon(SvWeapon *w)
         base_cd = WS(W_MODUS, WSTAT_COOLDOWN, level);
         for (int i = 0; i < hops && hit_count < 8; i++)
         {
-            Target t = nearest_target(from, range, hit, hit_count);
+            Target t = i == 0 ? weapon_target(W_MODUS, from, range, hit, hit_count) : nearest_target(from, range, hit, hit_count);
 
             if (!t.found) break;
             hit[hit_count++] = t.is_boss ? 0xB055u : t.enemy->id;
@@ -2413,7 +2448,7 @@ static void fire_weapon(SvWeapon *w)
         {
             SvZone *z;
 
-            if (!densest_spot(p->pos, CALOR_RANGE, radius, spots, spot_count, &spots[spot_count])) break;
+            if (!weapon_spot(W_CALOR, p->pos, CALOR_RANGE, radius, spots, spot_count, &spots[spot_count])) break;
             z = new_zone();
             if (!z) break;
             z->shape = ZONE_CIRCLE;
@@ -2442,7 +2477,7 @@ static void fire_weapon(SvWeapon *w)
         {
             SvZone *z;
 
-            if (!densest_spot(p->pos, CALOR_RANGE, radius, spots, spot_count, &spots[spot_count])) break;
+            if (!weapon_spot(W_NEGACAO, p->pos, CALOR_RANGE, radius, spots, spot_count, &spots[spot_count])) break;
             z = new_zone();
             if (!z) break;
             z->shape = ZONE_CIRCLE;
@@ -2462,7 +2497,7 @@ static void fire_weapon(SvWeapon *w)
         // Prof. Danilo (PIF): f() vai no inimigo mais próximo e, ao acertar, chama a si mesmo duas vezes
         int count = (int)WS(W_RECURSAO, WSTAT_COUNT, level);
         float reach = WS(W_RECURSAO, WSTAT_AREA, level);
-        Vector2 aim = aim_vector(reach);
+        Vector2 aim = aim_vector(W_RECURSAO, reach);
         float base_angle = atan2f(aim.y, aim.x);
 
         base_cd = WS(W_RECURSAO, WSTAT_COOLDOWN, level);
@@ -2487,7 +2522,7 @@ static void fire_weapon(SvWeapon *w)
     case W_ELASTICO:
     {
         // Elástico: sai no inimigo mais próximo e, a cada acerto, ricocheteia para o vizinho mais próximo (veja elastico_ricochet)
-        Target t = nearest_target(p->pos, ELASTICO_AIM_RANGE, NULL, 0);
+        Target t = weapon_target(W_ELASTICO, p->pos, ELASTICO_AIM_RANGE, NULL, 0);
         SvShot *s;
 
         base_cd = WS(W_ELASTICO, WSTAT_COOLDOWN, level);
@@ -2511,7 +2546,7 @@ static void fire_weapon(SvWeapon *w)
     }
     case W_FIBRA:
     {
-        Vector2 aim = aim_vector(420.0f);
+        Vector2 aim = aim_vector(W_FIBRA, 420.0f);
 
         base_cd = WS(W_FIBRA, WSTAT_COOLDOWN, level);
         angle = atan2f(aim.y, aim.x) * RAD2DEG;

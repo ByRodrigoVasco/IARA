@@ -23,12 +23,27 @@ Além dos 14 números gerais, o site ajusta cada inimigo, cada chefe, as ondas, 
 | Ondas | `max_total`, `max_ato1..5`, `duracao_ato1..5`, `onda_ritmo`, `onda_chefe`, `evento_*`, `extra_forca` | Máximo de vivos (geral e por ato), tempo até o chefe, ritmo, nascimentos durante o chefe, eventos ligados ou não e a força somada a cada volta da Hora Extra |
 | Jogador e recompensas | `jogador_regen`, `jogador_coleta`, `marmita_cura`, `moedas_chefe` | Vida por segundo, alcance de coleta, cura da Marmita e moedas por chefe |
 | Poder | `hab_<nome>_dano`, `_recarga`, `_quantidade`, `_area`, `_extra`, `_chance` | Só aquele poder, em todos os níveis. Quantidade soma (no máximo 8 de uma vez); `_extra` é o efeito próprio (alcance, duração, imunidade...) e soma na perfuração do Grampeador e na profundidade da Recursão; `_chance` pesa a carta nova e 0 tira o poder das cartas. Só existem os campos que o poder usa (`sv_ajuste_existe`) |
+| Mira no chefe | `hab_<nome>_chefe` | Distância, em px, em que o poder mira primeiro no chefe, mesmo com inimigos mais perto; 0 desliga. Veja a seguir |
 | Passiva | `pas_<nome>_efeito`, `_chance` | Quanto cada nível vale e a chance da carta. A luz da Lanterna não se ajusta |
 | Personagem | `pe_<nome>_<atributo>` (21 atributos) | O próprio valor do atributo; o padrão é o da ficha de `sv_rules.c`. `_poder` é o poder inicial e vale na próxima partida |
 | Regras | `jogo_ritmo`, `nivel_*`, `vagas_*`, `max_poder`, `max_passiva`, `ctrlz_*`, `verdade_*`, `eventos_ato`, `evento_fluxo`, `calmaria` | Ritmo, cartas, vagas, Ctrl+Z, casas V e F, eventos por ato e a calmaria antes da IARA |
 | Todos os personagens | `jogador_recarga`, `_area`, `_duracao`, `_critico`, `_armadura`, `critico_dano`, `armadura_teto`, `cura_teto`, `invulneravel`, `hab_quantidade` | Entra por cima da ficha de cada um |
 | Dupla | `dupla_*` | Inimigos, vida dos chefes, XP e o tempo e a vida de quem cai |
 | Próprios de um inimigo ou chefe | `chefe_teto`, `chefe_combo`, `furia_*`, `rene_*`, `iara_*`, `chamado_forte`, `afogado_*`, `eco_*`, `auditor_bonus` | As regras de cada luta |
+
+### Mira no chefe
+
+Com multidão em volta, os poderes miravam só nos inimigos mais próximos e o chefe ficava protegido. Agora, se a borda do chefe está dentro da distância do poder, o primeiro disparo da rajada vai nele e os outros seguem a regra de antes; quem estiver no caminho ainda é atingido.
+
+| Poder | Distância padrão |
+|---|---|
+| Fibra Óptica | 320 px |
+| Deploy em Produção, Nota Fiscal, Aviso Prévio, Mapa de Calor | 300 px |
+| Grampeador, Caneca Arremessada, Negação | 260 px |
+| Recursão | 240 px |
+| Modus Ponens, Elástico | 0 (são de multidão; dá para ligar no site) |
+
+O Prompt da IARA já escolhia o mais forte. Os poderes em volta do jogador não miram. Medido com o chefe a 150 px atrás de uma parede de inimigos: Grampeador, Caneca, Deploy, Nota, Fibra, Negação e Recursão davam 0 de dano nele em 6 s e agora acertam (SV-2235).
 
 Os pontos do ranking ficam de fora de propósito, para as partidas continuarem comparáveis.
 
@@ -54,4 +69,4 @@ A partida manda `p_dificuldade`: o preset do site que valeu a partida inteira (`
 
 ## Testes
 
-`code/tests/test_survival.c`, SV-1900 a SV-1936 (`test_ajustes_remotos`) e SV-2200 a SV-2219 (`test_ajustes_individuais`) e SV-2220 a SV-2234 (`test_ajustes_poderes_e_personagens`).
+`code/tests/test_survival.c`, SV-1900 a SV-1936 (`test_ajustes_remotos`) e SV-2200 a SV-2219 (`test_ajustes_individuais`) e SV-2220 a SV-2234 (`test_ajustes_poderes_e_personagens`). A mira no chefe: SV-2235 a SV-2237 (`test_mira_no_chefe`).

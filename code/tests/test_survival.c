@@ -14725,6 +14725,77 @@ static void test_ajustes_poderes_e_personagens(void)
 }
 
 // -----------------------------------------------------------------------------
+// Poderes que miram primeiro no chefe quando ele está perto (SV-2235 em diante)
+// -----------------------------------------------------------------------------
+
+// Chefe à direita, a distancia px da borda, com uma parede de inimigos na frente e outros à esquerda, mais perto do
+// jogador. Roda 6 s com um só poder e devolve o dano que o chefe levou. alcance < 0: a distância padrão do poder
+static float mira_dano_no_chefe(int poder, float distancia, float alcance, unsigned seed)
+{
+    SvAjustesData d = ajustes_site("personalizado", 1);
+    Vector2 chefe, eu;
+    float dano = 0.0f;
+
+    if (alcance >= 0.0f) d.value[sv_ajuste_id_habilidade(poder, AJ_HB_CHEFE)] = alcance;
+    individual_comecar(&d, seed, 1);
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    sv_run.cheats[CHEAT_GOD] = true;
+    sv_run.player.weapon_count = 0;
+    sv_cheat_set_weapon(poder, 5);
+    sv_boss_spawn(BOSS_MODELO);
+    eu = sv_run.player.pos;
+    chefe = (Vector2){eu.x + distancia + sv_run.boss.radius, eu.y};
+    for (int f = 0; f < 360; f++)
+    {
+        float antes;
+
+        if (f % 30 == 0)
+        {
+            clear_enemies();
+            sv_run.enemy_count = 0;
+            for (int i = 0; i < 10; i++) sv_spawn_enemy_at(EN_ESVAZIADO, (Vector2){eu.x - 70.0f - (float)(i / 5) * 22.0f, eu.y - 44.0f + (float)(i % 5) * 22.0f}, false);
+            for (int i = 0; i < 5; i++) sv_spawn_enemy_at(EN_ESVAZIADO, (Vector2){eu.x + 90.0f, eu.y - 44.0f + (float)i * 22.0f}, false);
+        }
+        if (sv_run.phase == SV_LEVELUP) sv_run.phase = SV_PLAYING;
+        sv_run.player.pos = eu;
+        sv_run.boss.pos = chefe;
+        sv_run.boss.invulnerable = 0.0f;
+        sv_run.boss.window = 5.0f;
+        sv_run.boss.hp = antes = sv_run.boss.max_hp;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        if (sv_run.boss.hp < antes) dano += antes - sv_run.boss.hp;
+    }
+    return dano;
+}
+
+static void test_mira_no_chefe(void)
+{
+    const int miram[] = {W_GRAMPEADOR, W_AVISO, W_CANECA, W_DEPLOY, W_NOTA, W_FIBRA, W_CALOR, W_NEGACAO, W_RECURSAO};
+    bool perto = true, longe = true, padrao = true;
+
+    printf("\nPoderes que miram no chefe perto\n");
+    for (int i = 0; i < (int)(sizeof(miram) / sizeof(miram[0])); i++)
+    {
+        int w = miram[i];
+        float alcance = sv_ajuste_default(sv_ajuste_id_habilidade(w, AJ_HB_CHEFE));
+        float com = mira_dano_no_chefe(w, 150.0f, -1.0f, 8900u + (unsigned)w), sem = mira_dano_no_chefe(w, 150.0f, 0.0f, 8900u + (unsigned)w);
+        float fora = mira_dano_no_chefe(w, alcance + 60.0f, -1.0f, 8900u + (unsigned)w), fora_sem = mira_dano_no_chefe(w, alcance + 60.0f, 0.0f, 8900u + (unsigned)w);
+
+        printf("      %-13s a 150 px: %7.1f de dano no chefe (antes %7.1f); a %.0f px: %.1f (antes %.1f)\n", sv_ajuste_key(sv_ajuste_id_habilidade(w, AJ_HB_DANO)) + 4, com, sem, alcance + 60.0f, fora, fora_sem);
+        if (com <= 0.0f || com < sem) perto = false;
+        if (fabsf(fora - fora_sem) > 0.01f) longe = false;
+        if (alcance < 200.0f) padrao = false;
+    }
+    check("SV-2235", "mira: com o chefe a 150 px atrás de uma parede de inimigos e outros mais perto, os 9 poderes que miram acertam o chefe, nunca menos do que antes", perto && padrao);
+    check("SV-2236", "mira: com o chefe além da distância do poder nada muda, o alvo segue sendo o de antes", longe);
+    check("SV-2237", "mira: Modus Ponens e Elástico ficam livres para a multidão no padrão, e quem não mira não tem o campo",
+          sv_ajuste_default(sv_ajuste_id_habilidade(W_MODUS, AJ_HB_CHEFE)) == 0.0f && sv_ajuste_existe(sv_ajuste_id_habilidade(W_MODUS, AJ_HB_CHEFE)) && sv_ajuste_default(sv_ajuste_id_habilidade(W_ELASTICO, AJ_HB_CHEFE)) == 0.0f &&
+          !sv_ajuste_existe(sv_ajuste_id_habilidade(W_POSTITS, AJ_HB_CHEFE)) && !sv_ajuste_existe(sv_ajuste_id_habilidade(W_PROMPT, AJ_HB_CHEFE)));
+    sv_ajustes_reset();
+    sv_cheat_clear_toggles();
+}
+
+// -----------------------------------------------------------------------------
 // Teste final dos passos 23 a 40 e dos ajustes remotos (SV-1950 em diante): o que a suíte dos passos não cobria
 // -----------------------------------------------------------------------------
 
@@ -15752,6 +15823,7 @@ int main(void)
     test_ajustes_remotos();
     test_ajustes_individuais();
     test_ajustes_poderes_e_personagens();
+    test_mira_no_chefe();
     test_final_23_a_40();
     test_final_parte2();
     test_final_parte3();
