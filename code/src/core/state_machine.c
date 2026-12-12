@@ -27,6 +27,7 @@
 #include "help.h"
 #include "notice.h"
 #include "save.h"
+#include "controle.h"
 
 bool is_game_to_close = false;
 
@@ -50,6 +51,10 @@ static void save_progress_with_notice(void)
 // Bolinha e palavra no canto de cima dos menus: a conexão com a nuvem. Sem nuvem, nada aparece.
 static void draw_connection_status(void)
 {
+    // O diagnostico do controle (F3) desenha por cima de tudo e sai sozinho quando
+    // esta desligado, por isso a chamada fica aqui, antes do resto do aviso.
+    controle_desenhar_diagnostico();
+
     int screen = current_game_state_variables.current_screen;
     cloud_link link = cloud_connection(NULL, 0);
     const char *word = link == CLOUD_LINK_ONLINE ? "online" : "offline";

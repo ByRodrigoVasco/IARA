@@ -5,6 +5,7 @@
 #include "macros.h"
 #include "helper.h"
 #include "fonts.h"
+#include "controle.h"
 
 // Opções: os três modos, lado a lado, e o botão de voltar embaixo
 #define OPTION_NORMAL 0
@@ -77,13 +78,13 @@ int render_mode_select(void)
     // Esquerda e direita passam de um modo para o outro; para baixo vai ao VOLTAR e para cima volta aos modos
     if (mode_selected_option != OPTION_BACK)
     {
-        if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) mode_selected_option = (mode_selected_option + 1) % MODE_CARDS;
-        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) mode_selected_option = (mode_selected_option + MODE_CARDS - 1) % MODE_CARDS;
+        if (acao_pressionada(ACAO_DIREITA)) mode_selected_option = (mode_selected_option + 1) % MODE_CARDS;
+        if (acao_pressionada(ACAO_ESQUERDA)) mode_selected_option = (mode_selected_option + MODE_CARDS - 1) % MODE_CARDS;
     }
-    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) mode_selected_option = OPTION_BACK;
-    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) mode_selected_option = last_card;
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) confirm_option(mode_selected_option);
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE)) confirm_option(OPTION_BACK);
+    if (acao_pressionada(ACAO_BAIXO)) mode_selected_option = OPTION_BACK;
+    if (acao_pressionada(ACAO_CIMA)) mode_selected_option = last_card;
+    if (acao_pressionada(ACAO_CONFIRMAR)) confirm_option(mode_selected_option);
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE)) confirm_option(OPTION_BACK);
 
     for (int i = 0; i < MODE_CARDS; i++)
     {
@@ -138,7 +139,7 @@ int render_mode_select(void)
     if (hovered >= 0)
     {
         SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
-        if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f) mode_selected_option = hovered;
+        if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu()) mode_selected_option = hovered;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             mode_selected_option = hovered;
