@@ -5,6 +5,7 @@
 #include "accessibility.h"
 #include "ui_theme.h"
 #include "helper.h"
+#include "controle.h"
 
 #define CREDITS_MEMBER_COUNT 7
 #define CREDITS_TOP_ROW_COUNT 5
@@ -70,7 +71,7 @@ bool render_credits_screen(void)
     float window_height = (float)GetScreenHeight();
     Rectangle back_button = {(window_width - 360.0f * scale) / 2.0f, window_height - 135.0f * scale, 360.0f * scale, 62.0f * scale};
     bool is_back_button_hovered = ui_mouse_over(back_button);
-    bool is_back_button_clicked = is_back_button_hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    bool is_back_button_clicked = is_back_button_hovered && controle_clique_pressionado();
 
     SetMouseCursor(is_back_button_hovered ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_ARROW);
 
@@ -104,7 +105,7 @@ bool render_credits_screen(void)
 
     end_game_drawing();
 
-    return is_back_button_clicked || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE);
+    return is_back_button_clicked || acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_CONFIRMAR);
 }
 
 void unload_credits_screen(void)

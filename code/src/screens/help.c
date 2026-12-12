@@ -7,6 +7,7 @@
 #include "helper.h"
 #include "accessibility.h"
 #include "macros.h"
+#include "controle.h"
 
 #define HELP_MAX_LINES 10
 
@@ -40,6 +41,7 @@ static const help_page help_pages[] = {
       NULL}}};
 
 static int help_current_page = 0;
+static int help_skip_frames = 0;
 
 int help_page_count(void)
 {
@@ -49,11 +51,13 @@ int help_page_count(void)
 void initialize_help_screen(void)
 {
     help_current_page = 0;
+    help_skip_frames = 0;
 }
 
 void help_select_page(int page)
 {
     help_current_page = (page >= 0 && page < help_page_count()) ? page : 0;
+    help_skip_frames = 1;
 }
 
 // Desenha o painel e lê as teclas. Devolve true quando o jogador pediu para fechar.
@@ -74,20 +78,31 @@ static bool update_and_draw_panel(void)
     panel = (Rectangle){(GetScreenWidth() - width) / 2.0f, (GetScreenHeight() - height) / 2.0f - 10.0f * scale, width, height};
     back_button = (Rectangle){panel.x + panel.width - padding - 250.0f * scale, panel.y + panel.height - padding - 60.0f * scale, 250.0f * scale, 60.0f * scale};
 
-    if (pages > 1)
+    if (help_skip_frames > 0)
     {
-        if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) help_current_page = (help_current_page + 1) % pages;
-        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) help_current_page = (help_current_page + pages - 1) % pages;
-    }
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE) || IsKeyPressed(KEY_ENTER)) closed = true;
-    if (ui_mouse_over(back_button))
-    {
-        SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) closed = true;
+        help_skip_frames--;
     }
     else
     {
-        SetMouseCursor(MOUSE_CURSOR_ARROW);
+        if (pages > 1)
+        {
+            if (acao_pressionada(ACAO_DIREITA)) help_current_page = (help_current_page + 1) % pages;
+            if (acao_pressionada(ACAO_ESQUERDA)) help_current_page = (help_current_page + pages - 1) % pages;
+        }
+        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_CONFIRMAR) ||
+            IsKeyPressed(KEY_BACKSPACE) || IsKeyPressed(KEY_KP_ENTER))
+        {
+            closed = true;
+        }
+        if (ui_mouse_over(back_button))
+        {
+            SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) closed = true;
+        }
+        else
+        {
+            SetMouseCursor(MOUSE_CURSOR_ARROW);
+        }
     }
 
     ui_draw_panel(panel);

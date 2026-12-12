@@ -6,6 +6,7 @@
 #include "accessibility.h"
 #include "ui_theme.h"
 #include "audio.h"
+#include "controle.h"
 
 // Medidas em 1920x1080, multiplicadas por get_ui_scale().
 #define PANEL_WIDTH 1000.0f
@@ -156,25 +157,25 @@ bool activate_settings_option(int option)
 // Teclado: W/S ou setas escolhem a linha, A/D ou setas ajustam sliders, Enter ou Espaço acionam e ESC volta ao menu.
 static bool handle_settings_keyboard(void)
 {
-    if (IsKeyPressed(KEY_ESCAPE)) return true;
+    if (acao_pressionada(ACAO_VOLTAR)) return true;
 
-    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S))
+    if (acao_pressionada(ACAO_BAIXO))
     {
         selected_option = (selected_option + 1) % SETTINGS_OPTION_COUNT;
     }
 
-    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))
+    if (acao_pressionada(ACAO_CIMA))
     {
         selected_option = (selected_option + SETTINGS_OPTION_COUNT - 1) % SETTINGS_OPTION_COUNT;
     }
 
     if (is_slider_option(selected_option))
     {
-        if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) step_slider(selected_option, 1);
-        if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) step_slider(selected_option, -1);
+        if (acao_pressionada(ACAO_DIREITA)) step_slider(selected_option, 1);
+        if (acao_pressionada(ACAO_ESQUERDA)) step_slider(selected_option, -1);
     }
 
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))
+    if (acao_pressionada(ACAO_CONFIRMAR))
     {
         return activate_settings_option(selected_option);
     }
@@ -189,7 +190,7 @@ static bool handle_settings_mouse(void)
 
     Vector2 mouse = GetMousePosition();
     Vector2 movement = GetMouseDelta();
-    bool mouse_moved = (movement.x != 0 || movement.y != 0);
+    bool mouse_moved = (movement.x != 0 || movement.y != 0 || controle_cursor_mexeu());
     int hovered = -1;
 
     for (int option = 0; option < SETTINGS_OPTION_COUNT; option++)
@@ -209,7 +210,7 @@ static bool handle_settings_mouse(void)
         float reach = SLIDER_HANDLE_WIDTH * get_ui_scale();
         bool on_slider = mouse.x >= slider.x - reach && mouse.x <= slider.x + slider.width + reach;
 
-        if (on_slider && IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+        if (on_slider && (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_segurado())))
         {
             set_slider_progress(hovered, (mouse.x - slider.x) / slider.width);
         }

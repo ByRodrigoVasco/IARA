@@ -28,6 +28,7 @@
 #include "help.h"
 #include "notice.h"
 #include "ui_theme.h"
+#include "controle.h"
 
 typedef enum { SCREEN_HUB, SCREEN_SHOP, SCREEN_CHARS, SCREEN_RUN, SCREEN_PAUSE, SCREEN_OVER, SCREEN_VICTORY } SvScreen;
 
@@ -256,21 +257,25 @@ void unload_survival(void)
 // Entrada
 // -----------------------------------------------------------------------------
 
-static bool pressed_up(void) { return IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W); }
-static bool pressed_down(void) { return IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S); }
-static bool pressed_left(void) { return IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A); }
-static bool pressed_right(void) { return IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D); }
-static bool pressed_confirm(void) { return IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_KP_ENTER); }
+static bool pressed_up(void) { return acao_pressionada(ACAO_CIMA); }
+static bool pressed_down(void) { return acao_pressionada(ACAO_BAIXO); }
+static bool pressed_left(void) { return acao_pressionada(ACAO_ESQUERDA); }
+static bool pressed_right(void) { return acao_pressionada(ACAO_DIREITA); }
+static bool pressed_confirm(void) { return acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER); }
+
+static Vector2 add_gamepad(Vector2 move, int gamepad);
 
 static Vector2 read_movement(void)
 {
     Vector2 move = {0.0f, 0.0f};
+    int gamepad = controle_indice();
 
     if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) move.x -= 1.0f;
     if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) move.x += 1.0f;
     if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) move.y += 1.0f;
-    return move;
+    // No solo o controle ativo soma ao teclado, igual à dupla: quem joga escolhe qual usar.
+    return add_gamepad(move, gamepad >= 0 ? gamepad : 0);
 }
 
 // Dupla: o analógico esquerdo do controle soma ao teclado (zona morta pequena para o boneco não andar sozinho)
@@ -327,6 +332,7 @@ static int mouse_pick(int count, float first_y, float spacing, float width, bool
 {
     Vector2 mouse = GetMousePosition();
     Vector2 delta = GetMouseDelta();
+    bool moved = delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu();
     int hovered = -1;
 
     *clicked = false;
@@ -336,7 +342,7 @@ static int mouse_pick(int count, float first_y, float spacing, float width, bool
     }
 
     if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) *clicked = true;
-    if (hovered >= 0 && delta.x == 0.0f && delta.y == 0.0f && !*clicked) return -1;
+    if (hovered >= 0 && !moved && !*clicked) return -1;
     return hovered;
 }
 
@@ -553,7 +559,7 @@ static void render_hub(void)
             else leave_to_menu = true;
         }
 
-        if (IsKeyPressed(KEY_ESCAPE)) leave_to_menu = true;
+        if (acao_pressionada(ACAO_VOLTAR)) leave_to_menu = true;
     }
 
     begin_game_drawing();
@@ -686,13 +692,15 @@ static void render_characters(void)
     bool confirm = pressed_confirm();
     int frame = get_walk_frame((float)GetTime());
 
-    if (duo && IsKeyPressed(KEY_TAB)) switch_character_editor();
+    if (duo && (IsKeyPressed(KEY_TAB) || controle_trocar_aba_pressionado())) switch_character_editor();
     if (pressed_right()) choose_character((char_cursor + 1) % CH_COUNT);
     if (pressed_left()) choose_character((char_cursor + CH_COUNT - 1) % CH_COUNT);
 
     for (int i = 0; i < CH_COUNT; i++)
     {
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, roster_cell(i)))
+        if (!CheckCollisionPointRec(mouse, roster_cell(i))) continue;
+        if (controle_cursor_mexeu()) choose_character(i);
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             choose_character(i);
             confirm = true;
@@ -720,7 +728,7 @@ static void render_characters(void)
         char_message_timer = 2.0f;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         // Quem sai sem escolher continua com o personagem salvo (já carregado)
         char_editing = 0;
@@ -748,7 +756,8 @@ static void render_characters(void)
     DrawRectangleRounded((Rectangle){w / 2.0f - 170.0f * ui, 150.0f * ui, 340.0f * ui, 300.0f * ui}, 0.08f, 8, (Color){18, 8, 22, 220});
     {
         Texture2D portrait = sv_character_frame(char_cursor, SOUTH, 0);
-        float pw = CHARACTER_BASE_SIZE * 8.0f * ui, ph = pw * (float)portrait.height / (float)portrait.width;
+        float pw = CHARACTER_BASE_SIZE * 8.0f * ui;
+        float ph = portrait.width > 0 ? pw * (float)portrait.height / (float)portrait.width : pw;
 
         draw_roster_frame(char_cursor, unlocked ? frame : 0, (Rectangle){w / 2.0f - pw / 2.0f, 300.0f * ui - ph / 2.0f, pw, ph}, unlocked ? WHITE : (Color){12, 8, 18, 255});
     }
@@ -852,7 +861,7 @@ static void render_shop(void)
         shop_message_timer = 2.0f;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         screen = SCREEN_HUB;
         sv_music_play(MUS_MENU);
@@ -931,7 +940,8 @@ static void render_run(void)
         for (int i = 0; i < sv_run.choice_count; i++)
         {
             if (IsKeyPressed(KEY_ONE + i)) { levelup_selected = i; clicked = true; }
-            if (CheckCollisionPointRec(GetMousePosition(), sv_levelup_card(i)) && (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f))
+            if (CheckCollisionPointRec(GetMousePosition(), sv_levelup_card(i)) &&
+                (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu()))
             {
                 if (levelup_selected != i) sv_sfx(SND_escolha);
                 levelup_selected = i;
@@ -951,17 +961,20 @@ static void render_run(void)
     }
     else if (!debug_pause)
     {
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P))
+        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR))
         {
             screen = SCREEN_PAUSE;
             pause_selected = 0;
             pause_help_open = false;
+            controle_pausar_repeticao();
             sv_sfx(SND_confirma);
         }
         else
         {
-            // Acelerar o tempo (TAB ou clique no botão) vale a partida inteira
-            if (IsKeyPressed(KEY_TAB) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), sv_speed_button_rect())))
+            // Acelerar o tempo (TAB, L1/R1 ou clique no botão) vale a partida inteira
+            if (IsKeyPressed(KEY_TAB) || controle_trocar_aba_pressionado() ||
+                ((IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_pressionado())) &&
+                 CheckCollisionPointRec(GetMousePosition(), sv_speed_button_rect())))
             {
                 sv_time_scale = sv_time_scale % 3 + 1;
                 sv_sfx(SND_escolha);
@@ -978,6 +991,8 @@ static void render_run(void)
                     else sv_game_update(step_dt, read_movement());
                 }
             }
+
+            if (sv_run.phase == SV_LEVELUP) controle_pausar_repeticao();
         }
     }
 
@@ -1052,7 +1067,7 @@ static void render_pause(void)
         hovered = mouse_pick(PAUSE_OPTIONS, h * 0.45f / ui, 90.0f, 620.0f, &clicked);
         if (hovered >= 0 && hovered != pause_selected) { pause_selected = hovered; sv_sfx(SND_escolha); }
 
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P)) { screen = SCREEN_RUN; sv_sfx(SND_confirma); }
+        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR)) { screen = SCREEN_RUN; sv_sfx(SND_confirma); }
         else if (pressed_confirm() || clicked) choose_pause_option(pause_selected);
     }
 
@@ -1517,23 +1532,31 @@ static void render_over(void)
     if (over_wait >= OVER_INPUT_DELAY)
     {
         Vector2 delta = GetMouseDelta();
+        bool moved = delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu();
+        bool clicked_tab = false;
 
         if (pressed_right() || pressed_down()) { over_selected = (over_selected + 1) % OVER_OPTIONS; sv_sfx(SND_escolha); }
         if (pressed_left() || pressed_up()) { over_selected = (over_selected + OVER_OPTIONS - 1) % OVER_OPTIONS; sv_sfx(SND_escolha); }
-        if (hovered >= 0 && hovered != over_selected && (delta.x != 0.0f || delta.y != 0.0f)) { over_selected = hovered; sv_sfx(SND_escolha); }
+        if (hovered >= 0 && hovered != over_selected && moved) { over_selected = hovered; sv_sfx(SND_escolha); }
 
-        // Dupla: Q e E trocam a aba do relatório; um clique na aba também
+        // Dupla: Q, E ou L1/R1 trocam a aba do relatório; um clique na aba também
         if (sv_run.duo)
         {
-            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_E)) { over_tab = 1 - over_tab; sv_sfx(SND_escolha); }
+            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_E) || controle_trocar_aba_pressionado()) { over_tab = 1 - over_tab; sv_sfx(SND_escolha); }
             for (int k = 0; k < SV_DUO_PLAYERS; k++)
             {
-                if (k != over_tab && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), report_tab(k))) { over_tab = k; sv_sfx(SND_escolha); }
+                bool tab_click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_pressionado());
+
+                if (tab_click && CheckCollisionPointRec(GetMousePosition(), report_tab(k)))
+                {
+                    clicked_tab = true;
+                    if (k != over_tab) { over_tab = k; sv_sfx(SND_escolha); }
+                }
             }
         }
 
-        if (IsKeyPressed(KEY_ESCAPE)) choose_over_option(OVER_SURVIVAL_MENU);   // Como antes: ESC volta ao início do modo
-        else if (pressed_confirm()) choose_over_option(over_selected);
+        if (acao_pressionada(ACAO_VOLTAR)) choose_over_option(OVER_SURVIVAL_MENU);   // Como antes: ESC volta ao início do modo
+        else if (!clicked_tab && pressed_confirm()) choose_over_option(over_selected);
         else if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { over_selected = hovered; choose_over_option(hovered); }
     }
 
@@ -1648,7 +1671,7 @@ static void render_cheat_prompt(void)
             length = 0;
         }
     }
-    if (IsKeyPressed(KEY_ESCAPE)) cheat_prompt = false;
+    if (acao_pressionada(ACAO_VOLTAR)) cheat_prompt = false;
 
     for (size_t i = 0; i < length; i++) strcat(hidden, i > 0 ? " *" : "*");
 
