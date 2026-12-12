@@ -562,12 +562,12 @@ static void render_hub(void)
     if (duo)
     {
         sv_text_centered("SOBREVIVÊNCIA EM DUPLA", w / 2.0f, 100.0f * ui, 96.0f * ui, (Color){230, 40, 50, 255});
-        sv_text_centered("Dez minutos de expediente, dois funcionários. Se um cair, o outro levanta.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
+        sv_text_centered("Cinco atos de expediente, dois funcionários. Se um cair, o outro levanta.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
     }
     else
     {
         sv_text_centered("SOBREVIVÊNCIA", w / 2.0f, 90.0f * ui, 120.0f * ui, (Color){230, 40, 50, 255});
-        sv_text_centered("Dez minutos de expediente. Sobreviva às cinco áreas e desligue a IARA.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
+        sv_text_centered("Cinco atos de expediente. Vença o chefe de cada área e desligue a IARA.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
     }
 
     // O nome do save vem com rótulo: sozinho, um nome curto (ex.: "a") parecia um caractere solto na tela
@@ -1175,14 +1175,14 @@ static void draw_report_summary(float x, float y, float width, bool won)
         }
         snprintf(text, sizeof(text), "%s e %s", sv_character(sv_duo_player(0)->character)->name, sv_character(sv_duo_player(1)->character)->name);
         sv_text(text, x + box * 2.0f + 36.0f * ui, y + 6.0f * ui, report_fit(text, 36.0f * ui, width - box * 2.0f - 36.0f * ui), WHITE);
-        snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act));
+        snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act_number));
         sv_text(text, x + box * 2.0f + 36.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
     }
     else
     {
         draw_report_portrait(0, x, y, box, won ? (Color){120, 230, 160, 255} : (Color){230, 40, 50, 255});
         sv_text(sv_character(sv_run.player.character)->name, x + box + 20.0f * ui, y + 6.0f * ui, 36.0f * ui, WHITE);
-        snprintf(text, sizeof(text), "Solo · %s", sv_act_name(sv_run.act));
+        snprintf(text, sizeof(text), "Solo · %s", sv_act_name(sv_run.act_number));
         sv_text(text, x + box + 20.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
     }
     y += box + 26.0f * ui;

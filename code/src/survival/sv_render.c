@@ -18,7 +18,7 @@
 static const SvSpriteId boss_sprites[BOSS_COUNT] = {SPR_bo_impressora, SPR_bo_modelo, SPR_bo_diego, SPR_bo_rene, SPR_bo_iara};
 
 #define COLOR_HP (Color){200, 40, 48, 255}
-#define COLOR_XP (Color){70, 200, 220, 255}
+#define COLOR_XP (Color){22, 239, 173, 255}   // O verde do chip de XP (it_xp): a barra do solo e o que se coleta são a mesma coisa
 #define COLOR_BAR_BACK (Color){10, 6, 14, 200}
 
 float sv_ui(void)
@@ -1384,6 +1384,7 @@ static void draw_top_xp_bar(float x, float width, float fraction, bool from_righ
     {
         float tx = label_right ? x + width - 12.0f * ui - sv_text_width(label, size) : x + 12.0f * ui;
 
+        sv_text(label, tx + 2.0f * ui, (height - size) / 2.0f + 3.0f * ui, size, (Color){6, 10, 14, 255});   // Sombra: o texto branco precisa dela sobre o verde claro
         sv_text(label, tx, (height - size) / 2.0f + 1.0f * ui, size, WHITE);   // Um pouco abaixo do meio: o acento do Í precisa de espaço em cima
     }
 }

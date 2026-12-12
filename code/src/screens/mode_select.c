@@ -55,9 +55,9 @@ static void confirm_option(int option)
 int render_mode_select(void)
 {
     static const char *labels[MODE_CARDS] = {"MODO NORMAL", "MODO SOBREVIVÊNCIA", "SOBREVIVÊNCIA EM DUPLA"};
-    static const char *tags[MODE_CARDS] = {"CAMPANHA", "PARTIDAS DE 10 MINUTOS", "2 JOGADORES, MESMO TECLADO"};
+    static const char *tags[MODE_CARDS] = {"CAMPANHA", "CINCO ATOS, CINCO CHEFES", "2 JOGADORES, MESMO TECLADO"};
     static const char *details[MODE_CARDS] = {"A história da IARA: dias de trabalho, enigmas no computador e a verdade sobre ela.",
-                                              "Aguente 10 minutos contra os pesadelos da empresa, escolha poderes e derrote a IARA.",
+                                              "Aguente cinco atos contra os pesadelos da empresa, escolha poderes e derrote a IARA.",
                                               "O Sobrevivência para dois: WASD e setas. Levante o parceiro quando ele cair. Ranking próprio."};
     static int last_card = OPTION_NORMAL;
     float scale = get_ui_scale();
