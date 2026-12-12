@@ -811,3 +811,11 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 | Bug | Descrição | Como estava | Situação |
 |---|---|---|---|
 | BUG-50 | O relatório do expediente mostrava o ato errado em quem passava do ato V | A tela usava `sv_run.act`, que volta a 0 a cada volta da Hora Extra, em vez do número do ato | Corrigido na branch `feature/sv-barra-xp-e-textos` (`survival.c` usa `sv_act_name(sv_run.act_number)`). **Issue a critério do Rodrigo** |
+
+<a id="bug-51"></a>
+
+## BUG-51: casas e quadro do Renê difíceis de ler (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-51 | As casas coloridas sumiam sob inimigos e poderes, trocavam de lugar rápido demais, e o quadro da sequência ficava embaixo do relógio e da barra do chefe | As casas eram desenhadas só no chão, antes do escuro; a troca era a cada 5 s com 0,8 s de aviso; o quadro ficava sempre 78 px acima da cadeira | Corrigido na branch `feature/sv-rene-neon`: moldura e símbolo neon por cima de tudo, troca a cada 10 s (ajustável no admin) com 1,5 s de aviso, e o quadro desce quando a cadeira está no alto da tela. **Issue a critério do Rodrigo** |
