@@ -436,7 +436,7 @@ static void build_rows(void)
     }
     case PAGE_AJUSTES:
         // Ajuste local de dificuldade (acessibilidade): não passa por nenhum cheat e não marca a partida (sv_ajustes.h)
-        add_row("Ignorar configurações gerais (só valem os locais)", on_off(sv_ajustes_ignore_site()));
+        add_row("Usar os valores desta página", on_off(sv_ajustes_ignore_site()));
         add_row("Preencher com Fácil", "");
         add_row("Preencher com Normal", "");
         add_row("Preencher com Difícil", "");
@@ -580,12 +580,12 @@ static void apply_row(void)
         if (cursor == 0)
         {
             sv_ajustes_set_ignore_site(!sv_ajustes_ignore_site());
-            show_message(sv_ajustes_ignore_site() ? "Só os ajustes locais valem. A partida continua normal (sem cheat)." : "Os ajustes do site voltam a valer.");
+            show_message(sv_ajustes_ignore_site() ? "Valores desta página ligados." : "Valores desta página desligados.");
         }
         else if (cursor <= 3)
         {
             sv_ajustes_local_preset(cursor == 1 ? "facil" : cursor == 2 ? "normal" : "dificil");
-            show_message("Valores locais preenchidos.");
+            show_message("Valores preenchidos.");
         }
         else step_local_adjust(1);
         save_preferences(PREFERENCES_FILE_PATH);

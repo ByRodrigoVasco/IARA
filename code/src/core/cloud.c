@@ -323,9 +323,12 @@ static cloud_status call(const char *function, char *body, char **response, int 
     EnterCriticalSection(&cloud.lock);
     cloud.last_call = GetTickCount64();
     // HTTP 400 é a recusa de um pedido, com o servidor funcionando. 404 ao registrar uma partida é um banco ainda sem
-    // a função das regras novas do ranking (supabase.sql do passo 7): a partida espera na fila. O mesmo vale para os ajustes
-    // remotos num banco que ainda não tem iara_ler_ajustes: sem a função, o jogo segue com os valores padrão e sem avisar.
-    if (answered && (status == 200 || status == 400 || (status == 404 && (strcmp(function, "iara_registrar_partida") == 0 || strcmp(function, "iara_ler_ajustes") == 0))))
+    // a função das regras novas do ranking (supabase.sql do passo 7): a partida espera na fila.
+    if (answered && status != 200 && strcmp(function, "iara_ler_ajustes") == 0)
+    {
+        // Uma recusa só dos ajustes não diz nada sobre saves e ranking: o estado da conexão mostrado fica como estava
+    }
+    else if (answered && (status == 200 || status == 400 || (status == 404 && strcmp(function, "iara_registrar_partida") == 0)))
     {
         cloud.link = CLOUD_LINK_ONLINE;
         cloud.reason[0] = '\0';

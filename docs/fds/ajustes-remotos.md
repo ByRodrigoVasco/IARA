@@ -13,7 +13,7 @@ Controle da dificuldade do Sobrevivência pelo site (`/admin`), ao vivo e sem ni
 
 ## Ajuste local (acessibilidade)
 
-Menu de cheats (Shift+F1 com a senha, depois F2), página **AJUSTES**: os mesmos campos, presets Fácil/Normal/Difícil e o checkbox **Ignorar configurações gerais**. Ligado, o jogo ignora o site e usa só os números locais; desligado, vale o site e os números locais não se aplicam. Fica no `iara.ini` (`ajuste_local=`, `ajuste_<campo>=`).
+Menu de cheats (Shift+F1 com a senha, depois F2), página **AJUSTES**: os mesmos campos, presets Fácil/Normal/Difícil e o checkbox **Usar os valores desta página**. Ligado, o jogo ignora o site e usa só os números locais; desligado, vale o site e os números locais não se aplicam. Fica no `iara.ini` (`ajuste_local=`, `ajuste_<campo>=`).
 
 Isso **não marca a partida como cheat** (não passa por nenhuma função `sv_cheat_*`): a partida entra no ranking, nas conquistas e no progresso. Qualquer outro cheat continua marcando como antes.
 
