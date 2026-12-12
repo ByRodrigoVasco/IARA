@@ -1118,14 +1118,14 @@ static void draw_report_summary(float x, float y, float width, bool won)
         }
         snprintf(text, sizeof(text), "%s e %s", sv_character(sv_duo_player(0)->character)->name, sv_character(sv_duo_player(1)->character)->name);
         sv_text(text, x + box * 2.0f + 36.0f * ui, y + 6.0f * ui, report_fit(text, 36.0f * ui, width - box * 2.0f - 36.0f * ui), WHITE);
-        snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act));
+        snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act_number));
         sv_text(text, x + box * 2.0f + 36.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
     }
     else
     {
         draw_report_portrait(0, x, y, box, won ? (Color){120, 230, 160, 255} : (Color){230, 40, 50, 255});
         sv_text(sv_character(sv_run.player.character)->name, x + box + 20.0f * ui, y + 6.0f * ui, 36.0f * ui, WHITE);
-        snprintf(text, sizeof(text), "Solo · %s", sv_act_name(sv_run.act));
+        snprintf(text, sizeof(text), "Solo · %s", sv_act_name(sv_run.act_number));
         sv_text(text, x + box + 20.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
     }
     y += box + 26.0f * ui;
@@ -1151,8 +1151,7 @@ static void draw_report_summary(float x, float y, float width, bool won)
     }
     y += 3.0f * 92.0f * ui;
 
-    snprintf(text, sizeof(text), "Pontos: abate %d · segundo %d · chefe %d · vitória %d%s", SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS,
-             sv_run.time > SV_RUN_SECONDS ? " · hora extra em dobro" : "");
+    snprintf(text, sizeof(text), "Pontos: abate %d · segundo %d · chefe %d · vitória %d", SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS);
     sv_text(text, x, y, report_fit(text, 21.0f * ui, width), (Color){160, 150, 165, 255});
     y += 36.0f * ui;
 
@@ -1401,8 +1400,8 @@ static void render_victory(void)
             snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
             for (int i = 0; i < 4; i++) draw_report_cell(x0 + cell * (float)i, h * 0.25f, cell, labels4[i], values[i], WHITE);
         }
-        sv_text_centered("Fazer hora extra? Inimigos, XP e Banco de Horas em dobro,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
-        sv_text_centered("10% mais fortes a cada minuto, e pontos valendo o dobro.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("Fazer hora extra? Os chefes voltam, do ato VI em diante,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("e a cada ciclo as ondas e os chefes ficam 50% mais fortes.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
         for (int i = 0; i < VICTORY_OPTIONS; i++)
         {
             sv_text_centered(labels[i], w / 2.0f, h * 0.54f + (float)i * 90.0f * ui, 56.0f * ui, i == victory_selected ? (Color){255, 70, 80, 255} : (Color){225, 215, 225, 255});

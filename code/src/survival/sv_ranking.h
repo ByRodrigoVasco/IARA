@@ -45,7 +45,7 @@ typedef struct
     int character;      // SvCharacterId usado
     bool won;           // Desligou a IARA
     long order;         // Ordem de chegada (desempate)
-    int extra_kills;    // Abates feitos depois dos 10 minutos (contam de novo)
+    int extra_kills;    // Abates feitos na Hora Extra (ato VI em diante); > 0 marca que a partida chegou lá. Não entra na pontuação
 } SvRankEntry;
 
 void sv_ranking_clear(void);
@@ -66,7 +66,7 @@ bool sv_ranking_save(void);
  */
 int sv_ranking_add(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, bool *new_record);
 
-/** @brief O mesmo, informando quantos dos abates foram feitos depois dos 10 minutos. */
+/** @brief O mesmo, informando quantos dos abates foram feitos na Hora Extra (ato VI em diante; só informativo, não muda a pontuação). */
 int sv_ranking_add_run(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, int extra_kills, bool *new_record);
 
 /** @brief Posição do jogador (0 = primeiro lugar), ou -1 se ele não está no ranking. */
@@ -80,8 +80,8 @@ const SvRankEntry *sv_ranking_get(int index);   // 0 = primeiro lugar
 
 /**
  * @brief Pontos de uma partida: abates × SV_SCORE_PER_KILL + segundos × SV_SCORE_PER_SECOND
- * + chefes × SV_SCORE_PER_BOSS + SV_SCORE_WIN_BONUS se venceu. Os segundos além de SV_RUN_SECONDS e
- * os abates da hora extra são somados mais uma vez.
+ * + chefes × SV_SCORE_PER_BOSS + SV_SCORE_WIN_BONUS se venceu. A Hora Extra não vale mais em dobro;
+ * a fórmula nova fica para o passo 7 do plano de rebalanceamento.
  */
 int sv_ranking_score(const SvRankEntry *e);
 
