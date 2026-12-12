@@ -59,6 +59,9 @@ void cj_add_string(cj_writer *writer, const char *key, const char *value);
 void cj_add_int(cj_writer *writer, const char *key, long long value);
 void cj_add_bool(cj_writer *writer, const char *key, bool value);
 
+/** @brief Lista de inteiros: "chave":[1,2,3]. */
+void cj_add_int_array(cj_writer *writer, const char *key, const int *values, int count);
+
 /** @brief Fecha o objeto e entrega o texto (o chamador libera). NULL se faltou memória. */
 char *cj_end(cj_writer *writer);
 

@@ -383,8 +383,10 @@ typedef struct
     float banner;          // Aviso grande na tela (novo ato, chefe)
     const char *banner_text;
     float shake;
-    int bonus_points;            // Pontos de ranking das cartas do nível máximo (o passo 7 soma na pontuação)
-    int kills_at_overtime;       // Abates que já havia quando a Hora Extra começou (para contar os de depois)
+    int bonus_points;            // Pontos de ranking das cartas do nível máximo (somam na pontuação)
+    int score_kills[SV_SCORE_LEVELS];        // Abates fora da Hora Extra, por nível de força (índice 0 = nível 1); sem os clones falsos
+    int score_extra_kills[SV_SCORE_LEVELS];  // Abates na Hora Extra (ato VI em diante), por nível
+    float extra_time;            // Segundos vividos na Hora Extra (já contados em time)
     bool iara_defeated;          // A IARA caiu: a partida já é uma vitória, mesmo que continue
     bool endless;                // O jogador escolheu continuar depois da IARA (Hora Extra: ato VI em diante)
     bool cheated;                // Alguma trapaça foi usada: a partida não conta para o progresso do save
@@ -441,6 +443,12 @@ float sv_act_elapsed(void);
 
 // Abates feitos na Hora Extra (do ato VI em diante).
 int sv_overtime_kills(void);
+
+// Tudo que a pontuação precisa, acumulado durante a partida (abates por nível, segundos, atos e cartas).
+SvScoreInput sv_run_score_input(void);
+
+// A pontuação da partida agora. O relatório e o ranking leem daqui: ninguém refaz a conta (veja sv_score_total).
+int sv_run_score(void);
 
 // Nível de força do inimigo, de 1 a 5.
 int sv_enemy_level(int type);

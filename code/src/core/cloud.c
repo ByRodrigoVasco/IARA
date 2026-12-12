@@ -322,8 +322,8 @@ static cloud_status call(const char *function, char *body, char **response, int 
 
     EnterCriticalSection(&cloud.lock);
     cloud.last_call = GetTickCount64();
-    // HTTP 400 é a recusa de um pedido, com o servidor funcionando. 404 ao registrar uma partida da
-    // hora extra é um banco ainda sem o parâmetro novo (supabase.sql): a partida espera na fila.
+    // HTTP 400 é a recusa de um pedido, com o servidor funcionando. 404 ao registrar uma partida é um banco ainda sem
+    // a função das regras novas do ranking (supabase.sql do passo 7): a partida espera na fila.
     if (answered && (status == 200 || status == 400 || (status == 404 && strcmp(function, "iara_registrar_partida") == 0)))
     {
         cloud.link = CLOUD_LINK_ONLINE;
@@ -608,7 +608,8 @@ static bool flush_save(const char *mode, const char *name)
 
 static void add_result(int ticket, const cloud_result *result);
 
-// Linha do arquivo: tipo|segundos|abates|nivel|chefes|personagem|venceu|nome|abates da hora extra
+// Linha do arquivo: tipo|segundos|abates|nivel|chefes|personagem|venceu|nome|abates da hora extra|regras|abates por nivel (5)|abates por nivel na hora extra (5)|segundos da hora extra|pontos de carta
+// Linhas de antes das regras novas terminam nos abates da hora extra: ficam com regras 0, que o servidor recusa.
 static bool flush_match(const char *file_name)
 {
     char path[PATH_BYTES], type[8], name[CLOUD_ROW_NAME_BYTES];
@@ -622,8 +623,11 @@ static bool flush_match(const char *file_name)
     snprintf(path, sizeof(path), "%s/%s", cloud.folder, file_name);
     text = read_file(path);
     if (text == NULL) return true;
-    if (sscanf(text, "%7[^|]|%d|%d|%d|%d|%d|%d|%63[^|\n]|%d", type, &match.seconds, &match.kills, &match.level,
-               &match.bosses, &match.character, &won, name, &match.extra_kills) < 8)
+    if (sscanf(text, "%7[^|]|%d|%d|%d|%d|%d|%d|%63[^|\n]|%d|%d|%d,%d,%d,%d,%d|%d,%d,%d,%d,%d|%d|%d", type, &match.seconds, &match.kills,
+               &match.level, &match.bosses, &match.character, &won, name, &match.extra_kills, &match.rules,
+               &match.kills_level[0], &match.kills_level[1], &match.kills_level[2], &match.kills_level[3], &match.kills_level[4],
+               &match.extra_kills_level[0], &match.extra_kills_level[1], &match.extra_kills_level[2], &match.extra_kills_level[3],
+               &match.extra_kills_level[4], &match.extra_seconds, &match.bonus) < 8)
     {
         free(text);
         remove(path);
@@ -636,13 +640,16 @@ static bool flush_match(const char *file_name)
     cj_add_string(&writer, "p_tipo", type);
     cj_add_string(&writer, "p_nome", name);
     cj_add_int(&writer, "p_segundos", match.seconds);
-    cj_add_int(&writer, "p_abates", match.kills);
+    cj_add_int(&writer, "p_segundos_extra", match.extra_seconds);
     cj_add_int(&writer, "p_nivel", match.level);
     cj_add_int(&writer, "p_chefes", match.bosses);
     cj_add_int(&writer, "p_personagem", match.character);
     cj_add_bool(&writer, "p_venceu", won != 0);
-    // Só quando há hora extra: assim as outras partidas entram mesmo num banco sem o parâmetro novo
-    if (match.extra_kills > 0) cj_add_int(&writer, "p_abates_extra", match.extra_kills);
+    // O servidor refaz a pontuação destes campos (iara_pontos) e recusa regras que não sejam as atuais
+    cj_add_int(&writer, "p_regras", match.rules);
+    cj_add_int_array(&writer, "p_abates_nivel", match.kills_level, CLOUD_KILL_LEVELS);
+    cj_add_int_array(&writer, "p_abates_extra_nivel", match.extra_kills_level, CLOUD_KILL_LEVELS);
+    cj_add_int(&writer, "p_bonus", match.bonus);
     result.status = call("iara_registrar_partida", cj_end(&writer), &response, &http);
 
     if (result.status == CLOUD_OK)
@@ -1024,7 +1031,10 @@ static void run_ranking(const job *request, cloud_result *result)
                     int *field = strcmp(key, "segundos") == 0 ? &row.seconds : strcmp(key, "abates") == 0 ? &row.kills
                                : strcmp(key, "nivel") == 0 ? &row.level : strcmp(key, "chefes") == 0 ? &row.bosses
                                : strcmp(key, "personagem") == 0 ? &row.character
-                               : strcmp(key, "abates_extra") == 0 ? &row.extra_kills : NULL;
+                               : strcmp(key, "abates_extra") == 0 ? &row.extra_kills
+                               : strcmp(key, "pontos") == 0 ? &row.points
+                               : strcmp(key, "regras") == 0 ? &row.rules
+                               : strcmp(key, "segundos_extra") == 0 ? &row.extra_seconds : NULL;
 
                     if (field == NULL) cj_skip(&reader);
                     else
@@ -1490,13 +1500,16 @@ void cloud_store_save(const char *mode, const char *name, const char *content)
 
 int cloud_register_match(const char *type, const cloud_match *match)
 {
-    char path[PATH_BYTES], line[256];
+    char path[PATH_BYTES], line[384];
     unsigned long long id;
     int ticket = 0;
 
     if (!cloud.enabled || !valid_type(type) || match == NULL || !valid_name(match->name)) return 0;
-    snprintf(line, sizeof(line), "%s|%d|%d|%d|%d|%d|%d|%s|%d\n", type, match->seconds, match->kills, match->level,
-             match->bosses, match->character, match->won ? 1 : 0, match->name, match->extra_kills);
+    snprintf(line, sizeof(line), "%s|%d|%d|%d|%d|%d|%d|%s|%d|%d|%d,%d,%d,%d,%d|%d,%d,%d,%d,%d|%d|%d\n", type, match->seconds,
+             match->kills, match->level, match->bosses, match->character, match->won ? 1 : 0, match->name, match->extra_kills,
+             match->rules, match->kills_level[0], match->kills_level[1], match->kills_level[2], match->kills_level[3],
+             match->kills_level[4], match->extra_kills_level[0], match->extra_kills_level[1], match->extra_kills_level[2],
+             match->extra_kills_level[3], match->extra_kills_level[4], match->extra_seconds, match->bonus);
 
     EnterCriticalSection(&cloud.lock);
     id = ++cloud.next_sequence;

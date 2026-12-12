@@ -6,7 +6,13 @@
 -- chama as funcoes abaixo (security definer). A senha de apagar saves fica em iara_config, so
 -- como hash SHA-256, e NAO esta neste arquivo.
 --
--- Os pesos de iara_pontos sao os mesmos de code/src/survival/sv_ranking.h.
+-- A pontuacao de iara_pontos e a mesma de code/src/survival/sv_rules.h (sv_score_total): 2 pontos por segundo vivo,
+-- abate = 5 x o nivel do inimigo, ato concluido = numero do ato x 1.000, mais os pontos das cartas do nivel maximo;
+-- na hora extra (ato VI em diante) o abate vale o dobro e o segundo vale 5. O servidor refaz a conta dos campos enviados.
+--
+-- Versao das regras (coluna regras): as partidas da formula antiga ficam guardadas com regras = 1 e nao entram mais nas
+-- consultas do jogo (so as regras atuais, iara_regras_atual). A coluna entra na chave primaria, entao o mesmo jogador
+-- pode ter um registro de cada versao. Para trocar a formula de novo: suba iara_regras_atual e iara_pontos.
 
 -- ---------------------------------------------------------------------------
 -- Tabelas
@@ -41,16 +47,40 @@ create table if not exists public.iara_ranking (
     pontos        integer     not null,
     registrado_em timestamptz not null default now(),
     abates_extra  integer     not null default 0,
-    constraint iara_ranking_pkey primary key (tipo, nome_chave),
+    regras        integer     not null default 1,
+    segundos_extra integer    not null default 0,
+    bonus         integer     not null default 0,
+    abates_nivel       integer[] not null default '{0,0,0,0,0}',
+    abates_extra_nivel integer[] not null default '{0,0,0,0,0}',
+    constraint iara_ranking_pkey primary key (tipo, nome_chave, regras),
     constraint iara_ranking_tipo_check check (tipo in ('solo', 'dupla'))
 );
 
--- Banco montado antes da hora extra: ganha a coluna nova
+-- Banco montado antes: ganha as colunas novas. As linhas que ja existem ficam com regras = 1 (formula antiga, arquivadas).
 alter table public.iara_ranking add column if not exists abates_extra integer not null default 0;
+alter table public.iara_ranking add column if not exists regras integer not null default 1;
+alter table public.iara_ranking add column if not exists segundos_extra integer not null default 0;
+alter table public.iara_ranking add column if not exists bonus integer not null default 0;
+alter table public.iara_ranking add column if not exists abates_nivel integer[] not null default '{0,0,0,0,0}';
+alter table public.iara_ranking add column if not exists abates_extra_nivel integer[] not null default '{0,0,0,0,0}';
+
+-- A chave primaria passa a incluir as regras (so se ainda for a antiga, de duas colunas)
+do $migracao$
+begin
+    if exists (select 1 from pg_constraint
+               where conname = 'iara_ranking_pkey' and conrelid = 'public.iara_ranking'::regclass
+                 and array_length(conkey, 1) = 2) then
+        alter table public.iara_ranking drop constraint iara_ranking_pkey;
+        alter table public.iara_ranking add constraint iara_ranking_pkey primary key (tipo, nome_chave, regras);
+    end if;
+end
+$migracao$;
 
 -- As funcoes do ranking mudaram de assinatura: as antigas saem para nao haver duas com o mesmo nome
 drop function if exists public.iara_pontos(integer, integer, integer, boolean);
+drop function if exists public.iara_pontos(integer, integer, integer, boolean, integer);
 drop function if exists public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, boolean);
+drop function if exists public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, boolean, integer);
 drop function if exists public.iara_ler_ranking(text, integer);
 
 create table if not exists public.iara_config (
@@ -222,24 +252,36 @@ begin
 
     delete from iara_saves where modo = p_modo and nome_chave = lower(p_nome);
     if p_modo in ('sobrevivencia', 'dupla') then
+        -- So o registro das regras atuais: o evento arquivado (regras antigas) fica como estava
         delete from iara_ranking
         where tipo = case p_modo when 'dupla' then 'dupla' else 'solo' end
-          and nome_chave = lower(p_nome);
+          and nome_chave = lower(p_nome)
+          and regras = iara_regras_atual();
     end if;
     return 'ok';
 end $function$;
 
-CREATE OR REPLACE FUNCTION public.iara_pontos(p_segundos integer, p_abates integer, p_chefes integer, p_venceu boolean, p_abates_extra integer DEFAULT 0)
+CREATE OR REPLACE FUNCTION public.iara_regras_atual()
+ RETURNS integer
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$ select 2 $function$;   -- SV_RANK_RULES em code/src/survival/sv_rules.h
+
+CREATE OR REPLACE FUNCTION public.iara_pontos(p_segundos integer, p_segundos_extra integer, p_abates_nivel integer[], p_abates_extra_nivel integer[], p_chefes integer, p_bonus integer)
  RETURNS integer
  LANGUAGE sql
  IMMUTABLE
 AS $function$
-    -- Depois dos 10 minutos (hora extra) segundos e abates contam duas vezes
-    select (p_abates + p_abates_extra) * 10 + (p_segundos + greatest(p_segundos - 600, 0)) * 5 + p_chefes * 500
-           + case when p_venceu then 2000 else 0 end
+    -- Segundos vivos: 2 por segundo, 5 na hora extra. Abate: 5 x nivel (10 x nivel na hora extra), nivel = posicao no vetor (1 a 5).
+    -- Atos concluidos: 1.000 + 2.000 + ... + (chefes x 1.000). Mais os pontos das cartas do nivel maximo.
+    select ((p_segundos - p_segundos_extra) * 2 + p_segundos_extra * 5
+            + (select coalesce(sum(v * 5 * i), 0) from unnest(p_abates_nivel) with ordinality as t(v, i))
+            + (select coalesce(sum(v * 10 * i), 0) from unnest(p_abates_extra_nivel) with ordinality as t(v, i))
+            + 1000 * (p_chefes * (p_chefes + 1) / 2)
+            + p_bonus)::integer
 $function$;
 
-CREATE OR REPLACE FUNCTION public.iara_registrar_partida(p_tipo text, p_nome text, p_segundos integer, p_abates integer, p_nivel integer, p_chefes integer, p_personagem integer, p_venceu boolean, p_abates_extra integer DEFAULT 0)
+CREATE OR REPLACE FUNCTION public.iara_registrar_partida(p_tipo text, p_nome text, p_regras integer, p_segundos integer, p_segundos_extra integer, p_nivel integer, p_chefes integer, p_personagem integer, p_venceu boolean, p_abates_nivel integer[], p_abates_extra_nivel integer[], p_bonus integer)
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -247,61 +289,98 @@ CREATE OR REPLACE FUNCTION public.iara_registrar_partida(p_tipo text, p_nome tex
 AS $function$
 declare
     novo_pontos integer;
+    novo_abates integer;
+    novo_abates_extra integer;
+    cartas integer;
     atual iara_ranking%rowtype;
     meus_pontos integer;
-    meus_abates integer;
+    meus_chefes integer;
     meus_segundos integer;
     meu_registro timestamptz;
 begin
-    -- Limites do jogo (code/src/survival/sv_rules.h): 10 min (600 s), mais a hora extra, e 5 chefes.
-    -- Os abates têm folga larga: o ritmo normal é de 2 a 5 por segundo, e a hora extra dobra tudo.
-    if p_tipo not in ('solo', 'dupla')
+    -- Recusa (devolve 0) partida de regras que nao sejam as atuais e dados impossiveis.
+    if p_regras is distinct from iara_regras_atual()
+       or p_tipo not in ('solo', 'dupla')
        or p_nome !~ '^[A-Za-z0-9 _-]{1,20}$'
-       or p_segundos not between 0 and 7200
-       or p_chefes not between 0 and 5
-       or p_abates < 0 or p_abates > (p_segundos + 1) * 60
-       or p_abates_extra < 0 or p_abates_extra > p_abates or (p_segundos < 600 and p_abates_extra > 0)
-       or p_nivel not between 0 and 1000
-       or p_personagem not between 0 and 255 then
+       or p_segundos is null or p_segundos not between 0 and 14400
+       or p_segundos_extra is null or p_segundos_extra not between 0 and p_segundos
+       or p_chefes is null or p_chefes not between 0 and 120
+       or p_segundos < p_chefes * 140                       -- cada ato dura pelo menos 2:30 de ondas
+       or p_nivel is null or p_nivel not between 0 and 1000
+       or p_personagem is null or p_personagem not between 0 and 255
+       or p_venceu is null or p_bonus is null or p_bonus < 0
+       or p_abates_nivel is null or array_length(p_abates_nivel, 1) is distinct from 5
+       or p_abates_extra_nivel is null or array_length(p_abates_extra_nivel, 1) is distinct from 5
+       or exists (select 1 from unnest(p_abates_nivel || p_abates_extra_nivel) v where v is null or v < 0) then
         return 0;
     end if;
 
-    novo_pontos := iara_pontos(p_segundos, p_abates, p_chefes, p_venceu, p_abates_extra);
+    select coalesce(sum(v), 0) into novo_abates from unnest(p_abates_nivel) v;
+    select coalesce(sum(v), 0) into novo_abates_extra from unnest(p_abates_extra_nivel) v;
 
-    select * into atual from iara_ranking
-    where tipo = p_tipo and nome_chave = lower(p_nome)
-    for update;
-
-    -- Mesmo critério de sv_ranking_better: pontos, depois abates, depois tempo
-    if not found then
-        insert into iara_ranking (tipo, nome, segundos, abates, nivel, chefes, personagem, venceu, pontos, abates_extra)
-        values (p_tipo, p_nome, p_segundos, p_abates, p_nivel, p_chefes, p_personagem, p_venceu, novo_pontos, p_abates_extra);
-    elsif (novo_pontos, p_abates, p_segundos) > (atual.pontos, atual.abates, atual.segundos) then
-        update iara_ranking
-        set nome = p_nome, segundos = p_segundos, abates = p_abates, nivel = p_nivel, chefes = p_chefes,
-            personagem = p_personagem, venceu = p_venceu, pontos = novo_pontos, abates_extra = p_abates_extra, registrado_em = now()
-        where tipo = p_tipo and nome_chave = lower(p_nome);
+    -- Limites do jogo (code/src/survival/sv_rules.h). Os abates tem folga larga: o ritmo normal e de 2 a 5 por segundo
+    -- (a hora extra, mais ondas), entao 60 por segundo ja e impossivel. A hora extra so existe depois do ato V (5 chefes,
+    -- no minimo 5 x 150 s de ato) e so ela tem segundos e abates proprios.
+    if novo_abates > (p_segundos - p_segundos_extra + 1) * 60
+       or novo_abates_extra > (p_segundos_extra + 1) * 60
+       or ((p_segundos_extra > 0 or novo_abates_extra > 0) and (p_chefes < 5 or p_segundos - p_segundos_extra < 700)) then
+        return 0;
     end if;
 
-    select r.pontos, r.abates, r.segundos, r.registrado_em
-    into meus_pontos, meus_abates, meus_segundos, meu_registro
-    from iara_ranking r where r.tipo = p_tipo and r.nome_chave = lower(p_nome);
+    -- Pontos das cartas do nivel maximo: 100 x ciclo do ato alcancado, uma carta por nivel ganho (no solo) e nunca mais
+    -- de uma a cada 2 segundos. Na dupla o nivel enviado e de um jogador so, entao vale o limite do tempo.
+    cartas := case when p_tipo = 'solo' then least(greatest(p_nivel - 1, 0), p_segundos / 2) else p_segundos / 2 end;
+    if p_bonus % 100 <> 0 or p_bonus > 100 * (p_chefes / 5 + 1) * cartas then
+        return 0;
+    end if;
+
+    novo_pontos := iara_pontos(p_segundos, p_segundos_extra, p_abates_nivel, p_abates_extra_nivel, p_chefes, p_bonus);
+
+    select * into atual from iara_ranking
+    where tipo = p_tipo and nome_chave = lower(p_nome) and regras = p_regras
+    for update;
+
+    -- Mesmo criterio de sv_score_better: pontos, depois mais atos concluidos, depois menos tempo
+    if not found then
+        insert into iara_ranking (tipo, nome, regras, segundos, segundos_extra, abates, abates_extra, abates_nivel, abates_extra_nivel,
+                                  nivel, chefes, personagem, venceu, pontos, bonus)
+        values (p_tipo, p_nome, p_regras, p_segundos, p_segundos_extra, novo_abates + novo_abates_extra, novo_abates_extra,
+                p_abates_nivel, p_abates_extra_nivel, p_nivel, p_chefes, p_personagem, p_venceu, novo_pontos, p_bonus);
+    elsif novo_pontos > atual.pontos
+          or (novo_pontos = atual.pontos and (p_chefes > atual.chefes
+              or (p_chefes = atual.chefes and p_segundos < atual.segundos))) then
+        update iara_ranking
+        set nome = p_nome, segundos = p_segundos, segundos_extra = p_segundos_extra,
+            abates = novo_abates + novo_abates_extra, abates_extra = novo_abates_extra,
+            abates_nivel = p_abates_nivel, abates_extra_nivel = p_abates_extra_nivel,
+            nivel = p_nivel, chefes = p_chefes, personagem = p_personagem, venceu = p_venceu,
+            pontos = novo_pontos, bonus = p_bonus, registrado_em = now()
+        where tipo = p_tipo and nome_chave = lower(p_nome) and regras = p_regras;
+    end if;
+
+    select r.pontos, r.chefes, r.segundos, r.registrado_em
+    into meus_pontos, meus_chefes, meus_segundos, meu_registro
+    from iara_ranking r where r.tipo = p_tipo and r.nome_chave = lower(p_nome) and r.regras = p_regras;
 
     return 1 + (select count(*) from iara_ranking r
-                where r.tipo = p_tipo
-                  and (r.pontos, r.abates, r.segundos, meu_registro) > (meus_pontos, meus_abates, meus_segundos, r.registrado_em));
+                where r.tipo = p_tipo and r.regras = p_regras
+                  and (r.pontos > meus_pontos
+                       or (r.pontos = meus_pontos and (r.chefes > meus_chefes
+                           or (r.chefes = meus_chefes and (r.segundos < meus_segundos
+                               or (r.segundos = meus_segundos and r.registrado_em < meu_registro)))))));
 end $function$;
 
 CREATE OR REPLACE FUNCTION public.iara_ler_ranking(p_tipo text, p_limite integer DEFAULT 200)
- RETURNS TABLE(nome text, segundos integer, abates integer, nivel integer, chefes integer, personagem integer, venceu boolean, pontos integer, abates_extra integer)
+ RETURNS TABLE(nome text, segundos integer, abates integer, nivel integer, chefes integer, personagem integer, venceu boolean, pontos integer, abates_extra integer, regras integer, segundos_extra integer)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-    select r.nome, r.segundos, r.abates, r.nivel, r.chefes, r.personagem, r.venceu, r.pontos, r.abates_extra
+    -- So as regras atuais: o que ficou da formula antiga nao aparece (evento arquivado)
+    select r.nome, r.segundos, r.abates, r.nivel, r.chefes, r.personagem, r.venceu, r.pontos, r.abates_extra, r.regras, r.segundos_extra
     from iara_ranking r
-    where r.tipo = p_tipo
-    order by r.pontos desc, r.abates desc, r.segundos desc, r.registrado_em asc
+    where r.tipo = p_tipo and r.regras = iara_regras_atual()
+    order by r.pontos desc, r.chefes desc, r.segundos asc, r.registrado_em asc
     limit least(greatest(p_limite, 1), 200)
 $function$;
 
@@ -324,9 +403,10 @@ revoke all on function public.iara_liberar_save(text, text, text) from public, a
 grant execute on function public.iara_liberar_save(text, text, text) to anon;
 revoke all on function public.iara_apagar_save(text, text, text, text) from public, anon, authenticated, service_role;
 grant execute on function public.iara_apagar_save(text, text, text, text) to anon;
-revoke all on function public.iara_pontos(integer, integer, integer, boolean, integer) from public, anon, authenticated, service_role;
-revoke all on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, boolean, integer) from public, anon, authenticated, service_role;
-grant execute on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, boolean, integer) to anon;
+revoke all on function public.iara_regras_atual() from public, anon, authenticated, service_role;
+revoke all on function public.iara_pontos(integer, integer, integer[], integer[], integer, integer) from public, anon, authenticated, service_role;
+revoke all on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, integer, boolean, integer[], integer[], integer) from public, anon, authenticated, service_role;
+grant execute on function public.iara_registrar_partida(text, text, integer, integer, integer, integer, integer, integer, boolean, integer[], integer[], integer) to anon;
 revoke all on function public.iara_ler_ranking(text, integer) from public, anon, authenticated, service_role;
 grant execute on function public.iara_ler_ranking(text, integer) to anon;
 
