@@ -67,9 +67,15 @@ void sv_medicao_golpe_inicio(void)
 }
 
 // Na dupla, a vida perdida do chefe soma os dois jogadores: quem apanha é quem estiver em cena
+// Só o primeiro ciclo (atos I a V) entra nas colunas dos chefes: na Hora Extra eles voltam, mas a medição guarda a primeira luta de cada um
+static bool primeiro_ciclo(void)
+{
+    return sv_run.act_number < SV_ACT_COUNT;
+}
+
 void sv_medicao_dano(float damage)
 {
-    if (sv_run.boss.active && sv_run.boss.id >= 0 && sv_run.boss.id < BOSS_COUNT) chefes[sv_run.boss.id].vida_perdida += damage;
+    if (sv_run.boss.active && sv_run.boss.id >= 0 && sv_run.boss.id < BOSS_COUNT && primeiro_ciclo()) chefes[sv_run.boss.id].vida_perdida += damage;
     if (golpe_causa == SV_CAUSA_NENHUMA) sv_medicao_golpe_inicio();   // Quem chama direto, sem passar por sv_hurt_player
     ultima_causa = golpe_causa;
     ultima_causa_id = golpe_causa_id;
@@ -89,7 +95,7 @@ static int nivel_maximo(void)
 
 void sv_medicao_chefe_surgiu(int boss)
 {
-    if (boss < 0 || boss >= BOSS_COUNT) return;
+    if (boss < 0 || boss >= BOSS_COUNT || !primeiro_ciclo()) return;
     chefes[boss].surgiu = true;
     chefes[boss].surgiu_em = sv_run.time;
     chefes[boss].nivel = nivel_maximo();
@@ -99,7 +105,7 @@ void sv_medicao_chefe_surgiu(int boss)
 
 void sv_medicao_chefe_caiu(int boss)
 {
-    if (boss < 0 || boss >= BOSS_COUNT || !chefes[boss].surgiu) return;
+    if (boss < 0 || boss >= BOSS_COUNT || !chefes[boss].surgiu || !primeiro_ciclo()) return;
     chefes[boss].luta = sv_run.time - chefes[boss].surgiu_em;
 }
 

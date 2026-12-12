@@ -1,15 +1,13 @@
 #include <math.h>
 #include <stddef.h>
+#include <stdio.h>
 #include "sv_rules.h"
 
-static const float boss_time[BOSS_COUNT] = {180.0f, 285.0f, 390.0f, 495.0f, 600.0f};
 static const float boss_hp_table[BOSS_COUNT] = {770.0f, 1980.0f, 3520.0f, 7700.0f, 15400.0f};
 
-float sv_boss_spawn_time(SvBossId boss)
-{
-    if (boss < 0 || boss >= BOSS_COUNT) return SV_RUN_SECONDS;
-    return boss_time[boss];
-}
+// Tempo da curva de dificuldade em que cada ato do ciclo começa; o ato N termina onde o N+1 começa.
+// São os horários dos chefes do jogo de antes (3:00, 4:45, 6:30, 8:15 e 10:00), para a força de cada ato continuar a mesma.
+static const float curve_start[SV_ACT_COUNT + 1] = {0.0f, 180.0f, 285.0f, 390.0f, 495.0f, 600.0f};
 
 float sv_boss_hp(SvBossId boss)
 {
@@ -17,35 +15,92 @@ float sv_boss_hp(SvBossId boss)
     return boss_hp_table[boss];
 }
 
-int sv_act_at(float seconds)
+int sv_act_slot(int act)
 {
-    // Os atos terminam nos chefes: 3:00, 4:45, 6:30 e 8:15, com 1:45 entre um e outro
-    if (seconds < 180.0f) return 0;
-    if (seconds < 285.0f) return 1;
-    if (seconds < 390.0f) return 2;
-    if (seconds < 495.0f) return 3;
-    return 4;
+    return act > 0 ? act % SV_ACT_COUNT : 0;
 }
 
-float sv_act_start(int act)
+SvBossId sv_act_boss(int act)
 {
-    // O ato seguinte começa quando o chefe do anterior surge (veja sv_act_at)
-    if (act <= 0) return 0.0f;
-    if (act >= SV_ACT_COUNT) act = SV_ACT_COUNT - 1;
-    return boss_time[act - 1];
+    return (SvBossId)sv_act_slot(act);
 }
 
-float sv_spawn_rate(float seconds)
+int sv_act_cycle(int act)
 {
-    float minutes = seconds / 60.0f;
+    return act > 0 ? act / SV_ACT_COUNT + 1 : 1;
+}
 
-    // Sobe sem parar: 2 por segundo no início (era 1,2 e os jogadores acharam o começo parado) e perto de 10 no fim
+float sv_cycle_mult(int cycle)
+{
+    if (cycle < 1) cycle = 1;
+    return 1.0f + SV_CYCLE_STEP * (float)(cycle - 1);
+}
+
+float sv_boss_hp_for_act(int act)
+{
+    return sv_boss_hp(sv_act_boss(act)) * sv_cycle_mult(sv_act_cycle(act));
+}
+
+float sv_act_nominal_start(int act)
+{
+    return act > 0 ? (float)act * SV_ACT_SECONDS : 0.0f;
+}
+
+void sv_act_label(int act, char *out, int size)
+{
+    static const struct { int value; const char *text; } numerals[] = {
+        {1000, "M"}, {900, "CM"}, {500, "D"}, {400, "CD"}, {100, "C"}, {90, "XC"}, {50, "L"}, {40, "XL"}, {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"},
+    };
+    int number = (act > 0 ? act : 0) + 1;
+    int used;
+
+    if (size <= 0) return;
+    used = snprintf(out, (size_t)size, "ATO ");
+    if (used < 0) used = 0;
+    for (int i = 0; i < (int)(sizeof(numerals) / sizeof(numerals[0])); i++)
+    {
+        while (number >= numerals[i].value && used < size - 1)
+        {
+            used += snprintf(out + used, (size_t)(size - used), "%s", numerals[i].text);
+            number -= numerals[i].value;
+        }
+    }
+}
+
+float sv_curve_seconds(int act, float seconds_in_act)
+{
+    int slot = sv_act_slot(act);
+    float fraction = seconds_in_act / SV_ACT_SECONDS;
+
+    // Hora Extra (ato VI em diante): as ondas ficam no nível do fim do ato V, sem voltar ao início, e só o ciclo as multiplica
+    if (act >= SV_ACT_COUNT) return SV_CURVA_SECONDS;
+
+    if (fraction < 0.0f) fraction = 0.0f;
+    if (fraction > 1.0f) fraction = 1.0f;
+    return curve_start[slot] + fraction * (curve_start[slot + 1] - curve_start[slot]);
+}
+
+// A curva de antes, em função do tempo da curva: 2 por segundo no início (era 1,2 e os jogadores acharam o começo parado) e perto de 10 no fim
+static float base_spawn_rate(float curve_seconds)
+{
+    float minutes = curve_seconds / 60.0f;
+
     return 2.0f + 0.40f * minutes + 0.04f * minutes * minutes;
 }
 
-float sv_enemy_hp_scale(float seconds)
+float sv_spawn_rate(int act, float seconds_in_act)
 {
-    return 1.0f + seconds / 90.0f;
+    return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act));
+}
+
+float sv_enemy_hp_scale(int act, float seconds_in_act)
+{
+    return (1.0f + sv_curve_seconds(act, seconds_in_act) / 90.0f) * sv_cycle_mult(sv_act_cycle(act));
+}
+
+float sv_enemy_damage_scale(int act, float seconds_in_act)
+{
+    return (1.0f + sv_curve_seconds(act, seconds_in_act) / SV_CURVA_SECONDS * 0.8f) * sv_cycle_mult(sv_act_cycle(act));
 }
 
 int sv_xp_to_next(int level)
@@ -199,22 +254,14 @@ int sv_weapon_weight(int weapon)
     return weapon >= 0 && weapon < (int)(sizeof(weights) / sizeof(weights[0])) ? weights[weapon] : 10;
 }
 
-// De 0,4% no começo a 0,9% aos 10 minutos, mais 0,2% por nível de Sorte
+// De 0,4% no começo a 0,9% aos 10 minutos de partida (e fica nisso depois), mais 0,2% por nível de Sorte
 int sv_heal_drop_chance(float seconds, int luck)
 {
-    float progress = seconds / SV_RUN_SECONDS;
+    float progress = seconds / SV_CURVA_SECONDS;
 
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
     return 4 + (int)(5.0f * progress + 0.5f) + 2 * (luck > 0 ? luck : 0);
-}
-
-// O dobro, e 10% a mais sobre o minuto anterior a cada minuto completo
-float sv_overtime_strength(float seconds_in_overtime)
-{
-    int minutes = seconds_in_overtime > 0.0f ? (int)(seconds_in_overtime / 60.0f) : 0;
-
-    return SV_OVERTIME_MULT * powf(SV_OVERTIME_STEP, (float)minutes);
 }
 
 bool sv_character_unlocked(int id, SvProgress progress)
@@ -261,4 +308,113 @@ int sv_bancada_player_level(int build)
     const SvBancadaBuild *b = sv_bancada_build(build);
 
     return (b->weapons + b->passives) * b->level;
+}
+
+// -----------------------------------------------------------------------------
+// Spawn por ato: eventos, especiais com teto, Eco e Auditor
+// -----------------------------------------------------------------------------
+
+float sv_event_trigger_time(int index)
+{
+    return index <= 0 ? 60.0f : 120.0f;
+}
+
+static const char *const event_titles[EV_COUNT] = {
+    "CAIXA DE ENTRADA CHEIA", "PAREDE DE DADOS", "BANDO DE ALUCINAÇÕES", "INVASÃO DE CRACHÁS", "RESPOSTA AUTOMÁTICA EM MASSA", "MARÉ"};
+
+const char *sv_event_title(SvEventId event)
+{
+    return event >= 0 && event < EV_COUNT ? event_titles[event] : "";
+}
+
+// Duração depois do aviso e instantes em que cada passo solta o seu grupo (a lista termina em -1)
+static const float event_duration[EV_COUNT] = {12.0f, 15.0f, 10.0f, 12.0f, 12.0f, 14.0f};
+static const float event_steps[EV_COUNT][6] = {
+    {0.0f, 6.0f, -1.0f},                        // Caixa: dois cercos
+    {0.0f, 5.0f, 10.0f, -1.0f},                 // Parede: três paredes, uma de cada lado
+    {0.0f, 3.0f, 6.0f, 9.0f, -1.0f},            // Bando: quatro grupos
+    {0.0f, 2.5f, 5.0f, 7.5f, 10.0f, -1.0f},     // Crachás: cinco levas em linha
+    {0.0f, 6.0f, -1.0f},                        // Resposta em massa: dois grupos
+    {0.0f, 8.0f, -1.0f},                        // Maré: o semicírculo e a segunda leva
+};
+
+float sv_event_duration(SvEventId event)
+{
+    return event >= 0 && event < EV_COUNT ? event_duration[event] : 0.0f;
+}
+
+int sv_event_steps(SvEventId event)
+{
+    int count = 0;
+
+    if (event < 0 || event >= EV_COUNT) return 0;
+    while (event_steps[event][count] >= 0.0f) count++;
+    return count;
+}
+
+float sv_event_step_time(SvEventId event, int step)
+{
+    if (step < 0 || step >= sv_event_steps(event)) return -1.0f;
+    return event_steps[event][step];
+}
+
+unsigned sv_event_mask(int act)
+{
+    // Estreia por ato (Parte 2): I a caixa; II a parede e o bando; III a parede, os crachás e a resposta em massa;
+    // IV a parede e o bando (o plano não lista evento novo para o ato do Afogado); V todos, com a Maré
+    static const unsigned by_slot[SV_ACT_COUNT] = {
+        1u << EV_CAIXA,
+        (1u << EV_PAREDE) | (1u << EV_ALUCINACOES),
+        (1u << EV_PAREDE) | (1u << EV_CRACHAS) | (1u << EV_RESPOSTA),
+        (1u << EV_PAREDE) | (1u << EV_ALUCINACOES),
+        (1u << EV_COUNT) - 1u,
+    };
+
+    if (act >= SV_ACT_COUNT) return (1u << EV_COUNT) - 1u;   // Hora Extra: qualquer evento
+    return by_slot[sv_act_slot(act)];
+}
+
+int sv_event_simultaneous(int cycle)
+{
+    return cycle >= 2 ? 2 : 1;
+}
+
+static const int special_cap_base[SV_SPECIAL_COUNT] = {6, 2, 1};
+static const float special_interval[SV_SPECIAL_COUNT][2] = {{5.0f, 8.0f}, {20.0f, 24.0f}, {60.0f, 90.0f}};
+
+int sv_special_cap(SvSpecialId special, int cycle)
+{
+    if (special < 0 || special >= SV_SPECIAL_COUNT) return 0;
+    return special_cap_base[special] + (cycle > 1 ? cycle - 1 : 0);
+}
+
+float sv_special_interval_min(SvSpecialId special)
+{
+    return special >= 0 && special < SV_SPECIAL_COUNT ? special_interval[special][0] : 0.0f;
+}
+
+float sv_special_interval_max(SvSpecialId special)
+{
+    return special >= 0 && special < SV_SPECIAL_COUNT ? special_interval[special][1] : 0.0f;
+}
+
+bool sv_special_in_act(SvSpecialId special, int act)
+{
+    int slot = sv_act_slot(act);
+
+    if (act >= SV_ACT_COUNT) return special >= 0 && special < SV_SPECIAL_COUNT;   // Hora Extra: todos
+    if (special == SV_SPECIAL_ECO) return slot >= 4;
+    return (special == SV_SPECIAL_AFOGADO || special == SV_SPECIAL_AUDITOR) && slot >= 3;
+}
+
+int sv_enemy_debut(int type)
+{
+    static const int debut[11] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 2};
+
+    return type >= 0 && type < 11 ? debut[type] : 0;
+}
+
+float sv_auditor_refund(float carried)
+{
+    return carried > 0.0f ? carried * (1.0f + SV_AUDITOR_BONUS) : 0.0f;
 }

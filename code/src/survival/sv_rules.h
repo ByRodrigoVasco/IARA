@@ -8,8 +8,10 @@
 
 #include <stdbool.h>
 
-#define SV_RUN_SECONDS 600.0f   // Uma partida dura 10 minutos
-#define SV_ACT_COUNT 5          // Atos I a V
+#define SV_CURVA_SECONDS 600.0f // Referência da curva de dificuldade de um ciclo (atos I a V); não é mais o fim da partida
+#define SV_ACT_SECONDS 150.0f   // Cada ato tem 2:30 de ondas, e então surge o chefe do ato
+#define SV_ACT_COUNT 5          // Atos de um ciclo (I a V); na Hora Extra a contagem continua (VI, VII...)
+#define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, vida dos chefes e ondas somam +50% sobre a base
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
@@ -20,23 +22,50 @@
 // Os 5 chefes, na ordem em que aparecem.
 typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, BOSS_COUNT } SvBossId;
 
-// Momento (em segundos) em que cada chefe surge.
-float sv_boss_spawn_time(SvBossId boss);
-
-// Vida total de cada chefe.
+// Vida total de cada chefe na base (ciclo 1).
 float sv_boss_hp(SvBossId boss);
 
-// Ato (0 a 4) em que a partida está no instante t.
-int sv_act_at(float seconds);
+/*
+ * Atos. O ato (contado de 0: ato I = 0, VI = 5...) dura 2:30 de ondas, e então surge o chefe dele. O ato seguinte só
+ * começa quando o chefe morre. O fim do jogo é derrotar a IARA (chefe do ato V); depois vem a Hora Extra, que repete
+ * os 5 chefes em ciclos cada vez mais fortes.
+ */
 
-// Segundo em que o ato (0 a 4) começa. O ato 0 começa em 0; o seguinte começa quando surge o chefe do anterior.
-float sv_act_start(int act);
+// O chefe do ato (0 a 4, repete a cada ciclo: o ato VI é a Impressora de novo).
+SvBossId sv_act_boss(int act);
 
-// Quantos inimigos por segundo nascem no instante t.
-float sv_spawn_rate(float seconds);
+// A posição do ato dentro do ciclo, de 0 a 4 (a tabela de nascimentos, a música e a luz usam esta).
+int sv_act_slot(int act);
 
-// Multiplicador da vida dos inimigos no instante t.
-float sv_enemy_hp_scale(float seconds);
+// O ciclo do ato, de 1 em diante: 1 = atos I a V, 2 = atos VI a X...
+// É o ponto único para o passo 5 dar golpes extras e janelas mais curtas aos chefes repetidos.
+int sv_act_cycle(int act);
+
+// Multiplicador do ciclo: 1,0 no primeiro, 1,5 no segundo, 2,0 no terceiro...
+float sv_cycle_mult(int cycle);
+
+// Vida do chefe no ato informado (a base do chefe vezes o multiplicador do ciclo do ato).
+float sv_boss_hp_for_act(int act);
+
+// Segundo da partida em que o ato começa se os chefes anteriores caíssem sem luta (só para a bancada do debug).
+float sv_act_nominal_start(int act);
+
+// Texto do ato: "ATO I", "ATO VI"... (act contado de 0). O texto cabe em 24 bytes.
+void sv_act_label(int act, char *out, int size);
+
+// Tempo da curva de dificuldade (0 a SV_CURVA_SECONDS) no ato e no segundo dentro dele. Sobe de forma contínua durante
+// os 2:30 do ato e fica parado na luta com o chefe: quem demora não recebe ondas piores. Reproduz a curva de antes
+// para quem derrota cada chefe no tempo normal. Do ato VI em diante fica em SV_CURVA_SECONDS (o fim do ato V), sem voltar ao início; só o multiplicador do ciclo (abaixo) sobe.
+float sv_curve_seconds(int act, float seconds_in_act);
+
+// Quantos inimigos por segundo nascem no ato, no segundo dentro dele. Inclui o multiplicador do ciclo.
+float sv_spawn_rate(int act, float seconds_in_act);
+
+// Multiplicador da vida dos inimigos. Inclui o multiplicador do ciclo.
+float sv_enemy_hp_scale(int act, float seconds_in_act);
+
+// Multiplicador do dano dos inimigos. Inclui o multiplicador do ciclo.
+float sv_enemy_damage_scale(int act, float seconds_in_act);
 
 // XP necessário para sair do nível indicado (o primeiro nível é 1).
 int sv_xp_to_next(int level);
@@ -120,12 +149,6 @@ const char *sv_weapon_unlock_text(int weapon);
 // Peso do poder novo no sorteio das cartas: quanto mais alto o tier, menor (veja sv_rules.c).
 int sv_weapon_weight(int weapon);
 
-#define SV_OVERTIME_MULT 2.0f       // Hora extra: inimigos, vida, dano, XP e Banco de Horas em dobro
-#define SV_OVERTIME_STEP 1.10f      // E a cada minuto completo dela os inimigos ficam 10% mais fortes
-
-// Multiplicador de vida e dano dos inimigos depois de tantos segundos de hora extra.
-float sv_overtime_strength(float seconds_in_overtime);
-
 // Chance, em partes por mil, de um inimigo forte soltar uma marmita no instante t. luck é o nível de Sorte.
 int sv_heal_drop_chance(float seconds, int luck);
 
@@ -134,6 +157,67 @@ int sv_weapon_owner(int weapon);
 
 // O poder de um personagem exige o personagem liberado; os de conquista, o objetivo; o resto é livre.
 bool sv_weapon_unlocked(int weapon, SvProgress progress);
+
+// -----------------------------------------------------------------------------
+// Spawn por ato: eventos, especiais com teto, Eco e Auditor (Parte 2 do plano de rebalanceamento)
+// -----------------------------------------------------------------------------
+
+// Eventos do ato: formações marcadas, avisadas 2 s antes. Dois por ato, perto de 1:00 e de 2:00.
+typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_MARE, EV_COUNT } SvEventId;
+
+#define SV_EVENTS_PER_ACT 2       // Eventos de cada ato
+#define SV_EVENT_WARNING 2.0f     // Segundos de aviso antes de o evento soltar inimigos
+#define SV_EVENT_FLUX 0.5f        // Durante o evento o fluxo base cai para esta fração
+#define SV_EVENT_JITTER 5.0f      // O evento dispara até 5 s antes ou depois do horário marcado
+
+// Segundo do ato em que o evento de índice 0 ou 1 dispara (1:00 e 2:00, antes do aviso de 2 s e do jitter).
+float sv_event_trigger_time(int index);
+
+// Nome do evento, em maiúsculas, para o aviso na tela.
+const char *sv_event_title(SvEventId event);
+
+// Quanto o evento dura depois do aviso (10 a 15 s) e quantos passos tem a formação (cada passo solta um grupo).
+float sv_event_duration(SvEventId event);
+int sv_event_steps(SvEventId event);
+
+// Segundo do evento (depois do aviso) em que o passo solta o grupo.
+float sv_event_step_time(SvEventId event, int step);
+
+// Os eventos que o ato pode sortear: máscara de bits (1 << SvEventId). Na Hora Extra (ciclo 2 em diante) entram todos.
+unsigned sv_event_mask(int act);
+
+// Quantos eventos disparam juntos: 1 no ciclo 1, 2 na Hora Extra (ciclo 2 em diante).
+int sv_event_simultaneous(int cycle);
+
+// Especiais: inimigos com teto de vivos e intervalo entre um e outro.
+typedef enum { SV_SPECIAL_AFOGADO, SV_SPECIAL_ECO, SV_SPECIAL_AUDITOR, SV_SPECIAL_COUNT } SvSpecialId;
+
+// Teto de vivos ao mesmo tempo: 6 Afogados, 2 Ecos e 1 Auditor, e +1 a cada ciclo da Hora Extra.
+int sv_special_cap(SvSpecialId special, int cycle);
+
+// Intervalo entre um especial e o seguinte, em segundos (sorteado entre o mínimo e o máximo).
+float sv_special_interval_min(SvSpecialId special);
+float sv_special_interval_max(SvSpecialId special);
+
+// Se o especial já estreou no ato informado (de 0; na Hora Extra todos entram).
+bool sv_special_in_act(SvSpecialId special, int act);
+
+// Estreia do inimigo: a posição do ato (0 a 4) em que ele passa a poder aparecer.
+// Os números seguem a ordem de SvEnemyType (chamado, notificação, esvaziado, dado, alucinação, auto-resposta, crachá, afogado, auditor, eco, mini).
+int sv_enemy_debut(int type);
+
+// Eco: aviso, puxão e espera entre puxões (comum a todos os Ecos).
+#define SV_ECO_WARNING 1.0f       // Segundos de círculo de aviso antes do puxão
+#define SV_ECO_PULL 120.0f        // Distância do puxão, em pixels
+#define SV_ECO_PULL_TIME 0.25f    // O puxão dura este tempo (não é instantâneo)
+#define SV_ECO_COOLDOWN 6.0f      // Espera comum a todos os Ecos depois do aviso
+#define SV_ECO_RANGE 300.0f       // Distância em que o Eco começa a avisar
+
+// Auditor: devolve o XP recolhido com este bônus (0,5 = +50%).
+#define SV_AUDITOR_BONUS 0.5f
+
+// O que o Auditor devolve ao morrer: o XP que carregava mais o bônus.
+float sv_auditor_refund(float carried);
 
 // -----------------------------------------------------------------------------
 // Bancada do modo debug: as três builds prontas para começar a partida em qualquer ato.

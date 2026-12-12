@@ -277,7 +277,7 @@ void sv_debug_draw_hud(void)
 
     snprintf(lines[count++], sizeof(lines[0]), "DEBUG   Shift+F1: sair   F2: cheats");
     snprintf(lines[count++], sizeof(lines[0]), "FPS %d   quadro %.1f ms   media %.1f   pior %.1f", GetFPS(), current, sum / FRAME_HISTORY, worst);
-    snprintf(lines[count++], sizeof(lines[0]), "tempo %d:%02d   ato %d   nascem %.1f/s   vida dos inimigos x%.2f", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_run.act + 1, sv_spawn_rate(sv_run.time), sv_enemy_hp_scale(sv_run.time));
+    snprintf(lines[count++], sizeof(lines[0]), "tempo %d:%02d   ato %d (%ds)   ciclo %d   nascem %.1f/s   vida dos inimigos x%.2f", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_run.act_number + 1, (int)sv_act_elapsed(), sv_act_cycle(sv_run.act_number), sv_spawn_rate(sv_run.act_number, sv_act_elapsed()), sv_enemy_hp_scale(sv_run.act_number, sv_act_elapsed()));
     snprintf(lines[count++], sizeof(lines[0]), "inimigos %d/%d   tiros %d   zonas %d   perigos %d   itens %d", enemies, SV_MAX_ENEMIES, shots, zones, hazards, gems);
     snprintf(lines[count++], sizeof(lines[0]), "jogador (%.0f, %.0f)   area %d,%d   vida %.0f/%.0f", p->pos.x, p->pos.y, (int)(p->pos.x / SV_CELL_W), (int)(p->pos.y / SV_CELL_H), p->hp, p->max_hp);
     snprintf(lines[count++], sizeof(lines[0]), "dano x%.2f   recarga x%.2f   area x%.2f   velocidade x%.2f", p->dmg_mult, p->cooldown_mult, p->area_mult, p->speed_mult);
@@ -407,16 +407,8 @@ static void build_rows(void)
     case PAGE_MATCH:
         add_row("Pular 30 segundos", "");
         add_row("Pular 60 segundos", "");
-        for (int i = 0; i < BOSS_COUNT; i++)
-        {
-            snprintf(text, sizeof(text), "%d:%02d", (int)sv_boss_spawn_time((SvBossId)i) / 60, (int)sv_boss_spawn_time((SvBossId)i) % 60);
-            {
-                char label[96];
-
-                snprintf(label, sizeof(label), "Ir para pouco antes do chefe %d", i + 1);
-                add_row(label, text);
-            }
-        }
+        snprintf(text, sizeof(text), "%s", sv_boss_name((int)sv_act_boss(sv_run.act_number)));
+        add_row("Ir para pouco antes do chefe do ato", text);
         add_row("Parar os nascimentos de inimigos", on_off(sv_cheat_active(CHEAT_NO_SPAWN)));
         add_row("Congelar os inimigos", on_off(sv_cheat_active(CHEAT_FREEZE)));
         add_row("Limpar os perigos dos chefes", "");
@@ -431,7 +423,7 @@ static void build_rows(void)
         {
             char label[96];
 
-            snprintf(label, sizeof(label), "Começar no %s (%d:%02d)", sv_act_name(i), (int)sv_act_start(i) / 60, (int)sv_act_start(i) % 60);
+            snprintf(label, sizeof(label), "Começar no %s", sv_act_name(i));
             add_row(label, "ir");
         }
         break;
@@ -518,15 +510,13 @@ static void apply_row(void)
     case PAGE_MATCH:
         if (cursor == 0) sv_cheat_jump_time(30.0f);
         else if (cursor == 1) sv_cheat_jump_time(60.0f);
-        else if (cursor >= 2 && cursor < 2 + BOSS_COUNT)
+        else if (cursor == 2)
         {
-            float target = sv_boss_spawn_time((SvBossId)(cursor - 2)) - 4.0f;
-
-            if (target > sv_run.time) sv_cheat_jump_time(target - sv_run.time);
+            if (sv_run.boss_pending && sv_act_elapsed() < SV_ACT_SECONDS - 4.0f) sv_cheat_jump_to_boss(4.0f);
             else show_message("Esse momento já passou.");
         }
-        else if (cursor == 2 + BOSS_COUNT) sv_cheat_toggle(CHEAT_NO_SPAWN);
-        else if (cursor == 3 + BOSS_COUNT) sv_cheat_toggle(CHEAT_FREEZE);
+        else if (cursor == 3) sv_cheat_toggle(CHEAT_NO_SPAWN);
+        else if (cursor == 4) sv_cheat_toggle(CHEAT_FREEZE);
         else { sv_cheat_clear_hazards(); show_message("Perigos removidos."); }
         break;
     case PAGE_BANCADA:
