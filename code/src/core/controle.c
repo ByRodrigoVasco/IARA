@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +23,10 @@
 #define ESPERA_ATE_REPETIR 0.42f
 #define INTERVALO_DA_REPETICAO 0.12f
 
+// O mesmo toque chega por dois slots (Steam Input) com alguns milissegundos de diferença:
+// dentro desta folga o segundo conta como eco do primeiro, e não como outro toque.
+#define FOLGA_DO_ECO 0.06f
+
 // Velocidade do cursor virtual, em pixels por segundo com o analógico no limite.
 #define VELOCIDADE_DO_CURSOR 900.0f
 
@@ -31,8 +36,9 @@
 static int controle_ativo = -1;              // Índice do controle principal, ou -1 sem nenhum
 static bool usando_controle = false;         // O jogador mexeu no controle por último?
 static bool mostrar_diagnostico = false;     // F3 liga e desliga a tela de diagnóstico
-static float tempo_segurando[ACAO_TOTAL];    // Há quanto tempo cada ação está presa no controle
-static bool acionou_agora[ACAO_TOTAL];       // A ação disparou pelo controle neste quadro?
+static float tempo_segurando[MAX_CONTROLES][ACAO_TOTAL];   // Há quanto tempo cada ação está presa em cada controle
+static bool acionou_no_slot[MAX_CONTROLES][ACAO_TOTAL];    // A ação disparou por este controle neste quadro?
+static bool acionou_agora[ACAO_TOTAL];       // A ação disparou por algum controle neste quadro?
 static bool clique_no_controle_antes = false;
 static bool clique_no_controle_agora = false;
 static bool aba_no_controle_antes = false;
@@ -213,37 +219,69 @@ static void selecionar_controle_ativo(void)
     }
 }
 
-// Detecta o toque inicial de qualquer ação no controle e repete as quatro direções enquanto seguradas.
+// Detecta o toque inicial de cada ação em cada controle e repete as quatro direções enquanto seguradas.
+// A conta é por controle: com dois jogadores, um segurando o analógico não pode engolir o toque do outro.
 static void atualizar_acoes_do_controle(float passo)
 {
     for (int acao = 0; acao < ACAO_TOTAL; acao++)
     {
+        int mais_antigo = -1;
+
         acionou_agora[acao] = false;
 
-        if (!acao_no_controle_segurada((AcaoDoJogo)acao))
+        for (int i = 0; i < MAX_CONTROLES; i++)
         {
-            tempo_segurando[acao] = 0.0f;
-            continue;
+            float antes = tempo_segurando[i][acao];
+
+            acionou_no_slot[i][acao] = false;
+
+            if (!acao_no_controle_indice_segurada(i, (AcaoDoJogo)acao))
+            {
+                tempo_segurando[i][acao] = 0.0f;
+                continue;
+            }
+
+            tempo_segurando[i][acao] += passo;
+
+            if (antes == 0.0f)
+            {
+                acionou_no_slot[i][acao] = true; // O primeiro toque vale na hora
+                continue;
+            }
+
+            if (!eh_acao_direcional((AcaoDoJogo)acao) || antes < ESPERA_ATE_REPETIR) continue;
+
+            // Passou da espera: repete a cada intervalo. A conta com fmodf evita perder
+            // uma repetição quando o quadro demora mais que o intervalo.
+            if (fmodf(antes - ESPERA_ATE_REPETIR, INTERVALO_DA_REPETICAO) + passo >= INTERVALO_DA_REPETICAO)
+            {
+                acionou_no_slot[i][acao] = true;
+            }
         }
 
-        float antes = tempo_segurando[acao];
-        tempo_segurando[acao] += passo;
-
-        if (antes == 0.0f)
+        // Quem está segurando há mais tempo é quem repete; os outros só contam no primeiro toque
+        for (int i = 0; i < MAX_CONTROLES; i++)
         {
-            acionou_agora[acao] = true; // O primeiro toque vale na hora
-            continue;
+            if (tempo_segurando[i][acao] > 0.0f && (mais_antigo < 0 || tempo_segurando[i][acao] > tempo_segurando[mais_antigo][acao])) mais_antigo = i;
         }
 
-        if (!eh_acao_direcional((AcaoDoJogo)acao) || antes < ESPERA_ATE_REPETIR) continue;
-
-        // Passou da espera: repete a cada intervalo. A conta com fmodf evita perder
-        // uma repetição quando o quadro demora mais que o intervalo.
-        float desde_a_espera = antes - ESPERA_ATE_REPETIR;
-
-        if (fmodf(desde_a_espera, INTERVALO_DA_REPETICAO) + passo >= INTERVALO_DA_REPETICAO)
+        for (int i = 0; i < MAX_CONTROLES; i++)
         {
-            acionou_agora[acao] = true;
+            bool eco = false;
+
+            if (!acionou_no_slot[i][acao]) continue;
+
+            if (i != mais_antigo)
+            {
+                if (tempo_segurando[i][acao] > passo) continue;   // Repetição de quem não é o mais antigo
+
+                for (int outro = 0; outro < MAX_CONTROLES; outro++)
+                {
+                    if (outro != i && tempo_segurando[outro][acao] > 0.0f && tempo_segurando[outro][acao] - passo < FOLGA_DO_ECO) eco = true;
+                }
+            }
+
+            if (!eco) acionou_agora[acao] = true;
         }
     }
 }
@@ -614,12 +652,83 @@ void controle_pausar_repeticao(void)
 {
     for (int acao = 0; acao < ACAO_TOTAL; acao++)
     {
-        if (eh_acao_direcional((AcaoDoJogo)acao) && tempo_segurando[acao] > 0.0f)
+        if (!eh_acao_direcional((AcaoDoJogo)acao)) continue;
+
+        for (int i = 0; i < MAX_CONTROLES; i++)
         {
-            tempo_segurando[acao] = 0.001f;
-            acionou_agora[acao] = false;
+            if (tempo_segurando[i][acao] <= 0.0f) continue;
+            tempo_segurando[i][acao] = 0.001f;
+            acionou_no_slot[i][acao] = false;
+        }
+
+        acionou_agora[acao] = false;
+    }
+}
+
+bool acao_do_jogador_pressionada(int jogador, AcaoDoJogo acao)
+{
+    int slot = controle_do_jogador(jogador);
+
+    if (slot < 0) return acao_pressionada(acao);
+    if (acao < 0 || acao >= ACAO_TOTAL) return false;
+
+    return acao_no_teclado_pressionada(acao) || acionou_no_slot[slot][acao];
+}
+
+// Uma tecla só é trocada quando é a palavra inteira: "ESC" sim, "ESCOLHER" não
+static bool letra(char c)
+{
+    return isalnum((unsigned char)c) || (unsigned char)c >= 0x80;
+}
+
+const char *controle_dica(const char *texto)
+{
+    // Da frase mais longa para a mais curta: a primeira que serve é a que vale
+    static const char *const trocas[][2] = {
+        {"ESC, ENTER ou ESPAÇO", "CÍRCULO ou X"}, {"ESPAÇO ou clique", "X"}, {"ENTER ou ESPAÇO", "X"},
+        {"SETAS ou W S", "DIRECIONAL"}, {"Setas ou A/D", "Direcional e analógico"}, {"Setas ou 1, 2, 3", "Direcional"},
+        {"WASD ou setas", "analógico esquerdo"}, {"ESC ou P", "CÍRCULO ou OPTIONS"},
+        {"F11: tela cheia    ", ""}, {"DEL: apagar    ", ""}, {"DIGITE: buscar    ", ""}, {"Q / E", "L1 / R1"},
+        {"SETAS", "DIRECIONAL"}, {"Setas", "Direcional"}, {"ENTER", "X"}, {"Enter", "X"},
+        {"ESC", "CÍRCULO"}, {"Esc", "Círculo"}, {"TAB", "L1/R1"}};
+    static char saidas[4][256];
+    static int vez = 0;
+    char *saida;
+    size_t n = 0;
+
+    if (texto == NULL || !controle_em_uso()) return texto;
+
+    vez = (vez + 1) % 4;
+    saida = saidas[vez];
+
+    for (size_t i = 0; texto[i] != '\0' && n + 1 < sizeof(saidas[0]);)
+    {
+        const char *novo = NULL;
+        size_t tamanho = 0;
+
+        for (int k = 0; k < (int)(sizeof(trocas) / sizeof(trocas[0])) && novo == NULL; k++)
+        {
+            tamanho = strlen(trocas[k][0]);
+            if (strncmp(texto + i, trocas[k][0], tamanho) != 0) continue;
+            if (i > 0 && letra(texto[i - 1])) continue;
+            if (trocas[k][0][tamanho - 1] != ' ' && letra(texto[i + tamanho])) continue;
+            novo = trocas[k][1];
+        }
+
+        if (novo == NULL) saida[n++] = texto[i++];
+        else
+        {
+            size_t cabe = sizeof(saidas[0]) - 1 - n, novo_tamanho = strlen(novo);
+
+            if (novo_tamanho > cabe) break;
+            memcpy(saida + n, novo, novo_tamanho);
+            n += novo_tamanho;
+            i += tamanho;
         }
     }
+
+    saida[n] = '\0';
+    return saida;
 }
 
 bool acao_segurada(AcaoDoJogo acao)

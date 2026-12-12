@@ -511,6 +511,61 @@ static void testar_menus_da_sobrevivencia(void)
 }
 
 
+/* Dupla: toques ao mesmo tempo, vez de cada um, dicas e nome do save */
+static void testar_dupla_nas_telas(void)
+{
+    titulo("Dupla nas telas: toques, vez de escolher, dicas e nome (CTRL-20 a CTRL-23)");
+
+    limpar_simulacao();
+    controle_reiniciar_jogadores();
+    sim_conectado[2] = true;
+    quadro_limpo();
+    sim_conectado[3] = true;
+    quadro_limpo();
+
+    /* Um segura o analogico enquanto o outro aperta: o toque nao se perde */
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_RIGHT] = true;
+    controle_atualizar();
+    for (int i = 0; i < 10; i++) controle_atualizar();
+    sim_botao[3][GAMEPAD_BUTTON_LEFT_FACE_RIGHT] = true;
+    controle_atualizar();
+    checar("CTRL-20", "O toque de um jogador conta mesmo com o outro segurando a mesma direcao",
+           acao_pressionada(ACAO_DIREITA) && acao_do_jogador_pressionada(1, ACAO_DIREITA) && !acao_do_jogador_pressionada(0, ACAO_DIREITA));
+
+    /* Na carta de nivel so vale o controle de quem esta na vez */
+    quadro_limpo();
+    sim_botao[3][GAMEPAD_BUTTON_RIGHT_FACE_DOWN] = true;
+    controle_atualizar();
+    checar("CTRL-21", "O X de um jogador nao confirma a escolha do outro",
+           acao_do_jogador_pressionada(1, ACAO_CONFIRMAR) && !acao_do_jogador_pressionada(0, ACAO_CONFIRMAR));
+
+    /* As dicas mostram os botoes do controle em uso e voltam ao teclado sem ele */
+    bool trocou = strcmp(controle_dica("SETAS: escolher    ENTER: confirmar    ESC: voltar"), "DIRECIONAL: escolher    X: confirmar    CÍRCULO: voltar") == 0;
+    bool inteira = strcmp(controle_dica("ESCOLHER"), "ESCOLHER") == 0;
+    checar("CTRL-22", "Dicas de tela mostram os botoes do controle quando ele esta em uso", trocou && inteira);
+
+    /* Nome do save sem teclado */
+    name_input[0] = '\0';
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_DOWN] = true;
+    controle_atualizar();
+    handle_name_pad();
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_DOWN] = true;
+    controle_atualizar();
+    handle_name_pad();
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_RIGHT] = true;
+    controle_atualizar();
+    handle_name_pad();
+    checar("CTRL-23", "O nome do save pode ser escrito pelo controle", strcmp(name_input, "BA") == 0);
+    name_input[0] = '\0';
+    limpar_simulacao();
+    controle_reiniciar_jogadores();
+    quadro_limpo();
+}
+
 static void testar_dois_controles(void)
 {
     titulo("Dois controles: Jogador 1, Jogador 2, aviso e queda (CTRL-14 a CTRL-19)");
@@ -693,6 +748,7 @@ int main(void)
     testar_menus_e_cursor_parado();
     testar_menus_da_sobrevivencia();
     testar_dois_controles();
+    testar_dupla_nas_telas();
 
     printf("\n------------------------------------------------------------------------\n");
     printf(" Controle: %d de %d casos aprovados", casos_ok, total_casos);

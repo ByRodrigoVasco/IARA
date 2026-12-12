@@ -99,6 +99,21 @@ bool controle_jogador_sem_conexao(int jogador);
 bool controle_jogador_caiu_agora(int jogador);
 
 /**
+ * @brief A ação foi acionada por este jogador neste quadro?
+ *
+ * Vale o teclado e o controle dele. Quem não tem controle próprio aceita qualquer um.
+ */
+bool acao_do_jogador_pressionada(int jogador, AcaoDoJogo acao);
+
+/**
+ * @brief O texto de uma dica de teclas, com os botões do controle quando é ele que está em uso.
+ *
+ * "SETAS: escolher    ENTER: confirmar" vira "DIRECIONAL: escolher    X: confirmar". O
+ * resultado vale até algumas chamadas depois; não guarde o ponteiro.
+ */
+const char *controle_dica(const char *texto);
+
+/**
  * @brief Esquece os controles dos jogadores e começa a contagem do zero (usado pelos testes).
  */
 void controle_reiniciar_jogadores(void);
