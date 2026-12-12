@@ -855,6 +855,11 @@ bool sv_start_guarantee_due(int level_ups_before)
     return level_ups_before >= 0 && level_ups_before < sv_ajuste_inteiro(AJ_NIVEL_GARANTIA);
 }
 
+int sv_colega_targets(int level)
+{
+    return level >= 6 ? SV_COLEGA_TARGETS_MAX : level >= 3 ? 2 : 1;
+}
+
 int sv_tabela_cells(float base_cells, float area_mult)
 {
     int n = (int)floorf(base_cells * area_mult + 0.5f);

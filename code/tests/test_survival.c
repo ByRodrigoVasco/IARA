@@ -433,7 +433,7 @@ static void test_choices(void)
         SvChoice fresh = {0, W_TABELA};
 
         n = sv_choice_lines(&fresh, lines);
-        check("SV-36", "poder novo mostra os atributos do nível 1", n >= 3 && strstr(lines[0], "Dano: 8,2") && !strstr(lines[0], "->"));
+        check("SV-36", "poder novo mostra os atributos do nível 1", n >= 3 && strstr(lines[0], "Dano: 10,3") && !strstr(lines[0], "->"));
     }
 
     {
@@ -6194,8 +6194,8 @@ static const AntigoPoder antigos_poderes[] = {
     {W_DEPLOY, {28.0f, 2.6f, 1.0f, 38.0f, 0.0f}, {48.0f, 1.8f, 3.0f, 50.0f, 0.0f}},
     {W_NOTA, {11.0f, 2.6f, 1.0f, 210.0f, 0.0f}, {21.0f, 1.8f, 3.0f, 290.0f, 0.0f}},
     {W_MODUS, {14.0f, 1.8f, 3.0f, 170.0f, 0.0f}, {24.0f, 1.3f, 5.0f, 220.0f, 0.0f}},
-    {W_TABELA, {8.0f, 0.6f, 0.0f, 3.0f, 0.0f}, {17.3f, 0.45f, 0.0f, 7.0f, 0.0f}},   // Passo 25: dano 6 -> 8 e a área virou o lado do tabuleiro em casas
-    {W_COLEGA, {13.0f, 0.75f, 1.0f, 28.0f, 2.0f}, {26.0f, 0.5f, 3.0f, 38.0f, 4.0f}},
+    {W_TABELA, {10.0f, 0.6f, 0.0f, 3.0f, 0.0f}, {35.0f, 0.45f, 0.0f, 7.0f, 0.0f}},   // Passo 25: dano 6 -> 8 e a área virou o lado do tabuleiro em casas
+    {W_COLEGA, {15.0f, 0.75f, 1.0f, 28.0f, 2.0f}, {29.5f, 0.5f, 3.0f, 38.0f, 4.0f}},
     {W_NOVACONVERSA, {8.0f, 15.0f, 0.0f, 240.0f, 0.0f}, {18.0f, 10.0f, 0.0f, 330.0f, 0.0f}},
     {W_PROMPT, {60.0f, 3.0f, 1.0f, 72.0f, 0.0f}, {115.0f, 2.0f, 2.0f, 98.0f, 0.0f}},
     {W_FIBRA, {34.0f, 2.9f, 0.0f, 300.0f, 14.0f}, {70.0f, 2.0f, 0.0f, 380.0f, 22.0f}},
@@ -12708,8 +12708,8 @@ static void test_passo25(void)
         int esperado[10] = {3, 3, 3, 5, 5, 5, 5, 7, 7, 7};
 
         for (int level = 1; level <= 10; level++) if ((int)sv_weapon_stat(W_TABELA, WSTAT_AREA, level) != esperado[level - 1]) lados = false;
-        check("SV-1631", "Tabela-Verdade: dano 8 no nível 1 (antes 6) e 17,3 no 10, recarga como era (0,6 s a 0,45 s), tabuleiro de 3x3 casas no nível 1 a 7x7 no 10, sem atributos de contagem ou extra",
-              fabsf(sv_weapon_stat(W_TABELA, WSTAT_DAMAGE, 1) - 8.0f) < 0.001f && fabsf(sv_weapon_stat(W_TABELA, WSTAT_DAMAGE, 10) - 17.3f) < 0.001f &&
+        check("SV-1631", "Tabela-Verdade: dano 10 no nível 1, 15,5 no 5 e 35 no 10 (sobe mais depressa do 5 em diante), recarga como era (0,6 s a 0,45 s), tabuleiro de 3x3 casas no nível 1 a 7x7 no 10",
+              fabsf(sv_weapon_stat(W_TABELA, WSTAT_DAMAGE, 1) - 10.0f) < 0.001f && fabsf(sv_weapon_stat(W_TABELA, WSTAT_DAMAGE, 5) - 15.5f) < 0.001f && fabsf(sv_weapon_stat(W_TABELA, WSTAT_DAMAGE, 10) - 35.0f) < 0.001f &&
               fabsf(sv_weapon_stat(W_TABELA, WSTAT_COOLDOWN, 1) - 0.6f) < 0.001f && fabsf(sv_weapon_stat(W_TABELA, WSTAT_COOLDOWN, 10) - 0.45f) < 0.001f && lados);
     }
 
@@ -12752,18 +12752,31 @@ static void test_passo25(void)
             float perda = 0.0f;
 
             for (int cy = 0; cy < cells && perda == 0.0f; cy++) for (int cx = 0; cx < cells; cx++) if (sv_tabela_cell_hot(gx0 + cx, gy0 + cy, 0)) { perda = a[cy * cells + cx]->max_hp - a[cy * cells + cx]->hp; break; }
-            check("SV-1633", "o dano de cada acerto é o da tabela: 17,3 vezes o bônus de dano do jogador, uma vez só por pulso", fabsf(perda - 17.3f * sv_run.player.dmg_mult) < 0.2f);
+            check("SV-1633", "o dano de cada acerto é o da tabela: 35 vezes o bônus de dano do jogador, uma vez só por pulso", fabsf(perda - 35.0f * sv_run.player.dmg_mult) < 0.2f);
         }
-        check("SV-1634", "o pulso acende o tabuleiro (brilho de 0,45 s) guardando o canto certo (grade do mundo) e o número do pulso",
-              sv_run.player.weapons[0].pulse == 1 && sv_run.player.weapons[0].flash > 0.4f && (int)sv_run.player.weapons[0].mark.x == gx0 && (int)sv_run.player.weapons[0].mark.y == gy0);
+        check("SV-1634", "o tabuleiro abre com o V aceso por 2 s, guardando o canto certo (grade do mundo) e o número da troca",
+              sv_run.player.weapons[0].pulse == 1 && sv_run.player.weapons[0].swap > 1.9f && sv_run.player.weapons[0].board_cells == 7 && (int)sv_run.player.weapons[0].mark.x == gx0 && (int)sv_run.player.weapons[0].mark.y == gy0);
 
         // 2o pulso: o xadrez inverte e agora quem estava nas casas F é ferido (e as que já foram V levam só o 1o golpe)
         {
             float perda_antes[49];
 
+            // Antes da troca, outro golpe cai nas mesmas casas V: o dano é contínuo em quem fica em cima
+            {
+                int de_novo = 0, frias = 0;
+
+                for (int i = 0; i < 49; i++) perda_antes[i] = a[i]->max_hp - a[i]->hp;
+                for (int f = 0; f < 40; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                um_pulso_da_tabela();
+                for (int i = 0; i < 49; i++)
+                {
+                    if (a[i]->max_hp - a[i]->hp <= perda_antes[i] + 0.01f) continue;
+                    if (perda_antes[i] > 0.0f) de_novo++; else frias++;
+                }
+                check("SV-2243", "enquanto o V está aceso (2 s) o dano é contínuo: o golpe seguinte fere as mesmas 25 casas V e nenhuma F", de_novo == 25 && frias == 0 && sv_run.player.weapons[0].pulse == 1);
+            }
             for (int i = 0; i < 49; i++) perda_antes[i] = a[i]->max_hp - a[i]->hp;
-            for (int f = 0; f < 40; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // Passa o brilho do 1o pulso
-            sv_run.player.weapons[0].flash = 0.0f;
+            sv_run.player.weapons[0].swap = 0.0f;   // Acabou o tempo deste V
             um_pulso_da_tabela();
             for (int i = 0; i < 49; i++) if (a[i]->max_hp - a[i]->hp > perda_antes[i] + 0.01f) segundos_feridos++;
             check("SV-1635", "na troca o xadrez inverte: ferem-se as 24 casas que estavam F e as 25 que eram V ficam intactas",
@@ -12809,7 +12822,8 @@ static void test_passo25(void)
                 sv_run.boss.pos = centro_da_casa(gx, gy);
                 sv_run.boss.window = 5.0f;
                 antes = sv_run.boss.hp;
-                sv_run.player.weapons[0].pulse = pulso;   // O pulso que vai sair é este (a fase vem do contador)
+                sv_run.player.weapons[0].pulse = pulso;   // A próxima troca é esta (a fase vem do contador)
+                sv_run.player.weapons[0].swap = 0.0f;
                 um_pulso_da_tabela();
                 if (quente && sv_run.boss.hp < antes) quente_machuca = true;
                 if (!quente && sv_run.boss.hp < antes) frio_machucou = true;
@@ -14858,6 +14872,61 @@ static void test_interface_calma(void)
     sv_cheat_clear_toggles();
 }
 
+// Colega de Plantão: mais alvos a partir do nível 3 e o Suporte de TI no chefe
+static void test_colega_alvos(void)
+{
+    const int niveis[3] = {2, 3, 6};
+    bool perto = true, longe = true;
+
+    printf("\nColega de Plantao: alvos por golpe e mira do Suporte de TI\n");
+    for (int n = 0; n < 3; n++)
+    {
+        SvEnemy *a[4];
+        int feridos = 0, pacotes = 0;
+
+        // Quatro inimigos em fila, a 40 px um do outro: só o primeiro está ao alcance do Segurança
+        partida_so_com_poder(9300u + (unsigned)n, W_COLEGA, niveis[n]);
+        sv_run.colega_pos[0] = sv_run.player.pos;
+        for (int i = 0; i < 4; i++) a[i] = alvo_em(Vector2Add(sv_run.player.pos, (Vector2){20.0f + 40.0f * (float)i, 0.0f}));
+        sv_run.colega_cd[0] = 0.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < 4; i++) if (a[i] && a[i]->hp < a[i]->max_hp) feridos++;
+        if (feridos != sv_colega_targets(niveis[n])) perto = false;
+
+        // O Suporte de TI: um pacote em cada alvo
+        partida_so_com_poder(9310u + (unsigned)n, W_COLEGA, niveis[n]);
+        sv_run.player.extra_colleagues = 1;
+        for (int i = 0; i < 4; i++) alvo_em(Vector2Add(sv_run.player.pos, (Vector2){-60.0f + 40.0f * (float)i, 200.0f}));
+        sv_run.colega_pos[1] = sv_run.player.pos;
+        sv_run.colega_cd[0] = 99.0f;
+        sv_run.colega_cd[1] = 0.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_SHOTS; i++) if (sv_run.shots[i].alive && sv_run.shots[i].kind == 1) pacotes++;
+        if (pacotes != sv_colega_targets(niveis[n])) longe = false;
+    }
+    check("SV-2244", "Colega de Plantao: o golpe de perto passa para os vizinhos: 1 alvo, 2 no nivel 3 e 3 no nivel 6", perto);
+    check("SV-2245", "Colega de Plantao: o Suporte de TI atira 1 pacote, 2 no nivel 3 e 3 no nivel 6", longe);
+
+    partida_so_com_poder(9320u, W_COLEGA, 6);
+    sv_run.player.extra_colleagues = 0;
+    sv_boss_spawn(BOSS_IMPRESSORA);
+    clear_enemies();
+    sv_run.boss.pos = Vector2Add(sv_run.player.pos, (Vector2){220.0f, 0.0f});
+    alvo_em(Vector2Add(sv_run.player.pos, (Vector2){-90.0f, 0.0f}));
+    sv_run.colega_pos[0] = sv_run.player.pos;
+    sv_run.colega_pos[1] = sv_run.player.pos;
+    sv_run.colega_cd[0] = 99.0f;
+    sv_run.colega_cd[1] = 0.0f;
+    sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+    {
+        int no_chefe = 0, outros = 0;
+
+        for (int i = 0; i < SV_MAX_SHOTS; i++) if (sv_run.shots[i].alive && sv_run.shots[i].kind == 1) { if (sv_run.shots[i].vel.x > 200.0f) no_chefe++; else outros++; }
+        check("SV-2246", "Colega de Plantao: com o chefe perto, os 3 pacotes do Suporte de TI vao nele, mesmo com um inimigo mais perto", no_chefe == 3 && outros == 0);
+    }
+    sv_ajustes_reset();
+    sv_cheat_clear_toggles();
+}
 
 // -----------------------------------------------------------------------------
 // Teste final dos passos 23 a 40 e dos ajustes remotos (SV-1950 em diante): o que a suíte dos passos não cobria
@@ -15889,6 +15958,7 @@ int main(void)
     test_ajustes_poderes_e_personagens();
     test_mira_no_chefe();
     test_interface_calma();
+    test_colega_alvos();
     test_final_23_a_40();
     test_final_parte2();
     test_final_parte3();
