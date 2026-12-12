@@ -208,6 +208,29 @@ bool cj_read_long(cj_reader *reader, long long *value)
     return true;
 }
 
+bool cj_read_double(cj_reader *reader, double *value)
+{
+    char *end = NULL;
+
+    *value = 0.0;
+    if (reader->error) return false;
+    if (consume_word(reader, "null")) return true;
+    skip_spaces(reader);
+    if (*reader->at != '-' && (*reader->at < '0' || *reader->at > '9'))
+    {
+        reader->error = true;
+        return false;
+    }
+    *value = strtod(reader->at, &end);
+    if (end == reader->at)
+    {
+        reader->error = true;
+        return false;
+    }
+    reader->at = end;
+    return true;
+}
+
 bool cj_read_bool(cj_reader *reader, bool *value)
 {
     *value = false;
@@ -391,6 +414,20 @@ void cj_add_int(cj_writer *writer, const char *key, long long value)
     add_key(writer, key);
     snprintf(number, sizeof(number), "%lld", value);
     append_text(writer, number);
+}
+
+void cj_add_int_array(cj_writer *writer, const char *key, const int *values, int count)
+{
+    char number[32];
+
+    add_key(writer, key);
+    append_text(writer, "[");
+    for (int i = 0; i < count; i++)
+    {
+        snprintf(number, sizeof(number), "%s%d", i > 0 ? "," : "", values[i]);
+        append_text(writer, number);
+    }
+    append_text(writer, "]");
 }
 
 void cj_add_bool(cj_writer *writer, const char *key, bool value)

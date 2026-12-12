@@ -4,6 +4,7 @@
 #include "raylib.h"
 #include "computer_art.h"
 #include "fonts.h"
+#include "controle.h"
 
 #define ICON_GRID 16
 
@@ -286,7 +287,7 @@ static float mouse_right_depth = 0.0f;
 void computer_art_draw_mouse(Rectangle bounds)
 {
     float dt = GetFrameTime();
-    bool left = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    bool left = controle_clique_segurado();
     bool right = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
     float outline = fmaxf(2.0f, bounds.width * 0.07f);
     Color outline_color = {10, 10, 13, 255};
@@ -350,7 +351,7 @@ void computer_art_update_click_ripples(Rectangle area)
 {
     float dt = GetFrameTime();
     Vector2 mouse = GetMousePosition();
-    bool left = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    bool left = controle_clique_pressionado();
     bool right = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
 
     for (int i = 0; i < RIPPLE_COUNT; i++)

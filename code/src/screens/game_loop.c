@@ -23,6 +23,7 @@
 #include "ui_theme.h"
 #include "symptoms.h"
 #include "office_symptoms.h"
+#include "controle.h"
 
 // Valor de sentinela para indicar que o temporizador do cartão de introdução ainda não começou a contar
 #define DID_NOT_START -30
@@ -725,7 +726,7 @@ static bool card_skip_requested(void)
                font_size, 0.0f, (Color){245, 240, 248, alpha});
 
     if (skip_guard_time < CARD_SKIP_GUARD_TIME) return false;
-    return IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    return acao_pressionada(ACAO_CONFIRMAR) || controle_clique_pressionado();
 }
 
 /**
@@ -857,7 +858,7 @@ void handle_map_interactables(void)
         npc_typed_characters += GetFrameTime() * NPC_TYPE_SPEED;
         if (npc_typed_characters > line_length) npc_typed_characters = line_length;
 
-        if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        if (acao_pressionada(ACAO_CONFIRMAR) || controle_clique_pressionado())
         {
             if (npc_typed_characters < line_length)
             {
@@ -879,7 +880,7 @@ void handle_map_interactables(void)
         return;
     }
 
-    if (!IsKeyPressed(KEY_SPACE)) return;
+    if (!acao_pressionada(ACAO_INTERAGIR)) return;
 
     if (is_hint_note_open())
     {
@@ -993,10 +994,13 @@ void handle_player_input(void)
     if (IsKeyPressed(KEY_F1)) show_debug_hitboxes = !show_debug_hitboxes;
 
     // Leitura das teclas de navegação (Suporta tanto WASD quanto as Setas Direcionais)
-    if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))    dy -= 1;
-    if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))  dy += 1;
-    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT))  dx -= 1;
-    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) dx += 1;
+    // Teclado, direcional e analogico esquerdo levam ao mesmo dx/dy: o andar do
+    // escritorio e por passo fixo, entao o analogico vale como direcao, nao como
+    // intensidade. Quem joga no controle anda igual a quem joga no teclado.
+    if (acao_segurada(ACAO_CIMA))     dy -= 1;
+    if (acao_segurada(ACAO_BAIXO))    dy += 1;
+    if (acao_segurada(ACAO_ESQUERDA)) dx -= 1;
+    if (acao_segurada(ACAO_DIREITA))  dx += 1;
 
     // Se nenhuma tecla direcional estiver pressionada, interrompe o processamento mantendo a posição
     if (dx == 0 && dy == 0)
@@ -1181,7 +1185,7 @@ static void handle_day_transition(void)
 
     draw_transition_text("ESPAÇO ou clique para continuar", center_y + (SUBTITLE_FONT_SIZE * scale * 3.0f), SUBTITLE_FONT_SIZE * scale * 0.7f, GRAY);
 
-    if (IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) advance_to_next_day();
+    if (acao_pressionada(ACAO_CONFIRMAR) || controle_clique_pressionado()) advance_to_next_day();
 }
 
 /**
@@ -1737,18 +1741,18 @@ static void handle_ending_choice(void)
 
     if (ending_choice_wait >= ENDING_CHOICE_INPUT_DELAY)
     {
-        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) ending_choice_selected = (ending_choice_selected + 1) % ENDING_CHOICE_COUNT;
-        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) ending_choice_selected = (ending_choice_selected + ENDING_CHOICE_COUNT - 1) % ENDING_CHOICE_COUNT;
+        if (acao_pressionada(ACAO_BAIXO)) ending_choice_selected = (ending_choice_selected + 1) % ENDING_CHOICE_COUNT;
+        if (acao_pressionada(ACAO_CIMA)) ending_choice_selected = (ending_choice_selected + ENDING_CHOICE_COUNT - 1) % ENDING_CHOICE_COUNT;
 
         if (hovered >= 0)
         {
             Vector2 delta = GetMouseDelta();
 
-            if (delta.x != 0.0f || delta.y != 0.0f) ending_choice_selected = hovered;
+            if (delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu()) ending_choice_selected = hovered;
         }
 
-        if (IsKeyPressed(KEY_ESCAPE)) choose_ending_option(ENDING_CHOICE_MENU);   // Como no fim da Sobrevivência: ESC volta ao menu
-        else if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_KP_ENTER)) choose_ending_option(ending_choice_selected);
+        if (acao_pressionada(ACAO_VOLTAR)) choose_ending_option(ENDING_CHOICE_MENU);   // Como no fim da Sobrevivência: ESC volta ao menu
+        else if (acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER)) choose_ending_option(ending_choice_selected);
         else if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             ending_choice_selected = hovered;
@@ -1976,7 +1980,16 @@ void render_game_loop(void)
 
     handle_game_loop_screens(); // Processa a tela ativa
 
-    if (was_walking_in_office && current_screen == IN_GAME_SCREEN && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P)))
+    // Um controle que cai no meio do escritório também pausa: quem jogava nele não fica andando sem querer
+    bool controller_lost = false;
+
+    for (int player = 0; player < CONTROLE_JOGADORES; player++)
+    {
+        if (controle_jogador_caiu_agora(player)) controller_lost = true;
+    }
+
+    if (was_walking_in_office && current_screen == IN_GAME_SCREEN &&
+        (controller_lost || acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR)))
     {
         update_player_footstep_audio(false);
         pause_menu_open(); // Guarda este quadro como fundo da pausa

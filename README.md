@@ -26,6 +26,34 @@ A ideia é ensinar ética em IA e lógica clássica enquanto se joga.
 
 ## Como se joga
 
+O jogo aceita **teclado e mouse** ou **controle**. O DualSense do PS5 funciona por cabo ou Bluetooth, e também os controles de Xbox e genéricos reconhecidos pelo sistema.
+
+<details>
+<summary><b>Controles</b></summary>
+
+| O que fazer | Teclado | Controle |
+|---|---|---|
+| Andar e navegar | WASD ou setas | analógico esquerdo ou direcional |
+| Confirmar | ENTER ou ESPAÇO | **X** |
+| Voltar | ESC | **círculo** |
+| Interagir no escritório | ESPAÇO | **triângulo** |
+| Pausar | P | **Options** |
+| Mover o cursor | mouse | analógico direito |
+| Clicar | botão esquerdo | **X** |
+
+O analógico direito move o cursor da tela, então as telas que dependem de clicar, como a mesa de triagem dos chamados, funcionam no controle sem mudar de jeito.
+
+**Parear o DualSense no Windows:** com o controle desligado, segure **PS + Create** até a barra de luz piscar rápido, e procure "Wireless Controller" em *Bluetooth e dispositivos*.
+
+**Dois controles (Sobrevivência em dupla):** o primeiro controle conectado é do Jogador 1 e o segundo, do Jogador 2. Um aviso no alto da tela confirma cada conexão. Se o segundo controle já estava ligado quando o jogo abriu, aperte qualquer botão nele para ele entrar como Jogador 2. No solo, o controle do Jogador 1 vale junto com o teclado; na dupla, o Jogador 1 usa WASD ou o controle dele e o Jogador 2 usa as setas ou o controle dele. O menu do modo mostra quem está com controle.
+
+**Controle desconectado:** a partida pausa sozinha e avisa de quem era o controle. Quando ele volta, mesmo em outra porta, continua sendo do mesmo jogador. Dá para continuar no teclado sem esperar.
+
+**F3** abre o diagnóstico do controle: mostra como o sistema reconheceu o aparelho, os analógicos ao vivo e qual botão está pressionado. Serve para conferir o mapeamento quando o controle não é um dos conhecidos.
+
+</details>
+
+
 <table>
 <tr>
 <td width="50%" valign="top">

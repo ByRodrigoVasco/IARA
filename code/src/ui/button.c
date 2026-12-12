@@ -4,6 +4,7 @@
 #include "button.h"
 #include "macros.h"
 #include "fonts.h"
+#include "controle.h"
 
 // Espessura da borda e do relevo do botão
 #define BUTTON_BORDER_THICKNESS 1.0f
@@ -28,13 +29,13 @@ void draw_button(Rectangle bounds, const char *text, float font_size, Color fill
         current_color = BUTTON_HOVER_COLOR;
 
         // Mouse pressionado sobre o botão
-        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+        if (controle_clique_segurado())
         {
             current_color = BUTTON_PRESSED_COLOR;
         }
 
-        // O clique é confirmado quando o botão do mouse é solto sobre a área do botão
-        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
+        // O clique é confirmado quando o botão do mouse ou do controle é solto sobre a área do botão
+        if (controle_clique_solto())
         {
             *is_clicked = true;
         }

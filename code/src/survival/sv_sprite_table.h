@@ -47,9 +47,17 @@
     X(bp_martelo, "bp_martelo", 64, 64, 4) \
     X(bp_canto, "bp_canto", 72, 72, 4) \
     X(bp_onda, "bp_onda", 96, 48, 4) \
+    X(bp_ondafaixa, "bp_ondafaixa", 64, 48, 4) \
+    X(bp_ondaponta, "bp_ondaponta", 24, 48, 4) \
+    X(bp_ondarosto, "bp_ondarosto", 40, 40, 4) \
     X(bp_maos, "bp_maos", 48, 44, 4) \
     X(bp_falsa, "bp_falsa", 72, 44, 4) \
     X(bp_nota, "bp_nota", 24, 24, 4) \
+    X(bp_casacor, "bp_casacor", 72, 72, 4) \
+    X(bp_quadro, "bp_quadro", 256, 40, 1) \
+    X(bp_terminal, "bp_terminal", 48, 56, 4) \
+    X(bp_agua, "bp_agua", 64, 32, 4) \
+    X(bp_reflexo, "bp_reflexo", 96, 32, 4) \
     X(ic_grampeador, "ic_grampeador", 24, 24, 4) \
     X(ic_aviso, "ic_aviso", 24, 24, 4) \
     X(ic_caneca, "ic_caneca", 24, 24, 4) \
@@ -68,6 +76,8 @@
     X(fx_negacao, "fx_negacao", 40, 28, 2) \
     X(ic_recursao, "ic_recursao", 24, 24, 4) \
     X(fx_recursao, "fx_recursao", 20, 12, 1) \
+    X(ic_elastico, "ic_elastico", 24, 24, 4) \
+    X(fx_elastico, "fx_elastico", 20, 12, 1) \
     X(ic_fibra, "ic_fibra", 24, 24, 4) \
     X(ps_cafe, "ps_cafe", 24, 24, 4) \
     X(ps_manual, "ps_manual", 24, 24, 4) \

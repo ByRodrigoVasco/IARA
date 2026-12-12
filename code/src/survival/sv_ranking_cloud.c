@@ -1,8 +1,10 @@
 #include <stdio.h>
+#include <string.h>
 
 #include "raylib.h"
 #include "cloud.h"
 #include "sv_ranking_cloud.h"
+#include "sv_ajustes.h"
 
 #define REFRESH_SECONDS 20.0
 
@@ -48,19 +50,31 @@ void sv_ranking_cloud_open(bool duo)
     if (cloud_enabled()) request_table();
 }
 
-void sv_ranking_cloud_submit(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, int extra_kills)
+_Static_assert(CLOUD_KILL_LEVELS == SV_SCORE_LEVELS, "os niveis de abate da nuvem e da pontuacao tem de ser os mesmos");
+
+void sv_ranking_cloud_submit(const char *name, const SvScoreInput *in, int level, int character, bool won)
 {
     cloud_match match = {0};
+    int extra_seconds = in->extra_seconds < in->seconds ? in->extra_seconds : in->seconds;
 
     if (!cloud_enabled()) return;
     snprintf(match.name, sizeof(match.name), "%s", name);
-    match.seconds = seconds;
-    match.kills = kills;
+    match.seconds = in->seconds < 0 ? 0 : in->seconds;
+    match.extra_seconds = extra_seconds < 0 ? 0 : extra_seconds;
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        match.kills_level[i] = in->kills[i] < 0 ? 0 : in->kills[i];
+        match.extra_kills_level[i] = in->extra_kills[i] < 0 ? 0 : in->extra_kills[i];
+        match.extra_kills += match.extra_kills_level[i];
+        match.kills += match.kills_level[i] + match.extra_kills_level[i];
+    }
     match.level = level;
-    match.bosses = bosses;
+    match.bosses = in->acts < 0 ? 0 : in->acts;
+    match.bonus = in->bonus < 0 ? 0 : in->bonus;
+    match.rules = SV_RANK_RULES;
+    snprintf(match.difficulty, sizeof(match.difficulty), "%s", sv_ajustes_run_label());   // Só o admin vê
     match.character = character;
     match.won = won;
-    match.extra_kills = extra_kills;
     position = 0;
     send_ticket = cloud_register_match(table_type(), &match);
     send_state = send_ticket != 0 ? SV_SEND_WAITING : SV_SEND_NONE;
@@ -68,12 +82,16 @@ void sv_ranking_cloud_submit(const char *name, int seconds, int kills, int level
 
 static void apply_table(const cloud_result *result)
 {
-    row_count = result->row_count < SV_RANKING_MAX ? result->row_count : SV_RANKING_MAX;
-    for (int i = 0; i < row_count; i++)
+    row_count = 0;
+    for (int i = 0; i < result->row_count && row_count < SV_RANKING_MAX; i++)
     {
         const cloud_match *from = &result->rows[i];
-        SvRankEntry *to = &rows[i];
+        SvRankEntry *to = &rows[row_count];
 
+        // Só a versão atual das regras: linha de regras antigas (ou de servidor sem o campo) não entra na tabela
+        if (from->rules != SV_RANK_RULES) continue;
+        row_count++;
+        memset(to, 0, sizeof(*to));
         sv_ranking_clean_name(from->name, to->name, sizeof(to->name));
         to->seconds = from->seconds;
         to->kills = from->kills;
@@ -83,6 +101,10 @@ static void apply_table(const cloud_result *result)
         to->won = from->won;
         to->order = 0;
         to->extra_kills = from->extra_kills;
+        to->extra_seconds = from->extra_seconds;
+        to->rules = from->rules;
+        to->points_known = true;   // A pontuação é a que o servidor calculou
+        to->points = from->points;
     }
 }
 

@@ -449,6 +449,7 @@ static int triage_card_count(const DialogStep *step)
 }
 
 #include "computer_days.h"
+#include "controle.h"
 
 // Roteiro de um dia jogável: telas de abertura, chamados, conversas opcionais e relatório.
 typedef struct {
@@ -2392,7 +2393,7 @@ void render_current_step(void)
 // a tela desliga, o monitor desce e o game loop devolve o jogador ao mapa.
 void handle_computer_loop(void)
 {
-    if (IsKeyPressed(KEY_ESCAPE)) leave_computer();
+    if (acao_pressionada(ACAO_VOLTAR)) leave_computer();
 
     // O monitor só desce depois que a tela terminou de desligar
     if (!is_computer_shutting_down())

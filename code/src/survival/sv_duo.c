@@ -5,6 +5,7 @@
 #include "sv_duo.h"
 #include "sv_audio.h"
 #include "sv_map.h"
+#include "sv_ajustes.h"
 
 // Modo dupla. As regras estão explicadas em sv_duo.h.
 
@@ -134,7 +135,7 @@ void sv_duo_fall(int index)
     p->stats.falls++;
     p->hp = 0.0f;
     p->revive = 0.0f;
-    p->down_time = SV_DUO_DOWN_TIME;
+    p->down_time = sv_ajuste(AJ_DUPLA_ESPERA);
     p->out = false;
     p->moving = false;
     p->walk_time = 0.0f;
@@ -158,7 +159,7 @@ float sv_duo_revive_progress(int index)
 
     if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return 0.0f;
     p = sv_duo_player(index);
-    return p->down ? Clamp(p->revive / SV_DUO_REVIVE_TIME, 0.0f, 1.0f) : 0.0f;
+    return p->down ? Clamp(p->revive / sv_ajuste(AJ_DUPLA_LEVANTAR), 0.0f, 1.0f) : 0.0f;
 }
 
 float sv_duo_down_left(int index)
@@ -167,7 +168,7 @@ float sv_duo_down_left(int index)
 
     if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return 0.0f;
     p = sv_duo_player(index);
-    return (p->down && !p->out) ? Clamp(p->down_time / SV_DUO_DOWN_TIME, 0.0f, 1.0f) : 0.0f;
+    return (p->down && !p->out) ? Clamp(p->down_time / sv_ajuste(AJ_DUPLA_ESPERA), 0.0f, 1.0f) : 0.0f;
 }
 
 bool sv_duo_out(int index)
@@ -203,7 +204,7 @@ static void update_revive(float dt)
             }
         }
 
-        if (fallen->revive >= SV_DUO_REVIVE_TIME) sv_duo_raise(i, 1 - i);
+        if (fallen->revive >= sv_ajuste(AJ_DUPLA_LEVANTAR)) sv_duo_raise(i, 1 - i);
     }
 }
 
@@ -221,7 +222,7 @@ void sv_duo_raise(int index, int helper)
     fallen->out = false;
     fallen->revive = 0.0f;
     fallen->down_time = 0.0f;
-    fallen->hp = fallen->max_hp * SV_DUO_REVIVE_HP;
+    fallen->hp = fallen->max_hp * (sv_ajuste(AJ_DUPLA_VIDA) / 100.0f);
     fallen->invulnerable = SV_DUO_REVIVE_INVULNERABLE;
     fallen->stats.revived++;
     if (partner != fallen) partner->stats.revives_given++;

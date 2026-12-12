@@ -12,6 +12,28 @@
 // Mundo e interface da partida.
 void sv_render_game(void);
 
+// A prova do Renê (sv_render_prova.c): o chão (casas coloridas do Renê e a grade do evento Tabela-Verdade, só o que a câmera vê) e o quadro
+// com a sequência de cores, acima do chefe. As casas e o quadro não desenham nada se o chefe em cena não é o Renê.
+void sv_draw_prova_floor(Camera2D camera);
+void sv_draw_prova_board(Vector2 center);
+// O neon das casas e o quadro da sequência, por cima dos inimigos, dos poderes e do escuro (chame depois da lanterna)
+void sv_draw_prova_neon(Camera2D camera);
+
+// A luta da IARA (sv_render_iara.c): chão (maré e terminais), reflexo e cópias da fúria, e o neon dos terminais.
+// Não desenham nada se o chefe em cena não é a IARA.
+void sv_draw_iara_floor(void);
+void sv_draw_iara_reflection(Vector2 pos, int frame, bool flip);
+void sv_draw_iara_clone(int index);
+void sv_draw_iara_neon(Camera2D camera);             // Terminais e o cabo a seguir em neon, por cima de tudo (chame depois da lanterna)
+void sv_draw_iara_waves(void);                       // A Onda como uma faixa só (no mundo, junto dos projéteis)
+void sv_draw_iara_shield(float x, float y, float w, float h, float ui);   // O escudo de água sobre a barra de vida
+bool sv_offscreen_arrow(Camera2D camera, Vector2 world, Vector2 *arrow, float *angle);   // Onde fica a seta de um ponto fora da tela (falso se está na tela)
+void sv_draw_iara_tint(float w, float h);            // A tela azulada do aviso da Resposta Confiante e o clarão do pulso
+
+// O escudo do Renê (sv_render_prova.c): na barra de vida, com o traço do piso, e pequeno sobre ele. Só desenham com o Renê em cena.
+void sv_draw_prova_bar_shield(float bar_x, float bar_y, float bar_w, float bar_h, float ui);
+void sv_draw_prova_boss_shield(Vector2 boss_pos);
+
 // Escolha de poder ao subir de nível. selected é a carta destacada (0 a 2).
 void sv_render_levelup(int selected);
 Rectangle sv_levelup_card(int index);

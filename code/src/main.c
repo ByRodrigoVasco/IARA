@@ -1,5 +1,6 @@
 #include <stdio.h>
 
+#include "controle.h"
 #include "state_machine.h"
 #include "game_state.h"
 #include "audio.h"
@@ -166,7 +167,10 @@ int main(void)
 
     while (!WindowShouldClose() && !is_game_to_close)
     {
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) play_click_sound();
+        /* Le o controle uma vez por quadro, antes de qualquer tela perguntar por ele. */
+        controle_atualizar();
+
+        if (controle_clique_pressionado()) play_click_sound();
 
         if (IsKeyPressed(KEY_ESCAPE) && escape_closes_current_screen())
         {

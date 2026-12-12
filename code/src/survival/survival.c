@@ -10,12 +10,15 @@
 #include "sv_light.h"
 #include "sv_ranking.h"
 #include "sv_ranking_cloud.h"
+#include "sv_ajustes.h"
+#include "sv_ajustes_cloud.h"
 #include "cloud.h"
 #include "sv_meta.h"
 #include "sv_audio.h"
 #include "sv_assets.h"
 #include "sv_debug.h"
 #include "sv_duo.h"
+#include "sv_medicao.h"
 #include "characters.h"
 #include "macros.h"
 #include "loading.h"
@@ -25,6 +28,7 @@
 #include "help.h"
 #include "notice.h"
 #include "ui_theme.h"
+#include "controle.h"
 
 typedef enum { SCREEN_HUB, SCREEN_SHOP, SCREEN_CHARS, SCREEN_RUN, SCREEN_PAUSE, SCREEN_OVER, SCREEN_VICTORY } SvScreen;
 
@@ -42,6 +46,7 @@ static int shop_selected = 0;
 static int levelup_selected = 0;
 static int pause_selected = 0;
 static bool pause_help_open = false;   // O painel de ajuda está aberto por cima da pausa
+static int pause_lost_player = -1;     // Jogador cujo controle caiu e pausou a partida (-1: pausa comum)
 static int earned_coins = 0;
 
 // Escolha no fim da partida: voltar ao início do modo (onde JOGAR já vem marcado) ou sair para o menu principal
@@ -93,8 +98,20 @@ static const char *upgrade_names[UPG_COUNT] = {
     "Plano de Saúde Premium", "Bônus de Desempenho", "Sapato Confortável", "Atalhos de Teclado", "Monitor Ultrawide",
     "Network Ativo", "Mentoria", "Crachá Reforçado", "Ctrl+Z"};
 static const char *upgrade_descriptions[UPG_COUNT] = {
-    "+10 de vida máxima por nível", "+5% de dano por nível", "+4% de velocidade por nível", "-4% de recarga por nível", "+5% de área por nível",
-    "+15% de alcance de coleta por nível", "+5% de XP por nível", "-1 de dano em cada golpe por nível", "Ao morrer, volta uma vez com 50% da vida"};
+    "vida máxima", "dano", "velocidade", "menos tempo de recarga", "área dos poderes",
+    "alcance de coleta", "XP ganho", "menos dano em cada golpe", "Ao morrer, volta uma vez com 50% da vida"};
+
+// O efeito de um nível do Banco de Horas em texto ("+26 de vida máxima", "+11% de dano"); o dano é em relação ao dano base.
+static void upgrade_effect_text(int id, int level, char *out, int size)
+{
+    float effect = sv_upgrade_effect((SvUpgradeId)id, level);
+
+    if (id == UPG_RECOMECO) snprintf(out, (size_t)size, "%s", upgrade_descriptions[id]);
+    else if (id == UPG_VIDA) snprintf(out, (size_t)size, "%+.0f de %s", effect, upgrade_descriptions[id]);
+    else if (id == UPG_DANO) snprintf(out, (size_t)size, "%+.0f%% de %s", effect / SV_BASE_DAMAGE * 100.0f, upgrade_descriptions[id]);
+    else if (id == UPG_RECARGA || id == UPG_ARMADURA) snprintf(out, (size_t)size, "-%.0f%% de %s", effect * 100.0f, id == UPG_RECARGA ? "recarga" : "dano em cada golpe");
+    else snprintf(out, (size_t)size, "%+.0f%% de %s", effect * 100.0f, upgrade_descriptions[id]);
+}
 
 #define HUB_OPTIONS 6
 static const char *hub_labels[HUB_OPTIONS] = {"JOGAR", "PERSONAGEM", "PLANO DE CARREIRA", "COMO JOGAR", "TROCAR JOGADOR", "VOLTAR"};
@@ -116,6 +133,8 @@ static void save_meta(void)
     if (sv_meta_last_save_ok()) cloud_sync_active_save();
 }
 
+static int refund_notice_coins = 0;   // Moedas devolvidas na migração do save antigo, a avisar uma vez
+
 static float job_read_save(void)
 {
     char path[512];
@@ -132,6 +151,18 @@ static float job_read_save(void)
     else sv_meta_set_path(NULL);
 
     sv_meta_load(sv_meta_path());
+    if (sv_meta.refunded > 0)
+    {
+        // Save antigo: o Banco de Horas gasto voltou. Grava na hora (o arquivo passa a ser da versão nova, então o reembolso não se repete)
+        save_meta();
+        refund_notice_coins = sv_meta.refunded;   // O aviso sai ao chegar no início do modo (a tela de carregamento passa depressa demais)
+        sv_meta.refunded = 0;
+    }
+    else if (sv_meta.migrated)
+    {
+        save_meta();   // Passo 36: o legado dos personagens fica gravado na hora (o arquivo passa a ser da versão 3)
+    }
+    sv_meta.migrated = false;
     sv_ach_reset(sv_progress_saved()); // O que o save já tem não é novidade
     sv_meta.character = sv_playable_character(sv_meta.character);
     sv_meta.character2 = sv_playable_character(sv_meta.character2);
@@ -185,6 +216,14 @@ static float job_ready(void)
     shop_selected = 0;
     sv_music_play(MUS_MENU);
     sv_ambient_play(-1);
+    if (refund_notice_coins > 0)
+    {
+        char message[200];
+
+        snprintf(message, sizeof(message), "Banco de Horas recalibrado: %d moedas dos upgrades antigos voltaram para você. Compre de novo no Plano de Carreira.", refund_notice_coins);
+        notice_show(message, NOTICE_INFO);
+        refund_notice_coins = 0;
+    }
     return 1.0f;
 }
 
@@ -219,27 +258,34 @@ void unload_survival(void)
 // Entrada
 // -----------------------------------------------------------------------------
 
-static bool pressed_up(void) { return IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W); }
-static bool pressed_down(void) { return IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S); }
-static bool pressed_left(void) { return IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A); }
-static bool pressed_right(void) { return IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D); }
-static bool pressed_confirm(void) { return IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_KP_ENTER); }
+static bool pressed_up(void) { return acao_pressionada(ACAO_CIMA); }
+static bool pressed_down(void) { return acao_pressionada(ACAO_BAIXO); }
+static bool pressed_left(void) { return acao_pressionada(ACAO_ESQUERDA); }
+static bool pressed_right(void) { return acao_pressionada(ACAO_DIREITA); }
+static bool pressed_confirm(void) { return acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER); }
+
+static Vector2 add_gamepad(Vector2 move, int gamepad);
 
 static Vector2 read_movement(void)
 {
     Vector2 move = {0.0f, 0.0f};
+    int gamepad = controle_do_jogador(0);
+
+    // Sem controle do Jogador 1 (caiu, ou só há um controle que ainda não entrou), vale o ativo dos menus
+    if (gamepad < 0) gamepad = controle_indice();
 
     if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) move.x -= 1.0f;
     if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) move.x += 1.0f;
     if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) move.y += 1.0f;
-    return move;
+    // No solo o controle do Jogador 1 soma ao teclado: quem joga escolhe qual usar, ou os dois.
+    return add_gamepad(move, gamepad);
 }
 
 // Dupla: o analógico esquerdo do controle soma ao teclado (zona morta pequena para o boneco não andar sozinho)
 static Vector2 add_gamepad(Vector2 move, int gamepad)
 {
-    if (IsGamepadAvailable(gamepad))
+    if (gamepad >= 0 && IsGamepadAvailable(gamepad))
     {
         float x = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_X);
         float y = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_Y);
@@ -254,7 +300,9 @@ static Vector2 add_gamepad(Vector2 move, int gamepad)
     return move;
 }
 
-// Dupla: jogador 1 no WASD (ou no controle 1), jogador 2 nas setas (ou no controle 2)
+// Dupla: jogador 1 no WASD (ou no controle do Jogador 1), jogador 2 nas setas (ou no controle do Jogador 2).
+// O controle de cada um vem de controle_do_jogador(), não do slot: com dois controles o slot
+// muda quando um cai e volta, e um mesmo controle pode ocupar dois slots.
 static Vector2 read_movement_p1(void)
 {
     Vector2 move = {0.0f, 0.0f};
@@ -263,7 +311,7 @@ static Vector2 read_movement_p1(void)
     if (IsKeyDown(KEY_D)) move.x += 1.0f;
     if (IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_S)) move.y += 1.0f;
-    return add_gamepad(move, 0);
+    return add_gamepad(move, controle_do_jogador(0));
 }
 
 static Vector2 read_movement_p2(void)
@@ -274,7 +322,7 @@ static Vector2 read_movement_p2(void)
     if (IsKeyDown(KEY_RIGHT)) move.x += 1.0f;
     if (IsKeyDown(KEY_UP)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN)) move.y += 1.0f;
-    return add_gamepad(move, 1);
+    return add_gamepad(move, controle_do_jogador(1));
 }
 
 // Retângulo de uma linha de menu centrada
@@ -290,6 +338,7 @@ static int mouse_pick(int count, float first_y, float spacing, float width, bool
 {
     Vector2 mouse = GetMousePosition();
     Vector2 delta = GetMouseDelta();
+    bool moved = delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu();
     int hovered = -1;
 
     *clicked = false;
@@ -299,7 +348,7 @@ static int mouse_pick(int count, float first_y, float spacing, float width, bool
     }
 
     if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) *clicked = true;
-    if (hovered >= 0 && delta.x == 0.0f && delta.y == 0.0f && !*clicked) return -1;
+    if (hovered >= 0 && !moved && !*clicked) return -1;
     return hovered;
 }
 
@@ -324,12 +373,17 @@ static int cloud_characters(void)
 // Termina a partida: paga o Banco de Horas e registra o resultado no ranking (uma vez só)
 static void finish_run(void)
 {
+    sv_medicao_gravar();   // Uma linha por partida, inclusive as com cheat e a da bancada; falhar só não grava
     earned_coins = sv_game_finish();
     if (!sv_run.cheated) cloud_sync_active_save();   // sv_game_finish gravou o progresso
     if (run_ranked || sv_run.cheated) return;   // Partida com cheat não entra no ranking
     run_ranked = true;
-    sv_ranking_cloud_submit(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, cloud_characters(), sv_run_won(), sv_overtime_kills());
-    last_rank_position = sv_ranking_add_run(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, sv_run.player.character, sv_run_won(), sv_overtime_kills(), &last_run_record);
+    {
+        SvScoreInput score = sv_run_score_input();   // A mesma conta que o relatório mostra
+
+        sv_ranking_cloud_submit(player_name(), &score, sv_run.player.level, cloud_characters(), sv_run_won());
+        last_rank_position = sv_ranking_add_score(player_name(), &score, sv_run.player.level, sv_run.player.character, sv_run_won(), &last_run_record);
+    }
     last_rank_order = last_rank_position > 0 ? sv_ranking_get(last_rank_position - 1)->order : 0;
 }
 
@@ -374,6 +428,7 @@ static void start_run(void)
     last_rank_position = 0;
     last_rank_order = 0;
     sv_ranking_cloud_new_run();
+    sv_ajustes_run_begin();   // O rótulo de dificuldade do ranking vale a partida inteira
     sv_duo_mode = duo;
     sv_game_start((unsigned)(GetTime() * 1000.0) | 1u);
     sv_time_scale = 1;
@@ -482,11 +537,19 @@ static void draw_ranking(float x, float y, float width, int rows, float size)
     }
 }
 
+// Estado do controle de um jogador em poucas palavras, para o texto do início do modo
+static const char *controller_status_word(int player)
+{
+    if (controle_jogador_conectado(player)) return "conectado";
+    if (controle_jogador_sem_conexao(player)) return "desconectado";
+    return "sem controle";
+}
+
 static void render_hub(void)
 {
     float ui = sv_ui();
     float w = (float)GetScreenWidth();
-    char text[128];
+    char text[192];
     bool clicked = false;
     int hovered;
 
@@ -510,7 +573,7 @@ static void render_hub(void)
             else leave_to_menu = true;
         }
 
-        if (IsKeyPressed(KEY_ESCAPE)) leave_to_menu = true;
+        if (acao_pressionada(ACAO_VOLTAR)) leave_to_menu = true;
     }
 
     begin_game_drawing();
@@ -519,12 +582,12 @@ static void render_hub(void)
     if (duo)
     {
         sv_text_centered("SOBREVIVÊNCIA EM DUPLA", w / 2.0f, 100.0f * ui, 96.0f * ui, (Color){230, 40, 50, 255});
-        sv_text_centered("Dez minutos de expediente, dois funcionários. Se um cair, o outro levanta.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
+        sv_text_centered("Cinco atos de expediente, dois funcionários. Se um cair, o outro levanta.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
     }
     else
     {
         sv_text_centered("SOBREVIVÊNCIA", w / 2.0f, 90.0f * ui, 120.0f * ui, (Color){230, 40, 50, 255});
-        sv_text_centered("Dez minutos de expediente. Sobreviva às cinco áreas e desligue a IARA.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
+        sv_text_centered("Cinco atos de expediente. Vença o chefe de cada área e desligue a IARA.", w / 2.0f, 235.0f * ui, 30.0f * ui, (Color){220, 205, 215, 255});
     }
 
     // O nome do save vem com rótulo: sozinho, um nome curto (ex.: "a") parecia um caractere solto na tela
@@ -533,8 +596,19 @@ static void render_hub(void)
     snprintf(text, sizeof(text), "Partidas %d   Vitórias %d   Melhor tempo %d:%02d   Abates %d", sv_meta.runs, sv_meta.wins, sv_meta.best_seconds / 60, sv_meta.best_seconds % 60, sv_meta.kills);
     sv_text_centered(text, w / 2.0f, 370.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
 
-    if (duo) sv_text_centered("Jogador 1: WASD (ou controle 1).  Jogador 2: setas (ou controle 2).  Fique ao lado de quem caiu para levantar.", w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
-    else sv_text_centered("Mover: WASD ou setas. Os poderes atacam sozinhos. ESC pausa.", w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
+    // Quem está com controle aparece aqui, para a dupla conferir antes de começar
+    if (duo)
+    {
+        snprintf(text, sizeof(text), "Jogador 1: WASD ou controle (%s).   Jogador 2: setas ou controle (%s).",
+                 controller_status_word(0), controller_status_word(1));
+        sv_text_centered(text, w / 2.0f, 425.0f * ui, 26.0f * ui, controle_jogador_conectado(0) && controle_jogador_conectado(1) ? (Color){150, 225, 160, 255} : (Color){180, 170, 185, 255});
+        sv_text_centered("Fique ao lado de quem caiu para levantar.", w / 2.0f, 462.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "Mover: WASD, setas ou controle (%s). Os poderes atacam sozinhos. ESC ou Options pausa.", controller_status_word(0));
+        sv_text_centered(text, w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
+    }
 
     for (int i = 0; i < HUB_OPTIONS; i++)
     {
@@ -643,13 +717,15 @@ static void render_characters(void)
     bool confirm = pressed_confirm();
     int frame = get_walk_frame((float)GetTime());
 
-    if (duo && IsKeyPressed(KEY_TAB)) switch_character_editor();
+    if (duo && (IsKeyPressed(KEY_TAB) || controle_trocar_aba_pressionado())) switch_character_editor();
     if (pressed_right()) choose_character((char_cursor + 1) % CH_COUNT);
     if (pressed_left()) choose_character((char_cursor + CH_COUNT - 1) % CH_COUNT);
 
     for (int i = 0; i < CH_COUNT; i++)
     {
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, roster_cell(i)))
+        if (!CheckCollisionPointRec(mouse, roster_cell(i))) continue;
+        if (controle_cursor_mexeu()) choose_character(i);
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
         {
             choose_character(i);
             confirm = true;
@@ -677,7 +753,7 @@ static void render_characters(void)
         char_message_timer = 2.0f;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         // Quem sai sem escolher continua com o personagem salvo (já carregado)
         char_editing = 0;
@@ -705,7 +781,8 @@ static void render_characters(void)
     DrawRectangleRounded((Rectangle){w / 2.0f - 170.0f * ui, 150.0f * ui, 340.0f * ui, 300.0f * ui}, 0.08f, 8, (Color){18, 8, 22, 220});
     {
         Texture2D portrait = sv_character_frame(char_cursor, SOUTH, 0);
-        float pw = CHARACTER_BASE_SIZE * 8.0f * ui, ph = pw * (float)portrait.height / (float)portrait.width;
+        float pw = CHARACTER_BASE_SIZE * 8.0f * ui;
+        float ph = portrait.width > 0 ? pw * (float)portrait.height / (float)portrait.width : pw;
 
         draw_roster_frame(char_cursor, unlocked ? frame : 0, (Rectangle){w / 2.0f - pw / 2.0f, 300.0f * ui - ph / 2.0f, pw, ph}, unlocked ? WHITE : (Color){12, 8, 18, 255});
     }
@@ -809,7 +886,7 @@ static void render_shop(void)
         shop_message_timer = 2.0f;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         screen = SCREEN_HUB;
         sv_music_play(MUS_MENU);
@@ -837,7 +914,18 @@ static void render_shop(void)
         if (selected) DrawRectangleLinesEx(row, 3.0f * ui, (Color){240, 50, 60, 255});
 
         sv_text(upgrade_names[i], row.x + 20.0f * ui, row.y + 4.0f * ui, 32.0f * ui, WHITE);
-        sv_text(upgrade_descriptions[i], row.x + 20.0f * ui, row.y + 34.0f * ui, 22.0f * ui, (Color){190, 180, 195, 255});
+        {
+            // Mostra o que o nível atual dá e o que o próximo acrescenta
+            char now[64], next[64], line[160];
+
+            upgrade_effect_text(i, level, now, sizeof(now));
+            upgrade_effect_text(i, level + 1 <= max ? level + 1 : max, next, sizeof(next));
+            if (i == UPG_RECOMECO) snprintf(line, sizeof(line), "%s", upgrade_descriptions[i]);
+            else if (level <= 0) snprintf(line, sizeof(line), "Próximo nível: %s", next);
+            else if (level >= max) snprintf(line, sizeof(line), "No máximo: %s", now);
+            else snprintf(line, sizeof(line), "Agora %s   |   Próximo: %s", now, next);
+            sv_text(line, row.x + 20.0f * ui, row.y + 34.0f * ui, 22.0f * ui, (Color){190, 180, 195, 255});
+        }
 
         // Pontos do nível
         for (int p = 0; p < max; p++)
@@ -862,12 +950,38 @@ static void render_shop(void)
 // Partida
 // -----------------------------------------------------------------------------
 
+// O controle de quem está jogando caiu neste quadro? No solo só conta o do Jogador 1;
+// na dupla, o de qualquer um dos dois. Devolve o jogador (0 ou 1) ou -1.
+static int run_lost_controller(void)
+{
+    int players = duo ? SV_DUO_PLAYERS : 1;
+
+    for (int p = 0; p < players && p < CONTROLE_JOGADORES; p++)
+    {
+        if (controle_jogador_caiu_agora(p)) return p;
+    }
+
+    return -1;
+}
+
 static void render_run(void)
 {
     float dt = GetFrameTime();
+
+    pause_lost_player = -1;   // Só a pausa usa: cada pausa nova diz de novo se foi um controle que caiu
     bool debug_pause = sv_debug_update();   // F2 abre o menu de cheats (só no modo debug) e a partida fica parada
 
-    if (sv_run.phase == SV_LEVELUP)
+    if (sv_run.phase == SV_LEVELUP && run_lost_controller() >= 0)
+    {
+        // A escolha de poder espera: a partida pausa e a escolha volta quando continuar
+        screen = SCREEN_PAUSE;
+        pause_selected = 0;
+        pause_help_open = false;
+        pause_lost_player = run_lost_controller();
+        controle_pausar_repeticao();
+        sv_sfx(SND_confirma);
+    }
+    else if (sv_run.phase == SV_LEVELUP)
     {
         bool clicked = false;
 
@@ -877,7 +991,8 @@ static void render_run(void)
         for (int i = 0; i < sv_run.choice_count; i++)
         {
             if (IsKeyPressed(KEY_ONE + i)) { levelup_selected = i; clicked = true; }
-            if (CheckCollisionPointRec(GetMousePosition(), sv_levelup_card(i)) && (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f))
+            if (CheckCollisionPointRec(GetMousePosition(), sv_levelup_card(i)) &&
+                (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu()))
             {
                 if (levelup_selected != i) sv_sfx(SND_escolha);
                 levelup_selected = i;
@@ -897,27 +1012,41 @@ static void render_run(void)
     }
     else if (!debug_pause)
     {
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P))
+        int lost = run_lost_controller();
+
+        if (lost >= 0 || acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR))
         {
             screen = SCREEN_PAUSE;
             pause_selected = 0;
             pause_help_open = false;
+            pause_lost_player = lost;
+            controle_pausar_repeticao();
             sv_sfx(SND_confirma);
         }
         else
         {
-            // Acelerar o tempo (TAB ou clique no botão) vale a partida inteira
-            if (IsKeyPressed(KEY_TAB) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), sv_speed_button_rect())))
+            // Acelerar o tempo (TAB, L1/R1 ou clique no botão) vale a partida inteira
+            if (IsKeyPressed(KEY_TAB) || controle_trocar_aba_pressionado() ||
+                ((IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_pressionado())) &&
+                 CheckCollisionPointRec(GetMousePosition(), sv_speed_button_rect())))
             {
                 sv_time_scale = sv_time_scale % 3 + 1;
                 sv_sfx(SND_escolha);
             }
 
-            for (int step = 0; step < sv_time_scale && sv_run.phase == SV_PLAYING; step++)
+            // Passo 38: o x1 corre 1,25 vez o tempo real (um passo maior); x2 e x3 repetem o passo (sv_time_scale_*)
             {
-                if (duo) sv_game_update_duo(dt, read_movement_p1(), read_movement_p2());
-                else sv_game_update(dt, read_movement());
+                int steps = sv_time_scale_steps(sv_time_scale);
+                float step_dt = sv_time_scale_step_dt(sv_time_scale, dt);
+
+                for (int step = 0; step < steps && sv_run.phase == SV_PLAYING; step++)
+                {
+                    if (duo) sv_game_update_duo(step_dt, read_movement_p1(), read_movement_p2());
+                    else sv_game_update(step_dt, read_movement());
+                }
             }
+
+            if (sv_run.phase == SV_LEVELUP) controle_pausar_repeticao();
         }
     }
 
@@ -974,6 +1103,31 @@ static void choose_pause_option(int option)
     }
 }
 
+// Na pausa, diz de quem é o controle que caiu e se ele já voltou. Também cobre um
+// controle que cai com a partida já pausada.
+static void draw_pause_controller_status(float w, float h, float ui)
+{
+    char line[160];
+    int players = duo ? SV_DUO_PLAYERS : 1;
+    int lost = -1;
+
+    for (int p = 0; p < players && p < CONTROLE_JOGADORES; p++)
+    {
+        if (controle_jogador_sem_conexao(p)) { lost = p; break; }
+    }
+
+    if (lost >= 0)
+    {
+        snprintf(line, sizeof(line), "Controle do Jogador %d desconectado. Reconecte ou continue no teclado.", lost + 1);
+        sv_text_centered(line, w / 2.0f, h * 0.36f, 32.0f * ui, (Color){255, 120, 110, 255});
+    }
+    else if (pause_lost_player >= 0)
+    {
+        snprintf(line, sizeof(line), "Controle do Jogador %d reconectado. Escolha CONTINUAR para voltar.", pause_lost_player + 1);
+        sv_text_centered(line, w / 2.0f, h * 0.36f, 32.0f * ui, (Color){120, 230, 140, 255});
+    }
+}
+
 static void render_pause(void)
 {
     float ui = sv_ui();
@@ -992,7 +1146,7 @@ static void render_pause(void)
         hovered = mouse_pick(PAUSE_OPTIONS, h * 0.45f / ui, 90.0f, 620.0f, &clicked);
         if (hovered >= 0 && hovered != pause_selected) { pause_selected = hovered; sv_sfx(SND_escolha); }
 
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_P)) { screen = SCREEN_RUN; sv_sfx(SND_confirma); }
+        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR)) { screen = SCREEN_RUN; sv_sfx(SND_confirma); }
         else if (pressed_confirm() || clicked) choose_pause_option(pause_selected);
     }
 
@@ -1009,6 +1163,7 @@ static void render_pause(void)
     else
     {
         sv_text_centered("PAUSADO", w / 2.0f, h * 0.25f, 100.0f * ui, (Color){230, 40, 50, 255});
+        draw_pause_controller_status(w, h, ui);
         for (int i = 0; i < PAUSE_OPTIONS; i++)
         {
             sv_text_centered(labels[i], w / 2.0f, h * 0.45f + (float)i * 90.0f * ui, 56.0f * ui, i == pause_selected ? (Color){255, 70, 80, 255} : (Color){225, 215, 225, 255});
@@ -1103,7 +1258,6 @@ static void draw_report_summary(float x, float y, float width, bool won)
     char values[6][32];
     char text[160];
     float damage = 0.0f;
-    SvRankEntry run = {0};
 
     // Quem jogou. Na dupla, o MVP ("Funcionário do mês") ganha moldura dourada e a faixa MVP no retrato,
     // e a terceira linha diz quem foi e por quê (ou empate técnico, se os pontos ficaram muito perto)
@@ -1130,7 +1284,7 @@ static void draw_report_summary(float x, float y, float width, bool won)
         }
         snprintf(text, sizeof(text), "%s e %s", sv_character(sv_duo_player(0)->character)->name, sv_character(sv_duo_player(1)->character)->name);
         sv_text(text, tx, y, report_fit(text, 30.0f * ui, text_w), WHITE);
-        snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act));
+        snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act_number));
         sv_text(text, tx, y + 34.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
         if (mvp >= 0) snprintf(text, sizeof(text), "FUNCIONÁRIO DO MÊS: J%d%s%s", mvp + 1, reason[0] ? " · " : "", reason);
         else snprintf(text, sizeof(text), "EMPATE TÉCNICO NO EXPEDIENTE · %s", reason);
@@ -1140,25 +1294,20 @@ static void draw_report_summary(float x, float y, float width, bool won)
     {
         draw_report_portrait(0, x, y, box, won ? (Color){120, 230, 160, 255} : (Color){230, 40, 50, 255});
         sv_text(sv_character(sv_run.player.character)->name, x + box + 20.0f * ui, y + 6.0f * ui, 36.0f * ui, WHITE);
-        snprintf(text, sizeof(text), "Solo · %s", sv_act_name(sv_run.act));
+        snprintf(text, sizeof(text), "Solo · %s", sv_act_name(sv_run.act_number));
         sv_text(text, x + box + 20.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
     }
     y += box + 26.0f * ui;
 
     // Os números
     for (int k = 0; k < sv_duo_count(); k++) damage += sv_duo_player(k)->stats.damage_dealt;
-    run.seconds = (int)sv_run.time;
-    run.kills = sv_run.kills;
-    run.bosses = sv_run.bosses_defeated;
-    run.won = won;
-    run.extra_kills = sv_overtime_kills();
 
     snprintf(values[0], sizeof(values[0]), "%d:%02d", (int)sv_run.time / 60, (int)sv_run.time % 60);
     report_levels(values[1], sizeof(values[1]));
     format_thousands(values[2], sizeof(values[2]), sv_run.kills);
     snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
     format_thousands(values[4], sizeof(values[4]), (int)(damage + 0.5f));
-    format_thousands(values[5], sizeof(values[5]), sv_ranking_score(&run));   // A mesma conta do ranking
+    format_thousands(values[5], sizeof(values[5]), sv_run_score());   // A mesma conta do ranking
 
     for (int i = 0; i < 6; i++)
     {
@@ -1166,8 +1315,8 @@ static void draw_report_summary(float x, float y, float width, bool won)
     }
     y += 3.0f * 92.0f * ui;
 
-    snprintf(text, sizeof(text), "Pontos: abate %d · segundo %d · chefe %d · vitória %d%s", SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS,
-             sv_run.time > SV_RUN_SECONDS ? " · hora extra em dobro" : "");
+    snprintf(text, sizeof(text), "Pontos: segundo %d · abate %d x nível · ato %d x número%s", SV_SCORE_PER_SECOND, SV_SCORE_PER_KILL_LEVEL, SV_SCORE_PER_ACT,
+             sv_run.endless ? " · hora extra em dobro" : "");
     sv_text(text, x, y, report_fit(text, 21.0f * ui, width), (Color){160, 150, 165, 255});
     y += 36.0f * ui;
 
@@ -1297,15 +1446,21 @@ static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
 
         sv_text("PASSIVAS", x, y, head, (Color){160, 150, 165, 255});
         y += 28.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
+        // A Lanterna é um espaço extra, fora das 5 vagas: vem por último e à parte
+        for (int pass = 0; pass < 2; pass++)
         {
-            const SvPassive *ps = &p->passives[i];
+            for (int i = 0; i < p->passive_count; i++)
+            {
+                const SvPassive *ps = &p->passives[i];
 
-            DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
-            px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
+                if ((ps->id == P_LANTERNA) != (pass == 1)) continue;
+                if (pass == 1 && px > x) px += 14.0f * ui;
+                DrawRectangle((int)px, (int)y, (int)small, (int)small, (Color){0, 0, 0, 185});
+                sv_draw(sv_passive_icon(ps->id), 0, (Vector2){px + small / 2.0f, y + small / 2.0f}, 1.2f * ui, 0.0f, false, WHITE);
+                snprintf(text, sizeof(text), "%d", ps->level);
+                sv_text(text, px + small + 6.0f * ui, y + 3.0f * ui, 24.0f * ui, (Color){170, 230, 255, 255});
+                px += small + 6.0f * ui + sv_text_width(text, 24.0f * ui) + 22.0f * ui;
+            }
         }
     }
 }
@@ -1484,8 +1639,8 @@ static void render_victory(void)
             snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
             for (int i = 0; i < 4; i++) draw_report_cell(x0 + cell * (float)i, h * 0.25f, cell, labels4[i], values[i], WHITE);
         }
-        sv_text_centered("Fazer hora extra? Inimigos, XP e Banco de Horas em dobro,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
-        sv_text_centered("10% mais fortes a cada minuto, e pontos valendo o dobro.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("Fazer hora extra? Os chefes voltam, do ato VI em diante,", w / 2.0f, h * 0.40f, 34.0f * ui, (Color){255, 214, 80, 255});
+        sv_text_centered("e a cada ciclo as ondas e os chefes ficam 50% mais fortes.", w / 2.0f, h * 0.45f, 34.0f * ui, (Color){255, 214, 80, 255});
         for (int i = 0; i < VICTORY_OPTIONS; i++)
         {
             sv_text_centered(labels[i], w / 2.0f, h * 0.54f + (float)i * 90.0f * ui, 56.0f * ui, i == victory_selected ? (Color){255, 70, 80, 255} : (Color){225, 215, 225, 255});
@@ -1542,23 +1697,31 @@ static void render_over(void)
     if (over_wait >= OVER_INPUT_DELAY)
     {
         Vector2 delta = GetMouseDelta();
+        bool moved = delta.x != 0.0f || delta.y != 0.0f || controle_cursor_mexeu();
+        bool clicked_tab = false;
 
         if (pressed_right() || pressed_down()) { over_selected = (over_selected + 1) % OVER_OPTIONS; sv_sfx(SND_escolha); }
         if (pressed_left() || pressed_up()) { over_selected = (over_selected + OVER_OPTIONS - 1) % OVER_OPTIONS; sv_sfx(SND_escolha); }
-        if (hovered >= 0 && hovered != over_selected && (delta.x != 0.0f || delta.y != 0.0f)) { over_selected = hovered; sv_sfx(SND_escolha); }
+        if (hovered >= 0 && hovered != over_selected && moved) { over_selected = hovered; sv_sfx(SND_escolha); }
 
-        // Dupla: Q e E trocam a aba do relatório; um clique na aba também
+        // Dupla: Q, E ou L1/R1 trocam a aba do relatório; um clique na aba também
         if (sv_run.duo)
         {
-            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_E)) { over_tab = 1 - over_tab; sv_sfx(SND_escolha); }
+            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_E) || controle_trocar_aba_pressionado()) { over_tab = 1 - over_tab; sv_sfx(SND_escolha); }
             for (int k = 0; k < SV_DUO_PLAYERS; k++)
             {
-                if (k != over_tab && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), report_tab(k))) { over_tab = k; sv_sfx(SND_escolha); }
+                bool tab_click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (controle_cursor_ativo() && controle_clique_pressionado());
+
+                if (tab_click && CheckCollisionPointRec(GetMousePosition(), report_tab(k)))
+                {
+                    clicked_tab = true;
+                    if (k != over_tab) { over_tab = k; sv_sfx(SND_escolha); }
+                }
             }
         }
 
-        if (IsKeyPressed(KEY_ESCAPE)) choose_over_option(OVER_SURVIVAL_MENU);   // Como antes: ESC volta ao início do modo
-        else if (pressed_confirm()) choose_over_option(over_selected);
+        if (acao_pressionada(ACAO_VOLTAR)) choose_over_option(OVER_SURVIVAL_MENU);   // Como antes: ESC volta ao início do modo
+        else if (!clicked_tab && pressed_confirm()) choose_over_option(over_selected);
         else if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { over_selected = hovered; choose_over_option(hovered); }
     }
 
@@ -1673,7 +1836,7 @@ static void render_cheat_prompt(void)
             length = 0;
         }
     }
-    if (IsKeyPressed(KEY_ESCAPE)) cheat_prompt = false;
+    if (acao_pressionada(ACAO_VOLTAR)) cheat_prompt = false;
 
     for (size_t i = 0; i < length; i++) strcat(hidden, i > 0 ? " *" : "*");
 
@@ -1691,6 +1854,8 @@ static void render_cheat_prompt(void)
 
 bool render_survival(void)
 {
+    sv_ajustes_cloud_update(GetFrameTime());   // Ajustes de dificuldade: caminhada suave e leitura a cada ~60 s, sem nada na tela
+
     // Shift+F1 liga (com senha) e desliga o modo debug em qualquer tela do modo
     if (!cheat_prompt && IsKeyPressed(KEY_F1) && (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)))
     {
