@@ -13,6 +13,7 @@
 
 #include "raylib.h"
 #include "janela_de_teste.h"
+#include "controle.h"
 
 #include "accessibility.h"
 #include "confirm_dialog.h"
@@ -57,6 +58,7 @@ static void limpar_simulacao(void)
     sim_tecla_segurada = -1;
     sim_mouse_pos = (Vector2){640.0f, 360.0f};
     sim_mouse_delta = (Vector2){0.0f, 0.0f};
+    controle_reiniciar_jogadores();   // Cada caso começa sem controle de jogador nenhum
 }
 
 static bool sim_is_gamepad_available(int i)
@@ -508,6 +510,167 @@ static void testar_menus_da_sobrevivencia(void)
            chars_moveu && shop_moveu && victory_moveu);
 }
 
+
+static void testar_dois_controles(void)
+{
+    titulo("Dois controles: Jogador 1, Jogador 2, aviso e queda (CTRL-14 a CTRL-19)");
+
+    /* O primeiro controle que aparece é do Jogador 1, com aviso */
+    limpar_simulacao();
+    notice_clear();
+    quadro_limpo();
+    sim_conectado[2] = true;
+    quadro_limpo();
+    bool j1_no_slot_2 = controle_do_jogador(0) == 2 && controle_do_jogador(1) == -1;
+    bool avisou_j1 = strstr(notice_text_now(), "Jogador 1 conectado") != NULL;
+
+    /* Um segundo controle ligado depois entra direto como Jogador 2 */
+    quadro_limpo();
+    sim_conectado[0] = true;
+    quadro_limpo();
+    bool j2_no_slot_0 = controle_do_jogador(1) == 0 && controle_do_jogador(0) == 2;
+    bool avisou_j2 = strstr(notice_text_now(), "Jogador 2 conectado") != NULL;
+
+    checar("CTRL-14", "Primeiro controle vira o do Jogador 1 e o segundo o do Jogador 2, com aviso de conexao",
+           j1_no_slot_2 && avisou_j1 && j2_no_slot_0 && avisou_j2);
+
+    /* Cada boneco da dupla anda só com o seu controle, e o teclado continua valendo */
+    quadro_limpo();
+    sim_eixo[2][GAMEPAD_AXIS_LEFT_X] = 1.0f;
+    controle_atualizar();
+    Vector2 p1 = read_movement_p1();
+    Vector2 p2 = read_movement_p2();
+    bool so_j1_andou = p1.x > 0.5f && fabsf(p2.x) < 0.01f;
+
+    quadro_limpo();
+    sim_eixo[0][GAMEPAD_AXIS_LEFT_X] = -1.0f;
+    controle_atualizar();
+    p1 = read_movement_p1();
+    p2 = read_movement_p2();
+    bool so_j2_andou = p2.x < -0.5f && fabsf(p1.x) < 0.01f;
+
+    quadro_limpo();
+    sim_tecla_segurada = KEY_D;
+    controle_atualizar();
+    bool teclado_j1 = read_movement_p1().x > 0.5f;
+    sim_tecla_segurada = KEY_LEFT;
+    controle_atualizar();
+    bool teclado_j2 = read_movement_p2().x < -0.5f;
+    sim_tecla_segurada = -1;
+
+    quadro_limpo();
+    sim_eixo[2][GAMEPAD_AXIS_LEFT_Y] = 1.0f;
+    controle_atualizar();
+    bool solo_com_j1 = read_movement().y > 0.5f;
+    sim_tecla_segurada = KEY_W;
+    controle_atualizar();
+    bool solo_teclado_junto = read_movement().y >= -0.01f;   /* W e o analógico para baixo se anulam: os dois contam */
+    sim_tecla_segurada = -1;
+
+    checar("CTRL-15", "Na dupla cada um anda so com o seu controle; teclado e controle valem juntos, no solo tambem",
+           so_j1_andou && so_j2_andou && teclado_j1 && teclado_j2 && solo_com_j1 && solo_teclado_junto);
+
+    /* Queda: o Jogador 2 perde o controle, a partida recebe o sinal só naquele quadro */
+    quadro_limpo();
+    sim_conectado[0] = false;
+    quadro_limpo();
+    bool caiu_agora = controle_jogador_caiu_agora(1) && !controle_jogador_caiu_agora(0);
+    bool avisou_queda = strstr(notice_text_now(), "Jogador 2 desconectado") != NULL;
+    quadro_limpo();
+    bool sinal_unico = !controle_jogador_caiu_agora(1) && controle_jogador_sem_conexao(1);
+    bool j1_intacto = controle_do_jogador(0) == 2;
+
+    checar("CTRL-16", "Controle que cai avisa, marca o jogador sem conexao e da o sinal de pausa so uma vez",
+           caiu_agora && avisou_queda && sinal_unico && j1_intacto);
+
+    /* O controle volta em outro slot e continua sendo do Jogador 2 */
+    sim_conectado[3] = true;
+    quadro_limpo();
+    bool voltou_j2 = controle_do_jogador(1) == 3 && !controle_jogador_sem_conexao(1);
+    bool avisou_volta = strstr(notice_text_now(), "Jogador 2 reconectado") != NULL;
+
+    checar("CTRL-17", "Controle que volta, mesmo em outro slot, continua com o jogador que o perdeu",
+           voltou_j2 && avisou_volta);
+
+    /* Dois slots que surgem juntos (Steam Input repetindo o mesmo controle): o repetido não
+       vira Jogador 2; um segundo controle de verdade entra ao apertar um botão sozinho */
+    limpar_simulacao();
+    quadro_limpo();
+    sim_conectado[0] = true;
+    sim_conectado[1] = true;
+    quadro_limpo();
+    bool so_um_jogador = controle_do_jogador(0) == 0 && controle_do_jogador(1) == -1;
+
+    sim_botao[0][GAMEPAD_BUTTON_RIGHT_FACE_DOWN] = true;
+    sim_botao[1][GAMEPAD_BUTTON_RIGHT_FACE_DOWN] = true;
+    controle_atualizar();
+    bool espelho_nao_entrou = controle_do_jogador(1) == -1;
+
+    quadro_limpo();
+    sim_botao[1][GAMEPAD_BUTTON_RIGHT_FACE_UP] = true;
+    controle_atualizar();
+    bool entrou_ao_apertar = controle_do_jogador(1) == 1;
+
+    checar("CTRL-18", "Slot repetido nao vira Jogador 2; segundo controle ja ligado entra ao apertar um botao",
+           so_um_jogador && espelho_nao_entrou && entrou_ao_apertar);
+
+    /* A partida pausa quando o controle de quem joga cai; no solo, o do Jogador 2 não conta */
+    for (int i = 0; i < SPR_COUNT; i++) sv_sprites[i].frames = 1;
+    sv_meta_set_path("build/tests/ctrl_dupla.meta");
+    remove("build/tests/ctrl_dupla.meta");
+    sv_meta_reset();
+    loaded = true;
+    leave_to_menu = false;
+    leave_to_saves = false;
+
+    limpar_simulacao();
+    quadro_limpo();
+    sim_conectado[0] = true;
+    quadro_limpo();
+    sim_conectado[1] = true;
+    quadro_limpo();
+
+    duo = true;
+    start_run();
+    sv_run.phase = SV_PLAYING;
+    screen = SCREEN_RUN;
+    sim_conectado[1] = false;
+    quadro_limpo();
+    render_run();
+    bool dupla_pausou = screen == SCREEN_PAUSE && pause_lost_player == 1;
+
+    sim_conectado[1] = true;
+    quadro_limpo();
+    bool voltou_na_pausa = controle_do_jogador(1) == 1 && screen == SCREEN_PAUSE;
+
+    finish_run();
+    duo = false;
+    start_run();
+    sv_run.phase = SV_PLAYING;
+    screen = SCREEN_RUN;
+    sim_conectado[1] = false;
+    quadro_limpo();
+    render_run();
+    bool solo_ignorou_j2 = screen == SCREEN_RUN;
+
+    sim_conectado[0] = false;
+    quadro_limpo();
+    render_run();
+    bool solo_pausou_j1 = screen == SCREEN_PAUSE && pause_lost_player == 0;
+
+    finish_run();
+    remove("build/tests/ctrl_dupla.meta");
+    loaded = false;
+    screen = SCREEN_HUB;
+
+    checar("CTRL-19", "Partida pausa quando o controle de quem joga cai (dupla: qualquer um; solo: so o do Jogador 1)",
+           dupla_pausou && voltou_na_pausa && solo_ignorou_j2 && solo_pausou_j1);
+
+    limpar_simulacao();
+    quadro_limpo();
+    notice_clear();
+}
+
 int main(void)
 {
     SetTraceLogLevel(LOG_WARNING);
@@ -529,6 +692,7 @@ int main(void)
     testar_nucleo_do_controle();
     testar_menus_e_cursor_parado();
     testar_menus_da_sobrevivencia();
+    testar_dois_controles();
 
     printf("\n------------------------------------------------------------------------\n");
     printf(" Controle: %d de %d casos aprovados", casos_ok, total_casos);
