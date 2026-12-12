@@ -29,7 +29,7 @@ static const help_page help_pages[] = {
       "Tela: F11 liga e desliga a tela cheia. Janela maximizada, brilho, volume e contraste ficam em CONFIGURAÇÕES.",
       NULL}},
     {"SOBREVIVÊNCIA",
-     {"Objetivo: aguente dez minutos de expediente contra os pesadelos da empresa e desligue a IARA, que aparece no fim.",
+     {"Objetivo: aguente cinco atos de expediente contra os pesadelos da empresa e desligue a IARA, que aparece no fim.",
       "Andar: WASD ou as setas. Os poderes atacam sozinhos, então o seu trabalho é fugir e escolher bem onde ficar.",
       "Subir de nível: escolha um poder novo ou uma melhoria com as setas (ou 1, 2 e 3) e ENTER. Os poderes ficam mais fortes a cada melhoria.",
       "Chefes: inimigos grandes chegam em horários fixos, aos 3:00, 4:45, 6:30, 8:15 e 10:00. A IARA é o último.",

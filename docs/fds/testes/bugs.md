@@ -803,3 +803,11 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 | Bug | Descrição | Como estava | Situação |
 |---|---|---|---|
 | BUG-49 | Quando a janela de vulnerabilidade do chefe acabava pelo tempo, a recarga de 20 s não começava | `sv_boss_update` zerava o tempo da janela antes de chamar `close_window`, que só liga a recarga se a janela ainda estiver aberta; o chefe podia ficar vulnerável de novo logo em seguida. Vinha desde o passo 31 | Corrigido na branch `feature/rebalanceamento-sobrevivencia` (`sv_boss.c`). Testes SV-1703, SV-1704, SV-1709, SV-1710 e SV-1722. **Issue a critério do Rodrigo** |
+
+<a id="bug-50"></a>
+
+## BUG-50: o relatório dizia "ATO I" na Hora Extra (12/12/2026, teste da develop)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-50 | O relatório do expediente mostrava o ato errado em quem passava do ato V | A tela usava `sv_run.act`, que volta a 0 a cada volta da Hora Extra, em vez do número do ato | Corrigido na branch `feature/sv-barra-xp-e-textos` (`survival.c` usa `sv_act_name(sv_run.act_number)`). **Issue a critério do Rodrigo** |
