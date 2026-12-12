@@ -46,6 +46,7 @@ static int shop_selected = 0;
 static int levelup_selected = 0;
 static int pause_selected = 0;
 static bool pause_help_open = false;   // O painel de ajuda está aberto por cima da pausa
+static int pause_lost_player = -1;     // Jogador cujo controle caiu e pausou a partida (-1: pausa comum)
 static int earned_coins = 0;
 
 // Escolha no fim da partida: voltar ao início do modo (onde JOGAR já vem marcado) ou sair para o menu principal
@@ -268,20 +269,23 @@ static Vector2 add_gamepad(Vector2 move, int gamepad);
 static Vector2 read_movement(void)
 {
     Vector2 move = {0.0f, 0.0f};
-    int gamepad = controle_indice();
+    int gamepad = controle_do_jogador(0);
+
+    // Sem controle do Jogador 1 (caiu, ou só há um controle que ainda não entrou), vale o ativo dos menus
+    if (gamepad < 0) gamepad = controle_indice();
 
     if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) move.x -= 1.0f;
     if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) move.x += 1.0f;
     if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) move.y += 1.0f;
-    // No solo o controle ativo soma ao teclado, igual à dupla: quem joga escolhe qual usar.
-    return add_gamepad(move, gamepad >= 0 ? gamepad : 0);
+    // No solo o controle do Jogador 1 soma ao teclado: quem joga escolhe qual usar, ou os dois.
+    return add_gamepad(move, gamepad);
 }
 
 // Dupla: o analógico esquerdo do controle soma ao teclado (zona morta pequena para o boneco não andar sozinho)
 static Vector2 add_gamepad(Vector2 move, int gamepad)
 {
-    if (IsGamepadAvailable(gamepad))
+    if (gamepad >= 0 && IsGamepadAvailable(gamepad))
     {
         float x = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_X);
         float y = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_Y);
@@ -296,7 +300,9 @@ static Vector2 add_gamepad(Vector2 move, int gamepad)
     return move;
 }
 
-// Dupla: jogador 1 no WASD (ou no controle 1), jogador 2 nas setas (ou no controle 2)
+// Dupla: jogador 1 no WASD (ou no controle do Jogador 1), jogador 2 nas setas (ou no controle do Jogador 2).
+// O controle de cada um vem de controle_do_jogador(), não do slot: com dois controles o slot
+// muda quando um cai e volta, e um mesmo controle pode ocupar dois slots.
 static Vector2 read_movement_p1(void)
 {
     Vector2 move = {0.0f, 0.0f};
@@ -305,7 +311,7 @@ static Vector2 read_movement_p1(void)
     if (IsKeyDown(KEY_D)) move.x += 1.0f;
     if (IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_S)) move.y += 1.0f;
-    return add_gamepad(move, 0);
+    return add_gamepad(move, controle_do_jogador(0));
 }
 
 static Vector2 read_movement_p2(void)
@@ -316,7 +322,7 @@ static Vector2 read_movement_p2(void)
     if (IsKeyDown(KEY_RIGHT)) move.x += 1.0f;
     if (IsKeyDown(KEY_UP)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN)) move.y += 1.0f;
-    return add_gamepad(move, 1);
+    return add_gamepad(move, controle_do_jogador(1));
 }
 
 // Retângulo de uma linha de menu centrada
@@ -531,11 +537,19 @@ static void draw_ranking(float x, float y, float width, int rows, float size)
     }
 }
 
+// Estado do controle de um jogador em poucas palavras, para o texto do início do modo
+static const char *controller_status_word(int player)
+{
+    if (controle_jogador_conectado(player)) return "conectado";
+    if (controle_jogador_sem_conexao(player)) return "desconectado";
+    return "sem controle";
+}
+
 static void render_hub(void)
 {
     float ui = sv_ui();
     float w = (float)GetScreenWidth();
-    char text[128];
+    char text[192];
     bool clicked = false;
     int hovered;
 
@@ -582,8 +596,19 @@ static void render_hub(void)
     snprintf(text, sizeof(text), "Partidas %d   Vitórias %d   Melhor tempo %d:%02d   Abates %d", sv_meta.runs, sv_meta.wins, sv_meta.best_seconds / 60, sv_meta.best_seconds % 60, sv_meta.kills);
     sv_text_centered(text, w / 2.0f, 370.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
 
-    if (duo) sv_text_centered("Jogador 1: WASD (ou controle 1).  Jogador 2: setas (ou controle 2).  Fique ao lado de quem caiu para levantar.", w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
-    else sv_text_centered("Mover: WASD ou setas. Os poderes atacam sozinhos. ESC pausa.", w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
+    // Quem está com controle aparece aqui, para a dupla conferir antes de começar
+    if (duo)
+    {
+        snprintf(text, sizeof(text), "Jogador 1: WASD ou controle (%s).   Jogador 2: setas ou controle (%s).",
+                 controller_status_word(0), controller_status_word(1));
+        sv_text_centered(text, w / 2.0f, 425.0f * ui, 26.0f * ui, controle_jogador_conectado(0) && controle_jogador_conectado(1) ? (Color){150, 225, 160, 255} : (Color){180, 170, 185, 255});
+        sv_text_centered("Fique ao lado de quem caiu para levantar.", w / 2.0f, 462.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "Mover: WASD, setas ou controle (%s). Os poderes atacam sozinhos. ESC ou Options pausa.", controller_status_word(0));
+        sv_text_centered(text, w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
+    }
 
     for (int i = 0; i < HUB_OPTIONS; i++)
     {
@@ -925,12 +950,38 @@ static void render_shop(void)
 // Partida
 // -----------------------------------------------------------------------------
 
+// O controle de quem está jogando caiu neste quadro? No solo só conta o do Jogador 1;
+// na dupla, o de qualquer um dos dois. Devolve o jogador (0 ou 1) ou -1.
+static int run_lost_controller(void)
+{
+    int players = duo ? SV_DUO_PLAYERS : 1;
+
+    for (int p = 0; p < players && p < CONTROLE_JOGADORES; p++)
+    {
+        if (controle_jogador_caiu_agora(p)) return p;
+    }
+
+    return -1;
+}
+
 static void render_run(void)
 {
     float dt = GetFrameTime();
+
+    pause_lost_player = -1;   // Só a pausa usa: cada pausa nova diz de novo se foi um controle que caiu
     bool debug_pause = sv_debug_update();   // F2 abre o menu de cheats (só no modo debug) e a partida fica parada
 
-    if (sv_run.phase == SV_LEVELUP)
+    if (sv_run.phase == SV_LEVELUP && run_lost_controller() >= 0)
+    {
+        // A escolha de poder espera: a partida pausa e a escolha volta quando continuar
+        screen = SCREEN_PAUSE;
+        pause_selected = 0;
+        pause_help_open = false;
+        pause_lost_player = run_lost_controller();
+        controle_pausar_repeticao();
+        sv_sfx(SND_confirma);
+    }
+    else if (sv_run.phase == SV_LEVELUP)
     {
         bool clicked = false;
 
@@ -961,11 +1012,14 @@ static void render_run(void)
     }
     else if (!debug_pause)
     {
-        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR))
+        int lost = run_lost_controller();
+
+        if (lost >= 0 || acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR))
         {
             screen = SCREEN_PAUSE;
             pause_selected = 0;
             pause_help_open = false;
+            pause_lost_player = lost;
             controle_pausar_repeticao();
             sv_sfx(SND_confirma);
         }
@@ -1049,6 +1103,31 @@ static void choose_pause_option(int option)
     }
 }
 
+// Na pausa, diz de quem é o controle que caiu e se ele já voltou. Também cobre um
+// controle que cai com a partida já pausada.
+static void draw_pause_controller_status(float w, float h, float ui)
+{
+    char line[160];
+    int players = duo ? SV_DUO_PLAYERS : 1;
+    int lost = -1;
+
+    for (int p = 0; p < players && p < CONTROLE_JOGADORES; p++)
+    {
+        if (controle_jogador_sem_conexao(p)) { lost = p; break; }
+    }
+
+    if (lost >= 0)
+    {
+        snprintf(line, sizeof(line), "Controle do Jogador %d desconectado. Reconecte ou continue no teclado.", lost + 1);
+        sv_text_centered(line, w / 2.0f, h * 0.36f, 32.0f * ui, (Color){255, 120, 110, 255});
+    }
+    else if (pause_lost_player >= 0)
+    {
+        snprintf(line, sizeof(line), "Controle do Jogador %d reconectado. Escolha CONTINUAR para voltar.", pause_lost_player + 1);
+        sv_text_centered(line, w / 2.0f, h * 0.36f, 32.0f * ui, (Color){120, 230, 140, 255});
+    }
+}
+
 static void render_pause(void)
 {
     float ui = sv_ui();
@@ -1084,6 +1163,7 @@ static void render_pause(void)
     else
     {
         sv_text_centered("PAUSADO", w / 2.0f, h * 0.25f, 100.0f * ui, (Color){230, 40, 50, 255});
+        draw_pause_controller_status(w, h, ui);
         for (int i = 0; i < PAUSE_OPTIONS; i++)
         {
             sv_text_centered(labels[i], w / 2.0f, h * 0.45f + (float)i * 90.0f * ui, 56.0f * ui, i == pause_selected ? (Color){255, 70, 80, 255} : (Color){225, 215, 225, 255});

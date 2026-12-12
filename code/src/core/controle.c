@@ -1,9 +1,11 @@
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "raylib.h"
 
 #include "controle.h"
+#include "notice.h"
 
 // Quantos slots de controle o jogo inspeciona. Com Steam Input ou Bluetooth no Windows,
 // o mesmo controle físico (PS4/PS5) pode aparecer em mais de um slot (HID + XInput).
@@ -38,6 +40,16 @@ static bool aba_no_controle_agora = false;
 static bool cursor_virtual_mexeu = false;
 static bool cursor_virtual_ativo = false;
 
+// Jogadores e seus controles. A vaga é do jogador, não do slot: o slot muda quando o
+// controle cai e volta, e a vaga continua com quem a tinha.
+static int slot_do_jogador[CONTROLE_JOGADORES] = {-1, -1};
+static bool jogador_sem_conexao[CONTROLE_JOGADORES];   // Caiu e ainda não voltou
+static bool jogador_caiu_agora[CONTROLE_JOGADORES];    // Caiu neste quadro (a partida pausa)
+static bool slot_conectado_antes[MAX_CONTROLES];
+static long quadro_da_conexao[MAX_CONTROLES];          // Quadro em que cada slot apareceu
+static bool botao_antes[MAX_CONTROLES][GAMEPAD_BUTTON_RIGHT_THUMB + 1];
+static long quadro_atual = 0;
+
 // Protótipos do que só esta tradução usa.
 static int botao_da_acao(AcaoDoJogo acao);
 static bool eh_acao_direcional(AcaoDoJogo acao);
@@ -52,6 +64,7 @@ static void atualizar_acoes_do_controle(float passo);
 static void mover_cursor_virtual(float passo);
 static bool houve_mexida_no_controle_indice(int indice);
 static bool houve_tecla_de_jogo(void);
+static void atualizar_jogadores(void);
 
 // Botão do DualSense que corresponde a cada ação. O raylib nomeia os botões pela
 // posição, não pelo símbolo: RIGHT_FACE_DOWN é o X do PlayStation, RIGHT_FACE_RIGHT
@@ -308,8 +321,221 @@ static bool houve_tecla_de_jogo(void)
     return false;
 }
 
+// -----------------------------------------------------------------------------
+// Jogadores
+// -----------------------------------------------------------------------------
+
+static int jogador_do_slot(int slot)
+{
+    for (int j = 0; j < CONTROLE_JOGADORES; j++)
+    {
+        if (slot_do_jogador[j] == slot) return j;
+    }
+
+    return -1;
+}
+
+// Quem recebe o próximo controle: primeiro quem perdeu o seu, depois a primeira vaga livre.
+static int proximo_jogador_sem_controle(void)
+{
+    for (int j = 0; j < CONTROLE_JOGADORES; j++)
+    {
+        if (jogador_sem_conexao[j]) return j;
+    }
+
+    for (int j = 0; j < CONTROLE_JOGADORES; j++)
+    {
+        if (slot_do_jogador[j] < 0) return j;
+    }
+
+    return -1;
+}
+
+static bool algum_jogador_tem_controle(void)
+{
+    for (int j = 0; j < CONTROLE_JOGADORES; j++)
+    {
+        if (slot_do_jogador[j] >= 0) return true;
+    }
+
+    return false;
+}
+
+// Um slot que surgiu no mesmo quadro de um controle já dono de vaga pode ser ele mesmo,
+// repetido pelo Steam Input ou pelo Bluetooth. Esse só entra apertando um botão.
+static bool surgiu_junto_de_outro_jogador(int slot)
+{
+    for (int j = 0; j < CONTROLE_JOGADORES; j++)
+    {
+        int outro = slot_do_jogador[j];
+
+        if (outro >= 0 && outro != slot && quadro_da_conexao[outro] == quadro_da_conexao[slot]) return true;
+    }
+
+    return false;
+}
+
+// Um botão foi apertado agora neste slot e em nenhum controle de jogador ao mesmo tempo.
+// Um slot repetido aperta sempre junto com o original, então nunca passa aqui.
+static bool apertou_sozinho(int slot)
+{
+    for (int botao = GAMEPAD_BUTTON_LEFT_FACE_UP; botao <= GAMEPAD_BUTTON_RIGHT_THUMB; botao++)
+    {
+        if (!IsGamepadButtonDown(slot, botao) || botao_antes[slot][botao]) continue;
+
+        bool espelhado = false;
+
+        for (int j = 0; j < CONTROLE_JOGADORES; j++)
+        {
+            int outro = slot_do_jogador[j];
+
+            if (outro >= 0 && outro != slot && IsGamepadButtonDown(outro, botao)) espelhado = true;
+        }
+
+        if (!espelhado) return true;
+    }
+
+    return false;
+}
+
+// Junta os avisos do quadro numa frase só: o aviso na tela mostra um por vez.
+static void juntar_aviso(char *aviso, size_t tamanho, const char *frase)
+{
+    size_t usado = strlen(aviso);
+
+    if (usado >= tamanho - 1) return;
+    snprintf(aviso + usado, tamanho - usado, "%s%s", usado > 0 ? " " : "", frase);
+}
+
+static void atualizar_jogadores(void)
+{
+    char aviso[200] = "";
+    bool aviso_de_queda = false;
+    char frase[96];
+
+    quadro_atual++;
+
+    for (int j = 0; j < CONTROLE_JOGADORES; j++) jogador_caiu_agora[j] = false;
+
+    // Quem conectou e quem caiu desde o quadro anterior
+    for (int s = 0; s < MAX_CONTROLES; s++)
+    {
+        bool agora = IsGamepadAvailable(s);
+
+        if (agora && !slot_conectado_antes[s])
+        {
+            quadro_da_conexao[s] = quadro_atual;
+            memset(botao_antes[s], 0, sizeof(botao_antes[s]));
+        }
+
+        if (!agora && slot_conectado_antes[s])
+        {
+            int j = jogador_do_slot(s);
+
+            if (j >= 0)
+            {
+                slot_do_jogador[j] = -1;
+                jogador_sem_conexao[j] = true;
+                jogador_caiu_agora[j] = true;
+                aviso_de_queda = true;
+                snprintf(frase, sizeof(frase), "Controle do Jogador %d desconectado.", j + 1);
+                juntar_aviso(aviso, sizeof(aviso), frase);
+            }
+        }
+
+        slot_conectado_antes[s] = agora;
+    }
+
+    // Controles livres entram nas vagas
+    for (int s = 0; s < MAX_CONTROLES; s++)
+    {
+        if (!IsGamepadAvailable(s) || jogador_do_slot(s) >= 0) continue;
+
+        int j = proximo_jogador_sem_controle();
+        bool novo = quadro_da_conexao[s] == quadro_atual;
+        bool entra = false;
+
+        if (j < 0) break;
+
+        if (novo)
+        {
+            // O primeiro controle é do Jogador 1; quem perdeu o seu recebe o que chegar;
+            // um controle ligado depois dos outros entra direto
+            entra = !algum_jogador_tem_controle() || jogador_sem_conexao[j] || !surgiu_junto_de_outro_jogador(s);
+        }
+
+        if (!entra) entra = apertou_sozinho(s);
+
+        if (entra)
+        {
+            bool voltou = jogador_sem_conexao[j];
+
+            slot_do_jogador[j] = s;
+            jogador_sem_conexao[j] = false;
+            snprintf(frase, sizeof(frase), voltou ? "Controle do Jogador %d reconectado." : "Controle do Jogador %d conectado.", j + 1);
+            juntar_aviso(aviso, sizeof(aviso), frase);
+        }
+        else if (novo)
+        {
+            snprintf(frase, sizeof(frase), "Outro controle encontrado: aperte um botão nele para entrar como Jogador %d.", j + 1);
+            juntar_aviso(aviso, sizeof(aviso), frase);
+        }
+    }
+
+    for (int s = 0; s < MAX_CONTROLES; s++)
+    {
+        for (int botao = GAMEPAD_BUTTON_LEFT_FACE_UP; botao <= GAMEPAD_BUTTON_RIGHT_THUMB; botao++)
+        {
+            botao_antes[s][botao] = IsGamepadAvailable(s) && IsGamepadButtonDown(s, botao);
+        }
+    }
+
+    // Queda em vermelho, para ninguém confundir com um aviso comum
+    if (aviso[0] != '\0') notice_show(aviso, aviso_de_queda ? NOTICE_ERROR : NOTICE_SUCCESS);
+}
+
+int controle_do_jogador(int jogador)
+{
+    if (jogador < 0 || jogador >= CONTROLE_JOGADORES) return -1;
+
+    return slot_do_jogador[jogador];
+}
+
+bool controle_jogador_conectado(int jogador)
+{
+    int slot = controle_do_jogador(jogador);
+
+    return slot >= 0 && IsGamepadAvailable(slot);
+}
+
+bool controle_jogador_sem_conexao(int jogador)
+{
+    return jogador >= 0 && jogador < CONTROLE_JOGADORES && jogador_sem_conexao[jogador];
+}
+
+bool controle_jogador_caiu_agora(int jogador)
+{
+    return jogador >= 0 && jogador < CONTROLE_JOGADORES && jogador_caiu_agora[jogador];
+}
+
+void controle_reiniciar_jogadores(void)
+{
+    for (int j = 0; j < CONTROLE_JOGADORES; j++)
+    {
+        slot_do_jogador[j] = -1;
+        jogador_sem_conexao[j] = false;
+        jogador_caiu_agora[j] = false;
+    }
+
+    memset(slot_conectado_antes, 0, sizeof(slot_conectado_antes));
+    memset(quadro_da_conexao, 0, sizeof(quadro_da_conexao));
+    memset(botao_antes, 0, sizeof(botao_antes));
+    quadro_atual = 0;
+}
+
 void controle_atualizar(void)
 {
+    atualizar_jogadores();
     selecionar_controle_ativo();
 
     float passo = GetFrameTime();
