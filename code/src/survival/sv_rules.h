@@ -124,7 +124,7 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
 /*
  * Resistência e janela de vulnerabilidade dos chefes (passo 5 do rebalanceamento, Parte 1 do plano).
  * Fora da janela o chefe toma só uma fração do dano; dentro dela, 150%. A janela é aberta jogando a mecânica do chefe.
- * Valem para Impressora, Modelo e Diego. Renê e IARA (rework pendente) ficam sem resistência nem janela por enquanto.
+ * Valem para todos os chefes: a Impressora e a Modelo com resistência leve, Diego, Renê (a prova dele abre a janela) e IARA (os terminais abrem a janela) com resistência cheia.
  */
 #define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela
 #define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
@@ -135,10 +135,10 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
 #define SV_BOSS_RAGE_SECONDS 180.0f     // Depois de 3 min de luta o chefe entra em fúria (uma vez só)
 #define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
 
-// O chefe usa resistência, janela, fúria e golpes extras? (Impressora, Modelo e Diego; Renê e IARA aguardam o rework.)
+// O chefe usa resistência, janela, fúria e golpes extras? (Todos, desde o passo 8b.)
 bool sv_boss_has_window(SvBossId boss);
 
-// Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego), 1,0 (Renê e IARA, sem resistência).
+// Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego, Renê e IARA).
 float sv_boss_resist(SvBossId boss);
 
 // Multiplicador de dano do chefe agora: 1,5 com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
@@ -146,6 +146,10 @@ float sv_boss_damage_mult(SvBossId boss, bool window_open);
 
 // Duração de cada janela no ciclo: 3 s no ciclo 1, -15% da base por ciclo (2,55; 2,1; 1,65), com piso de 1,5 s.
 float sv_boss_window_seconds(int cycle);
+
+// A janela do Renê parte de 5 s (a prova é mais difícil de fechar); a dos outros chefes, de 3 s. Cada ciclo encurta 15% da base, com piso de 1,5 s.
+#define SV_BOSS_WINDOW_SECONDS_RENE 5.0f
+float sv_boss_window_seconds_for(SvBossId boss, int cycle);
 
 // A luta passou dos 180 s? (gatilho da fúria)
 bool sv_boss_rage_due(float fight_seconds);
@@ -157,6 +161,97 @@ bool sv_boss_prediction_missed(float distance_to_prediction);
 
 // Golpes combinados extras do chefe repetido: 0 no ciclo 1, 1 no ciclo 2, 2 do ciclo 3 em diante.
 int sv_boss_combo_count(int cycle);
+
+/*
+ * Renê, "A Prova" (passo 8a). As placas de premissa formam uma cadeia lógica (modus ponens): P, P -> Q, ... , Q. Acertar as placas em
+ * ordem dá "Q.E.D.": um escudo cai e a janela abre. Fora de ordem é falácia. A Tabela-Verdade é uma grade em xadrez de casas V e F
+ * que se invertem; as F machucam.
+ */
+#define SV_PROVA_MAX_PLATES 6          // Cadeia de até 5 premissas, mais a gêmea da conjunção na dupla
+#define SV_PROVA_MAX_CHAIN 5           // Teto da cadeia na Hora Extra
+#define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as placas trocam de lugar
+#define SV_PROVA_CONJ_SECONDS 1.0f     // Dupla: as duas placas da conjunção precisam cair com menos de 1 s de diferença
+#define SV_PROVA_DECISION_PERCENT 25.0f // Decisão Final: cerca de 25% da vida máxima
+#define SV_TRUTH_COLS 7                // Tabela-Verdade: casas na horizontal
+#define SV_TRUTH_ROWS 5                // e na vertical
+#define SV_TRUTH_CELL 56.0f            // Lado de cada casa, em px
+#define SV_TRUTH_FLIP_SECONDS 2.0f     // As casas V e F se invertem a cada 2 s
+#define SV_TRUTH_GRACE 0.7f            // Depois de cada inversão a casa F ainda não machuca: tempo de sair
+
+// Quantas premissas tem a cadeia no ciclo: 3 no ciclo 1 (P, P -> Q, Q), 4 no ciclo 2, 5 do ciclo 3 em diante.
+int sv_prova_chain_length(int cycle);
+
+// Texto da premissa de índice index numa cadeia de count premissas: "P", "P -> Q", "Q -> R"... e a conclusão por último ("Q" para 3).
+void sv_prova_label(int index, int count, char *out, int size);
+
+// As duas placas da conjunção (dupla) caíram juntas? gap é a diferença de tempo entre os acertos, em segundos.
+bool sv_prova_conjunction_ok(float gap);
+
+// A casa (col, row) da Tabela-Verdade é V na fase phase (0 ou 1)? Em xadrez: toda casa vizinha tem o valor oposto,
+// então quem está numa F sempre tem uma V ao lado.
+bool sv_truth_cell_true(int col, int row, int phase);
+
+/*
+ * IARA, "Desligar a IARA" (passo 8b). Três terminais na arena: ficar 2 s parado em cima de um o desconecta e trava a IARA (a janela).
+ * A luta tem três fases por vida (Assistente, Treinamento, Maré). Na Maré a água sobe a partir das bordas da arena e a área seca encolhe.
+ */
+#define SV_IARA_PHASE2_HP 0.66f          // Abaixo disto (fração da vida): fase 2, "Treinamento"
+#define SV_IARA_PHASE3_HP 0.33f          // Abaixo disto: fase 3, "Maré"
+#define SV_IARA_MAX_TERMINALS 3          // Terminais na arena (também o teto de terminais exigidos na Hora Extra)
+#define SV_IARA_TERMINAL_HOLD 2.0f       // Segundos parado em cima do terminal para desconectar
+#define SV_IARA_TERMINAL_BACK 20.0f      // Segundos até um terminal desconectado voltar
+#define SV_IARA_TERMINAL_BACK_RAGE 10.0f // O mesmo na fúria
+#define SV_IARA_PAIR_SECONDS 1.0f        // Dois terminais desconectados com até 1 s de diferença dão a janela maior (dupla)
+#define SV_IARA_PAIR_MULT 1.5f           // A janela do par: 3 s x 1,5 = 4,5 s
+#define SV_IARA_INVERT_MAX 1.5f          // O Canto inverte os controles por no máximo 1,5 s
+#define SV_IARA_CANTO_WARN 1.0f          // Aviso visual do Canto antes do anel
+#define SV_IARA_MAOS_WARN 0.8f           // Aviso das Mãos d'Água
+#define SV_IARA_TIDE_SECONDS 100.0f      // A maré leva 100 s para ocupar tudo até o mínimo seco
+#define SV_IARA_TIDE_DROP 0.25f          // Cada terminal desconectado baixa a maré em 25% (do total)
+#define SV_IARA_WATER_TICK 2.0f          // Na água o jogador machuca de leve a cada 2 s
+#define SV_IARA_WATER_PERCENT 3.0f       // O dano leve da água, em % da vida máxima
+#define SV_IARA_COPIES 2                 // Alucinação Total: cópias da IARA
+#define SV_IARA_COPY_DAMAGE 0.5f         // Os golpes das cópias valem a metade
+#define SV_IARA_ARENA_W 1700.0f          // A arena da luta (retângulo em volta de onde a IARA surge)
+#define SV_IARA_ARENA_H 1000.0f
+#define SV_IARA_DRY_MIN_W 640.0f         // Área seca mínima (cabe o jogador, a dupla e os terminais)
+#define SV_IARA_DRY_MIN_H 400.0f
+
+// Retângulo simples (x, y é o canto de cima e da esquerda), para a arena e a área seca sem depender da Raylib
+typedef struct { float x, y, w, h; } SvAreaRect;
+
+// Fase da IARA (1, 2 ou 3) pela fração de vida que resta. Na Hora Extra (ciclo 2 em diante) a IARA repetida já começa na fase 2.
+int sv_iara_phase(float hp_fraction, int cycle);
+const char *sv_iara_phase_name(int phase);   // "ASSISTENTE", "TREINAMENTO" ou "MARÉ" ("" fora de 1 a 3)
+
+// Terminais que precisam estar desconectados ao mesmo tempo para abrir a janela: 1 no ciclo 1, 2 no ciclo 2, 3 do ciclo 3 em diante.
+int sv_iara_terminals_needed(int cycle);
+
+// Duração da janela dos terminais: a regra comum do ciclo (3 s, até o piso de 1,5 s), vezes 1,5 se for o par (dois terminais com até 1 s de diferença).
+float sv_iara_window_seconds(int cycle, bool paired);
+bool sv_iara_pair_ok(float gap);
+
+// Segundos até o terminal desconectado voltar: 20 s, ou 10 s na fúria.
+float sv_iara_terminal_back(bool rage);
+
+// Quanto o Canto inverte os controles: o pedido, limitado a 1,5 s.
+float sv_iara_invert_seconds(float requested);
+
+// A maré (0 = seca, 1 = no mínimo seco): sobe devagar e cada terminal desconectado a baixa.
+float sv_iara_tide_rise(float level, float dt);
+float sv_iara_tide_after_disconnect(float level);
+
+// A área seca no nível da maré: do retângulo da arena (nível 0) ao mínimo seco (nível 1), sempre contendo o mínimo. min_dry deve estar dentro de arena.
+SvAreaRect sv_iara_dry_rect(SvAreaRect arena, SvAreaRect min_dry, float level);
+
+// O ponto está na água? (dentro da arena e fora da área seca)
+bool sv_iara_in_water(SvAreaRect arena, SvAreaRect dry, float x, float y);
+
+// Fator da recarga de cada golpe da IARA por fase: fase 1 um pouco mais lenta, fase 3 com o Canto (golpe 1) e as Mãos (golpe 3) mais frequentes.
+float sv_iara_cooldown_scale(int phase, int pattern);
+
+// Padrões de disparo que a IARA imita na fase 2 (um por tipo de poder do jogador)
+typedef enum { ICOPY_VOLLEY, ICOPY_FAN, ICOPY_RING, ICOPY_ZONES, ICOPY_HOMING, ICOPY_SPIRAL, ICOPY_COUNT } SvIaraCopy;
 
 // Personagens jogáveis. O primeiro está sempre liberado; os outros abrem com o progresso permanente.
 typedef enum
