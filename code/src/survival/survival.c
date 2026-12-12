@@ -359,8 +359,12 @@ static void finish_run(void)
     if (!sv_run.cheated) cloud_sync_active_save();   // sv_game_finish gravou o progresso
     if (run_ranked || sv_run.cheated) return;   // Partida com cheat não entra no ranking
     run_ranked = true;
-    sv_ranking_cloud_submit(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, cloud_characters(), sv_run_won(), sv_overtime_kills());
-    last_rank_position = sv_ranking_add_run(player_name(), (int)sv_run.time, sv_run.kills, sv_run.player.level, sv_run.bosses_defeated, sv_run.player.character, sv_run_won(), sv_overtime_kills(), &last_run_record);
+    {
+        SvScoreInput score = sv_run_score_input();   // A mesma conta que o relatório mostra
+
+        sv_ranking_cloud_submit(player_name(), &score, sv_run.player.level, cloud_characters(), sv_run_won());
+        last_rank_position = sv_ranking_add_score(player_name(), &score, sv_run.player.level, sv_run.player.character, sv_run_won(), &last_run_record);
+    }
     last_rank_order = last_rank_position > 0 ? sv_ranking_get(last_rank_position - 1)->order : 0;
 }
 
@@ -1145,7 +1149,6 @@ static void draw_report_summary(float x, float y, float width, bool won)
     char values[6][32];
     char text[160];
     float damage = 0.0f;
-    SvRankEntry run = {0};
 
     // Quem jogou
     if (sv_run.duo)
@@ -1172,18 +1175,13 @@ static void draw_report_summary(float x, float y, float width, bool won)
 
     // Os números
     for (int k = 0; k < sv_duo_count(); k++) damage += sv_duo_player(k)->stats.damage_dealt;
-    run.seconds = (int)sv_run.time;
-    run.kills = sv_run.kills;
-    run.bosses = sv_run.bosses_defeated;
-    run.won = won;
-    run.extra_kills = sv_overtime_kills();
 
     snprintf(values[0], sizeof(values[0]), "%d:%02d", (int)sv_run.time / 60, (int)sv_run.time % 60);
     report_levels(values[1], sizeof(values[1]));
     format_thousands(values[2], sizeof(values[2]), sv_run.kills);
     snprintf(values[3], sizeof(values[3]), "%d", sv_run.bosses_defeated);
     format_thousands(values[4], sizeof(values[4]), (int)(damage + 0.5f));
-    format_thousands(values[5], sizeof(values[5]), sv_ranking_score(&run));   // A mesma conta do ranking
+    format_thousands(values[5], sizeof(values[5]), sv_run_score());   // A mesma conta do ranking
 
     for (int i = 0; i < 6; i++)
     {
@@ -1191,7 +1189,8 @@ static void draw_report_summary(float x, float y, float width, bool won)
     }
     y += 3.0f * 92.0f * ui;
 
-    snprintf(text, sizeof(text), "Pontos: abate %d · segundo %d · chefe %d · vitória %d", SV_SCORE_PER_KILL, SV_SCORE_PER_SECOND, SV_SCORE_PER_BOSS, SV_SCORE_WIN_BONUS);
+    snprintf(text, sizeof(text), "Pontos: segundo %d · abate %d x nível · ato %d x número%s", SV_SCORE_PER_SECOND, SV_SCORE_PER_KILL_LEVEL, SV_SCORE_PER_ACT,
+             sv_run.endless ? " · hora extra em dobro" : "");
     sv_text(text, x, y, report_fit(text, 21.0f * ui, width), (Color){160, 150, 165, 255});
     y += 36.0f * ui;
 

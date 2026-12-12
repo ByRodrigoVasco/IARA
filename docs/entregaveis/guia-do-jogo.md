@@ -25,15 +25,63 @@ Quem já jogava antes disso não perde nada: o `iara.save` e o `iara.survival` a
 
 ## Modo Sobrevivência
 
-O `MODO SOBREVIVÊNCIA`, na escolha do modo depois de `INICIAR`, é separado da campanha: dez minutos de expediente em um mapa grande de 14 áreas do escritório, com cinco atos e cinco chefes, do Impressora de Rescisões à própria IARA. Mova o personagem com **WASD** ou as setas. Os poderes atacam sozinhos, e cada nível dá a escolha de um poder novo ou de um upgrade. **TAB** (ou o botão **TEMPO**) alterna a velocidade entre x1, x2 e x3, e **ESC** pausa.
+O `MODO SOBREVIVÊNCIA`, na escolha do modo depois de `INICIAR`, é separado da campanha: um expediente em um mapa grande de 14 áreas do escritório, com cinco atos e cinco chefes, do Impressora de Rescisões à própria IARA. Mova o personagem com **WASD** ou as setas. Os poderes atacam sozinhos, e cada nível dá a escolha de um poder novo ou de um upgrade. **TAB** (ou o botão **TEMPO**) alterna a velocidade entre x1, x2 e x3, e **ESC** pausa.
 
-Derrotar a IARA vence a partida, e o jogo pergunta se você quer **encerrar** ou **continuar na hora extra**: nela nascem o dobro de inimigos, com o dobro de vida e dano, XP e Banco de Horas em dobro, e a cada minuto os inimigos ficam 10% mais fortes. Perder durante a hora extra não tira a vitória.
+### Atos, chefes e Hora Extra
 
-O Banco de Horas coletado na partida, mesmo que você perca, compra upgrades permanentes no `PLANO DE CARREIRA`. O progresso fica no save escolhido (`saves/sobrevivencia/<nome do save>/progresso.survival`). Sprites e sons vêm de `code/assets/sprites/sobrevivencia` e `code/assets/audio` (músicas e ambientes em OGG, efeitos em WAV), e o áudio segue as regras de mistura em `code/src/survival/sv_audio.h`.
+- **Cada ato tem 2:30 de ondas, e então surge o chefe do ato.** O ato seguinte só começa quando o chefe cai; durante a luta as ondas continuam, mais fracas (25%). O relógio do HUD conta o tempo total da partida, junto do nome do ato.
+- **A força das ondas vem do ato, não do relógio:** demorar num chefe não traz ondas piores no ato seguinte.
+- **Derrotar a IARA (ato V) vence a partida**, e o jogo pergunta se você quer **encerrar** ou **continuar na Hora Extra**. Perder durante a Hora Extra não tira a vitória.
+- **A Hora Extra repete os cinco chefes em ciclos** (ato VI é a Impressora de novo, depois VII, VIII...). A cada ciclo, a vida dos chefes e as ondas (quantidade, vida e dano dos inimigos) sobem 50% sobre a base: 1,5x no 2º ciclo, 2x no 3º, e assim por diante. O chefe repetido também ganha mais golpes em sequência e janelas de vulnerabilidade mais curtas. Não há mais "tudo em dobro".
+
+### Inimigos, eventos e especiais
+
+Cada ato apresenta inimigos novos, e os antigos perdem espaço no fluxo base. Os especiais têm teto de vivos ao mesmo tempo e um intervalo entre um e outro, para o mapa não lotar: o **Afogado** (atirador) até 6 vivos, o **Eco** até 2 e o **Auditor** só 1.
+
+- **Eventos:** são 2 por ato, perto de 1:00 e de 2:00 das ondas, sorteados da lista do ato (Caixa de entrada cheia, Parede de Dados, Bando de Alucinações, Invasão de Crachás, Resposta automática em massa e Maré). Um aviso de 2 s com faixa, som e marcas na borda da tela mostra o nome e de onde vem. Dura de 10 a 15 s, e o fluxo base cai à metade enquanto ele acontece. Na Hora Extra todos entram no sorteio.
+- **Eco:** um círculo avisa por 1 s e vem um puxão de cerca de 120 px. Só um Eco puxa por vez (6 s de espera comum), e acertar o Eco durante o aviso cancela o puxão.
+- **Auditor:** não dá mais nível nem penalidade. Ele recolhe os chips de XP do chão, ficando maior a cada um, e foge de você. Se morrer, devolve tudo o que recolheu com 50% de bônus, mais Banco de Horas.
+- **Navegação:** os inimigos desviam dos obstáculos em vez de ficarem presos. Quanto maior o nível do inimigo, mais esperto: os de nível 1 e 2 escolhem o lado livre e contornam, os de nível 3 olham à frente e mantêm distância dos vizinhos, e os de nível 4 e 5 (e os chefes) seguem um mapa de caminho até o jogador. O Dado e o Crachá continuam atravessando objetos.
+
+### Chefes: janela de vulnerabilidade e fúria
+
+Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego); dentro dela, 150%, por cerca de 3 s. Cada chefe abre a janela de um jeito:
+
+| Chefe | Como abrir a janela | Fúria (depois de 3 min de luta) |
+|---|---|---|
+| Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 3 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena |
+| Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais |
+| Diego (ato III) | Atrair o Diego para atravessar a porta aberta, ou o Pelas Costas, que o deixa exposto | Duas portas abertas ao mesmo tempo e Pelas Costas a cada poucos segundos |
+
+O Renê (ato IV) e a IARA (ato V) seguem com os golpes de antes: a janela e a fúria deles ainda não foram feitas. O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca mais de 30% da vida base.
+
+### Build, tetos e cartas do nível máximo
+
+- **5 poderes e 5 passivas**, cada um até o **nível 10**. O poder no nível 10 é igual ao do antigo nível 5; os ganhos de cada nível ficam menores e mais frequentes.
+- **A armadura é em porcentagem do golpe.** A redução de dano somada (Banco de Horas, Crachá e personagem) tem teto de **50%**, a cura contínua somada (regeneração, Enfermeira do Colega, cura por abate) tem teto de **2% da vida máxima por segundo**, e a imunidade da Vera Fischer nunca dura mais que a recarga dela.
+- **Curva de XP:** o nível alvo é cerca de 10 na Impressora, 20 na Modelo, 30 no Diego, 40 no Renê e 50 na IARA, com cerca de um nível a cada 20 a 27 s.
+- **Quando não há mais o que subir**, as cartas são: **Banco de Horas** (15 moedas), **Pontos** (100 vezes o ciclo, somados direto na pontuação) e a **Marmita**, que só aparece com a vida abaixo de 50% e cura 20% da vida máxima.
+
+O Banco de Horas da partida, mesmo que você perca, compra upgrades permanentes no `PLANO DE CARREIRA`. Ele vem das moedas do chão e de cada **ato concluído** (ato I 20, II 30, III 45, IV 60, V 80; na Hora Extra a tabela se repete vezes o multiplicador do ciclo), mais 300 por derrotar a IARA. O tempo de partida não rende mais moeda. Os upgrades têm primeiros níveis baratos e fortes e últimos níveis caros e pequenos (por exemplo, dano até +30% e vida até +50). Quem abre um save antigo na versão nova recebe de volta, uma vez, tudo o que gastou nos upgrades, para comprar de novo pelos valores novos. O progresso fica no save escolhido (`saves/sobrevivencia/<nome do save>/progresso.survival`). Sprites e sons vêm de `code/assets/sprites/sobrevivencia` e `code/assets/audio` (músicas e ambientes em OGG, efeitos em WAV), e o áudio segue as regras de mistura em `code/src/survival/sv_audio.h`.
 
 Os 12 personagens e os 4 Colegas de Plantão são desenhados em alta resolução (192x192 por quadro, no mesmo espaço de tela do antigo pixel art). A arte e o áudio originais ficam em [`arquivo/`](../../arquivo), fora do executável.
 
-O ranking (`iara.ranking`) ordena os jogadores pela **pontuação** da melhor partida de cada um: **10 pontos por inimigo derrotado, 5 por segundo sobrevivido, 500 por chefe derrotado e 2000 de bônus por desligar a IARA**. Os abates pesam mais que o tempo, então quem só foge sem lutar não passa na frente de quem durou um pouco menos mas derrotou mais inimigos. Depois dos 10 minutos (hora extra), os segundos e os abates **valem o dobro**. No empate de pontos, fica na frente quem tem mais abates, depois quem sobreviveu mais tempo e, por fim, quem jogou primeiro. A pontuação é calculada na hora a partir do arquivo, então os pesos podem ser ajustados em `code/src/survival/sv_ranking.h` sem apagar o ranking da feira.
+### Pontuação e ranking
+
+O ranking (`iara.ranking`) ordena os jogadores pela **pontuação** da melhor partida de cada um. A mesma conta aparece no relatório do fim da partida e vai para o ranking da nuvem:
+
+| Fonte | Pontos |
+|---|---|
+| Cada segundo vivo | 2 |
+| Inimigo abatido | 5 vezes o nível dele: nível 1 vale 5 (Chamado, Mini), 2 vale 10 (Notificação, Alucinação), 3 vale 15 (Esvaziado, Dado, Auto-resposta, Crachá), 4 vale 20 (Afogado), 5 vale 25 (Eco, Auditor) |
+| Ato concluído (chefe derrotado) | número do ato x 1.000: ato I 1.000, II 2.000 ... V 5.000, VI 6.000... |
+| Cartas do nível máximo | os pontos da carta de Pontos |
+
+Não há bônus de vitória à parte: desligar a IARA já vale 5.000 como ato V. **Na Hora Extra** (do ato VI em diante) cada inimigo abatido vale o dobro (10 a 50) e cada segundo vivo vale 5. No empate de pontos, fica na frente quem concluiu mais atos, depois quem levou menos tempo e, por fim, quem jogou primeiro.
+
+Exemplo: quem desliga a IARA aos 20 minutos, com 3.000 abates de nível 2, faz 2.400 (tempo) + 30.000 (abates) + 15.000 (atos I a V) = 47.400 pontos.
+
+O arquivo do ranking guarda a **versão das regras** de cada partida. As partidas da fórmula antiga (de antes do rebalanceamento) continuam guardadas no arquivo, intactas, como evento arquivado, mas **não aparecem nem se misturam** na tabela nova. Na nuvem vale o mesmo (coluna `regras`): é preciso rodar o `tools/nuvem/supabase.sql` novo antes de usar o jogo novo, como descrito em [tools/nuvem/LEIA-ME.md](../../tools/nuvem/LEIA-ME.md). Na dupla o ranking é separado e usa a mesma fórmula, com os abates e os segundos da dupla.
 
 ### Personagens, poderes e conquistas
 
@@ -49,10 +97,10 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
 | Laura | Post-its Orbitais | Derrote o primeiro chefe |
 | Anderson | Vera Fischer | Elimine 1000 inimigos no total |
 | Julio | Deploy em Produção | Jogue 5 partidas |
-| Nicollas | Colega de Plantão | Chegue ao ato IV em uma partida |
+| Nicollas | Colega de Plantão | Chegue ao ato IV em uma partida (derrote o Diego) |
 | Prof. Guilherme | Negação | Jogue 10 partidas |
 | Prof. Danilo | Recursão | Elimine 3000 inimigos no total |
-| Prof. Lucas | Prompt da IARA | Chegue ao ato V em uma partida |
+| Prof. Lucas | Prompt da IARA | Chegue ao ato V em uma partida (derrote o Renê) |
 | Zito | Nota Fiscal | Jogue 15 partidas |
 | Vasco | Não Perturbe | Elimine 6000 inimigos no total |
 | Prof. Baudel | Mapa de Calor | Chegue à Hora Extra (ato VI) em uma partida |
@@ -72,7 +120,7 @@ Os poderes **Caneca Arremessada** e **Tabela-Verdade** não são de ninguém e v
 
 Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
 
-A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 0,4% a 0,9% ao longo da partida. As regras ficam em `code/src/survival/sv_rules.c`.
+A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 0,4% a 0,9% ao longo da curva da partida. As regras ficam em `code/src/survival/sv_rules.c`.
 
 Quem pega o **Colega de Plantão** luta acompanhado, cada colega com uma função: Segurança, Suporte de TI, Enfermeira do RH e Entregador.
 
@@ -82,7 +130,7 @@ Quem pega o **Colega de Plantão** luta acompanhado, cada colega com uma funçã
 
 ### Sobrevivência em dupla
 
-`SOBREVIVÊNCIA EM DUPLA` é o mesmo modo para duas pessoas no mesmo computador, na mesma tela. O **jogador 1** anda com **WASD** (ou o controle 1) e o **jogador 2** com as **setas** (ou o controle 2). Cada um tem a sua vida, os seus poderes e o seu personagem (em `PERSONAGENS`, **TAB** troca de jogador). A XP é dividida: um chip pego por qualquer um sobe a barra dos dois, e cada um escolhe a sua carta, primeiro o jogador 1. Quem fica sem vida **cai**; o parceiro o levanta ficando parado ao lado dele por 3 segundos, e a partida só acaba quando os dois caem. Os dois ficam sempre na mesma tela, e há mais inimigos e chefes mais fortes que no solo.
+`SOBREVIVÊNCIA EM DUPLA` é o mesmo modo para duas pessoas no mesmo computador, na mesma tela. O **jogador 1** anda com **WASD** (ou o controle 1) e o **jogador 2** com as **setas** (ou o controle 2). Cada um tem a sua vida, os seus poderes e o seu personagem (em `PERSONAGENS`, **TAB** troca de jogador). A XP é dividida: um chip pego por qualquer um sobe a barra dos dois, e cada um escolhe a sua carta, primeiro o jogador 1. Quem fica sem vida **cai**; o parceiro o levanta ficando parado ao lado dele por 3 segundos, e a partida só acaba quando os dois caem. Os dois ficam sempre na mesma tela, e há mais inimigos e chefes mais fortes que no solo. Na dupla, as moedas de ato concluído e os pontos de ranking são da dupla.
 
 Cada save da dupla é uma dupla (o nome aparece no ranking, por exemplo `Ana e Beto`), com Banco de Horas e Plano de Carreira próprios. As duplas têm um ranking separado (`iara_duplas.ranking`) e não entram no ranking solo. As regras e os números ficam em `code/src/survival/sv_duo.h`.
 

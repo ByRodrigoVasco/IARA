@@ -46,14 +46,19 @@ static struct
     int match_http;                // Código devolvido por registrar partida (200 por padrão)
     int matches;
     char last_match_name[32];
-    long long last_extra;
+    long long last_extra;          // Segundos da Hora Extra da última partida
+    long long last_rules;          // Versão das regras da última partida
+    int old_rules_seen;            // Partidas recebidas com regras que não são as atuais (o servidor recusa)
+    char last_body[1024];          // Corpo do último registro de partida
     int releases;
 } server;
+
+#define FAKE_RULES 2               // A versão das regras que o servidor falso aceita (SV_RANK_RULES)
 
 typedef struct
 {
     char mode[16], name[32], machine[48], content[4096], password[64];
-    long long base, seconds, extra;
+    long long base, seconds, extra, rules;
 } fake_args;
 
 static void read_args(const char *body, fake_args *args)
@@ -71,7 +76,8 @@ static void read_args(const char *body, fake_args *args)
         if (!cj_read_key(&reader, key, sizeof(key))) break;
         if (!strcmp(key, "p_versao_base")) cj_read_long(&reader, &args->base);
         else if (!strcmp(key, "p_segundos")) cj_read_long(&reader, &args->seconds);
-        else if (!strcmp(key, "p_abates_extra")) cj_read_long(&reader, &args->extra);
+        else if (!strcmp(key, "p_segundos_extra")) cj_read_long(&reader, &args->extra);
+        else if (!strcmp(key, "p_regras")) cj_read_long(&reader, &args->rules);
         else if (!strcmp(key, "p_modo") || !strcmp(key, "p_tipo")) { text = cj_read_string(&reader); snprintf(args->mode, sizeof(args->mode), "%s", text ? text : ""); }
         else if (!strcmp(key, "p_nome")) { text = cj_read_string(&reader); snprintf(args->name, sizeof(args->name), "%s", text ? text : ""); }
         else if (!strcmp(key, "p_maquina")) { text = cj_read_string(&reader); snprintf(args->machine, sizeof(args->machine), "%s", text ? text : ""); }
@@ -229,15 +235,19 @@ static bool fake_transport(const char *function, const char *body, int *http, ch
         if (*http == 200)
         {
             server.matches++;
-            server.last_extra = strstr(body, "p_abates_extra") != NULL ? args.extra : -1;
+            server.last_extra = args.extra;
+            server.last_rules = args.rules;
+            if (args.rules != FAKE_RULES) server.old_rules_seen++;
+            snprintf(server.last_body, sizeof(server.last_body), "%s", body);
             snprintf(server.last_match_name, sizeof(server.last_match_name), "%s", args.name);
         }
-        *response = _strdup(*http == 200 ? (args.seconds > 7200 ? "0" : "3") : "{\"message\":\"erro\"}");
+        // Como o servidor de verdade: segundos impossíveis e regras que não são as atuais voltam com posição 0
+        *response = _strdup(*http == 200 ? (args.seconds > 14400 || args.rules != FAKE_RULES ? "0" : "3") : "{\"message\":\"erro\"}");
     }
     else if (!strcmp(function, "iara_ler_ranking"))
     {
-        *response = _strdup("[{\"nome\":\"Ana\",\"segundos\":300,\"abates\":900,\"nivel\":10,\"chefes\":2,\"personagem\":4,\"venceu\":false,\"pontos\":11500},"
-                            "{\"nome\":\"B\\u00e9\",\"segundos\":10,\"abates\":1,\"nivel\":1,\"chefes\":0,\"personagem\":0,\"venceu\":true,\"pontos\":2060}]");
+        *response = _strdup("[{\"nome\":\"Ana\",\"segundos\":300,\"abates\":900,\"nivel\":10,\"chefes\":2,\"personagem\":4,\"venceu\":false,\"pontos\":11500,\"regras\":2,\"segundos_extra\":0},"
+                            "{\"nome\":\"B\\u00e9\",\"segundos\":10,\"abates\":1,\"nivel\":1,\"chefes\":0,\"personagem\":0,\"venceu\":true,\"pontos\":2060,\"regras\":2,\"segundos_extra\":0}]");
     }
     else *http = 404, *response = _strdup("{}");
     LeaveCriticalSection(&server.lock);
@@ -445,6 +455,11 @@ static void test_cloud(void)
     cloud_match match = {"Ana", 300, 900, 10, 2, 4, false};
     char machine[40];
     int ticket;
+
+    // Uma partida das regras atuais: 800 abates de nível 1 e 100 de nível 2, 2 atos concluídos
+    match.rules = FAKE_RULES;
+    match.kills_level[0] = 800;
+    match.kills_level[1] = 100;
 
     printf("\n  --- Nuvem desligada ---\n\n");
     check("NV-07", "sem transporte a nuvem fica desligada e não faz pedidos",
@@ -720,14 +735,48 @@ static void test_cloud(void)
     wait_result(ticket, &result);
     check("NV-36", "a partida sobe e devolve a posição", result.status == CLOUD_OK && result.position == 3 && strcmp(server.last_match_name, "Ana") == 0 && wait_pending(0));
     cloud_result_free(&result);
-    check("NV-59", "sem hora extra o parâmetro novo não vai ao servidor", server.last_extra == -1);
+    check("NV-59", "a partida leva a versão das regras e os abates por nível; o total antigo não vai",
+          server.last_rules == FAKE_RULES && server.last_extra == 0 && strstr(server.last_body, "\"p_regras\":2") != NULL &&
+              strstr(server.last_body, "\"p_abates_nivel\":[800,100,0,0,0]") != NULL && strstr(server.last_body, "\"p_abates_extra_nivel\":[0,0,0,0,0]") != NULL &&
+              strstr(server.last_body, "\"p_bonus\":0") != NULL && strstr(server.last_body, "\"p_abates\":") == NULL);
     {
-        cloud_match overtime = {"Ana", 700, 1500, 20, 5, 4, true, 321};
+        cloud_match overtime = {"Ana", 700, 321, 20, 5, 4, true, 321};
 
+        overtime.rules = FAKE_RULES;
+        overtime.extra_seconds = 60;
+        overtime.extra_kills_level[2] = 300;
+        overtime.extra_kills_level[3] = 21;
+        overtime.bonus = 200;
         wait_result(cloud_register_match("solo", &overtime), &result);
-        check("NV-60", "os abates da hora extra vão junto da partida", result.status == CLOUD_OK && server.last_extra == 321 && wait_pending(0));
+        check("NV-60", "os segundos, os abates da hora extra por nível e os pontos de carta vão junto da partida",
+              result.status == CLOUD_OK && server.last_extra == 60 && wait_pending(0) && strstr(server.last_body, "\"p_segundos_extra\":60") != NULL &&
+                  strstr(server.last_body, "\"p_abates_extra_nivel\":[0,0,300,21,0]") != NULL && strstr(server.last_body, "\"p_bonus\":200") != NULL);
         cloud_result_free(&result);
         server.matches--;
+    }
+    {
+        // Uma linha da fila antiga (antes das regras novas) não tem a versão: o servidor a recusa e ela sai da fila
+        FILE *old = fopen(TEST_FOLDER "/partida-900001.pend", "w");
+        int seen = server.old_rules_seen;
+
+        if (old != NULL)
+        {
+            fputs("solo|300|900|10|2|4|0|Velha|0\n", old);
+            fclose(old);
+        }
+        wait_result(cloud_register_match("solo", &match), &result);
+        check("NV-61", "partida da fila antiga vai com regras 0, é recusada e sai da fila", old != NULL && wait_pending(0) && server.old_rules_seen == seen + 1 && result.status == CLOUD_OK);
+        cloud_result_free(&result);
+        server.matches -= 2;
+        {
+            cloud_match stale = match;
+
+            stale.rules = 1;
+            wait_result(cloud_register_match("solo", &stale), &result);
+            check("NV-62", "regras antigas entram como posição 0 (recusada)", result.status == CLOUD_OK && result.position == 0 && wait_pending(0));
+            cloud_result_free(&result);
+            server.matches--;
+        }
     }
 
     set_offline(true);
@@ -747,7 +796,7 @@ static void test_cloud(void)
     ticket = cloud_read_ranking("solo", 10);
     wait_result(ticket, &result);
     check("NV-40", "o ranking é lido na ordem, com acentos", result.status == CLOUD_OK && result.row_count == 2 && strcmp(result.rows[0].name, "Ana") == 0 &&
-                                                              result.rows[0].kills == 900 && result.rows[0].character == 4 && strcmp(result.rows[1].name, "B\xc3\xa9") == 0 && result.rows[1].won);
+                                                              result.rows[0].kills == 900 && result.rows[0].character == 4 && result.rows[0].points == 11500 && result.rows[0].rules == 2 && strcmp(result.rows[1].name, "B\xc3\xa9") == 0 && result.rows[1].won);
     cloud_result_free(&result);
 
     set_offline(true);

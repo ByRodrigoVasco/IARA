@@ -30,8 +30,11 @@ void sv_ranking_cloud_open(bool duo);
 /** @brief Um quadro: recebe as respostas e atualiza a tabela de tempos em tempos. */
 void sv_ranking_cloud_update(void);
 
-/** @brief Manda uma partida sem trapaça para o ranking da nuvem. */
-void sv_ranking_cloud_submit(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, int extra_kills);
+/**
+ * @brief Manda uma partida sem trapaça para o ranking da nuvem, com os campos de que o servidor refaz a pontuação
+ * (abates por nível, segundos da Hora Extra, atos e pontos de carta) e a versão das regras (SV_RANK_RULES).
+ */
+void sv_ranking_cloud_submit(const char *name, const SvScoreInput *in, int level, int character, bool won);
 
 /** @brief Esquece o envio da partida anterior. */
 void sv_ranking_cloud_new_run(void);
