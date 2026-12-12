@@ -36,8 +36,44 @@ typedef enum
     AJ_JANELA_DANO,
     AJ_JANELA_SEGUNDOS,
     AJ_JANELA_RECARGA,
-    AJ_COUNT
+    AJ_GERAIS,                      // Até aqui: os campos gerais, os únicos da página AJUSTES do menu local
+
+    // Ondas (só pelo site, como tudo daqui para baixo)
+    AJ_MAX_TOTAL = AJ_GERAIS,       // Teto absoluto de inimigos vivos, contando eventos, especiais e Minis
+    AJ_MAX_ATO1,                    // Teto do ato I, e dos outros atos a seguir. Na Hora Extra o ato VI (posição I) usa o do ato II
+    AJ_MAX_ATO2, AJ_MAX_ATO3, AJ_MAX_ATO4, AJ_MAX_ATO5,
+    AJ_DURACAO_ATO1,                // Segundos de ondas até o chefe (a Hora Extra segue a mesma regra do teto)
+    AJ_DURACAO_ATO2, AJ_DURACAO_ATO3, AJ_DURACAO_ATO4, AJ_DURACAO_ATO5,
+    AJ_ONDA_RITMO,                  // Nascimentos por segundo
+    AJ_ONDA_CHEFE,                  // Fração dos nascimentos que continua na luta com o chefe
+    AJ_EXTRA_FORCA,                 // Quanto as ondas somam a cada ciclo da Hora Extra
+    AJ_EVENTO_PRIMEIRO,             // Liga (1) ou desliga (0) cada evento, na ordem de SvEventId
+    AJ_EVENTO_ULTIMO = AJ_EVENTO_PRIMEIRO + 6,
+
+    // Jogador e recompensas
+    AJ_JOGADOR_REGEN,               // Vida por segundo somada à do personagem (o teto de cura contínua continua valendo)
+    AJ_JOGADOR_COLETA,
+    AJ_MARMITA_CURA,
+    AJ_MOEDAS_CHEFE,
+
+    // Só do Renê e da IARA
+    AJ_RENE_TROCA,                  // Segundos entre uma troca de lugar das casas e outra, na Prova Final
+    AJ_IARA_TERMINAL,               // Segundos até um terminal desconectado voltar (na fúria, metade)
+    AJ_IARA_MARE,                   // Velocidade da maré
+
+    AJ_INIMIGO_PRIMEIRO,            // Um bloco de AJ_EN_CAMPOS por inimigo, na ordem de EN_* (sv_ajuste_inimigo)
+    AJ_CHEFE_PRIMEIRO = AJ_INIMIGO_PRIMEIRO + 11 * 7,   // Um bloco de AJ_CH_CAMPOS por chefe, na ordem de SvBossId (sv_ajuste_chefe)
+    AJ_COUNT = AJ_CHEFE_PRIMEIRO + 5 * 9
 } SvAjusteId;
+
+#define SV_AJUSTE_INIMIGOS 11   // EN_COUNT (este arquivo não inclui o jogo)
+#define SV_AJUSTE_CHEFES 5      // BOSS_COUNT
+
+// Campos de cada inimigo: multiplicam o geral (inimigo_*) e o número do próprio inimigo
+typedef enum { AJ_EN_VIDA, AJ_EN_DANO, AJ_EN_VELOCIDADE, AJ_EN_XP, AJ_EN_QUANTIDADE, AJ_EN_MAXIMO, AJ_EN_ATO, AJ_EN_CAMPOS } SvAjusteInimigo;
+
+// Campos de cada chefe. AJ_CH_FURIA é em segundos; os outros multiplicam
+typedef enum { AJ_CH_VIDA, AJ_CH_DANO, AJ_CH_VELOCIDADE, AJ_CH_RECARGA, AJ_CH_FURIA, AJ_CH_JANELA_DANO, AJ_CH_JANELA_DURACAO, AJ_CH_JANELA_RECARGA, AJ_CH_FORA, AJ_CH_CAMPOS } SvAjusteChefe;
 
 #define SV_AJUSTE_SMOOTH_SECONDS 20.0f   // O valor em vigor leva isto para chegar ao novo alvo
 #define SV_AJUSTE_PRESET_BYTES 16
@@ -58,6 +94,10 @@ float sv_ajuste_step(SvAjusteId id);
 
 /** @brief Limita o valor à faixa do campo (NaN vira o padrão). */
 float sv_ajuste_clamp(SvAjusteId id, float value);
+
+/** @brief Id do campo de um inimigo (type = EN_*) ou de um chefe (boss = SvBossId). AJ_COUNT se não existe. */
+SvAjusteId sv_ajuste_id_inimigo(int type, SvAjusteInimigo campo);
+SvAjusteId sv_ajuste_id_chefe(int boss, SvAjusteChefe campo);
 
 // -----------------------------------------------------------------------------
 // Leitura do servidor
@@ -88,6 +128,13 @@ void sv_ajustes_set_site(const SvAjustesData *data);
 
 /** @brief O valor em vigor agora (é o que o jogo usa). */
 float sv_ajuste(SvAjusteId id);
+
+/** @brief O valor em vigor de um campo do inimigo ou do chefe. */
+float sv_ajuste_inimigo(int type, SvAjusteInimigo campo);
+float sv_ajuste_chefe(int boss, SvAjusteChefe campo);
+
+/** @brief O evento (SvEventId) está ligado? */
+bool sv_ajuste_evento_ligado(int event);
 
 /** @brief O alvo para onde o valor em vigor caminha. */
 float sv_ajuste_target(SvAjusteId id);

@@ -440,7 +440,7 @@ static void build_rows(void)
         add_row("Preencher com Fácil", "");
         add_row("Preencher com Normal", "");
         add_row("Preencher com Difícil", "");
-        for (int i = 0; i < AJ_COUNT; i++)
+        for (int i = 0; i < AJ_GERAIS; i++)   // Só os gerais: os individuais são do site
         {
             float value = sv_ajuste_local((SvAjusteId)i);
 
