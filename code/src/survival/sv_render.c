@@ -11,6 +11,7 @@
 #include "sv_light.h"
 #include "sv_meta.h"
 #include "sv_map.h"
+#include "sv_ajustes.h"
 #include "sv_debug.h"
 #include "sv_duo.h"
 #include "accessibility.h"
@@ -485,14 +486,14 @@ static void draw_enemy(SvEnemy *e)
         // Eco: o círculo fecha em volta dele durante o aviso, e a linha mostra para onde o puxão vai
         if (e->type == EN_ECO && e->warn > 0.0f)
         {
-            float t = 1.0f - e->warn / SV_ECO_WARNING;
+            float t = 1.0f - e->warn / sv_ajuste(AJ_ECO_AVISO);
             Vector2 aim = sv_duo_player(sv_duo_nearest(e->pos) >= 0 ? sv_duo_nearest(e->pos) : 0)->pos;
             Vector2 to = Vector2Subtract(aim, e->pos);
             float length = Vector2Length(to);
 
             DrawCircleLines((int)e->pos.x, (int)e->pos.y, 70.0f - 52.0f * t, (Color){230, 100, 255, (unsigned char)(120 + 120 * t)});
             DrawCircleLines((int)e->pos.x, (int)e->pos.y, 14.0f + 8.0f * t, (Color){230, 100, 255, 230});
-            if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, SV_ECO_PULL / length))), 2.0f, (Color){230, 100, 255, (unsigned char)(80 + 120 * t)});
+            if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, sv_ajuste(AJ_ECO_PUXAO) / length))), 2.0f, (Color){230, 100, 255, (unsigned char)(80 + 120 * t)});
         }
 
         // Afogado (passo 35): nos últimos 0,8 s antes do cuspe o anel fecha em volta dele e a linha mostra para onde vai o tiro
@@ -500,7 +501,7 @@ static void draw_enemy(SvEnemy *e)
         {
             int near = sv_duo_nearest(e->pos) >= 0 ? sv_duo_nearest(e->pos) : 0;
             Vector2 aim = sv_duo_player(near)->pos;
-            float t = Vector2Distance(aim, e->pos) < SV_AFOGADO_SHOT_RANGE ? sv_afogado_warn_progress(e->timer) : 0.0f;
+            float t = Vector2Distance(aim, e->pos) < sv_ajuste(AJ_AFOGADO_ALCANCE) ? sv_afogado_warn_progress(e->timer) : 0.0f;
 
             if (t > 0.0f)
             {

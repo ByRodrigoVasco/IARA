@@ -57,6 +57,71 @@ static const AjusteInfo fixed[AJ_INIMIGO_PRIMEIRO] = {
     [AJ_RENE_TROCA]         = {"rene_troca",         "Renê: troca das cores (s)", 10.0f, 3.0f, 60.0f, 1.0f},
     [AJ_IARA_TERMINAL]      = {"iara_terminal",      "IARA: volta do terminal (s)", 20.0f, 4.0f, 90.0f, 1.0f},
     [AJ_IARA_MARE]          = {"iara_mare",          "IARA: velocidade da maré", 1.0f, 0.0f, 3.0f, 0.05f},
+
+    [AJ_JOGO_RITMO] = {"jogo_ritmo", "Ritmo do jogo", 1.0f, 0.5f, 2.0f, 0.05f},
+    [AJ_JOGADOR_RECARGA] = {"jogador_recarga", "Intervalo entre disparos", 1.0f, 0.2f, 3.0f, 0.05f},
+    [AJ_JOGADOR_AREA] = {"jogador_area", "Área dos poderes", 1.0f, 0.25f, 4.0f, 0.05f},
+    [AJ_JOGADOR_DURACAO] = {"jogador_duracao", "Duração dos poderes", 1.0f, 0.25f, 4.0f, 0.05f},
+    [AJ_JOGADOR_CRITICO] = {"jogador_critico", "Crítico a mais (%)", 0.0f, 0.0f, 100.0f, 1.0f},
+    [AJ_CRITICO_DANO] = {"critico_dano", "Dano do crítico", 2.0f, 1.0f, 10.0f, 0.1f},
+    [AJ_JOGADOR_ARMADURA] = {"jogador_armadura", "Armadura a mais (%)", 0.0f, 0.0f, 90.0f, 1.0f},
+    [AJ_ARMADURA_TETO] = {"armadura_teto", "Teto da armadura (%)", 50.0f, 0.0f, 90.0f, 1.0f},
+    [AJ_CURA_TETO] = {"cura_teto", "Teto da cura contínua (%)", 2.0f, 0.0f, 20.0f, 0.5f},
+    [AJ_INVULNERAVEL] = {"invulneravel", "Invencível após golpe (s)", 0.45f, 0.05f, 3.0f, 0.05f},
+    [AJ_HAB_QUANTIDADE] = {"hab_quantidade", "Projéteis a mais", 0.0f, -2.0f, 5.0f, 1.0f},
+    [AJ_CTRLZ_TODOS] = {"ctrlz_todos", "Todos começam com Ctrl+Z", 0.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_CTRLZ_VIDA] = {"ctrlz_vida", "Vida ao voltar no Ctrl+Z (%)", 50.0f, 10.0f, 100.0f, 5.0f},
+    [AJ_NIVEL_XP] = {"nivel_xp", "XP para subir de nível", 1.0f, 0.1f, 5.0f, 0.05f},
+    [AJ_NIVEL_INICIAL] = {"nivel_inicial", "Nível inicial", 1.0f, 1.0f, 30.0f, 1.0f},
+    [AJ_NIVEL_CARTAS] = {"nivel_cartas", "Cartas por nível", 3.0f, 1.0f, 3.0f, 1.0f},
+    [AJ_NIVEL_GARANTIA] = {"nivel_garantia", "Níveis com poder garantido", 5.0f, 0.0f, 30.0f, 1.0f},
+    [AJ_VAGAS_PODERES] = {"vagas_poderes", "Vagas de poderes", 5.0f, 1.0f, 5.0f, 1.0f},
+    [AJ_VAGAS_PASSIVAS] = {"vagas_passivas", "Vagas de passivas", 5.0f, 0.0f, 5.0f, 1.0f},
+    [AJ_MAX_PODER] = {"max_poder", "Nível máximo dos poderes", 10.0f, 1.0f, 10.0f, 1.0f},
+    [AJ_MAX_PASSIVA] = {"max_passiva", "Nível máximo das passivas", 10.0f, 1.0f, 10.0f, 1.0f},
+    [AJ_XP_CHIP] = {"xp_chip", "Chance de XP dos fracos (%)", 75.0f, 0.0f, 100.0f, 5.0f},
+    [AJ_MOEDAS_VITORIA] = {"moedas_vitoria", "Moedas da vitória", 300.0f, 0.0f, 5000.0f, 50.0f},
+    [AJ_MOEDAS_CARTA] = {"moedas_carta", "Moedas da carta", 15.0f, 0.0f, 500.0f, 5.0f},
+    [AJ_MOEDAS_TOTAL] = {"moedas_total", "Total de moedas da partida", 1.0f, 0.0f, 10.0f, 0.05f},
+    [AJ_MARMITA_VIDA] = {"marmita_vida", "Carta Marmita abaixo de (%)", 50.0f, 0.0f, 100.0f, 5.0f},
+    [AJ_MARMITA_CARTA] = {"marmita_carta", "Cura da carta Marmita (%)", 20.0f, 0.0f, 100.0f, 5.0f},
+    [AJ_EVENTOS_ATO] = {"eventos_ato", "Eventos por ato", 2.0f, 0.0f, 2.0f, 1.0f},
+    [AJ_EVENTO_FLUXO] = {"evento_fluxo", "Nascimentos no evento", 0.5f, 0.0f, 1.0f, 0.05f},
+    [AJ_CALMARIA] = {"calmaria", "Calmaria antes da IARA (s)", 24.0f, 0.0f, 90.0f, 1.0f},
+    [AJ_VERDADE_DANO] = {"verdade_dano", "Dano da casa F (%)", 3.0f, 0.0f, 30.0f, 0.5f},
+    [AJ_VERDADE_TROCA] = {"verdade_troca", "Troca das casas V e F (s)", 2.0f, 1.0f, 10.0f, 0.5f},
+    [AJ_DUPLA_INIMIGOS] = {"dupla_inimigos", "Dupla: inimigos", 1.6f, 0.5f, 3.0f, 0.05f},
+    [AJ_DUPLA_INIMIGO_VIDA] = {"dupla_inimigo_vida", "Dupla: vida dos inimigos", 1.25f, 0.5f, 5.0f, 0.05f},
+    [AJ_DUPLA_CHEFE_VIDA] = {"dupla_chefe_vida", "Dupla: vida dos chefes", 1.6f, 0.5f, 5.0f, 0.05f},
+    [AJ_DUPLA_XP] = {"dupla_xp", "Dupla: XP de cada um", 0.5f, 0.1f, 3.0f, 0.05f},
+    [AJ_DUPLA_ESPERA] = {"dupla_espera", "Dupla: espera de quem caiu (s)", 30.0f, 5.0f, 120.0f, 1.0f},
+    [AJ_DUPLA_LEVANTAR] = {"dupla_levantar", "Dupla: tempo para levantar (s)", 3.0f, 0.5f, 15.0f, 0.5f},
+    [AJ_DUPLA_VIDA] = {"dupla_vida", "Dupla: vida ao levantar (%)", 20.0f, 5.0f, 100.0f, 5.0f},
+    [AJ_CHEFE_TETO] = {"chefe_teto", "Teto do golpe de chefe (%)", 30.0f, 5.0f, 100.0f, 5.0f},
+    [AJ_CHEFE_COMBO] = {"chefe_combo", "Golpes combinados na Hora Extra", 2.0f, 0.0f, 5.0f, 1.0f},
+    [AJ_FURIA_RECARGA] = {"furia_recarga", "Fúria: intervalo dos golpes", 0.7f, 0.2f, 1.0f, 0.05f},
+    [AJ_FURIA_AREA] = {"furia_area", "Fúria: área dos golpes", 1.3f, 1.0f, 3.0f, 0.05f},
+    [AJ_FURIA_VELOCIDADE] = {"furia_velocidade", "Fúria: velocidade", 1.25f, 1.0f, 3.0f, 0.05f},
+    [AJ_RENE_SEGURAR] = {"rene_segurar", "Renê: tempo em cada casa (s)", 1.0f, 0.2f, 5.0f, 0.1f},
+    [AJ_RENE_DECISAO] = {"rene_decisao", "Renê: dano da Decisão Final (%)", 20.0f, 0.0f, 60.0f, 1.0f},
+    [AJ_IARA_FASE2] = {"iara_fase2", "IARA: fase 2 abaixo de (%)", 66.0f, 1.0f, 99.0f, 1.0f},
+    [AJ_IARA_FASE3] = {"iara_fase3", "IARA: fase 3 abaixo de (%)", 33.0f, 1.0f, 99.0f, 1.0f},
+    [AJ_IARA_JANELA] = {"iara_janela", "IARA: vida por janela (%)", 20.0f, 5.0f, 100.0f, 5.0f},
+    [AJ_IARA_JANELA_DUPLA] = {"iara_janela_dupla", "IARA: vida na janela dupla (%)", 30.0f, 5.0f, 100.0f, 5.0f},
+    [AJ_IARA_FALSO_CURA] = {"iara_falso_cura", "IARA: cura do terminal falso (%)", 10.0f, 0.0f, 50.0f, 1.0f},
+    [AJ_IARA_AGUA] = {"iara_agua", "IARA: dano da água (%)", 2.0f, 0.0f, 20.0f, 0.5f},
+    [AJ_IARA_COPIAS] = {"iara_copias", "IARA: dano das cópias", 0.5f, 0.0f, 2.0f, 0.05f},
+    [AJ_IARA_MARE_QUEDA] = {"iara_mare_queda", "IARA: queda da maré (%)", 25.0f, 0.0f, 100.0f, 5.0f},
+    [AJ_CHAMADO_FORTE] = {"chamado_forte", "Chamado: chance da versão forte (%)", 25.0f, 0.0f, 100.0f, 5.0f},
+    [AJ_AFOGADO_INTERVALO] = {"afogado_intervalo", "Afogado: intervalo do cuspe (s)", 4.5f, 1.0f, 20.0f, 0.5f},
+    [AJ_AFOGADO_TIRO] = {"afogado_tiro", "Afogado: velocidade do cuspe", 105.0f, 30.0f, 400.0f, 5.0f},
+    [AJ_AFOGADO_TIRO_DANO] = {"afogado_tiro_dano", "Afogado: dano do cuspe", 6.0f, 0.0f, 50.0f, 1.0f},
+    [AJ_AFOGADO_ALCANCE] = {"afogado_alcance", "Afogado: alcance do cuspe", 280.0f, 50.0f, 700.0f, 10.0f},
+    [AJ_ECO_AVISO] = {"eco_aviso", "Eco: aviso do puxão (s)", 1.0f, 0.2f, 5.0f, 0.1f},
+    [AJ_ECO_PUXAO] = {"eco_puxao", "Eco: distância do puxão", 120.0f, 0.0f, 400.0f, 10.0f},
+    [AJ_ECO_RECARGA] = {"eco_recarga", "Eco: espera entre puxões (s)", 6.0f, 0.0f, 60.0f, 1.0f},
+    [AJ_ECO_ALCANCE] = {"eco_alcance", "Eco: alcance do puxão", 300.0f, 50.0f, 700.0f, 10.0f},
+    [AJ_AUDITOR_BONUS] = {"auditor_bonus", "Auditor: XP devolvido a mais (%)", 50.0f, 0.0f, 300.0f, 5.0f},
 };
 
 // Inimigos (na ordem de EN_*) e chefes (na ordem de SvBossId): a chave é en_<nome>_<campo> e ch_<nome>_<campo>
@@ -85,26 +150,114 @@ static const AjusteInfo boss_field[AJ_CH_CAMPOS] = {
     [AJ_CH_FORA]           = {"fora",           "Dano fora da janela",      1.0f,   0.0f,  4.0f,   0.05f},
 };
 
-// A tabela completa, montada na primeira consulta: os campos fixos e um bloco por inimigo e por chefe
+// Poderes, passivas e personagens: hab_<nome>_<campo>, pas_<nome>_<campo> e pe_<nome>_<campo>
+static const char *const weapon_key[SV_AJUSTE_HABILIDADES] = {"grampeador", "aviso", "caneca", "postits", "naoperturbe", "deploy", "nota", "modus", "tabela", "colega", "novaconversa", "prompt", "vera", "fibra", "calor", "negacao", "recursao", "elastico"};
+static const char *const passive_key[SV_AJUSTE_PASSIVAS] = {"cafe", "manual", "colinha", "ergonomia", "cracha", "saude", "network", "horaextra", "regen", "sorte", "espinhos", "foco", "lanterna"};
+static const char *const character_key[SV_AJUSTE_PERSONAGENS] = {"estagiario", "laura", "anderson", "julio", "nicollas", "vasco", "zito", "jv", "lucas", "baudel", "guilherme", "danilo"};
+
+static const AjusteInfo weapon_field[AJ_HB_CAMPOS] = {
+    [AJ_HB_DANO]       = {"dano",       "Dano",            1.0f, 0.0f,  10.0f, 0.05f},
+    [AJ_HB_RECARGA]    = {"recarga",    "Recarga",         1.0f, 0.2f,  5.0f,  0.05f},
+    [AJ_HB_QUANTIDADE] = {"quantidade", "Quantidade",      0.0f, -2.0f, 5.0f,  1.0f},
+    [AJ_HB_AREA]       = {"area",       "Alcance ou área", 1.0f, 0.25f, 4.0f,  0.05f},
+    [AJ_HB_EXTRA]      = {"extra",      "Efeito próprio",  1.0f, 0.0f,  5.0f,  0.05f},
+    [AJ_HB_CHANCE]     = {"chance",     "Chance da carta", 1.0f, 0.0f,  10.0f, 0.1f},
+};
+// O que cada poder tem além de dano, recarga e chance: q = quantidade, a = área, x = extra que multiplica, s = extra que soma
+static const char *const weapon_has[SV_AJUSTE_HABILIDADES] = {"qs", "qax", "qa", "a", "a", "qa", "qa", "qa", "a", "qax", "a", "qa", "qax", "ax", "qax", "qax", "qas", "qa"};
+
+static const AjusteInfo passive_field[AJ_PS_CAMPOS] = {
+    [AJ_PS_EFEITO] = {"efeito", "Efeito por nível", 1.0f, 0.0f, 10.0f, 0.05f},
+    [AJ_PS_CHANCE] = {"chance", "Chance da carta",  1.0f, 0.0f, 10.0f, 0.1f},
+};
+
+static const AjusteInfo character_field[AJ_PE_CAMPOS] = {
+    [AJ_PE_VIDA]       = {"vida",       "Vida máxima",                100.0f, 10.0f, 1000.0f, 5.0f},
+    [AJ_PE_ARMADURA]   = {"armadura",   "Armadura (%)",               0.0f,   0.0f,  90.0f,   1.0f},
+    [AJ_PE_REGEN]      = {"regen",      "Vida por segundo",           0.0f,   0.0f,  10.0f,   0.1f},
+    [AJ_PE_VELOCIDADE] = {"velocidade", "Velocidade",                 1.0f,   0.25f, 3.0f,    0.01f},
+    [AJ_PE_DANO]       = {"dano",       "Dano",                       1.0f,   0.1f,  10.0f,   0.01f},
+    [AJ_PE_CRITICO]    = {"critico",    "Crítico (%)",                0.0f,   0.0f,  100.0f,  1.0f},
+    [AJ_PE_RECARGA]    = {"recarga",    "Intervalo entre disparos",   1.0f,   0.2f,  3.0f,    0.01f},
+    [AJ_PE_ANDANDO]    = {"andando",    "Recarga andando (%)",        0.0f,   0.0f,  200.0f,  1.0f},
+    [AJ_PE_AREA]       = {"area",       "Área dos poderes",           1.0f,   0.25f, 4.0f,    0.01f},
+    [AJ_PE_DURACAO]    = {"duracao",    "Duração dos poderes",        1.0f,   0.25f, 4.0f,    0.01f},
+    [AJ_PE_COLETA]     = {"coleta",     "Alcance de coleta",          1.0f,   0.25f, 5.0f,    0.01f},
+    [AJ_PE_XP]         = {"xp",         "XP ganho",                   1.0f,   0.1f,  10.0f,   0.01f},
+    [AJ_PE_MOEDAS]     = {"moedas",     "Moedas da partida",          1.0f,   0.1f,  10.0f,   0.01f},
+    [AJ_PE_SORTE]      = {"sorte",      "Chance de moeda a mais (%)", 0.0f,   0.0f,  100.0f,  1.0f},
+    [AJ_PE_CURA]       = {"cura",       "Cura por abates",            0.0f,   0.0f,  50.0f,   1.0f},
+    [AJ_PE_CURA_CADA]  = {"cura_cada",  "Abates para curar",          0.0f,   0.0f,  200.0f,  1.0f},
+    [AJ_PE_COLEGAS]    = {"colegas",    "Colegas a mais",             0.0f,   0.0f,  3.0f,    1.0f},
+    [AJ_PE_ANULA]      = {"anula",      "Anula um golpe a cada (s)",  0.0f,   0.0f,  120.0f,  1.0f},
+    [AJ_PE_DISPARA]    = {"dispara",    "Contra-ataque a cada (s)",   0.0f,   0.0f,  120.0f,  1.0f},
+    [AJ_PE_CTRLZ]      = {"ctrlz",      "Começa com Ctrl+Z",          0.0f,   0.0f,  1.0f,    1.0f},
+    [AJ_PE_PODER]      = {"poder",      "Poder inicial",              0.0f,   0.0f,  17.0f,   1.0f},
+};
+// Os padrões de cada personagem, iguais aos da ficha em sv_rules.c (o teste SV-2221 confere os dois)
+static const float character_def[SV_AJUSTE_PERSONAGENS][AJ_PE_CAMPOS] = {
+    //                vida arm reg vel    dano   crit rec    anda area   dur   coleta xp     moedas sorte cura cada col anula disp ctz poder
+    /* Estagiário */ {100, 0,  0,  1.0f,  1.0f,  0,   1.0f,  0,   1.0f,  1.0f, 1.0f,  1.10f, 1.0f,  0,    0,   0,   0,  0,    0,   0,  0},
+    /* Laura      */ {90,  0,  0,  1.0f,  1.0f,  15,  1.0f,  0,   1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  0,    0,   0,   0,  0,    0,   0,  3},
+    /* Anderson   */ {160, 8,  0,  0.95f, 1.0f,  0,   1.0f,  0,   1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  0,    0,   0,   0,  0,    0,   0,  12},
+    /* Julio      */ {90,  0,  0,  1.18f, 1.0f,  0,   1.0f,  12,  1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  0,    0,   0,   0,  0,    0,   0,  5},
+    /* Nicollas   */ {90,  0,  0,  1.0f,  1.0f,  0,   0.88f, 0,   1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  0,    4,   20,  0,  0,    0,   0,  9},
+    /* Vasco      */ {100, 0,  0,  1.0f,  1.0f,  0,   1.0f,  0,   1.0f,  1.0f, 1.80f, 1.15f, 1.0f,  0,    0,   0,   1,  0,    0,   0,  4},
+    /* Zito       */ {100, 0,  0,  1.0f,  1.0f,  0,   1.0f,  0,   1.0f,  1.0f, 1.0f,  1.0f,  1.25f, 4,    0,   0,   0,  0,    0,   0,  6},
+    /* JV         */ {100, 0,  0,  1.0f,  1.05f, 0,   1.0f,  0,   1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  0,    0,   0,   0,  0,    0,   1,  7},
+    /* Lucas      */ {90,  0,  0,  1.0f,  1.0f,  0,   0.90f, 0,   1.0f,  1.0f, 1.0f,  1.10f, 1.0f,  0,    0,   0,   0,  0,    0,   0,  11},
+    /* Baudel     */ {100, 0,  0,  1.0f,  1.0f,  0,   1.0f,  0,   1.10f, 1.0f, 1.0f,  1.0f,  1.0f,  0,    0,   0,   0,  0,    8,   0,  14},
+    /* Guilherme  */ {120, 4,  0,  1.0f,  1.0f,  0,   1.0f,  0,   1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  0,    0,   0,   0,  0,    0,   0,  15},
+    /* Danilo     */ {100, 0,  0,  1.0f,  1.0f,  0,   1.0f,  0,   1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  0,    0,   0,   0,  20,   0,   0,  16},
+};
+
+// A tabela completa, montada na primeira consulta: os campos fixos e um bloco por inimigo, chefe, poder, passiva e personagem
 static AjusteInfo info[AJ_COUNT];
 static char block_key[AJ_COUNT - AJ_INIMIGO_PRIMEIRO][40];
 static bool info_ready = false;
+
+static const struct
+{
+    int first, count, fields;
+    const char *prefix;
+    const char *const *names;
+    const AjusteInfo *field;
+} blocks[] = {
+    {AJ_INIMIGO_PRIMEIRO, SV_AJUSTE_INIMIGOS, AJ_EN_CAMPOS, "en", enemy_key, enemy_field},
+    {AJ_CHEFE_PRIMEIRO, SV_AJUSTE_CHEFES, AJ_CH_CAMPOS, "ch", boss_key, boss_field},
+    {AJ_HABILIDADE_PRIMEIRO, SV_AJUSTE_HABILIDADES, AJ_HB_CAMPOS, "hab", weapon_key, weapon_field},
+    {AJ_PASSIVA_PRIMEIRO, SV_AJUSTE_PASSIVAS, AJ_PS_CAMPOS, "pas", passive_key, passive_field},
+    {AJ_PERSONAGEM_PRIMEIRO, SV_AJUSTE_PERSONAGENS, AJ_PE_CAMPOS, "pe", character_key, character_field},
+};
 
 static void build_info(void)
 {
     if (info_ready) return;
     for (int i = 0; i < AJ_INIMIGO_PRIMEIRO; i++) info[i] = fixed[i];
-    for (int i = AJ_INIMIGO_PRIMEIRO; i < AJ_COUNT; i++)
+    for (int b = 0; b < (int)(sizeof(blocks) / sizeof(blocks[0])); b++)
     {
-        bool enemy = i < AJ_CHEFE_PRIMEIRO;
-        int at = i - (enemy ? AJ_INIMIGO_PRIMEIRO : AJ_CHEFE_PRIMEIRO);
-        int who = at / (enemy ? AJ_EN_CAMPOS : AJ_CH_CAMPOS), field = at % (enemy ? AJ_EN_CAMPOS : AJ_CH_CAMPOS);
-        char *key = block_key[i - AJ_INIMIGO_PRIMEIRO];
+        for (int at = 0; at < blocks[b].count * blocks[b].fields; at++)
+        {
+            int who = at / blocks[b].fields, field = at % blocks[b].fields;
+            AjusteInfo *out = &info[blocks[b].first + at];
+            char *key = block_key[blocks[b].first + at - AJ_INIMIGO_PRIMEIRO];
 
-        info[i] = enemy ? enemy_field[field] : boss_field[field];
-        snprintf(key, sizeof(block_key[0]), "%s_%s_%s", enemy ? "en" : "ch", enemy ? enemy_key[who] : boss_key[who], info[i].key);
-        info[i].key = key;
-        if (enemy && field == AJ_EN_ATO) info[i].def = enemy_act[who];
+            *out = blocks[b].field[field];
+            snprintf(key, sizeof(block_key[0]), "%s_%s_%s", blocks[b].prefix, blocks[b].names[who], out->key);
+            out->key = key;
+            if (blocks[b].first == AJ_INIMIGO_PRIMEIRO && field == AJ_EN_ATO) out->def = enemy_act[who];
+            if (blocks[b].first == AJ_PERSONAGEM_PRIMEIRO) out->def = character_def[who][field];
+            if (blocks[b].first == AJ_HABILIDADE_PRIMEIRO)
+            {
+                bool counts = strchr(weapon_has[who], 'q') != NULL, reaches = strchr(weapon_has[who], 'a') != NULL;
+                bool adds = strchr(weapon_has[who], 's') != NULL, scales = strchr(weapon_has[who], 'x') != NULL;
+
+                if (field == AJ_HB_EXTRA && adds) { out->def = 0.0f; out->min = -2.0f; out->step = 1.0f; }
+                if ((field == AJ_HB_QUANTIDADE && !counts) || (field == AJ_HB_AREA && !reaches) || (field == AJ_HB_EXTRA && !adds && !scales)) out->min = out->max = out->def;
+            }
+            // A Lanterna não muda de tamanho: só a chance da carta
+            if (blocks[b].first == AJ_PASSIVA_PRIMEIRO && who == SV_AJUSTE_PASSIVAS - 1 && field == AJ_PS_EFEITO) out->min = out->max = out->def;
+        }
     }
     info_ready = true;
 }
@@ -132,6 +285,29 @@ SvAjusteId sv_ajuste_id_chefe(int boss, SvAjusteChefe campo)
 {
     if (boss < 0 || boss >= SV_AJUSTE_CHEFES || campo < 0 || campo >= AJ_CH_CAMPOS) return AJ_COUNT;
     return (SvAjusteId)(AJ_CHEFE_PRIMEIRO + boss * AJ_CH_CAMPOS + (int)campo);
+}
+
+SvAjusteId sv_ajuste_id_habilidade(int weapon, SvAjusteHabilidade campo)
+{
+    if (weapon < 0 || weapon >= SV_AJUSTE_HABILIDADES || campo < 0 || campo >= AJ_HB_CAMPOS) return AJ_COUNT;
+    return (SvAjusteId)(AJ_HABILIDADE_PRIMEIRO + weapon * AJ_HB_CAMPOS + (int)campo);
+}
+
+SvAjusteId sv_ajuste_id_passiva(int passive, SvAjustePassiva campo)
+{
+    if (passive < 0 || passive >= SV_AJUSTE_PASSIVAS || campo < 0 || campo >= AJ_PS_CAMPOS) return AJ_COUNT;
+    return (SvAjusteId)(AJ_PASSIVA_PRIMEIRO + passive * AJ_PS_CAMPOS + (int)campo);
+}
+
+SvAjusteId sv_ajuste_id_personagem(int character, SvAjustePersonagem campo)
+{
+    if (character < 0 || character >= SV_AJUSTE_PERSONAGENS || campo < 0 || campo >= AJ_PE_CAMPOS) return AJ_COUNT;
+    return (SvAjusteId)(AJ_PERSONAGEM_PRIMEIRO + character * AJ_PE_CAMPOS + (int)campo);
+}
+
+bool sv_ajuste_existe(SvAjusteId id)
+{
+    return info_of(id) != NULL && info[id].max > info[id].min;
 }
 
 float sv_ajuste_clamp(SvAjusteId id, float value)
@@ -255,6 +431,49 @@ float sv_ajuste_inimigo(int type, SvAjusteInimigo campo)
 float sv_ajuste_chefe(int boss, SvAjusteChefe campo)
 {
     return sv_ajuste(sv_ajuste_id_chefe(boss, campo));
+}
+
+float sv_ajuste_habilidade(int weapon, SvAjusteHabilidade campo)
+{
+    return sv_ajuste(sv_ajuste_id_habilidade(weapon, campo));
+}
+
+float sv_ajuste_passiva(int passive, SvAjustePassiva campo)
+{
+    return sv_ajuste(sv_ajuste_id_passiva(passive, campo));
+}
+
+float sv_ajuste_personagem(int character, SvAjustePersonagem campo)
+{
+    return sv_ajuste(sv_ajuste_id_personagem(character, campo));
+}
+
+int sv_ajuste_inteiro(SvAjusteId id)
+{
+    return (int)lroundf(sv_ajuste_target(id));
+}
+
+static unsigned hash_values(unsigned hash, int first, int count)
+{
+    for (int i = first; i < first + count; i++)
+    {
+        unsigned bits;
+
+        memcpy(&bits, &current[i], sizeof(bits));
+        hash = (hash ^ bits) * 16777619u;
+    }
+    return hash;
+}
+
+unsigned sv_ajustes_assinatura(int character)
+{
+    int first = sv_ajuste_id_personagem(character, AJ_PE_VIDA);
+    unsigned hash = 2166136261u;
+
+    start_once();
+    hash = hash_values(hash, AJ_JOGADOR_RECARGA, AJ_JOGADOR_ARMADURA - AJ_JOGADOR_RECARGA + 1);
+    hash = hash_values(hash, AJ_PASSIVA_PRIMEIRO, SV_AJUSTE_PASSIVAS * AJ_PS_CAMPOS);
+    return first < AJ_COUNT ? hash_values(hash, first, AJ_PE_CAMPOS) : hash;
 }
 
 // Liga e desliga não caminham: valem quando o alvo muda (o evento em andamento termina)
