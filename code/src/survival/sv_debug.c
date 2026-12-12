@@ -6,6 +6,7 @@
 #include "raymath.h"
 #include "sv_debug.h"
 #include "sv_game.h"
+#include "sv_nav.h"
 #include "sv_render.h"
 #include "sv_map.h"
 #include "sv_rules.h"
@@ -304,6 +305,7 @@ void sv_debug_draw_hud(void)
     if (sv_cheat_active(CHEAT_NO_SPAWN)) append_text(cheats, sizeof(cheats), "SEM NASCIMENTOS ");
     if (sv_cheat_active(CHEAT_ONE_HIT)) append_text(cheats, sizeof(cheats), "UM GOLPE ");
     if (sv_cheat_active(CHEAT_FREEZE)) append_text(cheats, sizeof(cheats), "CONGELADO ");
+    if (!sv_nav_enabled()) append_text(cheats, sizeof(cheats), "NAVEGACAO ANTIGA ");
     snprintf(lines[count++], sizeof(lines[0]), "cheats ligados: %s", cheats[0] ? cheats : "nenhum");
     if (sv_run.cheated) snprintf(lines[count++], sizeof(lines[0]), "PARTIDA COM CHEATS: nao conta para o progresso");
 
@@ -411,6 +413,7 @@ static void build_rows(void)
         add_row("Ir para pouco antes do chefe do ato", text);
         add_row("Parar os nascimentos de inimigos", on_off(sv_cheat_active(CHEAT_NO_SPAWN)));
         add_row("Congelar os inimigos", on_off(sv_cheat_active(CHEAT_FREEZE)));
+        add_row("Navegação nova dos inimigos (desligada = desvio antigo)", on_off(sv_nav_enabled()));
         add_row("Limpar os perigos dos chefes", "");
         break;
     case PAGE_BANCADA:
@@ -517,6 +520,11 @@ static void apply_row(void)
         }
         else if (cursor == 3) sv_cheat_toggle(CHEAT_NO_SPAWN);
         else if (cursor == 4) sv_cheat_toggle(CHEAT_FREEZE);
+        else if (cursor == 5)
+        {
+            sv_nav_set_enabled(!sv_nav_enabled());   // Não é trapaça: só troca o jeito de os inimigos desviarem
+            show_message(sv_nav_enabled() ? "Navegação nova ligada." : "Navegação antiga: desvio de 0,6 s pelo número do inimigo.");
+        }
         else { sv_cheat_clear_hazards(); show_message("Perigos removidos."); }
         break;
     case PAGE_BANCADA:
