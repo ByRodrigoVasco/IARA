@@ -30,10 +30,10 @@
 #define SV_MAX_DAMAGE_TEXT 80       // Números de dano em tela ao mesmo tempo; o mais velho dá lugar ao novo
 #define SV_DAMAGE_TEXT_LIFE 0.7f    // Segundos que um número fica subindo até sumir
 #define SV_DAMAGE_TEXT_MERGE 0.25f  // Golpes no mesmo alvo dentro desse tempo somam no mesmo número
-#define SV_MAX_WEAPONS 6
-#define SV_MAX_PASSIVES 6
-#define SV_WEAPON_MAX_LEVEL 5
-#define SV_PASSIVE_MAX_LEVEL 5
+#define SV_MAX_WEAPONS 5          // Vagas de poderes (eram 6)
+#define SV_MAX_PASSIVES 5         // Vagas de passivas (eram 6)
+#define SV_WEAPON_MAX_LEVEL 10    // Nível máximo de cada poder (era 5, com os mesmos valores máximos)
+#define SV_PASSIVE_MAX_LEVEL 10   // Nível máximo de cada passiva (era 5, com os mesmos valores máximos)
 #define SV_TRAIL 16
 #define SV_MAX_COLEGAS 4
 #define SV_PROMPT_TYPING 0.8f   // Segundos que o Prompt da IARA leva para digitar o comando
@@ -216,6 +216,22 @@ typedef struct
     int facing;
     bool flip;
     bool announced_final; // IARA: a trilha final já começou
+    // Passo 5: resistência, janela de vulnerabilidade, fúria e golpes combinados (só Impressora, Modelo e Diego)
+    float fight;           // Segundos de luta desde que o chefe surgiu (a fúria vem aos SV_BOSS_RAGE_SECONDS)
+    int cycle;             // Ciclo do ato em que ele surgiu (1 = primeiro; define janela mais curta e golpes extras)
+    float window;          // Segundos que faltam da janela aberta (0 = fechada); dentro dela o chefe toma 150%
+    float window_total;    // Duração da última janela aberta (a interface usa para encher a barra)
+    bool rage;             // Fúria: acontece uma vez por chefe
+    int rage_count;        // Impressora na fúria: quantos Leques já saíram (a cada três ela atola)
+    int combo_left;        // Golpes combinados que ainda faltam sair (Hora Extra)
+    float combo_timer;     // Tempo até o próximo golpe combinado
+    int combo_from;        // O golpe que originou o combo
+    bool prediction_chain; // Modelo: este Sobreajuste é o segundo seguido da fúria
+    Vector2 pred_pos;      // Modelo: onde o Sobreajuste previu que o jogador estaria
+    int pred_target;       // Modelo: quem ela mirou (dupla)
+    Vector2 last_pos[2];   // Última posição de cada jogador (para estimar a velocidade)
+    Vector2 pvel[2];       // Velocidade estimada de cada jogador em px/s
+    bool tracking;         // last_pos já foi preenchida
 } SvBoss;
 
 // Números de um jogador na partida, para a tabela do fim da partida em dupla (veja sv_duo.h)
@@ -255,7 +271,8 @@ typedef struct
     bool revive_ready;
     float dmg_mult, cooldown_mult, area_mult, speed_mult, xp_mult, magnet_range, armor, duration_mult;
     float step_timer;
-    float regen;           // Vida recuperada por segundo
+    float regen;           // Vida recuperada por segundo (antes do teto de cura)
+    float heal_bucket;     // Balde da cura contínua: regeneração, enfermeira e abates tiram dele (veja sv_heal_bucket_*)
     float vision_mult;     // Multiplica o raio da luz do jogador (passivo Lanterna)
     int character;         // SvCharacterId em uso nesta partida
     float crit_chance;     // Chance de golpe crítico (dobro do dano)
@@ -314,7 +331,7 @@ typedef struct
     bool alive;
 } SvEventState;
 
-typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita, 5 banco de horas, 6 chip de XP, 7 socorro (dupla: levanta o parceiro caído; id = índice dele)
+typedef struct { int kind; int id; } SvChoice; // kind: 0 arma nova, 1 evolui arma, 2 passivo novo, 3 evolui passivo, 4 marmita (só com vida < 50%), 5 banco de horas, 6 pontos de ranking, 7 socorro (dupla: levanta o parceiro caído; id = índice dele)
 
 typedef struct
 {
@@ -366,6 +383,7 @@ typedef struct
     float banner;          // Aviso grande na tela (novo ato, chefe)
     const char *banner_text;
     float shake;
+    int bonus_points;            // Pontos de ranking das cartas do nível máximo (o passo 7 soma na pontuação)
     int kills_at_overtime;       // Abates que já havia quando a Hora Extra começou (para contar os de depois)
     bool iara_defeated;          // A IARA caiu: a partida já é uma vitória, mesmo que continue
     bool endless;                // O jogador escolheu continuar depois da IARA (Hora Extra: ato VI em diante)
@@ -450,7 +468,7 @@ bool sv_cheat_active(int cheat);
 void sv_cheat_toggle(int cheat);
 void sv_cheat_clear_toggles(void);
 
-/** @brief Dá o poder no nível indicado (1 a 5), muda o nível se já tem, ou tira (nível 0). Falso se não couber. */
+/** @brief Dá o poder no nível indicado (1 a SV_WEAPON_MAX_LEVEL), muda o nível se já tem, ou tira (nível 0). Falso se não couber. */
 bool sv_cheat_set_weapon(int weapon, int level);
 bool sv_cheat_set_passive(int passive, int level);
 int sv_cheat_weapon_level(int weapon);    // 0 se o jogador não tem
@@ -483,6 +501,18 @@ float sv_enemy_radius(int type);   // Raio de colisão do inimigo, para o desenh
 
 /** @brief Quantos colegas de plantão estão em campo agora (0 se o jogador não tem o poder). */
 int sv_colega_count(void);
+
+/**
+ * @brief Valores efetivos da build do jogador, para a ficha e o HUD lerem (nunca refazer a conta na tela).
+ * Todos aceitam o jogador em cena ou o guardado da dupla (sv_duo_player).
+ */
+float sv_player_armor(const SvPlayer *p);              // Armadura somada em fração (0,2 = 20%), sem o teto
+float sv_player_damage_reduction(const SvPlayer *p);   // Redução de dano de fato, já com o teto de 50% (0 a 0,5)
+float sv_player_heal_cap(const SvPlayer *p);           // Teto de cura contínua por segundo (2% da vida máxima)
+float sv_player_heal_per_second(const SvPlayer *p);    // Cura contínua média por segundo (regeneração + enfermeira), já com o teto
+
+/** @brief Pontos de ranking acumulados pelas cartas do nível máximo na partida (o passo 7 soma na pontuação). */
+int sv_run_bonus_points(void);
 
 /** @brief Começa uma partida nova com os upgrades permanentes aplicados. */
 void sv_game_start(unsigned seed);
@@ -571,6 +601,7 @@ void sv_apply_status(int effect, float effect_time);
 int sv_target_count(void);
 bool sv_target_alive(int index);          // Está de pé (no solo, sempre)
 Vector2 sv_target_pos(int index);
+float sv_target_max_hp(int index);   // Vida máxima de quem está na posição index (os golpes de chefe tiram % dela)
 void sv_hurt_target(int index, float amount, int effect, float effect_time);
 void sv_apply_status_to(int index, int effect, float effect_time);
 SvSpriteId sv_enemy_sprite(int type);
@@ -583,7 +614,14 @@ void sv_banner(const char *text, float seconds);
 void sv_boss_spawn(int id);
 void sv_boss_update(float dt);
 void sv_hazards_update(float dt);
-bool sv_damage_boss(float amount);
+bool sv_damage_boss(float amount);   // O dano já passa pela resistência/janela do chefe; damage_dealt conta o que sobra depois dela
+// Estado do chefe para a interface (barra do chefe). Valem 0/false se não há chefe ou se ele não usa janela (Renê e IARA, por enquanto)
+bool sv_boss_window_open(void);       // A janela de vulnerabilidade está aberta?
+float sv_boss_window_left(void);      // Segundos que faltam da janela (0 = fechada)
+float sv_boss_window_total(void);     // Duração da janela atual (para a fração restante: left / total)
+bool sv_boss_in_rage(void);           // O chefe está em fúria?
+float sv_boss_rage_left(void);        // Segundos até a fúria (0 se já está nela ou se o chefe não tem fúria)
+float sv_boss_damage_mult_now(void);  // O multiplicador de dano que o chefe aplica agora (1,5 na janela; 0,5 ou 0,25 fora)
 void sv_boss_clear_hazards(void);
 
 #endif // SV_GAME_H

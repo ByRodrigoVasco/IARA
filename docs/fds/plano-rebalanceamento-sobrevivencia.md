@@ -11,6 +11,7 @@ Status: **em discussão**. Vamos fechar parte por parte antes de implementar.
 | 5 | Ordem de implementação | Em discussão |
 | 6 | Site do ranking e `/iara-admin` | Depois do jogo |
 | 7 | Curva de dificuldade e o roguelike | Fechada |
+| 8 | Rework do Renê e da IARA | Proposta, em discussão |
 
 > **IMPORTANTE, antes de começar a desenvolver:** o Renê e a IARA vão passar por um rework. A mecânica, a janela e a fúria dos dois estão **pendentes** e precisam ser decididas antes de implementar a Parte 1 desses chefes (decidido em 09/12/2026).
 
@@ -254,8 +255,12 @@ Os passos 3 e 4 não dependem dos atos, então podem andar em paralelo com o 1 e
 ### Pendências anotadas nos passos
 
 - **Passo 1 → passo 4:** a chance de cair Marmita (`sv_heal_drop_chance`) ainda sobe pelo tempo total e chega ao teto aos 600 s, no começo do ato V. Passar a usar a curva do ato junto com a revisão da cura.
-- **Passo 1 → passo 6:** o bônus de tempo no Banco de Horas (`tempo / 10`) rende mais com partidas mais longas. Rever junto com as moedas por ato.
-- **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados".
+- **Passo 1 → passo 6:** o bônus de tempo no Banco de Horas (`tempo / 10`) rende mais com partidas mais longas. Rever junto com as moedas por ato. **Feito no passo 6:** o tempo não rende mais moeda.
+- **Passo 4 → passo 5:** o golpe de chefe passa a tirar uma porcentagem da vida máxima (item 4 da revisão da Parte 7).
+- **Passo 4 (registro):** o teto de 2% de cura por segundo vale para as curas contínuas (regeneração, enfermeira do Colega, cura por abate da Nicollas). A Marmita do chão, a carta de Marmita e o Ctrl+Z ficam fora do teto, porque são curas pontuais. A redução de dano máxima possível hoje é 43%, então o teto de 50% é só uma rede de segurança.
+- **Passo 5 (registro):** para a janela não ficar aberta metade da luta, o Leque da Impressora passou de 4 para 9 s de recarga e as Garras do Diego de 6 para 10 s. O Diego abre a janela sempre que usa o Pelas Costas ou atravessa a porta sem o jogador dentro; se a medição mostrar a luta fácil demais, é o primeiro ponto a revisar. Na fúria, as duas portas do Diego são iguais, e a nova interface pode dar uma pista de qual é a verdadeira. O golpe em porcentagem da vida máxima também vale para o Renê e a IARA, porque o caminho do dano é comum.
+- **Passo 6 (risco conhecido):** se o save novo for aberto no exe antigo (v1.1.0), ele regrava sem `versao` e sem `best_act`. Na volta ao exe novo, a migração reembolsa os upgrades novos pelo preço antigo (ganho máximo de cerca de 1.156 moedas por volta) e os personagens liberados só por ato podem voltar a ficar bloqueados. Exige trocar de executável de propósito; se virar problema, renomear as chaves dos upgrades no formato novo.
+- **Passo 1 → passo 6 ou 7:** os desbloqueios por melhor tempo (450, 570 e 660 s) ficaram mais fáceis, porque 660 s agora é o ato IV ou V. Trocar por "chegou ao ato N" ou "chefes derrotados". **Feito no passo 6:** `best_act`.
 
 ### Fluxo de cada passo
 
@@ -436,3 +441,101 @@ Medir em vez de chutar:
   - Cura somada de todas as fontes: **no máximo 2% da vida máxima por segundo**.
   - **Vera Fischer:** a imunidade nunca dura mais que a recarga dela.
 - **Os valores novos do Banco de Horas** saem da medição do passo 0.
+
+### Passo 6: registro da curva, do Banco de Horas, das moedas e do reembolso (09/12/2026)
+
+**Curva de XP.** `sv_xp_to_next(n) = 8 + 10 n + n²/4` (antes `4 + 5 n + n²/4`). A conta foi feita com as ondas atuais, sem janela (modelo do passo 6, a conferir com o registro do passo 0): taxa de nascimento por ato (`2 + 0,4 m + 0,04 m²`, com `m` o tempo da curva em minutos), mistura da tabela do ato, grupos de 1 a 4 Chamados, XP do chip = 2 x XP do inimigo (80% de chance nos de nível 1 e 2), 85% de abates, XP base 1,0, eventos (2 por ato, sorteados da máscara do ato), especiais (Afogado, Eco, Auditor só com o bônus de 50% sobre o que recolheu), fluxo a 25% durante 90 s de luta e o chip do chefe (40, 80, 120, 160, 200).
+
+| Ato | XP que entra | XP acumulado | Nível (curva nova) | Nível (curva antiga) |
+|---|---|---|---|---|
+| I | 690 | 690 | 10 | 13 |
+| II | 1.430 | 2.120 | 18 | 22 |
+| III | 4.843 | 6.962 | 30 | 36 |
+| IV | 7.301 | 14.263 | 41 | 47 |
+| V | 9.255 | 23.518 | 50 | 57 |
+
+O ato II fica 2 níveis abaixo do alvo porque a mistura do ato (Chamados e Notificações) rende pouco XP; a curva é lisa de propósito (o jogador sente cada nível igual). Os ritmos dos atos III a V dão de 17 a 27 s por nível. O XP acumulado por nível é `sv_xp_total_for_level` (10: 592, 20: 2.667, 30: 6.717, 40: 13.242, 50: 22.742). Quem tem a Colinha (até +50% no nível 10) ou o upgrade de XP chega antes; o Auditor não dá mais nível. Na dupla cada jogador recebe 0,8x o ritmo do solo (sem mudança). O nível 15 (Nova Conversa) chega no meio do ato II e continua sendo o desbloqueio mais fácil.
+
+**Banco de Horas.** O efeito de cada nível vem de uma tabela (`sv_upgrade_effect`), com ganhos que diminuem; o custo é `base x (1 + 0,9 n)^1,5` (antes `base x (1 + 0,55 n)^1,25`).
+
+| Upgrade | Antes: níveis / efeito máximo / custo total | Depois: níveis / efeitos por nível / efeito máximo / custo total |
+|---|---|---|
+| Vida | 8 / +80 / 1.258 | 6 / +14, +26, +36, +43, +48, +50 / +50 / 761 |
+| Dano | 10 / 0,92 para 1,42 (+54%) / 2.937 | 7 / +0,06, 0,11, 0,155, 0,195, 0,23, 0,26, 0,28 / +30% / 1.356 |
+| Velocidade | 6 / +24% / 904 | 5 / +5, 9, 12, 14, 16% / +16% / 504 |
+| Recarga | 8 / -32% / 2.203 | 6 / -5, 9, 12, 15, 18, 20% / -20% / 952 |
+| Área | 6 / +30% / 904 | 5 / +6, 11, 15, 18, 20% / +20% / 504 |
+| Ímã | 5 / +75% / 385 | 4 / +20, 35, 45, 50% / +50% / 230 |
+| XP | 8 / +40% / 1.887 | 5 / +6, 11, 15, 18, 20% / +20% / 630 |
+| Armadura | 5 / -5 (hoje 3% por nível, 15%) / 1.032 | 4 / 4, 7, 10, 12% do golpe / 12% / 461 |
+| Recomeço | 1 / 400 | 1 / 300 |
+| **Total** | **11.910** | **5.698** |
+
+O primeiro nível custa de 15 a 30 moedas (Recomeço, 300). A armadura do Banco (12%) soma com o Crachá (20%) e o personagem (até 8%) dentro do teto de 50%. Valores conservadores: a medição do passo 0 ajusta. O custo total caiu para menos da metade, mas a renda por partida também mudou (veja abaixo).
+
+**Moedas.** O tempo de partida e os "30 por chefe" saem. Quando o chefe do ato cai, a partida recebe (`sv_act_coin_reward`): ato I 20, II 30, III 45, IV 60, V 80 (235 no ciclo); na Hora Extra a tabela se repete vezes o multiplicador do ciclo (ato VI = 30, VII = 45...). Isso vai direto para `sv_run.coins` junto com as moedas do chão, uma única vez (na dupla o total fica em `sv_run.coins`; ainda não existe campo de moeda por jogador). A vitória sobre a IARA soma `SV_WIN_COINS` (300) no fim, e o multiplicador de moeda do personagem (Zito) vale sobre tudo.
+
+**Reembolso total.** O save ganha a chave `versao=2`. Sem a chave o arquivo é o antigo: ao carregar, `sv_meta_load` soma ao saldo o que cada upgrade custou nos preços antigos (`sv_upgrade_legacy_spent`), zera os upgrades e marca `sv_meta.refunded`; `survival.c` regrava o arquivo na hora (já com `versao=2`) e mostra o aviso uma vez ao entrar no modo. A nuvem guarda o mesmo texto do arquivo, então não muda nada nela (nem no `supabase.sql`): um save antigo que volte da nuvem é migrado uma única vez ao ser carregado, e o resultado vale exatamente o que aquele texto tinha (saldo mais o que gastou), sem somar com o local. A riqueza (moedas mais o custo dos upgrades) é conservada em qualquer ordem, então não há reembolso duplo. A cópia `.bak` também é migrada. O saldo é cortado em 2 bilhões. O melhor tempo antigo vira ato alcançado (450, 570 e 660 s viram os atos IV, V e VI) para ninguém perder personagem já liberado.
+
+**Desbloqueios.** `SvProgress` e o save ganham `best_act` (maior ato alcançado em uma partida, de 1 a 6). Nicollas (era 450 s): ato IV, ou seja, derrotar o Diego. Prof. Lucas (era 570 s): ato V, derrotar o Renê. Prof. Baudel (era 660 s, depois da IARA): ato VI, continuar na Hora Extra. A conta do ato é `act_number + 1`: o ato novo abre quando o chefe do anterior cai. Os desbloqueios dos poderes (nível 15, 900 abates, 4 chefes) não mudam.
+
+## Parte 8. Rework do Renê e da IARA (proposta, em discussão)
+
+Proposta de 09/12/2026 para fechar o pendente da Parte 1. Segue a regra comum dos outros chefes: fora da janela o chefe toma **25%** do dano, dentro dela **150%**, janela de cerca de **3 s**, fúria depois de **3 min** de luta e golpes em porcentagem da vida máxima.
+
+### Como estão hoje (`sv_boss.c`)
+
+| Chefe | Golpes | O problema |
+|---|---|---|
+| Renê (ato IV) | Decisão Final (martelo no jogador), Premissa H (sombra), Premissa D → C (corrente em linha), Premissa D (contrato que persegue). Não sai da cadeira. 3 escudos que caem a cada 25% de vida e liberam golpes | Os escudos caem só por dano. Como ele não se mexe, basta ficar longe e atirar |
+| IARA (ato V) | Resposta Confiante (zona que parece segura e machuca), Canto (anel com vão que inverte os controles), Onda (parede de rostos com vão), Mãos d'Água (prende o jogador) | Bons golpes, mas nada que o jogador faça abre a guarda. É o chefe de maior vida e vira só esponja |
+
+### Renê: "A Prova"
+
+O professor de lógica aplica uma prova. Ele continua na cadeira, que é a identidade dele, mas a arena passa a ter **placas de premissa** que obrigam o jogador a se mexer.
+
+- **Placas de premissa:** 3 placas surgem em pontos da arena, cada uma com um rótulo (P, P → Q e Q). Um quadro acima do Renê mostra a ordem do raciocínio: "P. Se P então Q. Logo, Q."
+- **O que abre a janela:** acertar as placas na ordem certa (modus ponens). Cada placa acertada acende. Fechar a cadeia dá **"Q.E.D."**: um escudo cai e o Renê fica exposto por 3 s.
+- **Erro:** acertar fora da ordem é uma **falácia**. As placas se apagam, trocam de lugar e o Renê responde com a Decisão Final no jogador.
+- **Escudos:** continuam 3, mas só caem pela prova, não pelo dano. Sem escudo, a última prova vale a vitória: cada Q.E.D. abre a janela de novo.
+- **Golpes revistos:**
+  - **Decisão Final:** o martelo continua, com aviso de 2 s. É a punição da falácia e o golpe mais forte (cerca de 25% da vida máxima).
+  - **Tabela-Verdade:** o chão vira uma grade de casas V e F, que se invertem a cada 2 s. As F machucam. Substitui a Sombra.
+  - **Corrente (D → C):** continua. Agora ela liga duas placas e fecha o caminho entre elas por alguns segundos.
+  - **Contrato:** continua perseguindo. Se o jogador fizer o contrato bater numa placa errada, ela se apaga sem punir (contra-jogada).
+- **Fúria, "Prova Final":** as placas trocam de lugar a cada 5 s, o quadro mostra a cadeia **embaralhada** (o jogador precisa montar a ordem) e a cadeira passa a deslizar devagar atrás do jogador.
+- **Dupla:** uma das placas vira **conjunção (P ∧ Q)**: duas placas precisam ser acertadas com menos de 1 s de diferença. Na solo dá para fazer com poderes de área; na dupla, cada jogador cuida de uma.
+- **Hora Extra:** a cada ciclo entra mais uma premissa (silogismo de 4 placas no ciclo 2, de 5 no ciclo 3) e a janela encurta, até o mínimo de 1,5 s.
+
+### IARA: "Desligar a IARA"
+
+O chefe final é a IA que assombra o jogador e a Iara das águas. A luta tem **3 fases por vida** e o jogador vence **desligando-a**, o que casa com o título da vitória ("A IARA FOI DESLIGADA").
+
+- **O que abre a janela: terminais.** Surgem 3 terminais na arena. O jogador fica **2 s parado em cima de um terminal** para desconectá-lo; levar golpe interrompe. Cada terminal desconectado faz a IARA **travar por 3 s** (janela). Os terminais voltam depois de 20 s.
+- **Fase 1, "Assistente" (100% a 66%):** golpes de hoje, um pouco mais lentos. É onde o jogador aprende os terminais.
+  - **Resposta Confiante revista:** surgem **duas** zonas, uma segura de verdade e uma falsa. A falsa tem uma falha visual sutil (pisca, borda quebrada). Ler a pista é a mecânica.
+- **Fase 2, "Treinamento" (66% a 33%):** a IARA **imita o poder que mais causou dano** ao longo da partida e o usa contra o jogador. Usa o dano por poder que a nova interface já vai guardar (`weapon_damage`). Força o jogador a lidar com a própria build.
+- **Fase 3, "Maré" (33% a 0%):** a arena **inunda aos poucos** a partir das bordas e a área seca encolhe. Desconectar um terminal também **baixa a maré**. O Canto (controles invertidos) e as Mãos d'Água ficam mais frequentes.
+- **Golpes revistos:**
+  - **Canto:** o anel com vão continua, mas a inversão dos controles passa a ter um aviso visual de 1 s e dura 1,5 s no máximo.
+  - **Onda:** continua. Em fase 3 vem em pares cruzados.
+  - **Mãos d'Água:** continuam, com aviso de 0,8 s. Na dupla, o parceiro pode soltar quem foi preso encostando nele.
+- **Fúria, "Alucinação Total":** surgem **2 cópias** da IARA que repetem os golpes dela. Só a verdadeira toma dano e tem **reflexo na água**; as cópias não. Os terminais religam em 10 s.
+- **Dupla:** um jogador desconecta o terminal enquanto o outro protege. Dois terminais desconectados ao mesmo tempo dão uma janela maior (4,5 s).
+- **Hora Extra:** a cada ciclo, mais um terminal precisa ser desconectado para abrir a janela (2 juntos no ciclo 2) e a janela encurta, até o mínimo de 1,5 s. A IARA repetida já começa na fase 2.
+
+### O que muda no código e nos recursos
+
+- **Código:** placas e terminais são objetos novos do chefe (como os `hazards`), com posição, estado e colisão com os tiros. A fase da IARA é guardada no `SvBoss`. Tudo passa pela mesma regra de resistência e janela do passo 5.
+- **Interface:** expor por função a fase da IARA, as placas (rótulo e estado) e os terminais (progresso), para a nova barra do chefe mostrar.
+- **Artes novas:** placa de premissa (3 estados: apagada, acesa, errada), quadro da prova, casas V/F, terminal (ligado e desconectado), água da maré, reflexo da IARA. Os sons atuais servem, com 2 novos: acerto de premissa e terminal desconectado.
+
+### Decisões em aberto
+
+| # | Pergunta | Proposta |
+|---|---|---|
+| 1 | O Renê continua sem sair da cadeira, só deslizando na fúria? | Sim |
+| 2 | A IARA copia o poder mais usado na fase 2, ou isso fica pesado demais de fazer agora? | Copiar só o padrão de disparo, com o visual dela |
+| 3 | Os terminais pedem 2 s parado. Ou basta passar por cima? | 2 s parado, interrompido por golpe |
+| 4 | A maré da fase 3 tira vida ou só deixa lento? | Deixa lento (50%) e machuca de leve a cada 2 s |
+| 5 | As artes novas: gerar no estilo atual ou a equipe desenha? | Gerar no estilo atual |

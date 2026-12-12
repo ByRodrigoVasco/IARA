@@ -282,7 +282,7 @@ void sv_debug_draw_hud(void)
     snprintf(lines[count++], sizeof(lines[0]), "inimigos %d/%d   tiros %d   zonas %d   perigos %d   itens %d", enemies, SV_MAX_ENEMIES, shots, zones, hazards, gems);
     snprintf(lines[count++], sizeof(lines[0]), "jogador (%.0f, %.0f)   area %d,%d   vida %.0f/%.0f", p->pos.x, p->pos.y, (int)(p->pos.x / SV_CELL_W), (int)(p->pos.y / SV_CELL_H), p->hp, p->max_hp);
     snprintf(lines[count++], sizeof(lines[0]), "dano x%.2f   recarga x%.2f   area x%.2f   velocidade x%.2f", p->dmg_mult, p->cooldown_mult, p->area_mult, p->speed_mult);
-    snprintf(lines[count++], sizeof(lines[0]), "armadura %.0f   coleta %.0f   xp x%.2f   critico %.0f%%", p->armor, p->magnet_range, p->xp_mult, p->crit_chance * 100.0f);
+    snprintf(lines[count++], sizeof(lines[0]), "armadura %.0f%% (reducao %.0f%%)   coleta %.0f   xp x%.2f   critico %.0f%%", p->armor * 100.0f, sv_player_damage_reduction(p) * 100.0f, p->magnet_range, p->xp_mult, p->crit_chance * 100.0f);
     snprintf(lines[count++], sizeof(lines[0]), "nivel %d   xp %.0f/%d   horas %d   abates %d", p->level, p->xp, p->xp_needed, sv_run.coins, sv_run.kills);
     for (int i = 0; i < p->weapon_count && count < 22; i++)
     {
@@ -462,7 +462,7 @@ static void apply_row(void)
         }
         else
         {
-            show_message("Não coube: o limite é de 6 poderes.");
+            show_message("Não coube: o limite é de 5 poderes.");
         }
         break;
     case PAGE_PASSIVES:
@@ -473,7 +473,7 @@ static void apply_row(void)
         }
         else
         {
-            show_message("Não coube: o limite é de 6 passivos.");
+            show_message("Não coube: o limite é de 5 passivos.");
         }
         break;
     case PAGE_BOSSES:

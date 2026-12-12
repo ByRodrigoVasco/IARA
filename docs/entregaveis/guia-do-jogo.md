@@ -49,13 +49,13 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
 | Laura | Post-its Orbitais | Derrote o primeiro chefe |
 | Anderson | Vera Fischer | Elimine 1000 inimigos no total |
 | Julio | Deploy em Produção | Jogue 5 partidas |
-| Nicollas | Colega de Plantão | Sobreviva 7:30 em uma partida |
+| Nicollas | Colega de Plantão | Chegue ao ato IV em uma partida |
 | Prof. Guilherme | Negação | Jogue 10 partidas |
 | Prof. Danilo | Recursão | Elimine 3000 inimigos no total |
-| Prof. Lucas | Prompt da IARA | Sobreviva 9:30 em uma partida |
+| Prof. Lucas | Prompt da IARA | Chegue ao ato V em uma partida |
 | Zito | Nota Fiscal | Jogue 15 partidas |
 | Vasco | Não Perturbe | Elimine 6000 inimigos no total |
-| Prof. Baudel | Mapa de Calor | Sobreviva 11:00 em uma partida |
+| Prof. Baudel | Mapa de Calor | Chegue à Hora Extra (ato VI) em uma partida |
 | JV | Modus Ponens | Derrote a IARA uma vez |
 
 <p align="center">

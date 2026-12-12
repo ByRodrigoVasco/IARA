@@ -1357,7 +1357,7 @@ static void draw_hud(Camera2D camera)
 
         // Só o tempo total, contando para cima desde o início da partida, e o ato (na Hora Extra a contagem continua: VI, VII...)
         snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
-        sv_text_centered(text, w / 2.0f, top - 4.0f * ui, 44.0f * ui, WHITE);
+        sv_text_centered(text, w / 2.0f, top - 4.0f * ui, 44.0f * ui, sv_run.endless ? (Color){230, 60, 60, 255} : WHITE);
         sv_text_centered(sv_act_name(sv_run.act_number), w / 2.0f, top + 38.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
     }
 
@@ -1408,6 +1408,13 @@ static void draw_hud(Camera2D camera)
         {
             snprintf(text, sizeof(text), "ESCUDOS %d", b->shields);
             sv_text_centered(text, w / 2.0f, top + 56.0f * ui, 20.0f * ui, (Color){190, 200, 255, 255});
+        }
+        else if (sv_boss_window_open() || sv_boss_in_rage())
+        {
+            // Indicador mínimo; a interface nova redesenha a barra com a janela e a fúria (sv_boss_window_left, sv_boss_in_rage)
+            if (sv_boss_window_open()) snprintf(text, sizeof(text), "VULNERÁVEL %.1fs%s", sv_boss_window_left(), sv_boss_in_rage() ? "  FÚRIA" : "");
+            else snprintf(text, sizeof(text), "FÚRIA");
+            sv_text_centered(text, w / 2.0f, top + 56.0f * ui, 20.0f * ui, sv_boss_window_open() ? (Color){120, 240, 150, 255} : (Color){255, 140, 80, 255});
         }
         draw_offscreen_boss_arrow(camera);
     }
