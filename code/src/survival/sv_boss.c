@@ -7,6 +7,7 @@
 #include "sv_nav.h"
 #include "sv_medicao.h"
 #include "sv_duo.h"
+#include "sv_ajustes.h"
 
 /*
  * Chefes e perigos. Todo golpe de chefe passa por sv_boss_hit_damage(), que o limita a 30% da vida base,
@@ -213,13 +214,14 @@ static void open_window_for(SvBoss *b, float seconds, const char *text)
 // A janela fechou (pelo tempo, pelo teto da IARA ou por qualquer outro motivo): começa a recarga da vulnerabilidade (passo 31)
 static void close_window(SvBoss *b)
 {
-    if (b->window > 0.0f) b->window_rearm = SV_BOSS_WINDOW_REARM;
+    if (b->window > 0.0f) b->window_rearm = sv_ajuste(AJ_JANELA_RECARGA);   // Ajustes remotos: o padrão é SV_BOSS_WINDOW_REARM
     b->window = 0.0f;
 }
 
 static void open_window(SvBoss *b, const char *text)
 {
-    open_window_for(b, sv_boss_window_seconds_for((SvBossId)b->id, b->cycle), text);
+    // Ajustes remotos: o padrão (5 s) é o mesmo das constantes; a duração nova só vale na próxima janela, nunca corta a aberta
+    open_window_for(b, sv_boss_window_seconds_custom(sv_ajuste(AJ_JANELA_SEGUNDOS), b->cycle), text);
 }
 
 // -----------------------------------------------------------------------------
@@ -808,7 +810,7 @@ static void terminal_disconnect(SvBoss *b, int index)
     {
         b->window_cap = sv_iara_window_cap_percent(paired) / 100.0f * b->max_hp;
         b->window_taken = 0.0f;
-        open_window_for(b, SV_IARA_WINDOW_SECONDS, paired ? "PAR DESCONECTADO" : "IARA TRAVADA");
+        open_window_for(b, sv_ajuste(AJ_JANELA_SEGUNDOS), paired ? "PAR DESCONECTADO" : "IARA TRAVADA");
     }
     else
     {
@@ -1481,7 +1483,7 @@ void sv_boss_spawn(int id)
     b->active = true;
     b->id = id;
     // A vida base do chefe vezes o multiplicador de vida do ciclo (passo 16: 2x no primeiro ciclo da Hora Extra, ato VI; 2,5x no ato XI...)
-    b->max_hp = sv_boss_hp(id) * sv_boss_hp_mult(sv_act_cycle(sv_run.act_number));
+    b->max_hp = sv_boss_hp(id) * sv_boss_hp_mult(sv_act_cycle(sv_run.act_number)) * sv_ajuste(AJ_CHEFE_VIDA);   // Ajustes remotos: só vale para quem nasce agora
     b->hp = b->max_hp;
     b->radius = boss_stats[id].radius;
     b->cycle = sv_act_cycle(sv_run.act_number);
@@ -1532,7 +1534,7 @@ bool sv_damage_boss(float amount)
     if (!b->active || b->invulnerable > 0.0f) return false;
 
     // Resistência fora da janela, dano normal (100%) dentro dela; o damage_dealt conta só o que sobrou depois dela
-    amount *= sv_boss_damage_mult((SvBossId)b->id, b->window > 0.0f);
+    amount *= sv_boss_damage_mult_adj((SvBossId)b->id, b->window > 0.0f, sv_ajuste(AJ_JANELA_DANO));
     if (sv_run.cheats[CHEAT_ONE_HIT]) amount *= 1000.0f;
     // A prova é obrigatória: enquanto o Renê tem escudo, a vida não desce do piso; o dano que passaria dele se perde
     if (b->id == BOSS_RENE && b->shields > 0) amount = fminf(amount, fmaxf(b->hp - sv_boss_hp_floor(), 0.0f));
@@ -2113,8 +2115,8 @@ void sv_boss_update(float dt)
     b->fight += dt;
     if (b->window > 0.0f)
     {
-        b->window -= dt;
-        if (b->window <= 0.0f) close_window(b);   // O tempo acabou: começa a recarga de 20 s
+        if (b->window <= dt) close_window(b);   // O tempo acabou: começa a recarga (close_window só a liga com a janela ainda aberta)
+        else b->window -= dt;
     }
     else
     {

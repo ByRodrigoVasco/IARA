@@ -10,14 +10,16 @@
 #include "sv_render.h"
 #include "sv_map.h"
 #include "sv_rules.h"
+#include "sv_ajustes.h"
+#include "preferences.h"
 
 // -----------------------------------------------------------------------------
 // Estado
 // -----------------------------------------------------------------------------
 
-typedef enum { PAGE_MAIN, PAGE_WEAPONS, PAGE_PASSIVES, PAGE_BOSSES, PAGE_ENEMIES, PAGE_PLAYER, PAGE_MATCH, PAGE_BANCADA, PAGE_COUNT } DebugPage;
+typedef enum { PAGE_MAIN, PAGE_WEAPONS, PAGE_PASSIVES, PAGE_BOSSES, PAGE_ENEMIES, PAGE_PLAYER, PAGE_MATCH, PAGE_BANCADA, PAGE_AJUSTES, PAGE_COUNT } DebugPage;
 
-#define MAIN_ITEMS 8
+#define MAIN_ITEMS 9
 #define MAX_ROWS 48
 #define FRAME_HISTORY 120
 
@@ -35,7 +37,7 @@ static double message_until = 0.0;
 static float frame_ms[FRAME_HISTORY];
 static int frame_head = 0;
 
-static const char *main_labels[MAIN_ITEMS] = {"PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA", "FECHAR"};
+static const char *main_labels[MAIN_ITEMS] = {"PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA", "AJUSTES", "FECHAR"};
 
 static void show_message(const char *text)
 {
@@ -432,9 +434,35 @@ static void build_rows(void)
         }
         break;
     }
+    case PAGE_AJUSTES:
+        // Ajuste local de dificuldade (acessibilidade): não passa por nenhum cheat e não marca a partida (sv_ajustes.h)
+        add_row("Ignorar configurações gerais (só valem os locais)", on_off(sv_ajustes_ignore_site()));
+        add_row("Preencher com Fácil", "");
+        add_row("Preencher com Normal", "");
+        add_row("Preencher com Difícil", "");
+        for (int i = 0; i < AJ_COUNT; i++)
+        {
+            float value = sv_ajuste_local((SvAjusteId)i);
+
+            if (i >= AJ_JANELA_SEGUNDOS) snprintf(text, sizeof(text), "%.0f s", value);
+            else snprintf(text, sizeof(text), "x%.2f", value);
+            add_row(sv_ajuste_label((SvAjusteId)i), text);
+        }
+        break;
     default:
         break;
     }
+}
+
+// Esquerda e direita mudam o número da linha de ajuste local (direction = -1 ou 1)
+static void step_local_adjust(int direction)
+{
+    SvAjusteId id;
+
+    if (page != PAGE_AJUSTES || cursor < 4) return;
+    id = (SvAjusteId)(cursor - 4);
+    sv_ajuste_set_local(id, sv_ajuste_local(id) + (float)direction * sv_ajuste_step(id));
+    save_preferences(PREFERENCES_FILE_PATH);
 }
 
 static void apply_row(void)
@@ -548,6 +576,20 @@ static void apply_row(void)
             menu_open = false;
         }
         break;
+    case PAGE_AJUSTES:
+        if (cursor == 0)
+        {
+            sv_ajustes_set_ignore_site(!sv_ajustes_ignore_site());
+            show_message(sv_ajustes_ignore_site() ? "Só os ajustes locais valem. A partida continua normal (sem cheat)." : "Os ajustes do site voltam a valer.");
+        }
+        else if (cursor <= 3)
+        {
+            sv_ajustes_local_preset(cursor == 1 ? "facil" : cursor == 2 ? "normal" : "dificil");
+            show_message("Valores locais preenchidos.");
+        }
+        else step_local_adjust(1);
+        save_preferences(PREFERENCES_FILE_PATH);
+        break;
     default:
         break;
     }
@@ -557,7 +599,12 @@ static void remove_row(void)
 {
     char text[96];
 
-    if (page == PAGE_WEAPONS && sv_cheat_set_weapon(cursor, 0))
+    if (page == PAGE_AJUSTES && cursor >= 4)
+    {
+        sv_ajuste_set_local((SvAjusteId)(cursor - 4), sv_ajuste_default((SvAjusteId)(cursor - 4)));   // Del volta o campo ao padrão
+        save_preferences(PREFERENCES_FILE_PATH);
+    }
+    else if (page == PAGE_WEAPONS && sv_cheat_set_weapon(cursor, 0))
     {
         snprintf(text, sizeof(text), "%s removido.", sv_weapon_name(cursor));
         show_message(text);
@@ -618,12 +665,14 @@ bool sv_debug_update(void)
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level > 1 ? target_level - 1 : 1;
         if (page == PAGE_ENEMIES) amount_index = amount_index > 0 ? amount_index - 1 : 0;
         if (page == PAGE_BANCADA && bancada_build > 0) bancada_build--;
+        step_local_adjust(-1);
     }
     if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D))
     {
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level < SV_WEAPON_MAX_LEVEL ? target_level + 1 : SV_WEAPON_MAX_LEVEL;
         if (page == PAGE_ENEMIES) amount_index = amount_index < 4 ? amount_index + 1 : 4;
         if (page == PAGE_BANCADA && bancada_build < SV_BANCADA_BUILDS - 1) bancada_build++;
+        step_local_adjust(1);
     }
 
     if (first_row > cursor) first_row = cursor;
@@ -666,7 +715,7 @@ void sv_debug_draw_menu(void)
     Rectangle panel = menu_panel();
     char text[96];
     int visible = visible_rows();
-    const char *titles[PAGE_COUNT] = {"CHEATS", "PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA"};
+    const char *titles[PAGE_COUNT] = {"CHEATS", "PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA", "AJUSTES"};
 
     if (!sv_debug_menu_open()) return;
     if (visible < 4) visible = 4;
@@ -693,6 +742,10 @@ void sv_debug_draw_menu(void)
 
         snprintf(text, sizeof(text), "%s: %d poder(es) e %d passiva(s) no nivel %d (jogador nivel %d)", b->name, b->weapons, b->passives, b->level, sv_bancada_player_level(bancada_build));
         sv_text(text, panel.x + 18.0f * ui, panel.y + 56.0f * ui, 20.0f * ui, (Color){255, 214, 80, 255});
+    }
+    else if (page == PAGE_AJUSTES)
+    {
+        sv_text("Acessibilidade: não conta como cheat. Esq/Dir muda, Del volta ao padrão.", panel.x + 18.0f * ui, panel.y + 56.0f * ui, 18.0f * ui, (Color){255, 214, 80, 255});
     }
     else if (page == PAGE_MAIN)
     {

@@ -853,3 +853,15 @@ Ordem: passo 8a (Renê) e depois passo 8b (IARA), cada um com dev, testes e audi
 **Correções da auditoria do 8b:** o pulso de 12% da Resposta Confiante foi removido (a segura só é segura, a falsa machuca 6% por segundo depois do aviso de 2 s; fora das duas não há dano) e `sv_boss_answer_warn` saiu. A pista visual está em `sv_render.c` (`draw_broken_ring`, pelo `h->tag`): a falsa tem a borda quebrada (3 vãos), tremida e piscando, e a segura o aro inteiro; as duas usam a mesma cor de aviso e os mesmos quadros (a segura não mostra mais os quadros da "mentira"). `iara_setup` ganhou varredura em anel se o sorteio e a grade falham. Quando a fúria começa, terminal desligado com mais de 10 s para voltar passa a voltar em 10 s. **Risco da Hora Extra, ciclo 3+, na fúria:** 3 terminais desligados ao mesmo tempo com retorno em 10 s é quase impossível em solo, então a exigência cai a 2 enquanto a IARA está em fúria (`iara_needed`, em `sv_boss.c`; a regra pura `sv_iara_terminals_needed` segue 1, 2, 3).
 
 **Testes:** SV-960 a SV-1038 (mais SV-1029b e SV-1032c a f) (`test_passo8b`). SV-600, SV-612 e SV-614 foram ajustados porque a IARA agora tem resistência, janela e fúria. Só compilados; a suíte roda no fim.
+
+## Suíte depois dos passos 23 a 39 (11/12/2026)
+
+`run_tests.ps1 -Modo sobrevivencia`: 5 de 5 conjuntos, `test_survival` com 1216 de 1216. Na primeira rodada 36 verificações falharam.
+
+**Erros do jogo, corrigidos:**
+- A recarga de 20 s da janela do chefe não começava quando a janela acabava pelo tempo (BUG-49). Com a correção o chefe passa a ficar vulnerável menos vezes. As medições dos bots dos passos 35 e 39 foram feitas com o erro.
+- Passo 39: a dispersão tirava velocidade da Notificação, que andava a cerca de 45 px/s em vez dos 56 planejados.
+- Passo 39: com o mapa lotado no ciclo 4 da Hora Extra não sobrava vaga para o 4º Auditor; a reserva dos especiais foi de 16 para 20.
+- `run_tests.ps1`: faltava `sv_ajustes_cloud.c` no `test_fluxo` e no `test_sprint03`.
+
+**Testes desatualizados, ajustados:** horários dos eventos e da calmaria (passo 37), fluxo por ato (passo 39), inversão do Canto de 1 s e aviso do Diego (passo 35), Baudel e Zito (passo 36). Os testes de multidão medem agora com 160 inimigos (o teto do ato V) e contam como chegada 120 px, porque a dispersão aumenta o espaço que o bando ocupa.

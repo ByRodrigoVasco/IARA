@@ -247,6 +247,14 @@ float sv_boss_window_seconds(int cycle);
 #define SV_BOSS_WINDOW_SECONDS_RENE 5.0f
 float sv_boss_window_seconds_for(SvBossId boss, int cycle);
 
+// Ajustes remotos (sv_ajustes.h): o mesmo cálculo com a duração do primeiro ciclo informada. A duração parte de base_seconds, encurta
+// SV_BOSS_WINDOW_CUT por ciclo e nunca passa de 60% da base (o piso da Hora Extra). Com base_seconds = SV_BOSS_WINDOW_SECONDS dá o mesmo
+// resultado de sv_boss_window_seconds_for.
+float sv_boss_window_seconds_custom(float base_seconds, int cycle);
+
+// O mesmo de sv_boss_damage_mult com o dano dentro da janela informado (o padrão é SV_BOSS_WINDOW_MULT).
+float sv_boss_damage_mult_adj(SvBossId boss, bool window_open, float window_mult);
+
 // Recarga da vulnerabilidade (passos 31 e 32): com "rearm" segundos ainda por passar desde que a janela fechou, o chefe pode abrir outra janela?
 bool sv_boss_window_can_open(float rearm);
 

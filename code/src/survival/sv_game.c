@@ -9,6 +9,7 @@
 #include "sv_map.h"
 #include "sv_nav.h"
 #include "sv_duo.h"
+#include "sv_ajustes.h"
 #include "sv_medicao.h"
 
 SvRun sv_run;
@@ -375,6 +376,7 @@ static void recompute_stats(void)
 
     // Banco de Horas: o efeito de cada nível vem da tabela de sv_rules.c (ganhos que diminuem a cada nível)
     p->max_hp = SV_BASE_HP + sv_upgrade_effect(UPG_VIDA, u[UPG_VIDA]) + 6.0f * passive_level(P_SAUDE);
+    p->hp_adj = 0.0f;   // Recalculado abaixo, depois do bônus do personagem
     p->dmg_mult = SV_BASE_DAMAGE + sv_upgrade_effect(UPG_DANO, u[UPG_DANO]);
     p->speed_mult = 1.0f + sv_upgrade_effect(UPG_VELOCIDADE, u[UPG_VELOCIDADE]) + 0.03f * passive_level(P_ERGONOMIA);
     p->cooldown_mult = (1.0f - sv_upgrade_effect(UPG_RECARGA, u[UPG_RECARGA])) * (1.0f - 0.03f * passive_level(P_CAFE));
@@ -394,6 +396,8 @@ static void recompute_stats(void)
         const SvCharacter *c = sv_character(p->character);
 
         p->max_hp += c->hp_bonus;
+        p->max_hp *= sv_ajuste(AJ_JOGADOR_VIDA);   // Ajustes remotos: o padrão é 1,0
+        p->hp_adj = sv_ajuste(AJ_JOGADOR_VIDA);
         p->armor += c->armor_bonus;
         p->speed_mult *= c->speed_mult;
         p->cooldown_mult *= c->cooldown_mult;
@@ -616,8 +620,8 @@ static int enemy_limit(void)
     int limit;
 
     // Ato I (passo 18): teto baixo de vivos; na dupla ele acompanha o fluxo maior
-    if (sv_start_flow(sv_run.act_number)) return (int)((float)SV_START_ENEMY_CAP * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f));
-    limit = sv_enemy_cap(sv_run.act_number);   // Passo 39: 130 a 160 por ato (antes 320), x o ciclo da Hora Extra
+    if (sv_start_flow(sv_run.act_number)) return (int)((float)SV_START_ENEMY_CAP * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f) * sv_ajuste(AJ_INIMIGO_QUANTIDADE));
+    limit = (int)((float)sv_enemy_cap(sv_run.act_number) * sv_ajuste(AJ_INIMIGO_QUANTIDADE));   // Passo 39: 130 a 160 por ato (antes 320), x o ciclo da Hora Extra
 
     return limit < SV_MAX_ENEMIES - 20 ? limit : SV_MAX_ENEMIES - 20;
 }
@@ -701,6 +705,7 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
         else if (sv_run.duo) e->max_hp *= SV_DUO_ENEMY_HP_MULT;
+        if (!fake) e->max_hp *= sv_ajuste(AJ_INIMIGO_VIDA);   // Ajustes remotos: só vale para quem nasce agora
         e->hp = e->max_hp;
         e->id = ++sv_run.next_enemy_id;
         e->timer = sv_rand() * 4.0f;
@@ -778,7 +783,7 @@ static int spawn_event(void)
 // Eventos do ato e especiais com teto (Parte 2 do plano)
 // -----------------------------------------------------------------------------
 
-#define SPECIAL_RESERVE 16      // Quantos especiais cabem acima do limite de inimigos (o limite nunca passa de SV_MAX_ENEMIES - 20)
+#define SPECIAL_RESERVE 20      // Quantos especiais cabem acima do limite de inimigos (o limite nunca passa de SV_MAX_ENEMIES - 20)
 // De onde as formações surgem (passo 13): dentro da tela, num anel em volta de quem está em cena, perto da borda visível.
 // O raio vem do tamanho da tela (sv_event_ring_radius); sem janela (testes) vale a tela de 1280x720.
 static float event_ring(void)
@@ -788,10 +793,10 @@ static float event_ring(void)
 
 static const int special_types[SV_SPECIAL_COUNT] = {EN_AFOGADO, EN_ECO, EN_AUDITOR};
 
-// Há espaço para mais um da formação de um evento? Eles usam metade da reserva acima do limite, para não saírem pela metade com o mapa cheio.
+// Há espaço para mais um da formação de um evento? Eles usam 8 vagas acima do limite, para não saírem pela metade com o mapa cheio.
 static bool has_room(void)
 {
-    return sv_run.enemy_count < enemy_limit() + SPECIAL_RESERVE / 2;
+    return sv_run.enemy_count < enemy_limit() + 8;
 }
 
 // Os especiais usam a reserva inteira: sobram vagas para eles mesmo depois de um evento
@@ -1358,7 +1363,7 @@ static void update_specials(float dt)
 static void refill_start_enemies(float dt)
 {
     float duo = sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f;
-    int minimum = (int)((float)sv_start_min_alive(sv_run.act_number, sv_act_elapsed()) * duo);
+    int minimum = (int)((float)sv_start_min_alive(sv_run.act_number, sv_act_elapsed()) * duo * sv_ajuste(AJ_INIMIGO_QUANTIDADE));
 
     if (!sv_start_flow(sv_run.act_number) || sv_run.boss.active || sv_run.cheats[CHEAT_NO_SPAWN] || sv_run.enemy_count >= minimum)
     {
@@ -1382,12 +1387,12 @@ static void credit_xp(Vector2 near, float value)
     if (target < 0) target = 0;
     p = sv_duo_player(target);
     if (sv_run.duo) value *= SV_DUO_XP_MULT;
-    p->xp += value * p->xp_mult;
+    p->xp += value * p->xp_mult * sv_ajuste(AJ_XP);
     if (sv_run.duo)
     {
         SvPlayer *other = sv_duo_player(1 - target);
 
-        other->xp += value * other->xp_mult;
+        other->xp += value * other->xp_mult * sv_ajuste(AJ_XP);
     }
 }
 
@@ -1411,7 +1416,7 @@ int sv_coin_drop_chance(void)
 
 static void kill_enemy(SvEnemy *e)
 {
-    int coin_chance = sv_coin_drop_chance();
+    float coin_chance = (float)sv_coin_drop_chance() * sv_ajuste(AJ_CHANCE_MOEDA);   // Ajustes remotos: em %, o padrão é 1,0
 
     e->alive = false;
     sv_run.enemy_count--;
@@ -1470,11 +1475,11 @@ static void kill_enemy(SvEnemy *e)
             sv_add_gem(Vector2Add(e->pos, (Vector2){sv_rand_range(-24, 24), sv_rand_range(-24, 24)}), 1, 1.0f);
         }
     }
-    else if ((int)(sv_rand() * 100.0f) < coin_chance)
+    else if (sv_rand() * 100.0f < coin_chance)
     {
         sv_add_gem(Vector2Add(e->pos, (Vector2){8, 4}), 1, 1.0f);
     }
-    else if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY && (int)(sv_rand() * 1000.0f) < sv_heal_drop_chance(sv_curve_seconds(sv_run.act_number, sv_act_elapsed()), passive_level(P_SORTE)))
+    else if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY && sv_rand() * 1000.0f < (float)sv_heal_drop_chance(sv_curve_seconds(sv_run.act_number, sv_act_elapsed()), passive_level(P_SORTE)) * sv_ajuste(AJ_CHANCE_CURA))
     {
         sv_add_gem(Vector2Add(e->pos, (Vector2){-8, 4}), 2, 25.0f);
     }
@@ -1529,7 +1534,7 @@ static void damage_enemy(SvEnemy *e, float damage, Vector2 from, float knockback
     bool crit = false;
     float dealt;
 
-    damage *= sv_run.player.dmg_mult;
+    damage *= sv_run.player.dmg_mult * sv_ajuste(AJ_JOGADOR_DANO);
     if (sv_run.player.crit_chance > 0.0f && sv_rand() < sv_run.player.crit_chance)
     {
         damage *= 2.0f;
@@ -1874,7 +1879,7 @@ static bool densest_spot(Vector2 from, float range, float radius, const Vector2 
 static void damage_target(const Target *target, float damage, Vector2 from, float knockback)
 {
     if (!target->found) return;
-    if (target->is_boss) sv_damage_boss(damage * sv_run.player.dmg_mult);
+    if (target->is_boss) sv_damage_boss(damage * sv_run.player.dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
     else damage_enemy(target->enemy, damage, from, knockback);
 }
 
@@ -2617,7 +2622,7 @@ static void update_colegas(SvWeapon *w, float dt)
             }
             if (sv_run.boss.active && Vector2Distance(sv_run.boss.pos, *pos) < strike_reach + sv_run.boss.radius)
             {
-                sv_damage_boss(strike_damage * p->dmg_mult);
+                sv_damage_boss(strike_damage * p->dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
                 attacked = true;
             }
             if (attacked)
@@ -2665,7 +2670,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
             if (w->cooldown <= 0.0f)
             {
                 w->cooldown = tick;
-                sv_damage_boss(damage * p->dmg_mult);
+                sv_damage_boss(damage * p->dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
             }
         }
         if (w->cooldown > 0.0f) w->cooldown -= dt;
@@ -2692,7 +2697,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
         }
         if (sv_run.boss.active && Vector2Distance(sv_run.boss.pos, p->pos) < radius + sv_run.boss.radius)
         {
-            sv_damage_boss(WS(W_NAOPERTURBE, WSTAT_DAMAGE, level) * p->dmg_mult);
+            sv_damage_boss(WS(W_NAOPERTURBE, WSTAT_DAMAGE, level) * p->dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
         }
         sv_sfx(SND_naoperturbe);
     }
@@ -2727,7 +2732,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
             // O chefe só toma se o centro dele estiver numa casa V
             if (sv_run.boss.active && sv_tabela_point_hot(sv_run.boss.pos.x, sv_run.boss.pos.y, gx0, gy0, cells, phase))
             {
-                sv_damage_boss(damage * p->dmg_mult);
+                sv_damage_boss(damage * p->dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
             }
         }
         sv_sfx(SND_tabela);
@@ -2847,7 +2852,7 @@ static void apply_zone(SvZone *z)
 
             inside = along >= -sv_run.boss.radius && along <= z->length + sv_run.boss.radius && fabsf(across) <= z->radius + sv_run.boss.radius;
         }
-        if (inside) sv_damage_boss((z->kind == ZK_PROMPT && !z->target_boss ? z->damage * PROMPT_SPLASH : z->damage) * sv_run.player.dmg_mult);
+        if (inside) sv_damage_boss((z->kind == ZK_PROMPT && !z->target_boss ? z->damage * PROMPT_SPLASH : z->damage) * sv_run.player.dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
     }
 
 }
@@ -3168,7 +3173,7 @@ static void update_shots(float dt)
             {
                 memmove(&s->hit_ids[1], &s->hit_ids[0], sizeof(unsigned) * 3);
                 s->hit_ids[0] = 0xB055u;
-                sv_damage_boss((s->kind == 4 ? s->damage * AVISO_RASPAO : s->damage) * sv_run.player.dmg_mult);
+                sv_damage_boss((s->kind == 4 ? s->damage * AVISO_RASPAO : s->damage) * sv_run.player.dmg_mult * sv_ajuste(AJ_JOGADOR_DANO));
                 if (s->kind == 3) recursao_split(s);
                 if (s->kind == 5)
                 {
@@ -3515,7 +3520,7 @@ static bool nav_stuck_check(SvEnemy *e, float speed, float dt, Vector2 toward, f
 static void update_enemies(float dt)
 {
     SvPlayer *p = &sv_run.player;
-    float danger_scale = sv_enemy_damage_scale(sv_run.act_number, sv_act_elapsed());
+    float danger_scale = sv_enemy_damage_scale(sv_run.act_number, sv_act_elapsed()) * sv_ajuste(AJ_INIMIGO_DANO);
     bool nav = sv_nav_enabled();
     int auditors_seen = 0;
 
@@ -3532,7 +3537,7 @@ static void update_enemies(float dt)
 
         if (!e->alive) continue;
         stats = &enemy_stats[e->type];
-        speed = stats->speed;
+        speed = stats->speed * sv_ajuste(AJ_INIMIGO_VELOCIDADE);   // Ajustes remotos: vale também para o detector de inimigo travado
         damage = stats->damage;
         if (e->type == EN_CHAMADO)   // Passo 34: o Chamado de ato avançado é mais rápido e bate mais forte
         {
@@ -3606,7 +3611,9 @@ static void update_enemies(float dt)
             // Passo 39: todos (não só o nível 3 em diante) mantêm distância dos vizinhos, para não formar bolos; a fila de Crachás fica como está
             if (!e->wall && e->confused <= 0.0f && e->type != EN_CRACHA)
             {
-                desired = safe_unit(Vector2Add(desired, Vector2Scale(nav_separation(i), 0.9f)), desired);
+                float pace = fmaxf(Vector2Length(desired), 1.0f);   // O desvio não tira velocidade de ninguém (a Notificação, em zigue-zague, passa de 1)
+
+                desired = Vector2Scale(safe_unit(Vector2Add(desired, Vector2Scale(nav_separation(i), 0.9f)), safe_unit(desired, toward)), pace);
             }
         }
 
@@ -3889,7 +3896,7 @@ static void share_with_partner(int kind, float value)
     if (!sv_run.duo) return;
     partner = sv_duo_player(1 - sv_run.active);
     if (partner->down) return;
-    if (kind == 0) partner->xp += value * partner->xp_mult;
+    if (kind == 0) partner->xp += value * partner->xp_mult * sv_ajuste(AJ_XP);
     else if (kind == 3) partner->pending_levels++;
 }
 
@@ -3931,7 +3938,7 @@ static void update_gems(float dt)
                 // Na dupla cada chip vale menos (SV_DUO_XP_MULT): caem mais chips e os dois ganham o valor inteiro
                 float value = g->value * (sv_run.duo ? SV_DUO_XP_MULT : 1.0f);
 
-                p->xp += value * p->xp_mult;
+                p->xp += value * p->xp_mult * sv_ajuste(AJ_XP);
                 share_with_partner(0, value);
                 sv_sfx(SND_coletaXp);
                 break;
@@ -4761,11 +4768,33 @@ static void update_music_and_ambient(void)
     }
 }
 
+// Ajustes remotos: a vida máxima acompanha o ajuste aos poucos (ele caminha em ~20 s), mantendo a proporção da vida atual
+static void follow_hp_adjust(void)
+{
+    float wanted = sv_ajuste(AJ_JOGADOR_VIDA);
+
+    for (int k = 0; k < sv_duo_count(); k++)
+    {
+        SvPlayer *p = sv_duo_player(k);
+        float applied = p->hp_adj > 0.0f ? p->hp_adj : 1.0f;
+
+        if (fabsf(wanted - applied) < 0.00001f) continue;
+        if (p->max_hp > 0.0f)
+        {
+            float ratio = p->hp / p->max_hp;
+
+            p->max_hp = p->max_hp / applied * wanted;
+            if (p->hp > 0.0f) p->hp = ratio * p->max_hp;
+        }
+        p->hp_adj = wanted;
+    }
+}
+
 static void update_player(float dt, Vector2 move)
 {
     SvPlayer *p = &sv_run.player;
     float length = Vector2Length(move);
-    float speed = SV_PLAYER_BASE_SPEED * p->speed_mult;
+    float speed = SV_PLAYER_BASE_SPEED * p->speed_mult * sv_ajuste(AJ_JOGADOR_VELOCIDADE);
 
     if (p->invert > 0.0f) move = Vector2Negate(move);
     if (length > 1.0f) move = Vector2Scale(move, 1.0f / length);
@@ -4908,6 +4937,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     if (dt > 0.05f) dt = 0.05f;
 
     sv_run.time += dt;
+    follow_hp_adjust();
     if (sv_run.act_number >= SV_OVERTIME_FIRST_ACT) sv_run.extra_time += dt;   // Segundo vivo da Hora Extra vale mais
     if (sv_run.eco_cooldown > 0.0f) sv_run.eco_cooldown -= dt;
     if (sv_run.banner > 0.0f) sv_run.banner -= dt;
@@ -4950,7 +4980,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     }
 
     // Nascimentos
-    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * event_flux() * (sv_calm_before_iara(sv_run.act_number, sv_act_elapsed()) ? 0.0f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f);
+    sv_run.spawn_accumulator += sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) * dt * (sv_run.boss.active ? 0.25f : 1.0f) * event_flux() * (sv_calm_before_iara(sv_run.act_number, sv_act_elapsed()) ? 0.0f : 1.0f) * (sv_run.cheats[CHEAT_NO_SPAWN] ? 0.0f : 1.0f) * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f) * sv_ajuste(AJ_INIMIGO_QUANTIDADE);
     budget = sv_act_cycle(sv_run.act_number) > 1 ? 12 : 6;
     while (sv_run.spawn_accumulator >= 1.0f && budget-- > 0 && sv_run.enemy_count < enemy_limit())
     {
