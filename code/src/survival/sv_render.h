@@ -19,17 +19,15 @@ void sv_draw_prova_board(Vector2 center);
 // O neon das casas e o quadro da sequência, por cima dos inimigos, dos poderes e do escuro (chame depois da lanterna)
 void sv_draw_prova_neon(Camera2D camera);
 
-// A luta da IARA (sv_render_iara.c): chão (maré e terminais), reflexo e cópias da fúria, e o texto da barra do chefe.
+// A luta da IARA (sv_render_iara.c): chão (maré e terminais), reflexo e cópias da fúria, e o neon dos terminais.
 // Não desenham nada se o chefe em cena não é a IARA.
 void sv_draw_iara_floor(void);
 void sv_draw_iara_reflection(Vector2 pos, int frame, bool flip);
 void sv_draw_iara_clone(int index);
-void sv_draw_iara_bar(float w, float ui, float y);
+void sv_draw_iara_neon(Camera2D camera);             // Terminais e o cabo a seguir em neon, por cima de tudo (chame depois da lanterna)
 void sv_draw_iara_waves(void);                       // A Onda como uma faixa só (no mundo, junto dos projéteis)
 void sv_draw_iara_shield(float x, float y, float w, float h, float ui);   // O escudo de água sobre a barra de vida
 bool sv_offscreen_arrow(Camera2D camera, Vector2 world, Vector2 *arrow, float *angle);   // Onde fica a seta de um ponto fora da tela (falso se está na tela)
-void sv_draw_iara_arrows(Camera2D camera);           // Setas na borda da tela para os terminais ligados fora de vista
-void sv_draw_iara_hint(float w, float h, float ui);  // A dica de abertura da luta
 void sv_draw_iara_tint(float w, float h);            // A tela azulada do aviso da Resposta Confiante e o clarão do pulso
 
 // O escudo do Renê (sv_render_prova.c): na barra de vida, com o traço do piso, e pequeno sobre ele. Só desenham com o Renê em cena.

@@ -200,7 +200,7 @@ static void hurt_target_boss(int index, float hit, int effect, float effect_time
 }
 
 // A mecânica do chefe foi bem jogada: abre a janela de vulnerabilidade por seconds (renova se já estava aberta)
-static void open_window_for(SvBoss *b, float seconds, const char *text)
+static void open_window_for(SvBoss *b, float seconds)
 {
     if (!sv_boss_has_window((SvBossId)b->id)) return;
     if (b->rage && sv_boss_rage_no_window((SvBossId)b->id)) return;   // Fúria da Impressora e da Modelo: só ataca, nunca abre a janela (passo 12)
@@ -208,7 +208,6 @@ static void open_window_for(SvBoss *b, float seconds, const char *text)
     if (seconds > b->window) b->window = seconds;
     b->window_total = b->window;
     b->combo_left = 0;   // Um golpe combinado pendente cai: o chefe está parado
-    if (text) sv_banner(text, 1.2f);
 }
 
 // A janela fechou (pelo tempo, pelo teto da IARA ou por qualquer outro motivo): começa a recarga da vulnerabilidade (passo 31)
@@ -224,10 +223,10 @@ static float window_seconds(const SvBoss *b)
     return sv_ajuste(AJ_JANELA_SEGUNDOS) * sv_ajuste_chefe(b->id, AJ_CH_JANELA_DURACAO);
 }
 
-static void open_window(SvBoss *b, const char *text)
+static void open_window(SvBoss *b)
 {
     // Ajustes remotos: o padrão (5 s) é o mesmo das constantes; a duração nova só vale na próxima janela, nunca corta a aberta
-    open_window_for(b, sv_boss_window_seconds_custom(window_seconds(b), b->cycle), text);
+    open_window_for(b, sv_boss_window_seconds_custom(window_seconds(b), b->cycle));
 }
 
 // -----------------------------------------------------------------------------
@@ -378,7 +377,7 @@ static void prova_complete(SvBoss *b)
     b->qed_flash = 1.6f;
     b->chain_next = 0;
     b->prova_pause = PLATE_PAUSE_QED;
-    open_window(b, "Q.E.D.");
+    open_window(b);
 }
 
 // Ficou o tempo numa casa que não é a da vez: a sequência zera e o quadro sorteia outra ordem. Nenhum outro castigo.
@@ -816,11 +815,7 @@ static void terminal_disconnect(SvBoss *b, int index)
     {
         b->window_cap = sv_iara_window_cap_percent(paired) / 100.0f * b->max_hp;
         b->window_taken = 0.0f;
-        open_window_for(b, window_seconds(b), paired ? "PAR DESCONECTADO" : "IARA TRAVADA");
-    }
-    else
-    {
-        sv_banner("TERMINAL DESCONECTADO", 1.2f);
+        open_window_for(b, window_seconds(b));   // A linha embaixo da barra do chefe já diz para atacar
     }
 }
 
@@ -851,7 +846,7 @@ static void respawn_fake_terminal(SvBoss *b, int index)
     }
 }
 
-// O terminal falso foi desligado: "ACESSO NEGADO", a IARA se cura em 10% da vida máxima e o terminal some, para renascer em outro lugar
+// O terminal falso foi desligado: o aviso diz que era falso, a IARA se cura em 10% da vida máxima e o terminal some, para renascer em outro lugar
 static void fake_terminal_disconnect(SvBoss *b, int index)
 {
     SvTerminal *t = &b->terminals[index];
@@ -863,7 +858,7 @@ static void fake_terminal_disconnect(SvBoss *b, int index)
     b->hp = sv_iara_false_heal(b->hp, b->max_hp);
     sv_spawn_fx(FX_FLASH, t->pos, 0.5f, 2.0f);
     sv_spawn_fx(FX_WAVE, t->pos, 0.5f, 2.5f);
-    sv_banner("ACESSO NEGADO", 1.5f);
+    sv_banner("TERMINAL FALSO", 2.0f);
     sv_sfx(SND_iaraMentira);
 }
 
@@ -1311,7 +1306,6 @@ static void iara_answer_cast(SvBoss *b)
     b->scheduled = SV_IARA_ANSWER_WARN;
     b->scheduled_id = 5;
     b->answer_warn = SV_IARA_ANSWER_WARN;
-    sv_banner("ESCOLHA UMA RESPOSTA", SV_IARA_ANSWER_WARN);
     sv_sfx(SND_iaraMentira);
 }
 
@@ -1503,7 +1497,7 @@ void sv_boss_spawn(int id)
     if (id == BOSS_IARA) iara_setup(b);
 
     sv_medicao_chefe_surgiu(id);
-    sv_banner(sv_boss_name(id), 3.5f);
+    sv_banner_now(sv_boss_name(id), 2.5f);
     sv_sfx(SND_chefeSurge);
 
     // Hora Extra: o chefe já nasce em fúria, pelo mesmo caminho do jogo (enter_rage), com a faixa do nome da fúria
@@ -1512,7 +1506,7 @@ void sv_boss_spawn(int id)
         static const char *born_names[BOSS_COUNT] = {"IMPRESSORA: FILA DE IMPRESSÃO", "MODELO: OVERFITTING TOTAL", "DIEGO: PLANTÃO DAS 03:12", "RENÊ: PROVA FINAL", "IARA: ALUCINAÇÃO TOTAL"};
 
         enter_rage(b);
-        sv_banner(born_names[id], 3.5f);
+        sv_banner_now(born_names[id], 3.0f);
     }
 }
 
@@ -1561,7 +1555,6 @@ bool sv_damage_boss(float amount)
         if (b->window_taken >= b->window_cap - 0.001f)
         {
             close_window(b);   // Tomou os 20% (30% no par): a água fecha de novo
-            if (b->hp > 0.0f) sv_banner("IARA PROTEGIDA DE NOVO", 1.2f);
         }
     }
 
@@ -1581,7 +1574,7 @@ bool sv_damage_boss(float amount)
         {
             // A primeira IARA decide a partida; nos ciclos da Hora Extra ela é só mais um chefe e o jogo segue
             sv_run.phase = SV_WON;
-            sv_run.banner = 0.0f;   // O nome dela não fica por cima da tela de vitória
+            sv_banner(NULL, 0.0f);   // O nome dela não fica por cima da tela de vitória
             sv_music_play(MUS_VITORIA);
         }
         else
@@ -1742,6 +1735,95 @@ int sv_boss_phase(void)
 const char *sv_boss_phase_name(void)
 {
     return sv_iara_phase_name(sv_boss_phase());
+}
+
+int sv_boss_guide_terminal(Vector2 from)
+{
+    const SvBoss *b = &sv_run.boss;
+    int found = -1;
+    float best = 0.0f;
+
+    if (!b->active || b->id != BOSS_IARA || !sv_boss_window_can_open(b->window_rearm)) return -1;
+    for (int i = 0; i < b->terminal_count; i++)
+    {
+        float d = Vector2Distance(from, b->terminals[i].pos);
+
+        if (!b->terminals[i].on || b->terminals[i].fake) continue;
+        if (found < 0 || d < best)
+        {
+            best = d;
+            found = i;
+        }
+    }
+    return found;
+}
+
+// O que a IARA pede agora: o cabo de um terminal aberto vem antes do falso, e o falso antes de procurar outro
+static SvBossTip iara_tip(const SvBoss *b, float *seconds)
+{
+    bool fake = false, any_on = false;
+    float back = 0.0f;
+
+    for (int i = 0; i < b->terminal_count; i++)
+    {
+        const SvTerminal *t = &b->terminals[i];
+
+        if (t->on && t->engaged && !t->fake) return TIP_CABLE;
+        if (t->on && t->engaged) fake = true;
+        if (t->fake) continue;
+        if (t->on) any_on = true;
+        else if (back <= 0.0f || t->back < back) back = t->back;
+    }
+    if (fake) return TIP_FAKE;
+    if (any_on) return TIP_TERMINAL;
+    if (seconds) *seconds = back;
+    return TIP_BACK;
+}
+
+SvBossTip sv_boss_tip(float *seconds)
+{
+    const SvBoss *b = &sv_run.boss;
+
+    if (seconds) *seconds = 0.0f;
+    if (!b->active) return TIP_NONE;
+    if (sv_boss_answer_warn() > 0.0f) return TIP_ANSWER;   // O pulso machuca quem está fora: vem antes de tudo
+    if (b->window > 0.0f)
+    {
+        if (seconds) *seconds = b->window;
+        return TIP_ATTACK;
+    }
+    if (b->rage && sv_boss_rage_no_window((SvBossId)b->id)) return TIP_NONE;   // Não abre mais: não há o que esperar
+    if (b->window_rearm > 0.0f)
+    {
+        if (seconds) *seconds = b->window_rearm;
+        return TIP_WAIT;
+    }
+    if (b->id == BOSS_RENE) return TIP_PLATES;
+    if (b->id == BOSS_IARA) return iara_tip(b, seconds);
+    return TIP_NONE;
+}
+
+const char *sv_boss_tip_text(SvBossTip tip, float seconds)
+{
+    int s = (int)ceilf(seconds);
+
+    switch (tip)
+    {
+        case TIP_ATTACK: return TextFormat("ATAQUE AGORA   %d s", s);
+        case TIP_WAIT: return TextFormat("VULNERÁVEL EM %d s", s);
+        case TIP_PLATES: return "PISE NAS CORES DO QUADRO, NA ORDEM";
+        case TIP_TERMINAL:
+        {
+            int missing = sv_boss_terminals_needed() - sv_boss_terminals_down();
+
+            return missing > 1 ? TextFormat("DESLIGUE %d TERMINAIS VERDES", missing) : "ENTRE NO TERMINAL VERDE";
+        }
+        case TIP_CABLE: return "SIGA O CABO AMARELO ATÉ A TOMADA";
+        case TIP_FAKE: return "TERMINAL FALSO: SAIA DELE";
+        case TIP_BACK: return TextFormat("OS TERMINAIS VOLTAM EM %d s", s);
+        case TIP_ANSWER: return "ENTRE NO CÍRCULO SEM FALHAS";
+        default: return "";
+    }
 }
 
 int sv_boss_terminal_count(void)
@@ -1975,7 +2057,7 @@ static void cast_pattern(SvBoss *b, int pattern, bool combo)
             sv_sfx(SND_impressoraLeque);
 
             // Depois do Leque o papel atola e a Impressora fica parada: é a janela. Na fúria ela não abre mais (open_window ignora): o Leque só sai, sem pausa
-            if (!combo) open_window(b, "PAPEL ATOLADO");
+            if (!combo) open_window(b);
         }
         break;
 
@@ -2077,14 +2159,14 @@ static void run_scheduled(SvBoss *b)
             add_projectile(b->pos, (Vector2){cosf(a) * 250.0f, sinf(a) * 250.0f}, 10.0f, 1.2f, 8.0f, SPR_bp_garras);
         }
         sv_spawn_fx(FX_FLASH, b->pos, 0.25f, 1.0f);
-        open_window(b, "DIEGO EXPOSTO");   // Atrás do jogador, depois do teleporte, ele fica exposto
+        open_window(b);   // Atrás do jogador, depois do teleporte, ele fica exposto
     }
     else if (b->id == BOSS_MODELO && b->scheduled_id == 4)
     {
         // O tiro do Sobreajuste chegou: se o jogador não está onde ela previu, ela errou e fica recalibrando
         int k = b->pred_target < sv_target_count() ? b->pred_target : 0;
 
-        if (sv_boss_prediction_missed(Vector2Distance(sv_target_pos(k), b->pred_pos))) open_window(b, "RECALIBRANDO");
+        if (sv_boss_prediction_missed(Vector2Distance(sv_target_pos(k), b->pred_pos))) open_window(b);
         if (b->rage && !b->prediction_chain && b->window <= 0.0f)
         {
             // Overfitting total: o segundo Sobreajuste sai logo atrás do primeiro
@@ -2424,7 +2506,7 @@ void sv_hazards_update(float dt)
                 sv_run.boss.pos = h->pos;
                 sv_spawn_fx(FX_FLASH, h->pos, 0.25f, 1.0f);
                 // Porta das 03:12: se o jogador não ficou na porta (desviou do golpe), o Diego atravessa e fica exposto
-                if (!any_target_in_circle(h->pos, h->radius + 6.0f)) open_window(&sv_run.boss, "DIEGO EXPOSTO");
+                if (!any_target_in_circle(h->pos, h->radius + 6.0f)) open_window(&sv_run.boss);
             }
         }
 

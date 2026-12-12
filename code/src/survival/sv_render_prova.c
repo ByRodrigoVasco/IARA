@@ -87,7 +87,7 @@ static void draw_truth_table(Camera2D camera)
 
             if (warn > 0.0f) alpha = 38;
             else if (!is_true && grace) alpha = 60;
-            else if (flip_in < 0.5f && ((int)(GetTime() * 12.0) % 2)) alpha = (unsigned char)(alpha + 50);   // A grade está para virar
+            else if (flip_in < 0.5f) alpha = (unsigned char)((float)alpha + 60.0f * (1.0f - flip_in / 0.5f));   // A grade está para virar: clareia aos poucos
             DrawRectangleV((Vector2){x + 2.0f, y + 2.0f}, (Vector2){SV_TRUTH_CELL - 4.0f, SV_TRUTH_CELL - 4.0f}, (Color){base.r, base.g, base.b, alpha});
             DrawRectangleLinesEx((Rectangle){x + 2.0f, y + 2.0f, SV_TRUTH_CELL - 4.0f, SV_TRUTH_CELL - 4.0f}, 2.0f, (Color){base.r, base.g, base.b, (unsigned char)(alpha + 60)});
             sv_text_centered(is_true ? "V" : "F", x + SV_TRUTH_CELL / 2.0f, y + SV_TRUTH_CELL / 2.0f - 14.0f, 28.0f, (Color){letter.r, letter.g, letter.b, (unsigned char)(alpha + 90 > 255 ? 255 : alpha + 90)});
@@ -138,11 +138,11 @@ static void draw_plates(void)
         if (state == PLATE_LIT) tint = (Color){255, 255, 235, 255};
         if (sv_boss_swap_warn() > 0.0f)
         {
-            // Prova Final: nos SV_PROVA_SWAP_WARN segundos antes da troca as casas piscam e um aro avisa
-            bool on = (int)(t * 14.0f) % 2 == 0;
+            // Prova Final: nos SV_PROVA_SWAP_WARN segundos antes da troca as casas pulsam e um aro avisa
+            float on = 0.5f + 0.5f * sinf(t * 9.0f);
 
-            tint = (Color){255, 255, 255, on ? 255 : 90};
-            DrawCircleLinesV(pos, PLATE_WARN_RING, (Color){255, 150, 90, on ? 220 : 90});
+            tint = (Color){255, 255, 255, (unsigned char)(110 + 145 * on)};
+            DrawCircleLinesV(pos, PLATE_WARN_RING, (Color){255, 150, 90, (unsigned char)(90 + 130 * on)});
         }
         DrawEllipse((int)pos.x, (int)pos.y + 26, 30, 9, (Color){0, 0, 0, 80});
         sv_draw(SPR_bp_casacor, color, pos, 1.0f, 0.0f, false, tint);
@@ -184,7 +184,7 @@ void sv_draw_prova_neon(Camera2D camera)
         neon = COR_DA_CASA[color];
         pulse = 0.5f + 0.5f * sinf(t * 3.0f + (float)color);
         bright = state == PLATE_LIT ? 1.0f : 0.75f + 0.25f * pulse;
-        if (warn > 0.0f && (int)(t * 8.0f) % 2) bright *= 0.35f;   // Vai trocar de lugar: o neon pisca
+        if (warn > 0.0f) bright *= 0.65f + 0.35f * sinf(t * 9.0f);   // Vai trocar de lugar: o neon pulsa
 
         // Halo em volta da moldura, somado à imagem como luz
         BeginBlendMode(BLEND_ADDITIVE);
@@ -223,7 +223,7 @@ void sv_draw_prova_board(Vector2 center)
     int progress = sv_boss_chain_progress();
 
     if (length <= 0) return;
-    sv_draw(SPR_bp_quadro, 0, center, 1.0f, 0.0f, false, wrong > 0.0f && ((int)(GetTime() * 14.0) % 2) ? (Color){255, 150, 150, 255} : WHITE);
+    sv_draw(SPR_bp_quadro, 0, center, 1.0f, 0.0f, false, wrong > 0.0f ? (Color){255, 150, 150, 255} : WHITE);
     slot_w = 236.0f / (float)length;
     for (int s = 0; s < length; s++)
     {
@@ -239,18 +239,6 @@ void sv_draw_prova_board(Vector2 center)
         draw_symbol(color, at, 7.0f, fill);
         if (done) DrawLineEx((Vector2){x - 8.0f, center.y + 12.0f}, (Vector2){x + 8.0f, center.y + 12.0f}, 2.0f, OURO_COR);
         else if (s == progress) DrawTriangle((Vector2){x - 5.0f, center.y + 18.0f}, (Vector2){x + 5.0f, center.y + 18.0f}, (Vector2){x, center.y + 11.0f}, WHITE);   // A da vez
-    }
-    if (sv_boss_window_rearm_left() > 0.0f)
-    {
-        // Passo 31: a prova está travada até o fim da recarga
-        char wait[24];
-
-        snprintf(wait, sizeof(wait), "AGUARDE %d s", (int)ceilf(sv_boss_window_rearm_left()));
-        sv_text_centered(wait, center.x, center.y - 36.0f, 14.0f, (Color){255, 190, 120, 255});
-    }
-    else
-    {
-        sv_text_centered(sv_boss_in_rage() ? "PROVA FINAL: AS CASAS TROCAM" : "PISE NAS CASAS NESTA ORDEM", center.x, center.y - 36.0f, 12.0f, sv_boss_in_rage() ? (Color){255, 150, 90, 255} : (Color){190, 200, 255, 255});
     }
     if (qed > 0.0f) sv_text_centered("Q.E.D.", center.x, center.y - 62.0f - (1.6f - qed) * 6.0f, 30.0f, (Color){OURO_COR.r, OURO_COR.g, OURO_COR.b, (unsigned char)(255.0f * fminf(1.0f, qed * 2.0f))});
 }
@@ -282,7 +270,6 @@ static void draw_shield(Vector2 c, float size, bool broken, unsigned char alpha)
 void sv_draw_prova_bar_shield(float bar_x, float bar_y, float bar_w, float bar_h, float ui)
 {
     float floor_fraction = sv_boss_hp_floor_fraction();
-    float t = (float)GetTime();
     Vector2 center = {bar_x + bar_w / 2.0f, bar_y + bar_h / 2.0f};
 
     if (sv_boss_chain_length() <= 0) return;
@@ -292,15 +279,13 @@ void sv_draw_prova_bar_shield(float bar_x, float bar_y, float bar_w, float bar_h
 
         DrawRectangle((int)x - 1, (int)bar_y - (int)(4.0f * ui), 3, (int)bar_h + (int)(8.0f * ui), (Color){190, 210, 255, 255});
     }
-    if (sv_boss_immune())
+    if (sv_boss_window_open()) draw_shield(center, 30.0f * ui, true, 255);
+    else
     {
-        draw_shield(center, 30.0f * ui, false, 255);
-        sv_text_centered("IMUNE: ACERTE A PROVA", center.x, bar_y + bar_h + 46.0f * ui, 18.0f * ui, (Color){190, 210, 255, 255});
-    }
-    else if (sv_boss_window_open())
-    {
-        draw_shield(center, 30.0f * ui, true, 255);
-        if ((int)(t * 6.0f) % 2 == 0) sv_text_centered("ATAQUE AGORA!", center.x, bar_y + bar_h + 46.0f * ui, 18.0f * ui, (Color){120, 240, 150, 255});
+        // Um escudo por vez que ainda falta acertar a prova
+        int shields = sv_boss_shields();
+
+        for (int i = 0; i < shields; i++) draw_shield((Vector2){center.x + ((float)i - (float)(shields - 1) / 2.0f) * 38.0f * ui, center.y}, 30.0f * ui, false, 255);
     }
 }
 

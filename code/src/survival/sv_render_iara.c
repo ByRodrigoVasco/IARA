@@ -4,6 +4,7 @@
 #include "raymath.h"
 #include "sv_render.h"
 #include "sv_assets.h"
+#include "sv_duo.h"
 
 /*
  * Desenho da luta "Desligar a IARA" (passo 8b): os terminais, a água da maré, as cópias da fúria, o reflexo da IARA verdadeira e o
@@ -13,6 +14,9 @@
 #define TERMINAL_DRAW_RADIUS 36.0f   // O mesmo raio de sv_boss.c: o aro mostra onde ficar parado
 
 static const Color CIANO = {70, 210, 220, 255};
+static const Color VERDE_NEON = {56, 255, 40, 255};      // Terminal de verdade, ligado
+static const Color AMARELO_NEON = {255, 226, 40, 255};   // O cabo a seguir e a tomada dele
+static const Color ROSA_NEON = {255, 60, 200, 255};      // Terminal falso
 
 static int frame_of(float rate)
 {
@@ -55,36 +59,26 @@ static void draw_tide(void)
     draw_shore(dry);
 }
 
-// O terminal ligado mais perto do jogador (-1 se nenhum está ligado)
-static int nearest_connected_terminal(void)
+// O traçado do cabo s do terminal i; lit diz se é o que deve ser seguido
+static bool cable_points(int i, int s, Vector2 points[4], bool *lit)
 {
-    Vector2 player = sv_player_pos();
-    float best = 1.0e9f;
-    int found = -1;
+    Vector2 a, b, mid, normal;
+    float wobble;
 
-    if (sv_boss_window_rearm_left() > 0.0f) return -1;   // Passo 31: na recarga os terminais estão travados, nenhum chama
-    for (int i = 0; i < sv_boss_terminal_count(); i++)
-    {
-        Vector2 pos;
-        float progress, back_in, d;
-        bool connected;
-
-        if (!sv_boss_terminal_info(i, &pos, &progress, &connected, &back_in) || !connected) continue;
-        d = Vector2Distance(player, pos);
-        if (d < best)
-        {
-            best = d;
-            found = i;
-        }
-    }
-    return found;
+    if (!sv_boss_cable_info(i, s, &a, &b, lit, &wobble)) return false;
+    normal = Vector2Normalize((Vector2){-(b.y - a.y), b.x - a.x});
+    mid = Vector2Subtract(b, a);
+    points[0] = a;
+    points[1] = Vector2Add(Vector2Add(a, Vector2Scale(mid, 0.25f)), Vector2Scale(normal, wobble * 70.0f));
+    points[2] = Vector2Add(Vector2Add(a, Vector2Scale(mid, 0.75f)), Vector2Scale(normal, -wobble * 55.0f));
+    points[3] = b;
+    return true;
 }
 
-// O puzzle dos cabos do terminal i: as tomadas em volta, os cabos emaranhados até elas e o cabo que pisca na ponta do terminal
-static void draw_puzzle(int i, Vector2 term, float t)
+// O puzzle dos cabos do terminal i: as tomadas em volta e os cabos até elas, apagados. O cabo a seguir é aceso em draw_lit_cable
+static void draw_puzzle(int i, Vector2 term)
 {
     int shown = sv_boss_cable_count(i);
-    float pulse = 0.5f + 0.5f * sinf(t * 10.0f);
     float spark = sv_boss_terminal_spark(i), pulled = sv_boss_terminal_pulled(i);
 
     if (!sv_boss_terminal_engaged(i)) return;
@@ -102,31 +96,14 @@ static void draw_puzzle(int i, Vector2 term, float t)
         DrawRectangle((int)pos.x + 2, (int)pos.y - 2, 3, 4, (Color){200, 210, 215, 255});
         if (hold > 0.0f) DrawRing(pos, 22.0f, 26.0f, -90.0f, -90.0f + 360.0f * hold, 24, (Color){255, 255, 255, 235});
     }
-    // Cabos: todos da mesma cor, curvas que se cruzam. O que pisca brilha na ponta do terminal (e só ali; o jogador segue o fio)
     for (int s = 0; s < shown; s++)
     {
-        Vector2 a, b, mid, normal;
-        float wobble;
-        bool blink;
         Vector2 points[4];
+        bool lit;
 
-        if (!sv_boss_cable_info(i, s, &a, &b, &blink, &wobble)) continue;
-        normal = Vector2Normalize((Vector2){-(b.y - a.y), b.x - a.x});
-        mid = Vector2Subtract(b, a);
-        points[0] = a;
-        points[1] = Vector2Add(Vector2Add(a, Vector2Scale(mid, 0.25f)), Vector2Scale(normal, wobble * 70.0f));
-        points[2] = Vector2Add(Vector2Add(a, Vector2Scale(mid, 0.75f)), Vector2Scale(normal, -wobble * 55.0f));
-        points[3] = b;
+        if (!cable_points(i, s, points, &lit)) continue;
         DrawSplineBezierCubic(points, 4, 6.0f, (Color){10, 20, 30, 220});
-        DrawSplineBezierCubic(points, 4, 3.5f, (Color){70, 190, 210, 255});
-        if (blink)
-        {
-            // A ponta do cabo escolhido pisca forte: aro, brilho e um trecho claro saindo do terminal
-            Vector2 near = {a.x + (points[1].x - a.x) * 0.5f, a.y + (points[1].y - a.y) * 0.5f};
-
-            DrawCircleV(a, 6.0f + 4.0f * pulse, (Color){255, 255, 255, (unsigned char)(90 + 130 * pulse)});
-            DrawLineEx(a, near, 4.0f, (Color){255, 255, 255, (unsigned char)(120 + 135 * pulse)});
-        }
+        DrawSplineBezierCubic(points, 4, 3.0f, (Color){70, 130, 150, 255});
     }
     if (pulled > 0.0f) DrawCircleLinesV(term, 40.0f + 40.0f * (1.0f - pulled / 0.5f), (Color){255, 255, 255, (unsigned char)(255.0f * pulled / 0.5f)});
     if (spark > 0.0f)
@@ -145,60 +122,147 @@ static void draw_puzzle(int i, Vector2 term, float t)
 static void draw_terminals(void)
 {
     int count = sv_boss_terminal_count();
-    int nearest = nearest_connected_terminal();
     float t = (float)GetTime();
-    float locked = sv_boss_window_rearm_left();   // Passo 31: > 0 na recarga da vulnerabilidade, todos os terminais desligados e sem puzzle
+    bool locked = sv_boss_window_rearm_left() > 0.0f;   // Passo 31: na recarga da vulnerabilidade todos ficam apagados e sem puzzle
 
     for (int i = 0; i < count; i++)
     {
         Vector2 pos;
         float progress, back_in, flash = sv_boss_terminal_flash(i);
-        bool connected;
-        char text[16];
+        bool connected, fake = sv_boss_terminal_fake(i);
 
         if (!sv_boss_terminal_info(i, &pos, &progress, &connected, &back_in)) continue;
-        if (locked > 0.0f && connected)
+        if (!connected && fake) continue;   // O falso desligado some e renasce em outro lugar
+        DrawEllipse((int)pos.x, (int)pos.y + 22, 22, 7, (Color){0, 0, 0, 90});
+        if (locked && connected)
         {
-            // Travado: sprite apagado (o falso também, sem entregar qual é) e a contagem; sem aro, feixe, cabos nem barra
-            DrawEllipse((int)pos.x, (int)pos.y + 22, 22, 7, (Color){0, 0, 0, 90});
-            sv_draw(SPR_bp_terminal, 1, pos, 1.0f, 0.0f, false, (Color){200, 200, 215, 255});
-            snprintf(text, sizeof(text), "AGUARDE %d s", (int)ceilf(locked));
-            sv_text_centered(text, pos.x, pos.y - 56.0f, 15.0f, (Color){190, 200, 255, 255});
+            sv_draw(SPR_bp_terminal, 1, pos, 1.0f, 0.0f, false, (Color){200, 200, 215, 255});   // Apagado (o falso também, sem entregar qual é)
             continue;
         }
-        if (connected)
-        {
-            // Aro forte e pulsante (marca onde ficar parado), com um brilho no chão; só os terminais ligados chamam
-            float pulse = 0.5f + 0.5f * sinf(t * 5.0f);
-
-            DrawCircleV(pos, TERMINAL_DRAW_RADIUS, (Color){CIANO.r, CIANO.g, CIANO.b, (unsigned char)(22 + 28 * pulse)});
-            DrawCircleLinesV(pos, TERMINAL_DRAW_RADIUS, (Color){CIANO.r, CIANO.g, CIANO.b, (unsigned char)(150 + 100 * pulse)});
-            DrawCircleLinesV(pos, TERMINAL_DRAW_RADIUS + 3.0f + 4.0f * pulse, (Color){CIANO.r, CIANO.g, CIANO.b, (unsigned char)(70 + 90 * pulse)});
-            // O mais perto do jogador ganha um feixe de luz que sobe do chão: dá para achá-lo de longe
-            if (i == nearest)
-            {
-                DrawRectangleGradientV((int)pos.x - 16, (int)pos.y - 300, 32, 300, (Color){CIANO.r, CIANO.g, CIANO.b, 0}, (Color){CIANO.r, CIANO.g, CIANO.b, (unsigned char)(90 + 50 * pulse)});
-                DrawRectangleGradientV((int)pos.x - 5, (int)pos.y - 300, 10, 300, (Color){255, 255, 255, 0}, (Color){210, 252, 255, (unsigned char)(120 + 60 * pulse)});
-            }
-        }
-        if (!connected && sv_boss_terminal_fake(i)) continue;   // O falso desligado some e renasce em outro lugar
-        DrawEllipse((int)pos.x, (int)pos.y + 22, 22, 7, (Color){0, 0, 0, 90});
-        if (sv_boss_terminal_fake(i)) sv_draw(SPR_bp_terminal, 2 + (int)(t * 1.6f) % 2, pos, 0.9f, 0.0f, false, WHITE);   // Rosto da IARA piscando, cabos azuis
+        if (fake) sv_draw(SPR_bp_terminal, 2 + (int)(t * 1.6f) % 2, pos, 0.9f, 0.0f, false, WHITE);   // Rosto da IARA, cabos azuis
         else sv_draw(SPR_bp_terminal, connected ? 0 : 1, pos, 1.0f, 0.0f, false, WHITE);
-        draw_puzzle(i, pos, t);
+        draw_puzzle(i, pos);
         if (flash > 0.0f) DrawCircleLinesV(pos, TERMINAL_DRAW_RADIUS + 6.0f, (Color){255, 90, 80, (unsigned char)(255.0f * flash / 0.6f)});   // Um golpe interrompeu
         if (connected && progress > 0.0f)
         {
             // Barra de progresso em cima do terminal
             DrawRectangle((int)pos.x - 24, (int)pos.y - 46, 48, 7, (Color){0, 0, 0, 200});
-            DrawRectangle((int)pos.x - 22, (int)pos.y - 44, (int)(44.0f * fminf(progress, 1.0f)), 3, (Color){CIANO.r, CIANO.g, CIANO.b, 255});
-        }
-        else if (!connected)
-        {
-            snprintf(text, sizeof(text), "%.0f s", back_in);
-            sv_text_centered(text, pos.x, pos.y - 56.0f, 15.0f, (Color){255, 140, 130, 255});
+            DrawRectangle((int)pos.x - 22, (int)pos.y - 44, (int)(44.0f * fminf(progress, 1.0f)), 3, CIANO);
         }
     }
+}
+
+// Um aro de neon no chão: o halo somado à imagem como luz, o tubo e o miolo claro
+static void neon_ring(Vector2 c, float r, Color color, float bright)
+{
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (int k = 1; k <= 3; k++) DrawRing(c, r - 2.0f * (float)k, r + 4.0f * (float)k, 0.0f, 360.0f, 40, Fade(color, bright * 0.22f / (float)k));
+    EndBlendMode();
+    DrawRing(c, r - 1.5f, r + 1.5f, 0.0f, 360.0f, 40, Fade(color, bright));
+    DrawRing(c, r - 0.5f, r + 0.5f, 0.0f, 360.0f, 40, Fade(WHITE, bright * 0.7f));
+}
+
+// O cabo a seguir, inteiro em amarelo, com uma luz que corre do terminal até a tomada, e a tomada dele acesa
+static void draw_lit_cable(int i, float t)
+{
+    for (int s = 0; s < sv_boss_cable_count(i); s++)
+    {
+        Vector2 points[4];
+        bool lit;
+
+        if (!cable_points(i, s, points, &lit) || !lit) continue;
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawSplineBezierCubic(points, 4, 12.0f, Fade(AMARELO_NEON, 0.25f));
+        EndBlendMode();
+        DrawSplineBezierCubic(points, 4, 4.5f, AMARELO_NEON);
+        for (int k = 0; k < 2; k++)
+        {
+            float along = fmodf(t * 0.8f + (float)k * 0.5f, 1.0f);
+
+            DrawCircleV(GetSplinePointBezierCubic(points[0], points[1], points[2], points[3], along), 4.5f, WHITE);
+        }
+        neon_ring(points[3], 26.0f, AMARELO_NEON, 1.0f);
+        for (int j = 0; j < sv_boss_cable_count(i); j++)
+        {
+            Vector2 pos;
+            float hold;
+
+            if (sv_boss_socket_info(i, j, &pos, &hold) && hold > 0.0f) DrawRing(pos, 20.0f, 28.0f, -90.0f, -90.0f + 360.0f * hold, 32, WHITE);
+        }
+    }
+}
+
+// Resposta Confiante: os dois círculos por cima de tudo, na mesma cor; o certo é inteiro e o falso tem falhas na borda
+static void draw_answer_rings(void)
+{
+    for (int i = 0; i < SV_MAX_HAZARDS; i++)
+    {
+        const SvHazard *h = &sv_run.hazards[i];
+
+        if (!h->alive || h->warn <= 0.0f) continue;
+        if (h->tag == HZT_SAFE) neon_ring(h->pos, h->radius, AMARELO_NEON, 1.0f);
+        for (int k = 0; k < 6 && h->tag == HZT_FALSE; k++)
+        {
+            float a = (float)k * 60.0f;
+
+            DrawRing(h->pos, h->radius - 2.5f, h->radius + 2.5f, a, a + 34.0f, 10, AMARELO_NEON);
+        }
+    }
+}
+
+// Por cima dos inimigos, dos poderes e do escuro: verde no terminal que se deve desligar, rosa com um X no falso, e uma seta curta
+// ao lado do jogador apontando para o verde mais perto. Com um puzzle aberto só ele fica aceso, para não disputar a atenção
+void sv_draw_iara_neon(Camera2D camera)
+{
+    int count = sv_boss_terminal_count();
+    float t = (float)GetTime();
+    float pulse = 0.5f + 0.5f * sinf(t * 3.0f);
+    SvBossTip tip = sv_boss_tip(NULL);
+
+    if (count <= 0) return;
+    BeginMode2D(camera);
+    draw_answer_rings();
+    if (sv_boss_window_rearm_left() > 0.0f) count = 0;   // Na recarga os terminais ficam apagados
+    for (int i = 0; i < count; i++)
+    {
+        Vector2 pos;
+        bool connected, fake = sv_boss_terminal_fake(i), engaged = sv_boss_terminal_engaged(i);
+        float bright = 0.8f + 0.2f * pulse;
+
+        if (!sv_boss_terminal_info(i, &pos, NULL, &connected, NULL) || !connected) continue;
+        if (!engaged && (tip == TIP_CABLE || tip == TIP_ATTACK)) bright *= 0.4f;   // Agora o assunto é outro
+        if (tip == TIP_ANSWER) bright *= 0.4f;
+        if (!engaged) sv_draw(SPR_bp_terminal, fake ? 2 : 0, pos, fake ? 0.9f : 1.0f, 0.0f, false, Fade(WHITE, bright * 0.8f));   // A máquina aparece mesmo no escuro
+        neon_ring(pos, TERMINAL_DRAW_RADIUS, fake ? ROSA_NEON : VERDE_NEON, bright);
+        if (fake)
+        {
+            DrawLineEx((Vector2){pos.x - 8.0f, pos.y - 62.0f}, (Vector2){pos.x + 8.0f, pos.y - 46.0f}, 4.0f, Fade(ROSA_NEON, bright));
+            DrawLineEx((Vector2){pos.x + 8.0f, pos.y - 62.0f}, (Vector2){pos.x - 8.0f, pos.y - 46.0f}, 4.0f, Fade(ROSA_NEON, bright));
+        }
+        else if (engaged) { if (tip == TIP_CABLE) draw_lit_cable(i, t); }
+        else
+        {
+            Vector2 tipo = {pos.x, pos.y - 44.0f - 5.0f * pulse};
+
+            DrawRectangleGradientV((int)pos.x - 12, (int)pos.y - 260, 24, 250, Fade(VERDE_NEON, 0.0f), Fade(VERDE_NEON, bright * 0.35f));   // O feixe: dá para achar de longe
+            DrawTriangle((Vector2){tipo.x - 15.0f, tipo.y - 19.0f}, (Vector2){tipo.x, tipo.y + 4.0f}, (Vector2){tipo.x + 15.0f, tipo.y - 19.0f}, Fade((Color){8, 20, 8, 255}, bright));
+            DrawTriangle((Vector2){tipo.x - 11.0f, tipo.y - 17.0f}, tipo, (Vector2){tipo.x + 11.0f, tipo.y - 17.0f}, Fade(VERDE_NEON, bright));
+        }
+    }
+    for (int k = 0; k < sv_duo_count() && tip == TIP_TERMINAL; k++)
+    {
+        const SvPlayer *p = sv_duo_player(k);
+        int target = p->down ? -1 : sv_boss_guide_terminal(p->pos);
+        Vector2 pos, dir, at, side;
+
+        if (target < 0 || !sv_boss_terminal_info(target, &pos, NULL, NULL, NULL) || Vector2Distance(p->pos, pos) < 110.0f) continue;
+        dir = Vector2Normalize(Vector2Subtract(pos, p->pos));
+        side = (Vector2){-dir.y, dir.x};
+        at = Vector2Add(p->pos, Vector2Scale(dir, 50.0f + 4.0f * pulse));
+        DrawTriangle(Vector2Add(at, Vector2Scale(dir, 18.0f)), Vector2Subtract(Vector2Subtract(at, Vector2Scale(dir, 4.0f)), Vector2Scale(side, 14.0f)), Vector2Add(Vector2Subtract(at, Vector2Scale(dir, 4.0f)), Vector2Scale(side, 14.0f)), (Color){8, 20, 8, 255});
+        DrawTriangle(Vector2Add(at, Vector2Scale(dir, 14.0f)), Vector2Subtract(at, Vector2Scale(side, 10.0f)), Vector2Add(at, Vector2Scale(side, 10.0f)), VERDE_NEON);
+    }
+    EndMode2D();
 }
 
 void sv_draw_iara_floor(void)
@@ -226,37 +290,6 @@ void sv_draw_iara_clone(int index)
     if (!sv_boss_copy_info(index, &pos)) return;
     alpha = (unsigned char)(150 + 40 * sinf(t * 9.0f + (float)index * 2.0f));
     sv_draw(SPR_bo_iara, frame_of(6.0f), (Vector2){pos.x + sinf(t * 23.0f) * 1.5f, pos.y}, 1.0f, 0.0f, false, (Color){190, 150, 255, alpha});
-}
-
-// Texto da barra do chefe: fase, terminais, fúria, se a IARA está protegida ou travada, o poder imitado e o aviso da água
-void sv_draw_iara_bar(float w, float ui, float y)
-{
-    char text[160];
-    int n = 0;
-    const char *phase = sv_boss_phase_name();
-    bool open = sv_boss_window_open();
-
-    if (sv_boss_phase() <= 0) return;
-    n += snprintf(text + n, sizeof(text) - (size_t)n, "FASE %d: %s   TERMINAIS %d/%d", sv_boss_phase(), phase, sv_boss_terminals_down(), sv_boss_terminals_needed());
-    if (sv_boss_in_rage()) n += snprintf(text + n, sizeof(text) - (size_t)n, "   FÚRIA");
-    sv_text_centered(text, w / 2.0f, y, 20.0f * ui, open ? (Color){120, 240, 150, 255} : (Color){150, 220, 235, 255});
-
-    // O estado do escudo de água, em palavras: protegida (o dano mal pega) ou travada (o dano vale muito)
-    if (open) snprintf(text, sizeof(text), "TRAVADA: ATAQUE AGORA!  %.1fs  (RESTAM %.0f%%)", sv_boss_window_left(), sv_boss_window_damage_left());
-    else if (sv_boss_window_rearm_left() > 0.0f) snprintf(text, sizeof(text), "PROTEGIDA: VULNERÁVEL DE NOVO EM %d s", (int)ceilf(sv_boss_window_rearm_left()));
-    else snprintf(text, sizeof(text), "PROTEGIDA: DESLIGUE OS TERMINAIS");
-    sv_text_centered(text, w / 2.0f, y + 24.0f * ui, 20.0f * ui, open ? (Color){255, 226, 110, 255} : (Color){120, 200, 255, 255});
-
-    if (sv_boss_phase() == 2 && sv_boss_copy_weapon() >= 0)
-    {
-        snprintf(text, sizeof(text), "IMITANDO: %s", sv_weapon_name(sv_boss_copy_weapon()));
-        sv_text_centered(text, w / 2.0f, y + 48.0f * ui, 18.0f * ui, (Color){230, 190, 255, 255});
-    }
-    else if (sv_boss_phase() >= 3 && sv_boss_tide_level() > 0.0f)
-    {
-        snprintf(text, sizeof(text), "MARÉ %d%%", (int)(sv_boss_tide_level() * 100.0f));
-        sv_text_centered(text, w / 2.0f, y + 48.0f * ui, 18.0f * ui, (Color){120, 200, 255, 255});
-    }
 }
 
 // O escudo de água sobre a barra de vida: protegida, uma película azul que ondula com um escudo no meio; travada, o escudo quebrado em dois
@@ -291,76 +324,6 @@ void sv_draw_iara_shield(float x, float y, float w, float h, float ui)
     }
 }
 
-// Setas na borda da tela para os terminais ligados que estão fora de vista. Mesmo traçado da seta do chefe (passo 10): contorno escuro,
-// borda clara e miolo ciano pulsando, no mesmo ritmo, só um pouco menores para a do chefe continuar mandando. Usam as mesmas margens
-// (sv_offscreen_arrow), então não vão para baixo da barra de XP, e se caem em cima da seta da IARA fora da tela, escorregam pela borda.
-void sv_draw_iara_arrows(Camera2D camera)
-{
-    float ui = sv_ui();
-    float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
-    float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 6.0f);
-    Vector2 boss_arrow = {0.0f, 0.0f};
-    bool boss_off = sv_run.boss.active && sv_offscreen_arrow(camera, sv_run.boss.pos, &boss_arrow, NULL);
-
-    if (sv_boss_phase() <= 0 || sv_boss_window_rearm_left() > 0.0f) return;   // Na recarga (passo 31) os terminais estão travados: sem setas
-    for (int i = 0; i < sv_boss_terminal_count(); i++)
-    {
-        Vector2 pos, arrow;
-        float progress, back_in, angle, size;
-        bool connected;
-
-        if (!sv_boss_terminal_info(i, &pos, &progress, &connected, &back_in) || !connected) continue;
-        if (!sv_offscreen_arrow(camera, pos, &arrow, &angle)) continue;
-
-        // Em cima da seta do chefe (ou do nome dela): desliza ao longo da borda, para o lado de quem tem mais espaço
-        if (boss_off && Vector2Distance(arrow, boss_arrow) < 110.0f * ui)
-        {
-            Vector2 slide = {-sinf(angle), cosf(angle)};
-            float side = (arrow.x - w / 2.0f) * slide.x + (arrow.y - h / 2.0f) * slide.y >= 0.0f ? 1.0f : -1.0f;
-
-            arrow = Vector2Add(arrow, Vector2Scale(slide, side * 110.0f * ui));
-            arrow.x = Clamp(arrow.x, 70.0f * ui, w - 70.0f * ui);
-            arrow.y = Clamp(arrow.y, 120.0f * ui, h - 80.0f * ui);
-        }
-
-        size = (22.0f + 3.0f * pulse) * ui;
-        {
-            Vector2 a = {arrow.x + cosf(angle) * size, arrow.y + sinf(angle) * size};
-            Vector2 c = {arrow.x + cosf(angle + 2.5f) * size, arrow.y + sinf(angle + 2.5f) * size};
-            Vector2 d = {arrow.x + cosf(angle - 2.5f) * size, arrow.y + sinf(angle - 2.5f) * size};
-            Vector2 ea = {arrow.x + cosf(angle) * size * 1.35f, arrow.y + sinf(angle) * size * 1.35f};
-            Vector2 ec = {arrow.x + cosf(angle + 2.5f) * size * 1.35f, arrow.y + sinf(angle + 2.5f) * size * 1.35f};
-            Vector2 ed = {arrow.x + cosf(angle - 2.5f) * size * 1.35f, arrow.y + sinf(angle - 2.5f) * size * 1.35f};
-            Vector2 ia = {arrow.x + cosf(angle) * size * 0.78f, arrow.y + sinf(angle) * size * 0.78f};
-            Vector2 ic = {arrow.x + cosf(angle + 2.5f) * size * 0.72f, arrow.y + sinf(angle + 2.5f) * size * 0.72f};
-            Vector2 id = {arrow.x + cosf(angle - 2.5f) * size * 0.72f, arrow.y + sinf(angle - 2.5f) * size * 0.72f};
-
-            DrawTriangle(ea, ed, ec, (Color){10, 6, 14, 230});
-            DrawTriangle(a, d, c, (Color){235, 250, 252, 255});
-            DrawTriangle(ia, id, ic, (Color){CIANO.r, (unsigned char)(CIANO.g + 30 * pulse), (unsigned char)(CIANO.b + 30 * pulse), 255});
-        }
-    }
-}
-
-// A dica do começo da luta: some depois de SV_IARA_HINT_SECONDS, ou quando o primeiro terminal cai. Há terminais falsos: o texto não diz qual
-void sv_draw_iara_hint(float w, float h, float ui)
-{
-    const SvBoss *b = &sv_run.boss;
-    float left = SV_IARA_HINT_SECONDS - b->fight;
-    unsigned char alpha;
-    const char *text = "Entre nos terminais e siga o cabo que pisca para desligar a IARA";
-
-    if (sv_boss_phase() <= 0 || left <= 0.0f || b->cycle > 1 || sv_boss_terminals_down() > 0) return;
-    alpha = left > 1.0f ? 255 : (unsigned char)(255.0f * left);
-    for (int o = 0; o < 4; o++)
-    {
-        float dx = (o == 0) ? -1.0f : (o == 1) ? 1.0f : 0.0f, dy = (o == 2) ? -1.0f : (o == 3) ? 1.0f : 0.0f;
-
-        sv_text_centered(text, w / 2.0f + dx * 2.0f, h * 0.36f + dy * 2.0f, 30.0f * ui, (Color){6, 20, 30, alpha});
-    }
-    sv_text_centered(text, w / 2.0f, h * 0.36f, 30.0f * ui, (Color){150, 235, 245, alpha});
-}
-
 // A tela azulada enquanto a Resposta Confiante avisa (o pulso vem de tudo o que está fora das duas zonas) e o clarão quando ele sai
 void sv_draw_iara_tint(float w, float h)
 {
@@ -370,9 +333,9 @@ void sv_draw_iara_tint(float w, float h)
     {
         float fill = 1.0f - warn / SV_IARA_ANSWER_WARN;
 
-        DrawRectangle(0, 0, (int)w, (int)h, (Color){30, 90, 220, (unsigned char)(28 + 44 * fill + 12 * sinf((float)GetTime() * 12.0f))});
+        DrawRectangle(0, 0, (int)w, (int)h, (Color){30, 90, 220, (unsigned char)(24 + 36 * fill)});
     }
-    if (flash > 0.0f) DrawRectangle(0, 0, (int)w, (int)h, (Color){150, 210, 255, (unsigned char)(110 * flash)});
+    if (flash > 0.0f) DrawRectangle(0, 0, (int)w, (int)h, (Color){150, 210, 255, (unsigned char)(60 * flash)});
 }
 
 // A Onda como uma faixa só. As gotas (os projéteis com o tag HZT_WAVE) seguem como a colisão; aqui elas viram trechos contínuos:

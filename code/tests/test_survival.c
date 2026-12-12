@@ -10028,8 +10028,8 @@ static void test_iara_passo20(void)
     boss_passos(2);
     segura = iara_hz_tag(HZT_SAFE);
     falsa = iara_hz_tag(HZT_FALSE);
-    check("SV-1358", "a Resposta Confiante nasce com o aviso 'ESCOLHA UMA RESPOSTA', duas zonas de 110 px em lados opostos do jogador e a falsa prende por 0,5 s",
-          segura && falsa && sv_run.banner_text && strcmp(sv_run.banner_text, "ESCOLHA UMA RESPOSTA") == 0 && sv_boss_answer_warn() > 1.5f &&
+    check("SV-1358", "a Resposta Confiante nasce com a linha de instrução dela embaixo da barra do chefe, duas zonas de 110 px em lados opostos do jogador e a falsa prende por 0,5 s",
+          segura && falsa && sv_boss_tip(NULL) == TIP_ANSWER && sv_boss_answer_warn() > 1.5f &&
           fabsf(segura->radius - 110.0f) < 0.01f && fabsf(falsa->radius - 110.0f) < 0.01f &&
           fabsf(Vector2Distance(segura->pos, sv_run.player.pos) - 170.0f) < 1.0f && fabsf(Vector2Distance(falsa->pos, sv_run.player.pos) - 170.0f) < 1.0f &&
           fabsf(Vector2Distance(segura->pos, falsa->pos) - 340.0f) < 1.0f && falsa->effect == EFF_ROOT && fabsf(falsa->effect_time - 0.5f) < 0.001f);
@@ -10191,8 +10191,8 @@ static void test_iara_passo21(void)
         float tide = b->tide;
 
         iara_desconecta(3);
-        check("SV-1371", "o terminal falso desligado cura a IARA em 10% da vida máxima, mostra ACESSO NEGADO e não abre a janela",
-              fabsf(b->hp - (hp0 + b->max_hp * 0.1f)) < 0.5f && sv_run.banner_text && strcmp(sv_run.banner_text, "ACESSO NEGADO") == 0 && !sv_boss_window_open() && !b->terminals[3].on);
+        check("SV-1371", "o terminal falso desligado cura a IARA em 10% da vida máxima, avisa TERMINAL FALSO (na fila, se a fase acabou de mudar) e não abre a janela",
+              fabsf(b->hp - (hp0 + b->max_hp * 0.1f)) < 0.5f && ((sv_run.banner_text && strcmp(sv_run.banner_text, "TERMINAL FALSO") == 0) || (sv_run.banner_next && strcmp(sv_run.banner_next, "TERMINAL FALSO") == 0)) && !sv_boss_window_open() && !b->terminals[3].on);
         check("SV-1372", "o falso não conta como terminal desligado nem baixa a maré", sv_boss_terminals_down() == 0 && b->tide == tide);
         sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){500.0f, 0.0f});
         boss_passos(60 * 4);
@@ -12766,7 +12766,7 @@ static void test_passo25(void)
             sv_run.player.weapons[0].flash = 0.0f;
             um_pulso_da_tabela();
             for (int i = 0; i < 49; i++) if (a[i]->max_hp - a[i]->hp > perda_antes[i] + 0.01f) segundos_feridos++;
-            check("SV-1635", "o 2o pulso inverte: ferem-se as 24 casas que estavam F e as 25 V do 1o ficam intactas; em 2 pulsos todo o tabuleiro foi atingido uma vez",
+            check("SV-1635", "na troca o xadrez inverte: ferem-se as 24 casas que estavam F e as 25 que eram V ficam intactas",
                   segundos_feridos == 24 && sv_run.player.weapons[0].pulse == 2);
         }
     }
@@ -14795,6 +14795,70 @@ static void test_mira_no_chefe(void)
     sv_cheat_clear_toggles();
 }
 
+// Avisos que dão para ler e uma linha só de instrução por luta
+static void test_interface_calma(void)
+{
+    SvBoss *b;
+    float s = 0.0f;
+
+    printf("\nInterface calma: avisos um por vez e a linha de instrução do chefe\n");
+    boss_pronto(BOSS_IMPRESSORA, 0, -1);
+    sv_run.boss.active = false;
+    sv_banner(NULL, 0.0f);
+    sv_banner("PRIMEIRO", 0.5f);
+    sv_banner("SEGUNDO", 2.0f);
+    {
+        bool espera = strcmp(sv_run.banner_text, "PRIMEIRO") == 0 && sv_run.banner >= SV_BANNER_MIN;
+
+        for (int q = 0; q < 60; q++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        espera = espera && strcmp(sv_run.banner_text, "PRIMEIRO") == 0;
+        for (int q = 0; q < 60; q++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-2238", "avisos: o segundo espera o primeiro ser lido (1,4 s) e nenhum fica menos de 2 s", espera && strcmp(sv_run.banner_text, "SEGUNDO") == 0);
+    }
+    sv_banner(NULL, 0.0f);
+    sv_banner("RAPIDO", 2.0f);
+    sv_time_scale = 3;
+    for (int q = 0; q < 60; q++) for (int k = 0; k < sv_time_scale_steps(3); k++) sv_game_update(sv_time_scale_step_dt(3, 1.0f / 60.0f), (Vector2){0.0f, 0.0f});
+    sv_time_scale = 1;
+    check("SV-2239", "avisos: no x3 o aviso dura o mesmo tempo real (1 s depois ainda falta 1 s)", sv_run.banner_text && strcmp(sv_run.banner_text, "RAPIDO") == 0 && fabsf(sv_run.banner - 1.0f) < 0.1f);
+
+    b = boss_pronto(BOSS_IARA, 4, 0);
+    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+    sv_run.player.pos = Vector2Add(b->terminals[0].pos, (Vector2){400.0f, 0.0f});
+    {
+        bool ir = sv_boss_tip(&s) == TIP_TERMINAL, cabo, ataque, espera, falso, longe;
+        int guia = sv_boss_guide_terminal(b->terminals[3].pos);
+
+        iara_abre(0);
+        cabo = sv_boss_tip(&s) == TIP_CABLE;
+        iara_desconecta(0);
+        ataque = sv_boss_tip(&s) == TIP_ATTACK && s > 0.0f;
+        b->window = 0.0f;
+        b->window_rearm = 8.0f;
+        espera = sv_boss_tip(&s) == TIP_WAIT && s == 8.0f && sv_boss_guide_terminal(sv_run.player.pos) == -1;
+        b->window_rearm = 0.0f;
+        for (int i = 0; i < 3; i++) b->terminals[i].on = true;
+        iara_abre(3);
+        falso = sv_boss_tip(&s) == TIP_FAKE;
+        sv_run.player.pos = Vector2Add(b->terminals[3].pos, (Vector2){600.0f, 0.0f});
+        b->terminals[3].engaged = false;
+        for (int i = 0; i < 3; i++) { b->terminals[i].on = false; b->terminals[i].back = 5.0f + (float)i; }
+        longe = sv_boss_tip(&s) == TIP_BACK && s == 5.0f;
+        check("SV-2240", "IARA: a linha muda com a luta: ir ao terminal, seguir o cabo, atacar, esperar a recarga, sair do falso e esperar os terminais voltarem",
+              ir && cabo && ataque && espera && falso && longe);
+        check("SV-2241", "IARA: a seta nunca aponta para o terminal falso, nem em cima dele, nem para nenhum na recarga", guia >= 0 && !sv_boss_terminal_fake(guia));
+    }
+    b = boss_pronto(BOSS_RENE, 3, -1);
+    {
+        bool prova = sv_boss_tip(&s) == TIP_PLATES && strlen(sv_boss_tip_text(TIP_PLATES, 0.0f)) > 0;
+
+        b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
+        check("SV-2242", "Renê pede a prova; a Impressora, sem nada a fazer além de lutar, não mostra linha nenhuma", prova && sv_boss_tip(&s) == TIP_NONE && sv_boss_tip_text(TIP_NONE, 0.0f)[0] == '\0');
+    }
+    sv_cheat_clear_toggles();
+}
+
+
 // -----------------------------------------------------------------------------
 // Teste final dos passos 23 a 40 e dos ajustes remotos (SV-1950 em diante): o que a suíte dos passos não cobria
 // -----------------------------------------------------------------------------
@@ -15824,6 +15888,7 @@ int main(void)
     test_ajustes_individuais();
     test_ajustes_poderes_e_personagens();
     test_mira_no_chefe();
+    test_interface_calma();
     test_final_23_a_40();
     test_final_parte2();
     test_final_parte3();

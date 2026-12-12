@@ -444,7 +444,6 @@ float sv_iara_cooldown_scale(int phase, int pattern);
 #define SV_IARA_ANSWER_FALSE_PERCENT 4.0f     // A zona falsa, a cada segundo (passo 35: era 6)
 #define SV_IARA_ANSWER_ROOT 0.5f              // A zona falsa também prende por 0,5 s
 #define SV_IARA_ANSWER_REACH_SLACK 30.0f      // Folga somada ao alcance (o jogador pode estar a uma pequena distância a mais)
-#define SV_IARA_HINT_SECONDS 7.0f             // A dica de abertura da luta ("fique parado nos terminais") fica na tela este tempo
 
 // Centros das duas zonas: a verdadeira no ângulo dado e a falsa no oposto, ambas à distância SV_IARA_ANSWER_DISTANCE do ponto (px, py).
 void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, float *safe_y, float *fake_x, float *fake_y);
@@ -601,6 +600,9 @@ bool sv_weapon_unlocked(int weapon, SvProgress progress);
 typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_MARE, EV_TABELA, EV_COUNT } SvEventId;
 
 #define SV_EVENTS_PER_ACT 2       // Eventos de cada ato
+// Avisos grandes: cada um fica o bastante para ser lido, em segundos reais (o x2 e o x3 não encurtam), e o seguinte espera a vez
+#define SV_BANNER_MIN 2.0f        // Tempo mínimo de qualquer aviso na tela
+#define SV_BANNER_READ 1.4f       // Antes disto um aviso novo não troca o que está na tela
 #define SV_EVENT_WARNING 2.0f     // Segundos de aviso antes de o evento soltar inimigos
 #define SV_EVENT_FLUX 0.5f        // Durante o evento o fluxo base cai para esta fração
 #define SV_EVENT_JITTER 5.0f      // O evento dispara até 5 s antes ou depois do horário marcado
