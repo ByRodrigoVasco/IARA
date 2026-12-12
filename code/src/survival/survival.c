@@ -275,13 +275,13 @@ static Vector2 read_movement(void)
     if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) move.y += 1.0f;
     // No solo o controle ativo soma ao teclado, igual à dupla: quem joga escolhe qual usar.
-    return add_gamepad(move, gamepad >= 0 ? gamepad : 0);
+    return add_gamepad(move, gamepad);
 }
 
 // Dupla: o analógico esquerdo do controle soma ao teclado (zona morta pequena para o boneco não andar sozinho)
 static Vector2 add_gamepad(Vector2 move, int gamepad)
 {
-    if (IsGamepadAvailable(gamepad))
+    if (gamepad >= 0 && IsGamepadAvailable(gamepad))
     {
         float x = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_X);
         float y = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_Y);
@@ -305,7 +305,7 @@ static Vector2 read_movement_p1(void)
     if (IsKeyDown(KEY_D)) move.x += 1.0f;
     if (IsKeyDown(KEY_W)) move.y -= 1.0f;
     if (IsKeyDown(KEY_S)) move.y += 1.0f;
-    return add_gamepad(move, 0);
+    return add_gamepad(move, controle_do_jogador(0));
 }
 
 static Vector2 read_movement_p2(void)
@@ -316,7 +316,7 @@ static Vector2 read_movement_p2(void)
     if (IsKeyDown(KEY_RIGHT)) move.x += 1.0f;
     if (IsKeyDown(KEY_UP)) move.y -= 1.0f;
     if (IsKeyDown(KEY_DOWN)) move.y += 1.0f;
-    return add_gamepad(move, 1);
+    return add_gamepad(move, controle_do_jogador(1));
 }
 
 // Retângulo de uma linha de menu centrada
@@ -583,7 +583,7 @@ static void render_hub(void)
     sv_text_centered(text, w / 2.0f, 370.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
 
     if (duo) sv_text_centered("Jogador 1: WASD (ou controle 1).  Jogador 2: setas (ou controle 2).  Fique ao lado de quem caiu para levantar.", w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
-    else sv_text_centered("Mover: WASD ou setas. Os poderes atacam sozinhos. ESC pausa.", w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
+    else sv_text_centered(controle_dica("Mover: WASD ou setas. Os poderes atacam sozinhos. ESC pausa."), w / 2.0f, 440.0f * ui, 26.0f * ui, (Color){180, 170, 185, 255});
 
     for (int i = 0; i < HUB_OPTIONS; i++)
     {
@@ -748,7 +748,7 @@ static void render_characters(void)
         static const Color colors[2] = {{255, 90, 100, 255}, {90, 170, 255, 255}};
 
         sv_text_centered(char_editing == 0 ? "PERSONAGEM DO JOGADOR 1" : "PERSONAGEM DO JOGADOR 2", w / 2.0f, 40.0f * ui, 64.0f * ui, colors[char_editing]);
-        sv_text_centered("TAB troca de jogador", w / 2.0f, 112.0f * ui, 24.0f * ui, (Color){190, 180, 195, 255});
+        sv_text_centered(controle_dica("TAB troca de jogador"), w / 2.0f, 112.0f * ui, 24.0f * ui, (Color){190, 180, 195, 255});
     }
     else sv_text_centered("PERSONAGEM", w / 2.0f, 40.0f * ui, 80.0f * ui, (Color){230, 40, 50, 255});
 
@@ -768,7 +768,7 @@ static void render_characters(void)
     sv_text_centered(c->ability_name, w / 2.0f, 600.0f * ui, 38.0f * ui, (Color){255, 214, 80, 255});
     sv_text_centered(c->ability_text, w / 2.0f, 650.0f * ui, 26.0f * ui, (Color){225, 215, 225, 255});
 
-    if (unlocked) sv_text_centered(char_cursor == saved_character() ? "EM USO" : "ENTER para escolher", w / 2.0f, 715.0f * ui, 30.0f * ui, char_cursor == saved_character() ? (Color){120, 230, 140, 255} : (Color){190, 180, 195, 255});
+    if (unlocked) sv_text_centered(char_cursor == saved_character() ? "EM USO" : controle_dica("ENTER para escolher"), w / 2.0f, 715.0f * ui, 30.0f * ui, char_cursor == saved_character() ? (Color){120, 230, 140, 255} : (Color){190, 180, 195, 255});
     else
     {
         char text[160];
@@ -817,7 +817,7 @@ static void render_characters(void)
         }
     }
 
-    sv_text_centered(duo ? "Setas ou A/D trocam. Enter escolhe. TAB troca de jogador. ESC volta." : "Setas ou A/D trocam. Enter escolhe. ESC volta.", w / 2.0f, GetScreenHeight() - 60.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
+    sv_text_centered(controle_dica(duo ? "Setas ou A/D trocam. Enter escolhe. TAB troca de jogador. ESC volta." : "Setas ou A/D trocam. Enter escolhe. ESC volta."), w / 2.0f, GetScreenHeight() - 60.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
     if (char_message_timer > 0.0f) sv_text_centered(char_message, w / 2.0f, GetScreenHeight() - 105.0f * ui, 30.0f * ui, (Color){255, 214, 80, 255});
 
     end_frame();
@@ -915,7 +915,7 @@ static void render_shop(void)
         sv_text(text, row.x + row.width - 120.0f * ui, row.y + 12.0f * ui, 34.0f * ui, cost >= 0 && sv_meta.coins >= cost ? (Color){255, 214, 80, 255} : (Color){150, 120, 120, 255});
     }
 
-    sv_text_centered("Setas e Enter para comprar. ESC volta.", w / 2.0f, GetScreenHeight() - 70.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
+    sv_text_centered(controle_dica("Setas e Enter para comprar. ESC volta."), w / 2.0f, GetScreenHeight() - 70.0f * ui, 26.0f * ui, (Color){190, 180, 195, 255});
     if (shop_message_timer > 0.0f) sv_text_centered(shop_message, w / 2.0f, GetScreenHeight() - 110.0f * ui, 30.0f * ui, (Color){255, 214, 80, 255});
 
     end_frame();
@@ -934,8 +934,14 @@ static void render_run(void)
     {
         bool clicked = false;
 
-        if (pressed_left()) { levelup_selected = (levelup_selected + sv_run.choice_count - 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
-        if (pressed_right()) { levelup_selected = (levelup_selected + 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
+        // Na dupla cada um escolhe a sua carta: só vale o controle de quem está na vez (o teclado vale sempre)
+        int owner = sv_run.active;
+        bool left = duo ? acao_do_jogador_pressionada(owner, ACAO_ESQUERDA) : pressed_left();
+        bool right = duo ? acao_do_jogador_pressionada(owner, ACAO_DIREITA) : pressed_right();
+        bool confirm = duo ? acao_do_jogador_pressionada(owner, ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER) : pressed_confirm();
+
+        if (left) { levelup_selected = (levelup_selected + sv_run.choice_count - 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
+        if (right) { levelup_selected = (levelup_selected + 1) % sv_run.choice_count; sv_sfx(SND_escolha); }
 
         for (int i = 0; i < sv_run.choice_count; i++)
         {
@@ -953,15 +959,19 @@ static void render_run(void)
             }
         }
 
-        if (pressed_confirm() || clicked)
+        if (confirm || clicked)
         {
             sv_game_choose(levelup_selected);
             levelup_selected = 0;
+            controle_pausar_repeticao();
         }
     }
     else if (!debug_pause)
     {
-        if (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR))
+        bool lost = controle_caiu();   // Bateria, cabo ou Bluetooth: a partida espera o controle voltar
+
+        if (lost) notice_show("Controle desconectado. Reconecte e continue.", NOTICE_ERROR);
+        if (lost || acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR))
         {
             screen = SCREEN_PAUSE;
             pause_selected = 0;

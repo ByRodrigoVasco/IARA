@@ -255,6 +255,78 @@ static void testar_nucleo_do_controle(void)
            segurou_salto_imediato);
 }
 
+/* Dois controles de PS5 na dupla da Sobrevivencia */
+static void testar_dois_jogadores(void)
+{
+    titulo("Dois controles: cada jogador com o seu (CTRL-14 a CTRL-19)");
+
+    /* Os controles caem em slots quaisquer: o primeiro e do J1, o segundo do J2 */
+    limpar_simulacao();
+    quadro_limpo();
+    sim_conectado[1] = true;
+    sim_conectado[3] = true;
+    quadro_limpo();
+    sim_eixo[1][GAMEPAD_AXIS_LEFT_X] = 1.0f;
+    sim_eixo[3][GAMEPAD_AXIS_LEFT_X] = -1.0f;
+    controle_atualizar();
+    Vector2 p1 = read_movement_p1(), p2 = read_movement_p2();
+    checar("CTRL-14", "Cada jogador anda so com o seu controle, em qualquer slot",
+           controle_do_jogador(0) == 1 && controle_do_jogador(1) == 3 && p1.x > 0.9f && p2.x < -0.9f);
+
+    /* Um cai: o outro nao troca de dono; quem volta, mesmo em outro slot, reassume o lugar */
+    sim_conectado[1] = false;
+    controle_atualizar();
+    bool avisou = controle_caiu();
+    bool manteve = controle_do_jogador(0) == -1 && controle_do_jogador(1) == 3;
+    controle_atualizar();
+    bool avisou_uma_vez = !controle_caiu();
+    sim_conectado[2] = true;
+    controle_atualizar();
+    checar("CTRL-15", "Controle que cai avisa uma vez e, ao voltar, reassume o mesmo jogador",
+           avisou && manteve && avisou_uma_vez && controle_do_jogador(0) == 2 && controle_do_jogador(1) == 3);
+
+    /* Um segura o analogico enquanto o outro aperta: o toque nao se perde */
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_RIGHT] = true;
+    controle_atualizar();
+    for (int i = 0; i < 10; i++) controle_atualizar();
+    sim_botao[3][GAMEPAD_BUTTON_LEFT_FACE_RIGHT] = true;
+    controle_atualizar();
+    checar("CTRL-16", "O toque de um jogador conta mesmo com o outro segurando a mesma direcao",
+           acao_pressionada(ACAO_DIREITA) && acao_do_jogador_pressionada(1, ACAO_DIREITA) && !acao_do_jogador_pressionada(0, ACAO_DIREITA));
+
+    /* Na carta de nivel so vale o controle de quem esta na vez */
+    quadro_limpo();
+    sim_botao[3][GAMEPAD_BUTTON_RIGHT_FACE_DOWN] = true;
+    controle_atualizar();
+    checar("CTRL-17", "O X de um jogador nao confirma a escolha do outro",
+           acao_do_jogador_pressionada(1, ACAO_CONFIRMAR) && !acao_do_jogador_pressionada(0, ACAO_CONFIRMAR));
+
+    /* As dicas mostram os botoes do controle em uso e voltam ao teclado sem ele */
+    bool trocou = strcmp(controle_dica("SETAS: escolher    ENTER: confirmar    ESC: voltar"), "DIRECIONAL: escolher    X: confirmar    CÍRCULO: voltar") == 0;
+    bool inteira = strcmp(controle_dica("ESCOLHER"), "ESCOLHER") == 0;
+    checar("CTRL-18", "Dicas de tela mostram os botoes do controle quando ele esta em uso", trocou && inteira);
+
+    /* Nome do save sem teclado */
+    name_input[0] = '\0';
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_DOWN] = true;
+    controle_atualizar();
+    handle_name_pad();
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_DOWN] = true;
+    controle_atualizar();
+    handle_name_pad();
+    quadro_limpo();
+    sim_botao[2][GAMEPAD_BUTTON_LEFT_FACE_RIGHT] = true;
+    controle_atualizar();
+    handle_name_pad();
+    checar("CTRL-19", "O nome do save pode ser escrito pelo controle", strcmp(name_input, "BA") == 0);
+    name_input[0] = '\0';
+    limpar_simulacao();
+    quadro_limpo();
+}
+
 static void testar_menus_e_cursor_parado(void)
 {
     titulo("Menus gerais, cursor parado, ajuda inline e clique com X (CTRL-05 a CTRL-08)");
@@ -527,6 +599,7 @@ int main(void)
     save_slots_ensure_folders();
 
     testar_nucleo_do_controle();
+    testar_dois_jogadores();
     testar_menus_e_cursor_parado();
     testar_menus_da_sobrevivencia();
 

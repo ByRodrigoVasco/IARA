@@ -83,6 +83,38 @@ bool controle_acao_pressionada(AcaoDoJogo acao);
  */
 void controle_pausar_repeticao(void);
 
+/** Quantos jogadores podem ter um controle só deles (a dupla da Sobrevivência). */
+#define CONTROLE_JOGADORES 2
+
+/**
+ * @brief Slot do controle do jogador (0 ou 1), ou -1 se ele não tiver um.
+ *
+ * Cada jogador fica com o seu controle até ele ser desconectado; quem reconecta volta
+ * ao lugar vago. Havendo um controle de PlayStation, os de nome "Xbox" ficam de fora:
+ * são cópias virtuais do mesmo aparelho (Steam Input, DS4Windows).
+ */
+int controle_do_jogador(int jogador);
+
+/**
+ * @brief A ação foi acionada por este jogador neste quadro?
+ *
+ * Vale o teclado e o controle dele. Quem não tem controle próprio aceita qualquer um.
+ */
+bool acao_do_jogador_pressionada(int jogador, AcaoDoJogo acao);
+
+/**
+ * @brief Um controle que estava em uso foi desconectado neste quadro?
+ */
+bool controle_caiu(void);
+
+/**
+ * @brief O texto de uma dica de teclas, com os botões do controle quando é ele que está em uso.
+ *
+ * "SETAS: escolher    ENTER: confirmar" vira "DIRECIONAL: escolher    X: confirmar". O
+ * resultado vale até algumas chamadas depois; não guarde o ponteiro.
+ */
+const char *controle_dica(const char *texto);
+
 /**
  * @brief Informa se a ação está sendo mantida agora, para movimento contínuo.
  */

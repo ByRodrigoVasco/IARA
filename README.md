@@ -43,6 +43,8 @@ O jogo aceita **teclado e mouse** ou **controle**. O DualSense do PS5 funciona p
 
 O analógico direito move o cursor da tela, então as telas que dependem de clicar, como a mesa de triagem dos chamados, funcionam no controle sem mudar de jeito.
 
+**Dois controles na dupla:** o primeiro controle ligado é do jogador 1 e o segundo do jogador 2. Se um desconectar no meio da partida, ela pausa; ao reconectar, ele volta ao mesmo jogador. Na escolha de poder, só vale o controle de quem está na vez.
+
 **Parear o DualSense no Windows:** com o controle desligado, segure **PS + Create** até a barra de luz piscar rápido, e procure "Wireless Controller" em *Bluetooth e dispositivos*.
 
 **F3** abre o diagnóstico do controle: mostra como o sistema reconheceu o aparelho, os analógicos ao vivo e qual botão está pressionado. Serve para conferir o mapeamento quando o controle não é um dos conhecidos.

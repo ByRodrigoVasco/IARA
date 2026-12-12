@@ -551,6 +551,38 @@ static void try_create_from_input(void)
     }
 }
 
+// Nome sem teclado: no controle, cima e baixo trocam a última letra, direita começa outra e esquerda apaga
+static bool handle_name_pad(void)
+{
+    static const char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_";
+    const int count = (int)sizeof(letters) - 1;
+    size_t length = strlen(name_input);
+    int step = controle_acao_pressionada(ACAO_BAIXO) ? 1 : (controle_acao_pressionada(ACAO_CIMA) ? -1 : 0);
+
+    if (controle_acao_pressionada(ACAO_ESQUERDA) && length > 0)
+    {
+        name_input[length - 1] = '\0';
+        return true;
+    }
+    if ((controle_acao_pressionada(ACAO_DIREITA) || (step != 0 && length == 0)) && length < SAVE_NAME_MAX)
+    {
+        name_input[length] = 'A';
+        name_input[length + 1] = '\0';
+        return true;
+    }
+    if (step != 0 && length > 0)
+    {
+        char last = name_input[length - 1];
+        const char *found;
+
+        if (last >= 'a' && last <= 'z') last = (char)(last - 'a' + 'A');
+        found = strchr(letters, last);
+        name_input[length - 1] = letters[((found != NULL ? (int)(found - letters) : 0) + step + count) % count];
+        return true;
+    }
+    return false;
+}
+
 static void handle_name_input(Rectangle create_button, Rectangle cancel_button)
 {
     int codepoint = GetCharPressed();
@@ -584,6 +616,7 @@ static void handle_name_input(Rectangle create_button, Rectangle cancel_button)
         name_input[strlen(name_input) - 1] = '\0';
         changed = true;
     }
+    if (handle_name_pad()) changed = true;
     if (changed) refresh_name_status();
 
     bool cursor_no_cancelar = controle_cursor_ativo() && style_mouse_over(cancel_button);
@@ -1271,6 +1304,7 @@ int render_save_select(void)
     else if (save_view == VIEW_NAME)
     {
         draw_name_panel(&create_button, &cancel_button);
+        if (controle_em_uso()) style_hint("CIMA / BAIXO: trocar a letra    DIREITA: próxima    ESQUERDA: apagar    X: criar    CÍRCULO: voltar");
     }
     else if (save_view == VIEW_DELETE)
     {

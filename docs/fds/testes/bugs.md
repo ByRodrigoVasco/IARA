@@ -843,3 +843,11 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 | Bug | Descrição | Como estava | Situação |
 |---|---|---|---|
 | BUG-54 | A tela juntava faixa, dica, barra do chefe e textos no mapa ao mesmo tempo, e muitos sumiam antes de dar para ler | Um aviso novo trocava o anterior na hora, no x3 a faixa durava um terço do tempo, e vários desenhos piscavam de 8 a 30 vezes por segundo | Corrigido na branch `feature/sv-iara-neon`: um aviso por vez, com 2 s no mínimo em tempo real; uma linha só de instrução embaixo da barra do chefe; piscadas rápidas removidas ou trocadas por pulsos lentos. Testes SV-2238, SV-2239 e SV-2242. **Issue a critério do Rodrigo** |
+
+<a id="bug-55"></a>
+
+## BUG-55: dupla com dois controles (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-55 | Com dois controles, um jogador podia andar com o controle do outro, ou ficar sem nenhum | A dupla lia sempre os slots 0 e 1 do sistema: se um controle caía ou aparecia em outro slot, trocava de dono. Um jogador segurando o analógico engolia o toque do outro, qualquer um confirmava a carta de nível do parceiro, as dicas só mostravam teclas e o nome do save exigia teclado | Corrigido na branch `feature/controle-ps5-na-develop`: cada jogador fica com o seu controle em qualquer slot, quem reconecta reassume o lugar, a partida pausa quando um controle cai, a carta é de quem está na vez, as dicas mostram os botões e o nome pode ser escrito pelo controle. Testes CTRL-14 a CTRL-19. **Issue a critério do Rodrigo** |

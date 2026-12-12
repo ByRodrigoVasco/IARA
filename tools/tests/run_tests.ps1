@@ -249,7 +249,9 @@ $suite = @(
             "code/src/survival/sv_game.c", "code/src/survival/sv_boss.c", "code/src/survival/sv_render.c", "code/src/survival/sv_light.c",
             "code/src/survival/sv_ranking.c", "code/src/survival/sv_ranking_cloud.c", "code/src/survival/sv_duo.c", "code/src/survival/sv_debug.c",
             "code/src/survival/sv_audio.c", "code/src/survival/sv_achievements.c", "code/src/survival/sv_map.c", "code/src/survival/sv_assets.c",
-            "code/src/survival/sv_meta.c", "code/src/survival/sv_rules.c"
+            "code/src/survival/sv_meta.c", "code/src/survival/sv_rules.c",
+            "code/src/survival/sv_render_prova.c", "code/src/survival/sv_render_iara.c", "code/src/survival/sv_medicao.c",
+            "code/src/survival/sv_nav.c", "code/src/survival/sv_ajustes.c", "code/src/survival/sv_ajustes_cloud.c", "code/src/core/preferences.c", "code/src/core/audio.c"
         )
     }
 )
