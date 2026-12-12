@@ -17,6 +17,7 @@
  * pausa e áudio seguem o tempo real. O relógio da tela mostra tempo de jogo: no x1 ele avança 1,25 s a cada segundo real.
  */
 #define SV_TIME_SCALE_X1 1.25f
+#define SV_STEP_MAX (0.05f * SV_TIME_SCALE_X1)        // Maior passo de simulação: um quadro de 0,05 s (20 fps) já no ritmo do x1
 float sv_time_scale_factor(int scale);                 // Quantos segundos de jogo passam por segundo real: 1,25 / 2 / 3 (fora da faixa vale como x1)
 int sv_time_scale_steps(int scale);                    // Quantos passos de simulação por quadro: 1 no x1 (um passo maior) e 2 / 3 nos outros
 float sv_time_scale_step_dt(int scale, float dt);      // O dt de cada passo: dt do quadro x fator / passos

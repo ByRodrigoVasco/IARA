@@ -4866,7 +4866,7 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     int budget;
 
     if (sv_run.phase != SV_PLAYING) return;
-    if (dt > 0.05f) dt = 0.05f;
+    if (dt > SV_STEP_MAX) dt = SV_STEP_MAX;
 
     sv_run.time += dt;
     follow_hp_adjust();
