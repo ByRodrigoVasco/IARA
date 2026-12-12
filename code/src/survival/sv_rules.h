@@ -29,6 +29,9 @@ float sv_boss_hp(SvBossId boss);
 // Ato (0 a 4) em que a partida está no instante t.
 int sv_act_at(float seconds);
 
+// Segundo em que o ato (0 a 4) começa. O ato 0 começa em 0; o seguinte começa quando surge o chefe do anterior.
+float sv_act_start(int act);
+
 // Quantos inimigos por segundo nascem no instante t.
 float sv_spawn_rate(float seconds);
 
@@ -131,5 +134,28 @@ int sv_weapon_owner(int weapon);
 
 // O poder de um personagem exige o personagem liberado; os de conquista, o objetivo; o resto é livre.
 bool sv_weapon_unlocked(int weapon, SvProgress progress);
+
+// -----------------------------------------------------------------------------
+// Bancada do modo debug: as três builds prontas para começar a partida em qualquer ato.
+// É o único lugar onde elas são definidas. A build usa os primeiros poderes e passivas de uma lista fixa
+// (veja sv_game.c) e o personagem sempre fica com o poder inicial dele, que conta como um dos poderes.
+// -----------------------------------------------------------------------------
+
+#define SV_BANCADA_BUILDS 3   // Fraca, média e forte
+
+typedef struct
+{
+    const char *name;
+    int weapons;    // Quantos poderes (contando o inicial do personagem)
+    int passives;   // Quantas passivas
+    int level;      // Nível de cada poder e de cada passiva
+} SvBancadaBuild;
+
+// A build 0 a 2 (fraca, média, forte). Um índice inválido devolve a fraca.
+const SvBancadaBuild *sv_bancada_build(int build);
+
+// Nível do jogador com a build pronta: um nível por escolha de carta que a build representa
+// (poderes x nível + passivas x nível; o poder inicial já vem de graça com o nível 1, que é o nível inicial).
+int sv_bancada_player_level(int build);
 
 #endif // SV_RULES_H

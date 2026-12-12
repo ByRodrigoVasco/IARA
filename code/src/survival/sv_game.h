@@ -339,6 +339,9 @@ typedef struct
     float endless_start;         // Instante em que continuou
     bool cheated;                // Alguma trapaça foi usada: a partida não conta para o progresso do save
     bool cheats[CHEAT_COUNT];    // Trapaças ligadas agora
+    bool bancada;                // A partida foi montada na bancada do debug (sv_cheat_bancada); sempre é trapaceada também
+    int bancada_act;             // Ato em que a bancada começou (0 a 4)
+    int bancada_build;           // Build da bancada (0 fraca, 1 média, 2 forte; veja sv_rules.h)
 
     // Modo dupla (sv_duo.c). No solo duo fica false, active fica 0 e seats não é usado.
     bool duo;                    // A partida é em dupla
@@ -398,6 +401,17 @@ bool sv_cheat_set_weapon(int weapon, int level);
 bool sv_cheat_set_passive(int passive, int level);
 int sv_cheat_weapon_level(int weapon);    // 0 se o jogador não tem
 int sv_cheat_passive_level(int passive);
+
+/**
+ * @brief Bancada de testes: leva a partida para o começo de um ato com uma build pronta, para testar cada
+ * chefe sem jogar a partida inteira. Limpa inimigos, perigos e o chefe da tela, troca os poderes e passivas
+ * pela build (a mesma nos dois jogadores da dupla), sobe o nível junto, cura, avança o relógio para o começo
+ * do ato e deixa o próximo chefe como se os anteriores já tivessem caído. Com os atos ainda por tempo, o
+ * ato N+1 começa com o chefe N surgindo em seguida. Marca a partida como bancada e trapaceada.
+ * @param act   ato de 0 (I) a 4 (V)
+ * @param build 0 fraca, 1 média, 2 forte (sv_bancada_build)
+ */
+void sv_cheat_bancada(int act, int build);
 
 void sv_cheat_spawn_boss(int boss);
 void sv_cheat_kill_boss(void);

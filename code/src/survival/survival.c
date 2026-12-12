@@ -16,6 +16,7 @@
 #include "sv_assets.h"
 #include "sv_debug.h"
 #include "sv_duo.h"
+#include "sv_medicao.h"
 #include "characters.h"
 #include "macros.h"
 #include "loading.h"
@@ -324,6 +325,7 @@ static int cloud_characters(void)
 // Termina a partida: paga o Banco de Horas e registra o resultado no ranking (uma vez só)
 static void finish_run(void)
 {
+    sv_medicao_gravar();   // Uma linha por partida, inclusive as com cheat e a da bancada; falhar só não grava
     earned_coins = sv_game_finish();
     if (!sv_run.cheated) cloud_sync_active_save();   // sv_game_finish gravou o progresso
     if (run_ranked || sv_run.cheated) return;   // Partida com cheat não entra no ranking

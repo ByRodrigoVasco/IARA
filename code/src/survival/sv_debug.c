@@ -14,9 +14,9 @@
 // Estado
 // -----------------------------------------------------------------------------
 
-typedef enum { PAGE_MAIN, PAGE_WEAPONS, PAGE_PASSIVES, PAGE_BOSSES, PAGE_ENEMIES, PAGE_PLAYER, PAGE_MATCH, PAGE_COUNT } DebugPage;
+typedef enum { PAGE_MAIN, PAGE_WEAPONS, PAGE_PASSIVES, PAGE_BOSSES, PAGE_ENEMIES, PAGE_PLAYER, PAGE_MATCH, PAGE_BANCADA, PAGE_COUNT } DebugPage;
 
-#define MAIN_ITEMS 7
+#define MAIN_ITEMS 8
 #define MAX_ROWS 48
 #define FRAME_HISTORY 120
 
@@ -25,6 +25,7 @@ static DebugPage page = PAGE_MAIN;
 static int cursor = 0;
 static int first_row = 0;
 static int target_level = 1;                 // Nível dos poderes e passivos que o menu dá
+static int bancada_build = 1;                // Build da bancada (sv_rules.h): 0 fraca, 1 média, 2 forte
 static int amount_index = 1;                 // Quantos inimigos o menu chama
 static const int amounts[5] = {1, 5, 10, 25, 50};
 static char message[112];
@@ -33,7 +34,7 @@ static double message_until = 0.0;
 static float frame_ms[FRAME_HISTORY];
 static int frame_head = 0;
 
-static const char *main_labels[MAIN_ITEMS] = {"PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "FECHAR"};
+static const char *main_labels[MAIN_ITEMS] = {"PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA", "FECHAR"};
 
 static void show_message(const char *text)
 {
@@ -420,6 +421,21 @@ static void build_rows(void)
         add_row("Congelar os inimigos", on_off(sv_cheat_active(CHEAT_FREEZE)));
         add_row("Limpar os perigos dos chefes", "");
         break;
+    case PAGE_BANCADA:
+    {
+        const SvBancadaBuild *b = sv_bancada_build(bancada_build);
+
+        snprintf(text, sizeof(text), "%s", b->name);
+        add_row("Build (Esq/Dir ou Enter troca)", text);
+        for (int i = 0; i < SV_ACT_COUNT; i++)
+        {
+            char label[96];
+
+            snprintf(label, sizeof(label), "Começar no %s (%d:%02d)", sv_act_name(i), (int)sv_act_start(i) / 60, (int)sv_act_start(i) % 60);
+            add_row(label, "ir");
+        }
+        break;
+    }
     default:
         break;
     }
@@ -513,6 +529,19 @@ static void apply_row(void)
         else if (cursor == 3 + BOSS_COUNT) sv_cheat_toggle(CHEAT_FREEZE);
         else { sv_cheat_clear_hazards(); show_message("Perigos removidos."); }
         break;
+    case PAGE_BANCADA:
+        if (cursor == 0)
+        {
+            bancada_build = (bancada_build + 1) % SV_BANCADA_BUILDS;
+        }
+        else
+        {
+            sv_cheat_bancada(cursor - 1, bancada_build);
+            snprintf(text, sizeof(text), "Bancada: %s, build %s. A partida não conta.", sv_act_name(cursor - 1), sv_bancada_build(bancada_build)->name);
+            show_message(text);
+            menu_open = false;
+        }
+        break;
     default:
         break;
     }
@@ -582,11 +611,13 @@ bool sv_debug_update(void)
     {
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level > 1 ? target_level - 1 : 1;
         if (page == PAGE_ENEMIES) amount_index = amount_index > 0 ? amount_index - 1 : 0;
+        if (page == PAGE_BANCADA && bancada_build > 0) bancada_build--;
     }
     if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D))
     {
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level < SV_WEAPON_MAX_LEVEL ? target_level + 1 : SV_WEAPON_MAX_LEVEL;
         if (page == PAGE_ENEMIES) amount_index = amount_index < 4 ? amount_index + 1 : 4;
+        if (page == PAGE_BANCADA && bancada_build < SV_BANCADA_BUILDS - 1) bancada_build++;
     }
 
     if (first_row > cursor) first_row = cursor;
@@ -629,7 +660,7 @@ void sv_debug_draw_menu(void)
     Rectangle panel = menu_panel();
     char text[96];
     int visible = visible_rows();
-    const char *titles[PAGE_COUNT] = {"CHEATS", "PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA"};
+    const char *titles[PAGE_COUNT] = {"CHEATS", "PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA"};
 
     if (!sv_debug_menu_open()) return;
     if (visible < 4) visible = 4;
@@ -649,6 +680,13 @@ void sv_debug_draw_menu(void)
     {
         snprintf(text, sizeof(text), "Quantidade: %d   (Esq/Dir muda)", amounts[amount_index]);
         sv_text(text, panel.x + 18.0f * ui, panel.y + 56.0f * ui, 22.0f * ui, (Color){255, 214, 80, 255});
+    }
+    else if (page == PAGE_BANCADA)
+    {
+        const SvBancadaBuild *b = sv_bancada_build(bancada_build);
+
+        snprintf(text, sizeof(text), "%s: %d poder(es) e %d passiva(s) no nivel %d (jogador nivel %d)", b->name, b->weapons, b->passives, b->level, sv_bancada_player_level(bancada_build));
+        sv_text(text, panel.x + 18.0f * ui, panel.y + 56.0f * ui, 20.0f * ui, (Color){255, 214, 80, 255});
     }
     else if (page == PAGE_MAIN)
     {

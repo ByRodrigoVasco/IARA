@@ -88,6 +88,9 @@ desktop.ini
 iara.survival
 iara.survival.tmp
 
+# --- Medicao do Modo Sobrevivencia (um registro por partida, um por computador) ---
+sv-medicao.csv
+
 # --- Ranking do Modo Sobrevivencia (um por computador, ex.: o da feira) ---
 iara.ranking
 iara.ranking.tmp

@@ -1,6 +1,6 @@
 // Testes do Modo Sobrevivência: regras puras, progresso salvo e uma partida simulada sem janela.
 // Compilar e rodar: tools/tests/run_tests.ps1
-//   ou: gcc code/tests/test_survival.c code/src/survival/sv_rules.c code/src/survival/sv_meta.c code/src/survival/sv_game.c code/src/survival/sv_boss.c code/src/survival/sv_audio.c -Icode/src/survival -Icode/src/game -o test_survival.exe -lraylib -lopengl32 -lgdi32 -lwinmm && ./test_survival.exe
+//   ou: gcc code/tests/test_survival.c code/src/survival/sv_rules.c code/src/survival/sv_meta.c code/src/survival/sv_game.c code/src/survival/sv_boss.c code/src/survival/sv_audio.c code/src/survival/sv_map.c code/src/survival/sv_ranking.c code/src/survival/sv_duo.c code/src/survival/sv_medicao.c -Icode/src/survival -Icode/src/game -o test_survival.exe -lraylib -lopengl32 -lgdi32 -lwinmm && ./test_survival.exe
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -14,8 +14,10 @@
 #include "sv_rules.h"
 #include "sv_ranking.h"
 #include "sv_duo.h"
+#include "sv_medicao.h"
 
 #define TEST_META_PATH "test_iara.survival"
+#define TEST_MEDICAO_PATH "build/tests/sv-medicao-teste.csv"   // A medição dos testes nunca toca o sv-medicao.csv do jogo
 
 static int checks = 0;
 
@@ -2077,6 +2079,639 @@ static void test_correcoes_do_bug_tracker(void)
     sv_debug_mode = false;
 }
 
+
+// -----------------------------------------------------------------------------
+// Medição (passo 0 do rebalanceamento): bancada do debug e o CSV de cada partida
+// -----------------------------------------------------------------------------
+
+#define MED_COLUNAS 34
+// Colunas: 0 regras, 1 data, 2 personagens, 3 modo, 4 venceu, 5 tempo, 6 abates, 7 nivel, 8 hora_extra,
+// 9..28 os 5 chefes (surgiu, nivel, luta, vida), 29 causa, 30 bancada, 31 ato, 32 build, 33 trapaca
+#define MED_CHEFE(c, k) (9 + (c) * 4 + (k))
+#define MED_CAUSA 29
+
+// Conta as colunas de uma linha do CSV (vírgulas + 1)
+static int med_colunas(const char *line)
+{
+    int n = 1;
+
+    for (; *line; line++)
+        if (*line == ',') n++;
+    return n;
+}
+
+// Copia a coluna index (de 0) da linha para out. Vazia = string vazia.
+static void med_coluna(const char *line, int index, char *out, size_t size)
+{
+    int col = 0;
+    size_t n = 0;
+
+    for (; *line; line++)
+    {
+        if (*line == ',')
+        {
+            col++;
+            continue;
+        }
+        if (col == index && n + 1 < size) out[n++] = *line;
+    }
+    out[n] = '\0';
+}
+
+// Lê o arquivo de medição: devolve quantas linhas tem, quantos cabeçalhos e copia a última linha
+static int med_ler(char *last, size_t size, int *cabecalhos)
+{
+    FILE *f = fopen(TEST_MEDICAO_PATH, "r");
+    char line[1024];
+    int lines = 0;
+
+    if (cabecalhos) *cabecalhos = 0;
+    if (last) last[0] = '\0';
+    if (!f) return 0;
+    while (fgets(line, sizeof(line), f))
+    {
+        line[strcspn(line, "\r\n")] = '\0';
+        lines++;
+        if (strncmp(line, "regras,", 7) == 0 && cabecalhos) (*cabecalhos)++;
+        if (last) snprintf(last, size, "%s", line);
+    }
+    fclose(f);
+    return lines;
+}
+
+// Monta a linha da partida atual e devolve a coluna index
+static const char *med_campo(int index)
+{
+    static char campo[64];
+    char line[640];
+
+    sv_medicao_linha(line, sizeof(line));
+    med_coluna(line, index, campo, sizeof(campo));
+    return campo;
+}
+
+static bool med_eh(int index, const char *esperado)
+{
+    return strcmp(med_campo(index), esperado) == 0;
+}
+
+// Dupla padrão dos testes: Estagiário e Laura, tudo liberado
+static void med_dupla(unsigned seed)
+{
+    sv_meta_reset();
+    sv_meta.character = CH_ESTAGIARIO;
+    sv_meta.character2 = CH_LAURA;
+    unlock_everything();
+    sv_meta.best_seconds = 900;
+    sv_duo_mode = true;
+    sv_game_start(seed);
+    sv_duo_mode = false;
+}
+
+// Mata o jogador em cena com um golpe forte (sem invencibilidade)
+static void med_matar(float hp)
+{
+    sv_run.player.hp = sv_run.player.max_hp = hp;
+    sv_run.player.invulnerable = 0.0f;
+    sv_hurt_player(500.0f, EFF_NONE, 0.0f);
+}
+
+static void test_medicao(void)
+{
+    char line[640], last[1024];
+    int headers;
+
+    printf("\nMedicao e bancada\n");
+    sv_debug_mode = false;
+    system("mkdir build\\tests >nul 2>&1");
+    sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+    remove(TEST_MEDICAO_PATH);
+
+    // ---- Regras puras: início de cada ato e builds ----
+    check("SV-193", "o ato começa quando o chefe do anterior surge: 0, 180, 285, 390, 495",
+          sv_act_start(0) == 0.0f && sv_act_start(1) == 180.0f && sv_act_start(2) == 285.0f && sv_act_start(3) == 390.0f && sv_act_start(4) == 495.0f);
+    {
+        bool ok = true;
+
+        for (int a = 0; a < SV_ACT_COUNT; a++)
+        {
+            if (sv_act_at(sv_act_start(a)) != a) ok = false;
+            if (a > 0 && sv_act_at(sv_act_start(a) - 0.01f) != a - 1) ok = false;
+        }
+        check("SV-194", "sv_act_start concorda com sv_act_at: no instante inicial é o ato, um instante antes é o anterior", ok);
+    }
+    check("SV-195", "ato fora da faixa não quebra: negativo vira o primeiro, grande demais vira o último",
+          sv_act_start(-1) == 0.0f && sv_act_start(-100) == 0.0f && sv_act_start(SV_ACT_COUNT) == 495.0f && sv_act_start(99) == 495.0f);
+    check("SV-196", "as três builds: fraca 1 poder e nível 1; média 3 poderes, 3 passivas, nível 3; forte 6 e 6 no nível 5",
+          sv_bancada_build(0)->weapons == 1 && sv_bancada_build(0)->passives == 0 && sv_bancada_build(0)->level == 1 &&
+          sv_bancada_build(1)->weapons == 3 && sv_bancada_build(1)->passives == 3 && sv_bancada_build(1)->level == 3 &&
+          sv_bancada_build(2)->weapons == 6 && sv_bancada_build(2)->passives == 6 && sv_bancada_build(2)->level == 5);
+    check("SV-197", "o nível do jogador de cada build é (poderes + passivas) x nível: 1, 18 e 60, sempre crescente",
+          sv_bancada_player_level(0) == 1 && sv_bancada_player_level(1) == 18 && sv_bancada_player_level(2) == 60 &&
+          sv_bancada_player_level(0) < sv_bancada_player_level(1) && sv_bancada_player_level(1) < sv_bancada_player_level(2));
+    check("SV-198", "build inválida (negativa ou grande demais) devolve a fraca e não quebra",
+          sv_bancada_build(-1) == sv_bancada_build(0) && sv_bancada_build(SV_BANCADA_BUILDS) == sv_bancada_build(0) && sv_bancada_player_level(99) == sv_bancada_player_level(0));
+    {
+        bool ok = true;
+
+        for (int b = 0; b < SV_BANCADA_BUILDS; b++)
+        {
+            if (sv_bancada_build(b)->weapons > SV_MAX_WEAPONS || sv_bancada_build(b)->passives > SV_MAX_PASSIVES) ok = false;
+            if (sv_bancada_build(b)->level < 1 || sv_bancada_build(b)->level > SV_WEAPON_MAX_LEVEL || sv_bancada_build(b)->level > SV_PASSIVE_MAX_LEVEL) ok = false;
+        }
+        check("SV-199", "nenhuma build passa dos limites de poderes, passivas e nível do jogo", ok);
+    }
+
+    // ---- Bancada em uma partida ----
+    {
+        bool ok = true, bosses_ok = true;
+
+        for (int act = 0; act < SV_ACT_COUNT; act++)
+        {
+            for (int build = 0; build < SV_BANCADA_BUILDS; build++)
+            {
+                const SvBancadaBuild *b = sv_bancada_build(build);
+
+                sv_meta_reset();
+                sv_game_start(700u + (unsigned)(act * 10 + build));
+                sv_cheat_spawn_enemies(EN_AUDITOR, 4);
+                sv_cheat_bancada(act, build);
+                if (!sv_run.cheated || !sv_run.bancada || sv_run.bancada_act != act || sv_run.bancada_build != build) ok = false;
+                if (sv_run.time != sv_act_start(act) || sv_run.enemy_count != 0 || sv_run.boss.active) ok = false;
+                if (sv_run.player.weapon_count != b->weapons || sv_run.player.passive_count != b->passives) ok = false;
+                if (sv_run.player.level != sv_bancada_player_level(build) || sv_run.player.hp != sv_run.player.max_hp || sv_run.player.down) ok = false;
+                for (int w = 0; w < sv_run.player.weapon_count; w++)
+                    if (sv_run.player.weapons[w].level != b->level) ok = false;
+                for (int p = 0; p < sv_run.player.passive_count; p++)
+                    if (sv_run.player.passives[p].level != b->level) ok = false;
+                if (sv_run.bosses_defeated != (act > 0 ? act - 1 : 0) || sv_run.next_boss != sv_run.bosses_defeated) bosses_ok = false;
+                if (act > 0 && sv_boss_spawn_time((SvBossId)sv_run.next_boss) != sv_act_start(act)) bosses_ok = false;
+            }
+        }
+        check("SV-200", "a bancada, nos 5 atos e 3 builds, marca bancada e trapaça, limpa inimigos, põe o relógio no começo do ato e monta a build cheia", ok);
+        check("SV-201", "a bancada deixa o próximo chefe pronto: no ato N+1 o chefe N surge no relógio de agora", bosses_ok);
+    }
+    {
+        sv_meta_reset();
+        sv_game_start(711);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_bancada(1, 2);
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-202", "bancada no ato II: a Impressora surge logo, no ato certo", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && sv_run.act == 1);
+
+        sv_game_start(712);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_bancada(0, 0);
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-203", "bancada no ato I: nenhum chefe no primeiro quadro, relógio ainda no começo", !sv_run.boss.active && sv_run.time < 1.0f && sv_run.act == 0);
+
+        sv_game_start(713);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_bancada(4, 1);
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-204", "bancada no ato V: o chefe do ato IV (Rene) surge e o relógio já passou dos 495s", sv_run.boss.active && sv_run.boss.id == BOSS_RENE && sv_run.time >= 495.0f);
+    }
+    {
+        bool ok = true;
+
+        for (int c = 0; c < CH_COUNT; c++)
+        {
+            for (int build = 0; build < SV_BANCADA_BUILDS; build++)
+            {
+                bool has_start = false;
+                int start;
+
+                sv_meta_reset();
+                sv_debug_mode = true;
+                sv_meta.character = c;
+                sv_game_start(720u + (unsigned)c);
+                sv_debug_mode = false;
+                start = sv_character(sv_run.player.character)->start_weapon;
+                sv_cheat_bancada(2, build);
+                for (int i = 0; i < sv_run.player.weapon_count; i++)
+                {
+                    for (int j = i + 1; j < sv_run.player.weapon_count; j++)
+                        if (sv_run.player.weapons[i].id == sv_run.player.weapons[j].id) ok = false;
+                    if (sv_run.player.weapons[i].id == start) has_start = true;
+                }
+                if (!has_start || sv_run.player.weapon_count != sv_bancada_build(build)->weapons) ok = false;
+            }
+        }
+        check("SV-205", "para cada personagem e build o poder inicial dele está na build, sem poder repetido e com a contagem certa", ok);
+    }
+    sv_meta_reset();
+    sv_game_start(730);
+    sv_cheat_bancada(3, 2);
+    sv_cheat_bancada(1, 0);
+    check("SV-206", "bancada repetida troca a build em vez de somar: da forte para a fraca sobra 1 poder, 0 passivas, nível 1 e relógio do ato II",
+          sv_run.player.weapon_count == 1 && sv_run.player.passive_count == 0 && sv_run.player.level == 1 && sv_run.time == 180.0f && sv_run.bancada_act == 1 && sv_run.bancada_build == 0);
+
+    // ---- Dupla na bancada ----
+    med_dupla(740);
+    sv_cheat_bancada(2, 1);
+    check("SV-207", "dupla: os dois jogadores recebem a build, cada um com o próprio poder inicial, e o jogador ativo continua o mesmo",
+          sv_run.active == 0 && sv_duo_player(0)->weapon_count == 3 && sv_duo_player(1)->weapon_count == 3 &&
+          sv_duo_player(0)->passive_count == 3 && sv_duo_player(1)->passive_count == 3 &&
+          sv_duo_player(0)->level == sv_bancada_player_level(1) && sv_duo_player(1)->level == sv_bancada_player_level(1) &&
+          sv_duo_player(0)->weapons[0].id == sv_character(CH_ESTAGIARIO)->start_weapon && sv_duo_player(1)->weapons[0].id == sv_character(CH_LAURA)->start_weapon &&
+          sv_duo_player(0)->hp == sv_duo_player(0)->max_hp && sv_duo_player(1)->hp == sv_duo_player(1)->max_hp);
+    med_dupla(741);
+    sv_duo_player(1)->down = true;
+    sv_duo_player(1)->hp = 0.0f;
+    sv_cheat_bancada(1, 2);
+    check("SV-208", "dupla com um jogador caído: a bancada o levanta, com vida cheia e a build",
+          !sv_duo_player(1)->down && sv_duo_player(1)->hp == sv_duo_player(1)->max_hp && sv_duo_player(1)->weapon_count == 6);
+
+    // ---- A partida da bancada não mexe no progresso ----
+    {
+        int runs, kills, coins, best, wins;
+
+        sv_meta_reset();
+        sv_game_start(750);
+        sv_cheat_bancada(4, 2);
+        sv_run.kills = 5000;
+        sv_run.bosses_defeated = 5;
+        sv_run.time = 700.0f;
+        runs = sv_meta.runs; kills = sv_meta.kills; coins = sv_meta.coins; best = sv_meta.best_seconds; wins = sv_meta.wins;
+        check("SV-209", "terminar uma partida da bancada não paga moedas e não altera partidas, abates, melhor tempo nem vitórias",
+              sv_game_finish() == 0 && sv_meta.runs == runs && sv_meta.kills == kills && sv_meta.coins == coins && sv_meta.best_seconds == best && sv_meta.wins == wins);
+    }
+    sv_meta_reset();
+    sv_game_start(751);
+    sv_cheat_bancada(3, 2);
+    sv_game_start(752);
+    check("SV-210", "uma partida nova depois da bancada zera bancada, trapaça e build",
+          !sv_run.bancada && !sv_run.cheated && sv_run.bancada_act == 0 && sv_run.bancada_build == 0 && sv_run.time < 1.0f && sv_run.player.weapon_count == 1);
+
+    // ---- Formato do CSV ----
+    check("SV-211", "o cabeçalho do CSV tem 34 colunas e começa por regras,data_hora",
+          med_colunas(sv_medicao_cabecalho()) == MED_COLUNAS && strncmp(sv_medicao_cabecalho(), "regras,data_hora,", 17) == 0);
+    sv_meta_reset();
+    sv_game_start(760);
+    check("SV-212", "a linha da partida tem as 34 colunas do cabeçalho, sem quebra de linha e com a regra atos-por-tempo",
+          sv_medicao_linha(line, sizeof(line)) > 0 && med_colunas(line) == MED_COLUNAS && strchr(line, '\n') == NULL && strncmp(line, "atos-por-tempo,", 15) == 0);
+    {
+        char pequeno[40];
+
+        check("SV-213", "o tamanho devolvido é o da linha, e um buffer pequeno demais devolve 0 sem estourar",
+              sv_medicao_linha(line, sizeof(line)) == strlen(line) && sv_medicao_linha(pequeno, sizeof(pequeno)) == 0 && sv_medicao_linha(pequeno, 1) == 0 && sv_medicao_linha(pequeno, 0) == 0);
+    }
+
+    // ---- Gravar ----
+    remove(TEST_MEDICAO_PATH);
+    sv_meta_reset();
+    sv_game_start(761);
+    check("SV-214", "gravar a primeira partida cria o arquivo com cabeçalho e uma linha de 34 colunas",
+          sv_medicao_gravar() && med_ler(last, sizeof(last), &headers) == 2 && headers == 1 && med_colunas(last) == MED_COLUNAS);
+    check("SV-215", "gravar de novo na mesma partida não duplica a linha (finish_run chamado duas vezes)",
+          !sv_medicao_gravar() && !sv_medicao_gravar() && med_ler(last, sizeof(last), &headers) == 2);
+    sv_game_start(762);
+    check("SV-216", "a partida seguinte acrescenta uma linha só, e o cabeçalho continua único",
+          sv_medicao_gravar() && med_ler(last, sizeof(last), &headers) == 3 && headers == 1);
+    sv_game_start(763);
+    sv_medicao_gravar();
+    check("SV-217", "uma terceira partida acrescenta uma só: 4 linhas no total, cabeçalho único", med_ler(last, sizeof(last), &headers) == 4 && headers == 1);
+    remove(TEST_MEDICAO_PATH);
+
+    // ---- Arquivo inacessível: uma pasta com o nome do arquivo impede abrir para escrita ----
+    {
+        bool survived;
+
+        system("mkdir build\\tests\\sv-medicao-teste.csv >nul 2>&1");
+        sv_meta_reset();
+        sv_game_start(764);
+        survived = !sv_medicao_gravar() && !sv_medicao_gravar();
+        sv_run.phase = SV_DEAD;
+        survived = survived && sv_game_finish() >= 0;
+        system("rmdir build\\tests\\sv-medicao-teste.csv >nul 2>&1");
+        check("SV-218", "arquivo inacessível: não grava, não trava nem derruba o fim da partida", survived);
+    }
+
+    // ---- Conteúdo da linha ----
+    sv_meta_reset();
+    sv_game_start(770);
+    check("SV-219", "partida solo: modo solo, uma pasta de personagem sem +, sem hora extra, sem bancada e sem trapaça",
+          med_eh(3, "solo") && strchr(med_campo(2), '+') == NULL && med_campo(2)[0] != '\0' && med_eh(8, "nao") && med_eh(30, "nao") && med_eh(33, "nao"));
+    {
+        bool vazio = true;
+
+        for (int c = 0; c < BOSS_COUNT; c++)
+            for (int k = 0; k < 4; k++)
+                if (med_campo(MED_CHEFE(c, k))[0] != '\0') vazio = false;
+        if (med_campo(31)[0] != '\0' || med_campo(32)[0] != '\0') vazio = false;
+        check("SV-220", "chefes que não surgiram e ato/build fora da bancada ficam com as colunas vazias", vazio);
+    }
+    sv_run.time = 123.9f;
+    sv_run.kills = 42;
+    check("SV-221", "tempo e abates vão como inteiros (123.9s vira 123)", med_eh(5, "123") && med_eh(6, "42"));
+    {
+        sv_meta_reset();
+        sv_game_start(771);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.time = 285.0f;
+        sv_run.player.level = 14;
+        sv_cheat_spawn_boss(BOSS_DIEGO);
+        sv_run.time = 300.0f;
+        check("SV-222", "chefe em luta: segundo e nível em que surgiu na linha, luta vazia, vida perdida 0.0, outros chefes vazios",
+              med_eh(MED_CHEFE(2, 0), "285.0") && med_eh(MED_CHEFE(2, 1), "14") && med_campo(MED_CHEFE(2, 2))[0] == '\0' &&
+              med_eh(MED_CHEFE(2, 3), "0.0") && med_campo(MED_CHEFE(0, 0))[0] == '\0');
+        sv_run.time = 312.5f;
+        sv_cheat_kill_boss();
+        check("SV-223", "chefe morto: a luta é o relógio da morte menos o de quando surgiu (27.5s)", med_eh(MED_CHEFE(2, 2), "27.5"));
+    }
+    {
+        float hp0, perdida;
+
+        sv_meta_reset();
+        sv_game_start(772);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.hp = sv_run.player.max_hp = 500.0f;
+        sv_run.player.armor = 0.0f;
+        sv_hurt_player(20.0f, EFF_NONE, 0.0f);   // Antes do chefe: não conta
+        sv_run.player.invulnerable = 0.0f;
+        sv_cheat_spawn_boss(BOSS_IMPRESSORA);
+        hp0 = sv_run.player.hp;
+        sv_hurt_player(30.0f, EFF_NONE, 0.0f);
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.armor = 10.0f;
+        sv_hurt_player(30.0f, EFF_NONE, 0.0f);   // Com armadura: perde 20
+        perdida = hp0 - sv_run.player.hp;
+        check("SV-224", "a vida perdida do chefe soma só o dano depois que ele surgiu e já com armadura (30 + 20 = 50.0)",
+              fabsf(perdida - 50.0f) < 0.01f && med_eh(MED_CHEFE(0, 3), "50.0"));
+    }
+    {
+        sv_meta_reset();
+        sv_game_start(773);
+        sv_run.player.hp = sv_run.player.max_hp = 500.0f;
+        sv_cheat_spawn_boss(BOSS_MODELO);
+        sv_cheat_toggle(CHEAT_GOD);
+        sv_hurt_player(100.0f, EFF_NONE, 0.0f);
+        sv_cheat_toggle(CHEAT_GOD);
+        sv_run.player.invulnerable = 1.0f;
+        sv_hurt_player(100.0f, EFF_NONE, 0.0f);
+        check("SV-225", "golpe bloqueado (invulnerável pelo cheat ou pelo quadro de invencibilidade) não entra na vida perdida", med_eh(MED_CHEFE(1, 3), "0.0"));
+    }
+
+    // ---- Causa da morte ----
+    sv_meta_reset();
+    sv_game_start(780);
+    sv_medicao_causa(SV_CAUSA_INIMIGO, EN_AUDITOR);
+    med_matar(10.0f);
+    check("SV-226", "morte para um inimigo: causa inimigo:auditor, e a partida perdida diz venceu nao",
+          sv_run.player.hp <= 0.0f && med_eh(MED_CAUSA, "inimigo:auditor") && med_eh(4, "nao"));
+    sv_game_start(781);
+    sv_cheat_spawn_boss(BOSS_DIEGO);
+    sv_medicao_causa(SV_CAUSA_CHEFE_CONTATO, BOSS_DIEGO);
+    med_matar(10.0f);
+    check("SV-227", "morte no contato com o chefe: chefe-contato:diego", med_eh(MED_CAUSA, "chefe-contato:diego"));
+    sv_game_start(782);
+    sv_cheat_spawn_boss(BOSS_IARA);
+    sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, BOSS_IARA);
+    med_matar(10.0f);
+    check("SV-228", "morte por golpe do chefe: chefe-golpe:iara", med_eh(MED_CAUSA, "chefe-golpe:iara"));
+    {
+        bool ok = true;
+
+        for (int e = 0; e < EN_COUNT; e++)
+        {
+            sv_meta_reset();
+            sv_game_start(790u + (unsigned)e);
+            sv_medicao_causa(SV_CAUSA_INIMIGO, e);
+            med_matar(10.0f);
+            sv_medicao_linha(line, sizeof(line));
+            if (strncmp(med_campo(MED_CAUSA), "inimigo:", 8) != 0 || med_campo(MED_CAUSA)[8] == '\0' || med_colunas(line) != MED_COLUNAS) ok = false;
+            for (const char *s = med_campo(MED_CAUSA); *s; s++)
+                if ((unsigned char)*s > 127) ok = false;
+        }
+        for (int b = 0; b < BOSS_COUNT; b++)
+        {
+            sv_meta_reset();
+            sv_game_start(800u + (unsigned)b);
+            sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, b);
+            med_matar(10.0f);
+            sv_medicao_linha(line, sizeof(line));
+            if (strncmp(med_campo(MED_CAUSA), "chefe-golpe:", 12) != 0 || med_campo(MED_CAUSA)[12] == '\0' || med_colunas(line) != MED_COLUNAS) ok = false;
+        }
+        check("SV-229", "todos os inimigos e os 5 chefes têm nome na causa, em ASCII, e a linha segue com 34 colunas", ok);
+    }
+    sv_meta_reset();
+    sv_game_start(783);
+    med_matar(10.0f);
+    check("SV-230", "morte sem origem informada: causa desconhecida (não vazia, não enganosa)", med_eh(MED_CAUSA, "desconhecida"));
+    {
+        // Causa declarada mas o golpe foi bloqueado: não pode sobrar para o golpe seguinte de outra origem
+        sv_meta_reset();
+        sv_game_start(784);
+        sv_run.player.hp = sv_run.player.max_hp = 10.0f;
+        sv_cheat_spawn_boss(BOSS_DIEGO);
+        sv_run.player.invulnerable = 1.0f;
+        sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, BOSS_DIEGO);
+        sv_hurt_player(5.0f, EFF_NONE, 0.0f);   // Bloqueado pela invencibilidade
+        med_matar(10.0f);                        // Mata, sem origem declarada
+        check("SV-231", "RISCO: a causa de um golpe bloqueado não vaza para o golpe seguinte (esperado desconhecida, não chefe-golpe:diego)", med_eh(MED_CAUSA, "desconhecida"));
+    }
+    sv_meta_reset();
+    sv_game_start(785);
+    check("SV-232", "partida em andamento terminada com vida: causa abandono, venceu nao", med_eh(MED_CAUSA, "abandono") && med_eh(4, "nao"));
+    sv_run.phase = SV_WON;
+    sv_run.iara_defeated = true;
+    check("SV-233", "vitória sem morrer: causa vazia e venceu sim", med_campo(MED_CAUSA)[0] == '\0' && med_eh(4, "sim"));
+
+    // ---- Hora Extra ----
+    sv_meta_reset();
+    sv_game_start(786);
+    sv_run.player.hp = sv_run.player.max_hp = 100000.0f;
+    sv_run.time = 599.99f;
+    sv_run.next_boss = BOSS_COUNT;
+    sv_game_update(0.05f, (Vector2){0.0f, 0.0f});
+    sv_boss_spawn(BOSS_IARA);
+    sv_run.time = 610.0f;
+    sv_damage_boss(1000000.0f);
+    check("SV-234", "a IARA cai: c5 tem o segundo em que surgiu e a luta fechada, venceu sim",
+          med_campo(MED_CHEFE(4, 0))[0] != '\0' && med_campo(MED_CHEFE(4, 2))[0] != '\0' && med_eh(4, "sim"));
+    sv_game_continue();
+    sv_run.time = 700.0f;
+    sv_run.player.hp = 5.0f;
+    sv_run.player.invulnerable = 0.0f;
+    sv_medicao_causa(SV_CAUSA_INIMIGO, EN_ECO);
+    sv_hurt_player(500.0f, EFF_NONE, 0.0f);
+    check("SV-235", "morrer na Hora Extra: hora_extra sim, venceu sim (a IARA caiu antes), tempo inclui a Hora Extra, causa da morte",
+          med_eh(8, "sim") && med_eh(4, "sim") && med_eh(5, "700") && med_eh(MED_CAUSA, "inimigo:eco"));
+    sv_medicao_linha(line, sizeof(line));
+    check("SV-236", "a Hora Extra não cria colunas a mais: continuam 34", med_colunas(line) == MED_COLUNAS);
+    sv_meta_reset();
+    sv_game_start(787);
+    sv_run.iara_defeated = true;
+    sv_run.endless = true;
+    check("SV-237", "sair vivo na Hora Extra conta como abandono, não como vitória sem morte", med_eh(MED_CAUSA, "abandono"));
+
+    // ---- Dupla ----
+    med_dupla(790);
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    for (int i = 0; i < 2; i++)
+    {
+        sv_duo_player(i)->hp = sv_duo_player(i)->max_hp = 500.0f;
+        sv_duo_player(i)->armor = 0.0f;
+        sv_duo_player(i)->invulnerable = 0.0f;
+    }
+    sv_duo_player(0)->level = 7;
+    sv_duo_player(1)->level = 11;
+    sv_run.time = 180.0f;
+    sv_cheat_spawn_boss(BOSS_IMPRESSORA);
+    check("SV-238", "dupla: modo dupla, personagens juntos com +, nível é o maior dos dois (11), também no chefe",
+          med_eh(3, "dupla") && strchr(med_campo(2), '+') != NULL && med_eh(7, "11") && med_eh(MED_CHEFE(0, 1), "11"));
+    sv_hurt_target(0, 40.0f, EFF_NONE, 0.0f);
+    sv_hurt_target(1, 25.0f, EFF_NONE, 0.0f);
+    check("SV-239", "dupla: a vida perdida do chefe soma os dois jogadores (40 + 25 = 65.0)", med_eh(MED_CHEFE(0, 3), "65.0"));
+    med_dupla(791);
+    sv_duo_player(1)->down = true;
+    sv_duo_player(1)->hp = 0.0f;
+    check("SV-240", "dupla com um caído e o outro de pé: não perderam, causa abandono se a partida acabar agora", med_eh(MED_CAUSA, "abandono"));
+    sv_duo_player(0)->down = true;
+    sv_duo_player(0)->hp = 0.0f;
+    sv_medicao_causa(SV_CAUSA_INIMIGO, EN_DADO);
+    sv_medicao_dano(1.0f);
+    check("SV-241", "dupla com os dois caídos: a causa é a do último golpe (inimigo:dado)", med_eh(MED_CAUSA, "inimigo:dado"));
+
+    // ---- Bancada e trapaça na linha ----
+    sv_meta_reset();
+    sv_game_start(795);
+    sv_cheat_bancada(3, 1);
+    check("SV-242", "linha da bancada: bancada sim, ato 4, build media, trapaça sim", med_eh(30, "sim") && med_eh(31, "4") && med_eh(32, "media") && med_eh(33, "sim"));
+    {
+        const char *nomes[SV_BANCADA_BUILDS] = {"fraca", "media", "forte"};
+        bool ok = true;
+
+        for (int act = 0; act < SV_ACT_COUNT; act++)
+            for (int b = 0; b < SV_BANCADA_BUILDS; b++)
+            {
+                char esperado[8];
+
+                sv_cheat_bancada(act, b);
+                snprintf(esperado, sizeof(esperado), "%d", act + 1);
+                if (!med_eh(31, esperado) || !med_eh(32, nomes[b])) ok = false;
+                sv_medicao_linha(line, sizeof(line));
+                if (med_colunas(line) != MED_COLUNAS) ok = false;
+            }
+        check("SV-243", "ato 1 a 5 e as três builds saem com o número e o nome certos, sempre 34 colunas", ok);
+    }
+    sv_meta_reset();
+    sv_game_start(796);
+    sv_cheat_toggle(CHEAT_GOD);
+    check("SV-244", "trapaça comum (sem bancada): trapaca sim, bancada nao, ato e build vazios",
+          med_eh(33, "sim") && med_eh(30, "nao") && med_campo(31)[0] == '\0' && med_campo(32)[0] == '\0');
+
+    // ---- Causa e golpe bloqueado (correção do SV-231) ----
+    sv_meta_reset();
+    sv_game_start(850);
+    sv_run.player.hp = sv_run.player.max_hp = 10.0f;
+    sv_run.player.invulnerable = 1.0f;
+    sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, BOSS_DIEGO);
+    sv_hurt_player(5.0f, EFF_NONE, 0.0f);   // Bloqueado
+    sv_run.player.invulnerable = 0.0f;
+    sv_medicao_causa(SV_CAUSA_INIMIGO, EN_ECO);
+    sv_hurt_player(500.0f, EFF_NONE, 0.0f);
+    check("SV-246", "golpe bloqueado e depois golpe com causa nova: vale a causa nova (inimigo:eco)", med_eh(MED_CAUSA, "inimigo:eco"));
+    sv_meta_reset();
+    sv_game_start(851);
+    sv_cheat_toggle(CHEAT_GOD);
+    sv_medicao_causa(SV_CAUSA_CHEFE_CONTATO, BOSS_RENE);
+    sv_hurt_player(5.0f, EFF_NONE, 0.0f);
+    sv_cheat_toggle(CHEAT_GOD);
+    sv_run.player.hp = sv_run.player.max_hp = 10.0f;
+    sv_hurt_player(500.0f, EFF_NONE, 0.0f);
+    check("SV-247", "golpe barrado pelo cheat de deus também leva a causa embora (desconhecida no golpe seguinte)", med_eh(MED_CAUSA, "desconhecida"));
+    med_dupla(852);
+    for (int i = 0; i < 2; i++)
+    {
+        sv_duo_player(i)->hp = sv_duo_player(i)->max_hp = 10.0f;
+        sv_duo_player(i)->armor = 0.0f;
+        sv_duo_player(i)->invulnerable = 0.0f;
+    }
+    sv_medicao_causa(SV_CAUSA_INIMIGO, EN_AUDITOR);
+    sv_hurt_target(0, 5.0f, EFF_NONE, 0.0f);   // Sobrevive
+    sv_hurt_target(1, 500.0f, EFF_NONE, 0.0f); // Sem causa: não herda a do jogador 1
+    sv_duo_player(0)->hp = 0.0f;
+    check("SV-248", "dupla: a causa do golpe no jogador 1 não passa para o golpe seguinte no jogador 2 (desconhecida)", med_eh(MED_CAUSA, "desconhecida"));
+    med_dupla(853);
+    for (int i = 0; i < 2; i++)
+    {
+        sv_duo_player(i)->hp = sv_duo_player(i)->max_hp = 10.0f;
+        sv_duo_player(i)->armor = 0.0f;
+        sv_duo_player(i)->invulnerable = 0.0f;
+    }
+    sv_duo_player(0)->invulnerable = 1.0f;
+    sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, BOSS_IARA);
+    sv_hurt_target(0, 500.0f, EFF_NONE, 0.0f);   // Bloqueado no jogador 1
+    sv_medicao_causa(SV_CAUSA_INIMIGO, EN_NOTIFICACAO);
+    sv_hurt_target(1, 500.0f, EFF_NONE, 0.0f);   // Mata o jogador 2
+    sv_duo_player(0)->hp = 0.0f;
+    check("SV-249", "dupla: golpe bloqueado num jogador e golpe com causa nova no outro: vale a causa nova (inimigo:notificacao)", med_eh(MED_CAUSA, "inimigo:notificacao"));
+
+    // ---- O caminho de teste protege o sv-medicao.csv do jogo ----
+    {
+        const char *sentinela = "SENTINELA,nao,mexer\n";
+        char lido[128] = "";
+        bool existia, intacto, voltou;
+        FILE *f = fopen(SV_MEDICAO_PATH, "r");
+
+        existia = f != NULL;
+        if (f) fclose(f);
+        if (!existia)
+        {
+            f = fopen(SV_MEDICAO_PATH, "wb");
+            if (f) { fputs(sentinela, f); fclose(f); }
+        }
+        // Só confere o conteúdo exato se o arquivo é o do teste; um arquivo real do usuário só precisa continuar do mesmo tamanho
+        {
+            long antes, depois;
+
+            f = fopen(SV_MEDICAO_PATH, "rb");
+            fseek(f, 0, SEEK_END);
+            antes = ftell(f);
+            fclose(f);
+            sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+            remove(TEST_MEDICAO_PATH);
+            sv_meta_reset();
+            sv_game_start(860);
+            sv_medicao_gravar();
+            sv_game_start(861);
+            sv_medicao_gravar();
+            f = fopen(SV_MEDICAO_PATH, "rb");
+            fseek(f, 0, SEEK_END);
+            depois = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            if (fgets(lido, sizeof(lido), f) == NULL) lido[0] = '\0';
+            fclose(f);
+            intacto = antes == depois && (existia || strcmp(lido, sentinela) == 0);
+            check("SV-250", "com o caminho de teste definido, um sv-medicao.csv que já existe na raiz não é tocado (nem o conteúdo, nem o tamanho)",
+                  intacto && med_ler(last, sizeof(last), &headers) == 3);
+        }
+        if (!existia) remove(SV_MEDICAO_PATH);
+        sv_medicao_definir_caminho(NULL);
+        voltou = strcmp(sv_medicao_caminho(), SV_MEDICAO_PATH) == 0;
+        sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+        check("SV-251", "o caminho de teste fica em vigor, e definir NULL ou vazio volta ao padrão sv-medicao.csv",
+              strcmp(sv_medicao_caminho(), TEST_MEDICAO_PATH) == 0 && voltou &&
+              (sv_medicao_definir_caminho(""), strcmp(sv_medicao_caminho(), SV_MEDICAO_PATH) == 0));
+        sv_medicao_definir_caminho(TEST_MEDICAO_PATH);
+    }
+
+    // ---- Reset entre partidas ----
+    sv_meta_reset();
+    sv_game_start(797);
+    sv_cheat_spawn_boss(BOSS_MODELO);
+    sv_medicao_causa(SV_CAUSA_INIMIGO, EN_DADO);
+    med_matar(5.0f);
+    sv_game_start(798);
+    check("SV-245", "partida nova zera chefes, causa e dano da anterior",
+          med_campo(MED_CHEFE(1, 0))[0] == '\0' && med_campo(MED_CHEFE(1, 3))[0] == '\0' && med_eh(MED_CAUSA, "abandono"));
+
+    remove(TEST_MEDICAO_PATH);
+    sv_medicao_definir_caminho(NULL);
+    sv_debug_mode = false;
+}
+
 // Nova interface (docs/fds/plano-interface-sobrevivencia.md). Os ids SVI-* ficam à parte dos SV-*
 // para não colidir com os testes que o rebalanceamento está criando em outra branch.
 static void test_interface(void)
@@ -2285,6 +2920,7 @@ int main(void)
     test_hora_extra();
     test_correcoes_do_bug_tracker();
     test_poderes_por_personagem();
+    test_medicao();
     test_interface();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);

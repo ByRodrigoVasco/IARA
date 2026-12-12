@@ -4,6 +4,7 @@
 #include "sv_game.h"
 #include "sv_audio.h"
 #include "sv_map.h"
+#include "sv_medicao.h"
 
 /*
  * Chefes e perigos. Todo golpe de chefe passa por sv_boss_hit_damage(), que o limita a 30% da vida base,
@@ -162,6 +163,7 @@ void sv_boss_spawn(int id)
     b->pos = clamp_world(Vector2Add(sv_player_pos(), (Vector2){cosf(angle) * 320.0f, sinf(angle) * 320.0f}));
     for (int k = 0; k < 4; k++) b->cooldown[k] = 2.0f + 1.5f * (float)k;
 
+    sv_medicao_chefe_surgiu(id);
     sv_banner(sv_boss_name(id), 3.5f);
     sv_sfx(SND_chefeSurge);
 }
@@ -212,6 +214,7 @@ bool sv_damage_boss(float amount)
     if (b->hp <= 0.0f)
     {
         b->active = false;
+        sv_medicao_chefe_caiu(b->id);
         sv_run.bosses_defeated++;
         sv_sfx(SND_chefeMorre);
         spawn_defeat_rewards(b);
@@ -477,7 +480,10 @@ void sv_boss_update(float dt)
     // Encostar no chefe machuca (na dupla, vale para os dois)
     for (int k = 0; k < sv_target_count(); k++)
     {
-        if (sv_target_alive(k) && Vector2Distance(sv_target_pos(k), b->pos) < b->radius + 8.0f) { sv_hit_cause(SV_HIT_BOSS, b->id); sv_hurt_target(k, sv_boss_hit_damage(10.0f), EFF_NONE, 0.0f); }
+        if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), b->pos) >= b->radius + 8.0f) continue;
+        sv_medicao_causa(SV_CAUSA_CHEFE_CONTATO, b->id);
+        sv_hit_cause(SV_HIT_BOSS, b->id);
+        sv_hurt_target(k, sv_boss_hit_damage(10.0f), EFF_NONE, 0.0f);
     }
 
     // Ação marcada
@@ -577,7 +583,10 @@ static void hurt_targets_in_circle(Vector2 pos, float radius, float damage, int 
 {
     for (int k = 0; k < sv_target_count(); k++)
     {
-        if (sv_target_alive(k) && Vector2Distance(sv_target_pos(k), pos) < radius) { sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id); sv_hurt_target(k, damage, effect, effect_time); }
+        if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), pos) >= radius) continue;
+        sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+        sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
+        sv_hurt_target(k, damage, effect, effect_time);
     }
 }
 
@@ -604,7 +613,10 @@ static void hurt_targets_in_beam(const SvHazard *h)
 {
     for (int k = 0; k < sv_target_count(); k++)
     {
-        if (sv_target_alive(k) && distance_to_segment(sv_target_pos(k), h->pos, h->angle, h->length) < h->radius + 6.0f) { sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id); sv_hurt_target(k, h->damage, EFF_NONE, 0.0f); }
+        if (!sv_target_alive(k) || distance_to_segment(sv_target_pos(k), h->pos, h->angle, h->length) >= h->radius + 6.0f) continue;
+        sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
+        sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
+        sv_hurt_target(k, h->damage, EFF_NONE, 0.0f);
     }
 }
 
@@ -637,6 +649,7 @@ void sv_hazards_update(float dt)
 
             if (hit >= 0)
             {
+                sv_medicao_causa(SV_CAUSA_CHEFE_GOLPE, sv_run.boss.id);
                 sv_hit_cause(SV_HIT_BOSS, sv_run.boss.id);
                 sv_hurt_target(hit, h->damage, h->effect, h->effect_time);
                 h->alive = false;

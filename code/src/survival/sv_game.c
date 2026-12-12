@@ -8,6 +8,7 @@
 #include "sv_audio.h"
 #include "sv_map.h"
 #include "sv_duo.h"
+#include "sv_medicao.h"
 
 SvRun sv_run;
 int sv_time_scale = 1;
@@ -734,6 +735,7 @@ void sv_hurt_player(float amount, int effect, float effect_time)
     float damage;
     int cause_kind = hit_kind, cause_id = hit_id;
 
+    sv_medicao_golpe_inicio();   // A causa declarada é deste golpe, mesmo que ele seja bloqueado logo abaixo
     hit_kind = SV_HIT_NONE;   // A origem vale só para este golpe, mesmo que ele seja anulado
     if (sv_run.cheats[CHEAT_GOD]) return;
     if (p->invulnerable > 0.0f || sv_run.phase != SV_PLAYING || p->down) return;
@@ -765,6 +767,7 @@ void sv_hurt_player(float amount, int effect, float effect_time)
     if (damage < 1.0f) damage = 1.0f;
 
     p->hp -= damage;
+    sv_medicao_dano(damage);
     if (p->hp <= 0.0f && cause_kind != SV_HIT_NONE)
     {
         p->stats.killed_by_kind = cause_kind;
@@ -2299,6 +2302,7 @@ static void update_enemies(float dt)
                 kill_enemy(e);
                 continue;
             }
+            sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
             sv_hit_cause(SV_HIT_ENEMY, e->type);
             sv_hurt_player(stats->damage * danger_scale, EFF_NONE, 0.0f);
 
@@ -2325,6 +2329,7 @@ static void update_enemies(float dt)
                     kill_enemy(e);
                     continue;
                 }
+                sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
                 sv_hit_cause(SV_HIT_ENEMY, e->type);
                 sv_hurt_target(other, stats->damage * danger_scale, EFF_NONE, 0.0f);
             }
@@ -3085,6 +3090,7 @@ void sv_game_start(unsigned seed)
 
     sv_map_init();
     memset(&sv_run, 0, sizeof(sv_run));
+    sv_medicao_reset();
     finished_flag = false;
     sv_run.rng = seed ? seed : 2463534242u;
     sv_run.phase = SV_PLAYING;
@@ -3535,6 +3541,79 @@ bool sv_cheat_set_passive(int passive, int level)
     }
     sv_duo_use(active);
     return changed;
+}
+
+// Bancada: os poderes e passivas das builds, em ordem. A build de N poderes usa os N primeiros (o poder inicial
+// do personagem sempre é um deles; se ele também está na lista, a lista pula esse). Mexa aqui e em sv_rules.c.
+static const int bancada_weapon_list[] = {W_GRAMPEADOR, W_CANECA, W_POSTITS, W_NAOPERTURBE, W_DEPLOY, W_NOTA, W_MODUS, W_TABELA};
+static const int bancada_passive_list[] = {P_CAFE, P_FOCO, P_SAUDE, P_CRACHA, P_ERGONOMIA, P_MANUAL};
+
+// Troca tudo o que o jogador em cena tem pela build e o leva ao nível que ela representa
+static void apply_bancada_build(int build)
+{
+    SvPlayer *p = &sv_run.player;
+    const SvBancadaBuild *b = sv_bancada_build(build);
+    int start = sv_character(p->character)->start_weapon;
+    int count = (int)(sizeof(bancada_weapon_list) / sizeof(bancada_weapon_list[0]));
+
+    memset(p->weapons, 0, sizeof(p->weapons));
+    memset(p->passives, 0, sizeof(p->passives));
+    p->weapons[0] = (SvWeapon){start, b->level, 0.3f, 0.0f};
+    p->weapon_count = 1;
+    for (int i = 0; i < count && p->weapon_count < b->weapons && p->weapon_count < SV_MAX_WEAPONS; i++)
+    {
+        if (bancada_weapon_list[i] == start) continue;
+        p->weapons[p->weapon_count++] = (SvWeapon){bancada_weapon_list[i], b->level, 0.3f, 0.0f};
+    }
+    p->passive_count = 0;
+    for (int i = 0; i < b->passives && i < (int)(sizeof(bancada_passive_list) / sizeof(bancada_passive_list[0])) && p->passive_count < SV_MAX_PASSIVES; i++)
+    {
+        p->passives[p->passive_count++] = (SvPassive){bancada_passive_list[i], b->level};
+    }
+
+    p->level = sv_bancada_player_level(build);
+    p->xp = 0.0f;
+    p->xp_needed = sv_xp_to_next(p->level);
+    p->pending_levels = 0;
+    recompute_stats();
+    p->hp = p->max_hp;
+    p->down = false;
+    p->revive = 0.0f;
+    p->invulnerable = 1.0f;
+}
+
+void sv_cheat_bancada(int act, int build)
+{
+    int active = sv_run.active;
+
+    if (act < 0) act = 0;
+    if (act >= SV_ACT_COUNT) act = SV_ACT_COUNT - 1;
+    if (build < 0 || build >= SV_BANCADA_BUILDS) build = 0;
+
+    sv_run.cheated = true;
+    sv_run.bancada = true;
+    sv_run.bancada_act = act;
+    sv_run.bancada_build = build;
+
+    sv_cheat_clear_enemies();
+    sv_cheat_clear_hazards();
+    memset(&sv_run.boss, 0, sizeof(sv_run.boss));
+    for (int i = 0; i < SV_MAX_SHOTS; i++) sv_run.shots[i].alive = false;
+    for (int i = 0; i < SV_MAX_ZONES; i++) sv_run.zones[i].alive = false;
+
+    for (int i = 0; i < sv_duo_count(); i++)
+    {
+        sv_duo_use(i);
+        apply_bancada_build(build);
+    }
+    sv_duo_use(active);
+
+    // O chefe do fim de um ato surge quando o próximo ato começa (sv_boss_spawn_time == sv_act_start do seguinte):
+    // ao começar no ato N+1 os chefes de 0 a N-1 já caíram e o N surge logo no primeiro quadro.
+    sv_run.time = sv_act_start(act);
+    sv_run.next_boss = act > 0 ? act - 1 : 0;
+    sv_run.bosses_defeated = sv_run.next_boss;
+    sv_run.spawn_accumulator = 0.0f;
 }
 
 void sv_cheat_spawn_boss(int boss)
