@@ -60,4 +60,5 @@ Saída: `build/IARA-windows.zip`. O segundo comando abre o jogo do zip fora do r
 | `build_release.ps1` | Monta o pacote de assets, compila e liga tudo de forma estática |
 | `iara_pack.S` | Põe o pacote de assets dentro do executável |
 | `iara.rc` e `iara.ico` | Ícone do executável (compilado com o `windres` do MSYS2) |
-| `gerar_icone.py` | Gera o `iara.ico` de novo; só é preciso ao trocar o ícone |
+| `gota.png` | A gota com olhos, a mesma do ícone do site: a arte de onde sai o ícone do jogo |
+| `gerar_icone.py` | Gera o `iara.ico` e o ícone da janela (`code/assets/icons/iara.png`) a partir da `gota.png`; só é preciso ao trocar o ícone |

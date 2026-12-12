@@ -1,7 +1,10 @@
 """
-Gera o ícone do IARA a partir do logo da tela inicial (o "IARA" numa linha, com o sangue).
+Gera o ícone do IARA a partir da gota com olhos, a mesma do ícone do site (IARA-Ranking-ao-vivo).
 
     python tools/release/gerar_icone.py
+
+Entrada:
+    tools/release/gota.png      (512x512) a gota, com fundo transparente
 
 Saídas:
     code/assets/icons/iara.png  (256x256)  ícone da janela e da barra de tarefas (SetWindowIcon no main.c)
@@ -12,36 +15,29 @@ Precisa de Python 3 com Pillow.
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 RAIZ = Path(__file__).resolve().parents[2]
-LOGO = RAIZ / "code/assets/sprites/tela-inicial/iara-nome.png"
+GOTA = RAIZ / "tools/release/gota.png"
 PNG = RAIZ / "code/assets/icons/iara.png"
 ICO = RAIZ / "tools/release/iara.ico"
 
-FUNDO = (38, 36, 46, 255)
-BORDA = (200, 24, 32, 255)
-
 
 def icone(lado=256):
+    # A gota centralizada num quadrado transparente, reduzida da arte de 512 px
+    gota = Image.open(GOTA).convert("RGBA")
+    gota = gota.crop(gota.getbbox())
+    margem = max(1, lado // 32)
+    gota.thumbnail((lado - 2 * margem, lado - 2 * margem), Image.LANCZOS)
     im = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    raio, espessura = lado * 3 // 16, max(1, lado // 32)
-    d.rounded_rectangle([0, 0, lado - 1, lado - 1], raio, fill=FUNDO)
-    d.rounded_rectangle([0, 0, lado - 1, lado - 1], raio, outline=BORDA, width=espessura)
-    # O logo inteiro numa linha, com o sangue escorrendo, como na tela inicial
-    letras = Image.open(LOGO).convert("RGBA").crop((150, 40, 2100, 700))
-    letras = letras.crop(letras.getbbox())
-    margem = lado * 6 // 100
-    letras.thumbnail((lado - 2 * margem, lado - 2 * margem), Image.LANCZOS)
-    im.alpha_composite(letras, ((lado - letras.width) // 2, (lado - letras.height) // 2))
+    im.alpha_composite(gota, ((lado - gota.width) // 2, (lado - gota.height) // 2))
     return im
 
 
 if __name__ == "__main__":
     grande = icone(256)
     grande.save(PNG)
-    # Cada tamanho é desenhado de novo (borda e cantos proporcionais) em vez de só reduzido do 256
+    # Cada tamanho é reduzido direto da arte de 512 px, para não perder detalhe em cima de outra redução
     tamanhos = [16, 24, 32, 48, 64, 128, 256]
     grande.save(ICO, sizes=[(t, t) for t in tamanhos], append_images=[icone(t) for t in tamanhos[:-1]])
     print(f"{PNG.relative_to(RAIZ)} e {ICO.relative_to(RAIZ)} gerados")
