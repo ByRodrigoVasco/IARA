@@ -78,7 +78,7 @@ static float cooldown_base_of(const SvBoss *b, int k)
 
 static float cooldown_of(const SvBoss *b, int k)
 {
-    return sv_boss_rage_cooldown((SvBossId)b->id, b->rage, cooldown_base_of(b, k));
+    return sv_boss_rage_cooldown((SvBossId)b->id, b->rage, cooldown_base_of(b, k)) * sv_ajuste_chefe(b->id, AJ_CH_RECARGA);
 }
 
 // Os golpes combinados da Hora Extra saem destes dois, por chefe (nenhum deles usa a ação marcada nem abre janela)
@@ -106,7 +106,7 @@ static float boss_hit(float percent)
     int id = sv_run.boss.id;
 
     if (id < 0 || id >= BOSS_COUNT) id = BOSS_COUNT - 1;
-    float damage = sv_boss_hit_damage(percent) * boss_damage_scale[id];
+    float damage = sv_boss_hit_damage(percent) * boss_damage_scale[id] * sv_ajuste_chefe(id, AJ_CH_DANO);
 
     // Ajustar a dificuldade nunca fura o teto de 30% da vida base
     if (damage > SV_BASE_HP * SV_BOSS_HIT_CAP) damage = SV_BASE_HP * SV_BOSS_HIT_CAP;
@@ -214,14 +214,20 @@ static void open_window_for(SvBoss *b, float seconds, const char *text)
 // A janela fechou (pelo tempo, pelo teto da IARA ou por qualquer outro motivo): começa a recarga da vulnerabilidade (passo 31)
 static void close_window(SvBoss *b)
 {
-    if (b->window > 0.0f) b->window_rearm = sv_ajuste(AJ_JANELA_RECARGA);   // Ajustes remotos: o padrão é SV_BOSS_WINDOW_REARM
+    if (b->window > 0.0f) b->window_rearm = sv_ajuste(AJ_JANELA_RECARGA) * sv_ajuste_chefe(b->id, AJ_CH_JANELA_RECARGA);   // Ajustes remotos: o padrão é SV_BOSS_WINDOW_REARM
     b->window = 0.0f;
+}
+
+// Duração da janela deste chefe: a geral vezes a dele
+static float window_seconds(const SvBoss *b)
+{
+    return sv_ajuste(AJ_JANELA_SEGUNDOS) * sv_ajuste_chefe(b->id, AJ_CH_JANELA_DURACAO);
 }
 
 static void open_window(SvBoss *b, const char *text)
 {
     // Ajustes remotos: o padrão (5 s) é o mesmo das constantes; a duração nova só vale na próxima janela, nunca corta a aberta
-    open_window_for(b, sv_boss_window_seconds_custom(sv_ajuste(AJ_JANELA_SEGUNDOS), b->cycle), text);
+    open_window_for(b, sv_boss_window_seconds_custom(window_seconds(b), b->cycle), text);
 }
 
 // -----------------------------------------------------------------------------
@@ -357,7 +363,7 @@ static void place_plates(SvBoss *b)
         b->plate_count = i + 1;
     }
     b->prova_pause = 0.0f;
-    b->swap_timer = SV_PROVA_SWAP_SECONDS;
+    b->swap_timer = sv_ajuste(AJ_RENE_TROCA);   // O padrão é SV_PROVA_SWAP_SECONDS
     new_sequence(b, sv_run.duo ? colors[0] : -1);
 }
 
@@ -525,7 +531,7 @@ static void plates_update(SvBoss *b, float dt)
                 b->plates[i].cooldown = 0.6f;
                 b->plates[i].hold = 0.0f;
             }
-            b->swap_timer = SV_PROVA_SWAP_SECONDS;
+            b->swap_timer = sv_ajuste(AJ_RENE_TROCA);   // O padrão é SV_PROVA_SWAP_SECONDS
             b->swap_warn = 0.0f;
             sv_sfx(SND_reneCorrente);
         }
@@ -810,7 +816,7 @@ static void terminal_disconnect(SvBoss *b, int index)
     {
         b->window_cap = sv_iara_window_cap_percent(paired) / 100.0f * b->max_hp;
         b->window_taken = 0.0f;
-        open_window_for(b, sv_ajuste(AJ_JANELA_SEGUNDOS), paired ? "PAR DESCONECTADO" : "IARA TRAVADA");
+        open_window_for(b, window_seconds(b), paired ? "PAR DESCONECTADO" : "IARA TRAVADA");
     }
     else
     {
@@ -1455,7 +1461,7 @@ static void enter_rage(SvBoss *b)
     if (b->id == BOSS_RENE)
     {
         // Prova Final: as casas começam a girar de lugar
-        b->swap_timer = SV_PROVA_SWAP_SECONDS;
+        b->swap_timer = sv_ajuste(AJ_RENE_TROCA);   // O padrão é SV_PROVA_SWAP_SECONDS
     }
     if (b->id == BOSS_IARA)
     {
@@ -1482,7 +1488,7 @@ void sv_boss_spawn(int id)
     b->active = true;
     b->id = id;
     // A vida base do chefe vezes o multiplicador de vida do ciclo (passo 16: 2x no primeiro ciclo da Hora Extra, ato VI; 2,5x no ato XI...)
-    b->max_hp = sv_boss_hp(id) * sv_boss_hp_mult(sv_act_cycle(sv_run.act_number)) * sv_ajuste(AJ_CHEFE_VIDA);   // Ajustes remotos: só vale para quem nasce agora
+    b->max_hp = sv_boss_hp(id) * sv_boss_hp_mult(sv_act_cycle(sv_run.act_number)) * sv_ajuste(AJ_CHEFE_VIDA) * sv_ajuste_chefe(id, AJ_CH_VIDA);   // Ajustes remotos: só vale para quem nasce agora
     b->hp = b->max_hp;
     b->radius = boss_stats[id].radius;
     b->cycle = sv_act_cycle(sv_run.act_number);
@@ -1512,7 +1518,7 @@ void sv_boss_spawn(int id)
 
 static void spawn_defeat_rewards(SvBoss *b)
 {
-    int coins = 6 + 3 * b->id;
+    int coins = (int)((float)(6 + 3 * b->id) * sv_ajuste(AJ_MOEDAS_CHEFE) + 0.5f);
 
     sv_spawn_fx(FX_EXPLOSION, b->pos, 0.6f, 2.0f);
     sv_spawn_fx(FX_EXPLOSION, Vector2Add(b->pos, (Vector2){-22, 10}), 0.6f, 1.4f);
@@ -1533,7 +1539,12 @@ bool sv_damage_boss(float amount)
     if (!b->active || b->invulnerable > 0.0f) return false;
 
     // Resistência fora da janela, dano normal (100%) dentro dela; o damage_dealt conta só o que sobrou depois dela
-    amount *= sv_boss_damage_mult_adj((SvBossId)b->id, b->window > 0.0f, sv_ajuste(AJ_JANELA_DANO));
+    {
+        float mult = sv_boss_damage_mult_adj((SvBossId)b->id, b->window > 0.0f, sv_ajuste(AJ_JANELA_DANO) * sv_ajuste_chefe(b->id, AJ_CH_JANELA_DANO));
+
+        if (b->window <= 0.0f) mult = fminf(mult * sv_ajuste_chefe(b->id, AJ_CH_FORA), fmaxf(mult, 1.0f));   // Fora da janela nunca passa do dano normal
+        amount *= mult;
+    }
     if (sv_run.cheats[CHEAT_ONE_HIT]) amount *= 1000.0f;
     // A prova é obrigatória: enquanto o Renê tem escudo, a vida não desce do piso; o dano que passaria dele se perde
     if (b->id == BOSS_RENE && b->shields > 0) amount = fminf(amount, fmaxf(b->hp - sv_boss_hp_floor(), 0.0f));
@@ -1561,7 +1572,7 @@ bool sv_damage_boss(float amount)
         b->active = false;
         sv_medicao_chefe_caiu(b->id);
         sv_run.bosses_defeated++;
-        sv_run.coins += sv_act_coin_reward(sv_run.act_number);   // Ato concluído: o Banco de Horas do ato (na dupla o total fica num só lugar, a partida)
+        sv_run.coins += (int)((float)sv_act_coin_reward(sv_run.act_number) * sv_ajuste(AJ_MOEDAS_CHEFE) + 0.5f);   // Ato concluído: o Banco de Horas do ato (na dupla o total fica num só lugar, a partida)
         sv_sfx(SND_chefeMorre);
         spawn_defeat_rewards(b);
         sv_boss_clear_hazards();
@@ -1638,7 +1649,12 @@ float sv_boss_rage_left(void)
     const SvBoss *b = &sv_run.boss;
 
     if (!b->active || b->rage || !sv_boss_has_window((SvBossId)b->id)) return 0.0f;
-    return b->fight >= SV_BOSS_RAGE_SECONDS ? 0.0f : SV_BOSS_RAGE_SECONDS - b->fight;
+    return fmaxf(sv_boss_rage_seconds() - b->fight, 0.0f);
+}
+
+float sv_boss_rage_seconds(void)
+{
+    return sv_ajuste_chefe(sv_run.boss.id, AJ_CH_FURIA);   // O padrão é SV_BOSS_RAGE_SECONDS
 }
 
 float sv_boss_damage_mult_now(void)
@@ -2121,7 +2137,7 @@ void sv_boss_update(float dt)
     {
         b->window_rearm = sv_boss_window_rearm_tick(b->window_rearm, dt);
     }
-    if (!b->rage && sv_boss_has_window((SvBossId)b->id) && sv_boss_rage_due(b->fight)) enter_rage(b);
+    if (!b->rage && sv_boss_has_window((SvBossId)b->id) && b->fight >= sv_boss_rage_seconds()) enter_rage(b);
     plates_update(b, dt);
     if (b->id == BOSS_IARA) iara_update(b, dt);
 
@@ -2155,6 +2171,7 @@ void sv_boss_update(float dt)
         speed = slide ? PROVA_SLIDE_SPEED : sv_boss_rage_speed((SvBossId)b->id, b->rage, stats->speed);   // Impressora e Modelo na fúria: +25%, até a velocidade do jogador
         hold = slide ? PROVA_SLIDE_HOLD : stats->hold_distance;
     }
+    speed *= sv_ajuste_chefe(b->id, AJ_CH_VELOCIDADE);
     if (speed > 0.0f && b->attack_anim <= 0.0f && b->window <= 0.0f)   // Na janela ele fica parado (atolado, recalibrando, exposto)
     {
         if (distance > hold + 12.0f)
@@ -2192,7 +2209,7 @@ void sv_boss_update(float dt)
         if (!sv_target_alive(k) || Vector2Distance(sv_target_pos(k), b->pos) >= b->radius + 8.0f) continue;
         sv_medicao_causa(SV_CAUSA_CHEFE_CONTATO, b->id);
         sv_hit_cause(SV_HIT_BOSS, b->id);
-        hurt_target_boss(k, sv_boss_hit_damage(10.0f), EFF_NONE, 0.0f);
+        hurt_target_boss(k, sv_boss_hit_damage(10.0f * sv_ajuste_chefe(b->id, AJ_CH_DANO)), EFF_NONE, 0.0f);
     }
 
     // Ação marcada
@@ -2235,7 +2252,7 @@ void sv_boss_update(float dt)
     if (b->id == BOSS_IARA && b->iara_phase == 2 && b->copy_cd <= 0.0f && b->attack_anim <= 0.0f && b->scheduled <= 0.0f && b->window <= 0.0f)
     {
         iara_cast_copy(b);
-        b->copy_cd = COPY_COOLDOWN;
+        b->copy_cd = COPY_COOLDOWN * sv_ajuste_chefe(b->id, AJ_CH_RECARGA);
         b->attack_anim = 0.8f;
     }
 

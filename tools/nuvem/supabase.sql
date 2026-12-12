@@ -109,6 +109,15 @@ create table if not exists public.iara_ajustes (
 );
 insert into public.iara_ajustes (id) values (1) on conflict (id) do nothing;
 
+-- Configuracoes do admin guardadas com nome
+create table if not exists public.iara_ajustes_perfis (
+    nome       text        not null,
+    nome_chave text        not null generated always as (lower(nome)) stored,
+    dados      jsonb       not null default '{}',
+    atualizado timestamptz not null default now(),
+    constraint iara_ajustes_perfis_pkey primary key (nome_chave)
+);
+
 -- Senhas erradas do admin (so a hora): protege contra chute
 create table if not exists public.iara_admin_tentativas (
     quando timestamptz not null default now()
@@ -118,9 +127,10 @@ alter table public.iara_saves   enable row level security;
 alter table public.iara_ranking enable row level security;
 alter table public.iara_config  enable row level security;
 alter table public.iara_ajustes enable row level security;
+alter table public.iara_ajustes_perfis enable row level security;
 alter table public.iara_admin_tentativas enable row level security;
 
-revoke all on table public.iara_saves, public.iara_ranking, public.iara_config, public.iara_ajustes, public.iara_admin_tentativas
+revoke all on table public.iara_saves, public.iara_ranking, public.iara_config, public.iara_ajustes, public.iara_ajustes_perfis, public.iara_admin_tentativas
     from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -480,6 +490,66 @@ begin
 end $function$;
 
 -- Valida e limita cada campo a faixa do contrato (campo desconhecido e descartado; ausente = padrao do jogo)
+-- Todos os campos que o admin ajusta, com a faixa de cada um (a mesma tabela de code/src/survival/sv_ajustes.c): os gerais,
+-- um bloco en_<inimigo>_<campo> por inimigo e um bloco ch_<chefe>_<campo> por chefe
+CREATE OR REPLACE FUNCTION public.iara_ajustes_faixas()
+ RETURNS TABLE(chave text, minimo numeric, maximo numeric)
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+    values ('inimigo_vida', 0.25, 3.0), ('inimigo_dano', 0.25, 3.0), ('inimigo_quantidade', 0.25, 3.0),
+           ('inimigo_velocidade', 0.5, 2.0), ('jogador_dano', 0.25, 3.0), ('jogador_velocidade', 0.5, 2.0),
+           ('jogador_vida', 0.5, 3.0), ('xp', 0.25, 3.0), ('chance_cura', 0.0, 5.0), ('chance_moeda', 0.0, 5.0),
+           ('chefe_vida', 0.25, 3.0), ('janela_dano', 0.5, 3.0), ('janela_segundos', 2.0, 15.0), ('janela_recarga', 0.0, 60.0),
+           ('max_total', 10, 660), ('max_ato1', 5, 640), ('max_ato2', 5, 640), ('max_ato3', 5, 640), ('max_ato4', 5, 640), ('max_ato5', 5, 640),
+           ('duracao_ato1', 30, 600), ('duracao_ato2', 30, 600), ('duracao_ato3', 30, 600), ('duracao_ato4', 30, 600), ('duracao_ato5', 30, 600),
+           ('onda_ritmo', 0.25, 3.0), ('onda_chefe', 0.0, 2.0), ('extra_forca', 0.0, 2.0),
+           ('evento_caixa', 0, 1), ('evento_parede', 0, 1), ('evento_alucinacoes', 0, 1), ('evento_crachas', 0, 1),
+           ('evento_resposta', 0, 1), ('evento_mare', 0, 1), ('evento_tabela', 0, 1),
+           ('jogador_regen', 0.0, 5.0), ('jogador_coleta', 0.5, 5.0), ('marmita_cura', 0.25, 4.0), ('moedas_chefe', 0.0, 5.0),
+           ('rene_troca', 3, 60), ('iara_terminal', 4, 90), ('iara_mare', 0.0, 3.0)
+    union all
+    select 'en_' || quem || '_' || campo, menor, maior
+    from unnest(array['chamado', 'notificacao', 'esvaziado', 'dado', 'alucinacao', 'autoresposta', 'cracha', 'afogado', 'auditor', 'eco', 'mini']) quem
+    cross join (values ('vida', 0.1, 10.0), ('dano', 0.0, 10.0), ('velocidade', 0.25, 3.0), ('xp', 0.0, 10.0),
+                       ('quantidade', 0.0, 5.0), ('maximo', 0, 660), ('ato', 1, 5)) c(campo, menor, maior)
+    union all
+    select 'ch_' || quem || '_' || campo, menor, maior
+    from unnest(array['impressora', 'modelo', 'diego', 'rene', 'iara']) quem
+    cross join (values ('vida', 0.1, 10.0), ('dano', 0.0, 5.0), ('velocidade', 0.0, 3.0), ('recarga', 0.25, 5.0), ('furia', 10, 600),
+                       ('janela_dano', 0.25, 5.0), ('janela_duracao', 0.25, 5.0), ('janela_recarga', 0.0, 5.0), ('fora', 0.0, 4.0)) c(campo, menor, maior)
+$function$;
+
+-- Deixa so os campos conhecidos, cada um dentro da faixa, e o rotulo da dificuldade. Devolve null se os dados nao servem
+CREATE OR REPLACE FUNCTION public.iara_ajustes_normalizar(p_dados jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+declare
+    normalizado jsonb;
+    rotulo text;
+begin
+    if p_dados is null or jsonb_typeof(p_dados) <> 'object' then return null; end if;
+    -- Um campo conhecido que nao e numero recusa tudo
+    if exists (select 1 from jsonb_each(p_dados) d join iara_ajustes_faixas() f on f.chave = d.key where jsonb_typeof(d.value) <> 'number') then
+        return null;
+    end if;
+
+    select coalesce(jsonb_object_agg(f.chave, to_jsonb(round(least(greatest((d.value #>> '{}')::numeric, f.minimo), f.maximo), 3))), '{}'::jsonb)
+    into normalizado
+    from jsonb_each(p_dados) d
+    join iara_ajustes_faixas() f on f.chave = d.key
+    where jsonb_typeof(d.value) = 'number';
+
+    rotulo := p_dados ->> 'preset';
+    if rotulo is null or rotulo not in ('facil', 'normal', 'dificil', 'personalizado') then
+        rotulo := case when normalizado = '{}'::jsonb then 'normal' else 'personalizado' end;
+    end if;
+    return normalizado || jsonb_build_object('preset', rotulo);
+end $function$;
+
 CREATE OR REPLACE FUNCTION public.iara_salvar_ajustes(p_senha text, p_dados jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -489,47 +559,52 @@ AS $function$
 declare
     resultado text := iara_admin_verificar(p_senha);
     normalizado jsonb;
-    rotulo text;
     novo iara_ajustes%rowtype;
 begin
     if resultado <> 'ok' then
         return jsonb_build_object('ok', false, 'erro', resultado, 'bloqueado_ate', iara_admin_bloqueio());
     end if;
-    if p_dados is null or jsonb_typeof(p_dados) <> 'object' then
-        return jsonb_build_object('ok', false, 'erro', 'dados');
-    end if;
-    -- Um campo conhecido que nao e numero recusa tudo
-    if exists (
-        select 1
-        from jsonb_each(p_dados) d
-        join (values ('inimigo_vida'), ('inimigo_dano'), ('inimigo_quantidade'), ('inimigo_velocidade'), ('jogador_dano'),
-                     ('jogador_velocidade'), ('jogador_vida'), ('xp'), ('chance_cura'), ('chance_moeda'), ('chefe_vida'),
-                     ('janela_dano'), ('janela_segundos'), ('janela_recarga')) f(chave) on f.chave = d.key
-        where jsonb_typeof(d.value) <> 'number') then
-        return jsonb_build_object('ok', false, 'erro', 'dados');
-    end if;
-
-    select coalesce(jsonb_object_agg(f.chave, to_jsonb(round(least(greatest((d.value #>> '{}')::numeric, f.minimo), f.maximo), 3))), '{}'::jsonb)
-    into normalizado
-    from jsonb_each(p_dados) d
-    join (values ('inimigo_vida', 0.25, 3.0), ('inimigo_dano', 0.25, 3.0), ('inimigo_quantidade', 0.25, 3.0),
-                 ('inimigo_velocidade', 0.5, 2.0), ('jogador_dano', 0.25, 3.0), ('jogador_velocidade', 0.5, 2.0),
-                 ('jogador_vida', 0.5, 3.0), ('xp', 0.25, 3.0), ('chance_cura', 0.0, 5.0), ('chance_moeda', 0.0, 5.0),
-                 ('chefe_vida', 0.25, 3.0), ('janela_dano', 0.5, 3.0), ('janela_segundos', 2.0, 15.0),
-                 ('janela_recarga', 0.0, 60.0)) f(chave, minimo, maximo) on f.chave = d.key
-    where jsonb_typeof(d.value) = 'number';
-
-    rotulo := p_dados ->> 'preset';
-    if rotulo is null or rotulo not in ('facil', 'normal', 'dificil', 'personalizado') then
-        rotulo := case when normalizado = '{}'::jsonb then 'normal' else 'personalizado' end;
-    end if;
-    normalizado := normalizado || jsonb_build_object('preset', rotulo);
+    normalizado := iara_ajustes_normalizar(p_dados);
+    if normalizado is null then return jsonb_build_object('ok', false, 'erro', 'dados'); end if;
 
     insert into iara_ajustes (id, versao, dados, atualizado) values (1, 1, normalizado, now())
     on conflict (id) do update set versao = iara_ajustes.versao + 1, dados = excluded.dados, atualizado = now()
     returning * into novo;
 
     return jsonb_build_object('ok', true, 'versao', novo.versao, 'dados', novo.dados, 'atualizado', novo.atualizado);
+end $function$;
+
+-- Configuracoes do admin guardadas com nome ("Evento", "Banca"...). p_acao: listar, salvar ou apagar; devolve sempre a lista
+CREATE OR REPLACE FUNCTION public.iara_admin_perfis(p_senha text, p_acao text default 'listar', p_nome text default null, p_dados jsonb default null)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+    resultado text := iara_admin_verificar(p_senha);
+    normalizado jsonb;
+    limpo text := btrim(coalesce(p_nome, ''));
+begin
+    if resultado <> 'ok' then
+        return jsonb_build_object('ok', false, 'erro', resultado, 'bloqueado_ate', iara_admin_bloqueio());
+    end if;
+    if p_acao = 'salvar' then
+        normalizado := iara_ajustes_normalizar(p_dados);
+        if normalizado is null then return jsonb_build_object('ok', false, 'erro', 'dados'); end if;
+        if length(limpo) not between 1 and 30 then return jsonb_build_object('ok', false, 'erro', 'nome'); end if;
+        if (select count(*) from iara_ajustes_perfis where nome_chave <> lower(limpo)) >= 30 then
+            return jsonb_build_object('ok', false, 'erro', 'cheio');
+        end if;
+        insert into iara_ajustes_perfis (nome, dados) values (limpo, normalizado)
+        on conflict (nome_chave) do update set nome = excluded.nome, dados = excluded.dados, atualizado = now();
+    elsif p_acao = 'apagar' then
+        delete from iara_ajustes_perfis where nome_chave = lower(limpo);
+    elsif p_acao is distinct from 'listar' then
+        return jsonb_build_object('ok', false, 'erro', 'dados');
+    end if;
+    return jsonb_build_object('ok', true, 'perfis', coalesce(
+        (select jsonb_agg(jsonb_build_object('nome', nome, 'dados', dados, 'atualizado', atualizado) order by nome_chave) from iara_ajustes_perfis), '[]'::jsonb));
 end $function$;
 
 -- O ranking com a dificuldade de cada partida: so o admin ve (iara_ler_ranking, o publico, nao devolve)
@@ -598,6 +673,10 @@ revoke all on function public.iara_admin_entrar(text) from public, anon, authent
 grant execute on function public.iara_admin_entrar(text) to anon;
 revoke all on function public.iara_salvar_ajustes(text, jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.iara_salvar_ajustes(text, jsonb) to anon;
+revoke all on function public.iara_ajustes_faixas() from public, anon, authenticated, service_role;
+revoke all on function public.iara_ajustes_normalizar(jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.iara_admin_perfis(text, text, text, jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.iara_admin_perfis(text, text, text, jsonb) to anon;
 revoke all on function public.iara_admin_ranking(text, text, integer) from public, anon, authenticated, service_role;
 grant execute on function public.iara_admin_ranking(text, text, integer) to anon;
 

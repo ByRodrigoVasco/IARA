@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include "sv_rules.h"
+#include "sv_ajustes.h"
 
 static const float boss_hp_table[BOSS_COUNT] = {770.0f, 1980.0f, 3520.0f, 7700.0f, 15400.0f};
 
@@ -33,7 +34,7 @@ int sv_act_cycle(int act)
 float sv_cycle_mult(int cycle)
 {
     if (cycle < 1) cycle = 1;
-    return 1.0f + SV_CYCLE_STEP * (float)(cycle - 1);
+    return 1.0f + sv_ajuste(AJ_EXTRA_FORCA) * (float)(cycle - 1);   // Ajustes remotos: o padrão é SV_CYCLE_STEP
 }
 
 float sv_boss_hp_mult(int cycle)
@@ -548,7 +549,8 @@ bool sv_iara_pair_ok(float gap)
 
 float sv_iara_terminal_back(bool rage)
 {
-    return rage ? SV_IARA_TERMINAL_BACK_RAGE : SV_IARA_TERMINAL_BACK;
+    // Ajustes remotos: o padrão é SV_IARA_TERMINAL_BACK; na fúria, metade (SV_IARA_TERMINAL_BACK_RAGE)
+    return sv_ajuste(AJ_IARA_TERMINAL) * (rage ? SV_IARA_TERMINAL_BACK_RAGE / SV_IARA_TERMINAL_BACK : 1.0f);
 }
 
 void sv_iara_answer_centers(float px, float py, float angle, float *safe_x, float *safe_y, float *fake_x, float *fake_y)
@@ -577,7 +579,7 @@ float sv_iara_invert_seconds(float requested)
 
 float sv_iara_tide_rise(float level, float dt)
 {
-    level += dt / SV_IARA_TIDE_SECONDS;
+    level += dt / SV_IARA_TIDE_SECONDS * sv_ajuste(AJ_IARA_MARE);
     return level > 1.0f ? 1.0f : level < 0.0f ? 0.0f : level;
 }
 
@@ -958,7 +960,7 @@ bool sv_marmita_card_available(float hp, float max_hp)
 
 float sv_marmita_card_heal(float max_hp)
 {
-    return max_hp > 0.0f ? max_hp * SV_MARMITA_CARD_HEAL : 0.0f;
+    return max_hp > 0.0f ? max_hp * SV_MARMITA_CARD_HEAL * sv_ajuste(AJ_MARMITA_CURA) : 0.0f;
 }
 
 int sv_bonus_card_points(int cycle)

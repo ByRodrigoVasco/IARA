@@ -14173,7 +14173,8 @@ static void test_ajustes_remotos(void)
 
         sv_ajustes_reset();
         sv_ajustes_run_begin();
-        sv_ajustes_set_site(&(SvAjustesData){.preset = "normal", .version = 1, .value = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 20}});
+        d = ajustes_site("normal", 1);
+        sv_ajustes_set_site(&d);
         check("SV-1933", "rótulo: a primeira leitura da sessão com números padrão, no meio da partida, não vira 'misto'", strcmp(sv_ajustes_run_label(), "normal") == 0);
     }
 
@@ -14206,6 +14207,258 @@ static void test_ajustes_remotos(void)
 
     sv_ajustes_reset();
     sv_debug_mode = false;
+}
+
+// -----------------------------------------------------------------------------
+// Ajustes individuais do admin: cada inimigo, cada chefe, ondas, jogador e recompensas (SV-2200 em diante)
+// -----------------------------------------------------------------------------
+
+// Partida nova com estes ajustes já em vigor
+static void individual_comecar(const SvAjustesData *d, unsigned seed, int ato)
+{
+    sv_ajustes_reset();
+    sv_ajustes_set_site(d);
+    ajustes_chegar();
+    sv_debug_mode = false;
+    sv_duo_mode = false;
+    sv_meta_reset();
+    sv_game_start(seed);
+    sv_cheat_clear_toggles();
+    sv_run.act_number = ato;
+    sv_run.act = sv_act_slot(ato);
+}
+
+static SvEnemy *individual_nascer(int tipo)
+{
+    clear_enemies();
+    sv_run.enemy_count = 0;
+    sv_spawn_enemy_at(tipo, (Vector2){sv_run.player.pos.x + 300.0f, sv_run.player.pos.y}, false);
+    for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive) return &sv_run.enemies[i];
+    return NULL;
+}
+
+// Roda ondas do ato por alguns segundos, com o jogador imortal, e conta os nascidos de cada tipo. pico: o máximo de vivos
+static void individual_ondas(const SvAjustesData *d, unsigned seed, int ato, float segundos, int nascidos[EN_COUNT], int *pico)
+{
+    int visto = 0;
+
+    individual_comecar(d, seed, ato);
+    sv_run.act_start = sv_run.time;
+    sv_run.cheats[CHEAT_GOD] = true;
+    memset(nascidos, 0, sizeof(int) * EN_COUNT);
+    *pico = 0;
+    for (int f = 0; f < (int)(segundos * 60.0f); f++)
+    {
+        int vivos = 0, maior = visto;
+
+        if (sv_run.phase == SV_LEVELUP) { sv_game_choose(0); continue; }
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            const SvEnemy *e = &sv_run.enemies[i];
+
+            if (!e->alive) continue;
+            vivos++;
+            if ((int)e->id > visto) nascidos[e->type]++;
+            if ((int)e->id > maior) maior = (int)e->id;
+        }
+        visto = maior;
+        if (vivos > *pico) *pico = vivos;
+    }
+}
+
+static void test_ajustes_individuais(void)
+{
+    SvAjustesData d;
+    int a[EN_COUNT], b[EN_COUNT], pico, pico_b;
+
+    printf("\nAjustes individuais do admin\n");
+
+    // Tabela
+    {
+        bool unicas = true, estreia = true;
+
+        for (int i = 0; i < AJ_COUNT; i++)
+        {
+            if (sv_ajuste_key((SvAjusteId)i)[0] == '\0' || strlen(sv_ajuste_key((SvAjusteId)i)) > 40) unicas = false;
+            for (int j = 0; j < i; j++) if (strcmp(sv_ajuste_key((SvAjusteId)i), sv_ajuste_key((SvAjusteId)j)) == 0) unicas = false;
+        }
+        for (int t = 0; t < EN_COUNT; t++) if ((int)sv_ajuste_default(sv_ajuste_id_inimigo(t, AJ_EN_ATO)) != sv_enemy_debut(t) + 1) estreia = false;
+        check("SV-2200", "tabela: um bloco por inimigo e por chefe, com chaves únicas (en_<nome>_<campo>, ch_<nome>_<campo>)",
+              unicas && SV_AJUSTE_INIMIGOS == EN_COUNT && SV_AJUSTE_CHEFES == BOSS_COUNT && strcmp(sv_ajuste_key(sv_ajuste_id_inimigo(EN_MINI, AJ_EN_ATO)), "en_mini_ato") == 0 &&
+              strcmp(sv_ajuste_key(sv_ajuste_id_chefe(BOSS_IARA, AJ_CH_FORA)), "ch_iara_fora") == 0 && sv_ajuste_id_inimigo(EN_COUNT, AJ_EN_VIDA) == AJ_COUNT);
+        check("SV-2201", "padrões: estreia de cada inimigo, tetos, durações, eventos, força da Hora Extra, fúria e terminal são os das regras do jogo",
+              estreia && sv_ajuste_default(AJ_MAX_ATO1) == (float)sv_enemy_cap(0) && sv_ajuste_default(AJ_MAX_ATO2) == (float)sv_enemy_cap(1) && sv_ajuste_default(AJ_MAX_ATO3) == (float)sv_enemy_cap(2) &&
+              sv_ajuste_default(AJ_MAX_ATO4) == (float)sv_enemy_cap(3) && sv_ajuste_default(AJ_MAX_ATO5) == (float)sv_enemy_cap(4) && sv_ajuste_default(AJ_DURACAO_ATO1) == SV_ACT_SECONDS &&
+              sv_ajuste_default(AJ_DURACAO_ATO5) == SV_ACT_SECONDS_LATER && sv_ajuste_default(AJ_EXTRA_FORCA) == SV_CYCLE_STEP && sv_ajuste_default(sv_ajuste_id_chefe(0, AJ_CH_FURIA)) == SV_BOSS_RAGE_SECONDS &&
+              sv_ajuste_default(AJ_RENE_TROCA) == SV_PROVA_SWAP_SECONDS && sv_ajuste_default(AJ_IARA_TERMINAL) == SV_IARA_TERMINAL_BACK && sv_iara_terminal_back(true) == SV_IARA_TERMINAL_BACK_RAGE &&
+              AJ_EVENTO_ULTIMO - AJ_EVENTO_PRIMEIRO + 1 == EV_COUNT && (int)sv_ajuste_default(AJ_MAX_TOTAL) == SV_MAX_ENEMIES);
+        check("SV-2202", "leitura: os campos individuais vêm do JSON do site, limitados à faixa, e não mexem nos outros",
+              sv_ajustes_parse("{\"versao\":3,\"dados\":{\"en_chamado_vida\":2.5,\"ch_rene_fora\":99,\"rene_troca\":25,\"en_nada_vida\":4}}", &d) && d.value[sv_ajuste_id_inimigo(EN_CHAMADO, AJ_EN_VIDA)] == 2.5f &&
+              d.value[sv_ajuste_id_chefe(BOSS_RENE, AJ_CH_FORA)] == 4.0f && d.value[AJ_RENE_TROCA] == 25.0f && d.value[sv_ajuste_id_inimigo(EN_ECO, AJ_EN_VIDA)] == 1.0f);
+    }
+
+    // Inimigo: vida própria vezes a geral, só no tipo mexido
+    {
+        float chamado, cracha;
+
+        d = ajustes_site("personalizado", 1);
+        individual_comecar(&d, 8800u, 2);
+        sv_run.act_number = 1;
+        cracha = individual_nascer(EN_CRACHA)->max_hp;
+        chamado = individual_nascer(EN_ESVAZIADO)->max_hp;
+        d.value[AJ_INIMIGO_VIDA] = 1.5f;
+        d.value[sv_ajuste_id_inimigo(EN_ESVAZIADO, AJ_EN_VIDA)] = 2.0f;
+        individual_comecar(&d, 8800u, 1);
+        check("SV-2203", "vida individual: o geral 1,5 e o Esvaziado em 2 dão 3x a vida nele, e o Crachá fica só com o geral",
+              fabsf(individual_nascer(EN_ESVAZIADO)->max_hp - 3.0f * chamado) < 0.1f && fabsf(individual_nascer(EN_CRACHA)->max_hp - 1.5f * cracha) < 0.1f);
+    }
+
+    // Quantidade, máximo e estreia
+    {
+        d = ajustes_site("personalizado", 1);
+        individual_ondas(&d, 8810u, 1, 50.0f, a, &pico);
+        d.value[sv_ajuste_id_inimigo(EN_NOTIFICACAO, AJ_EN_QUANTIDADE)] = 0.0f;
+        individual_ondas(&d, 8810u, 1, 50.0f, b, &pico_b);
+        printf("      ato II, 50 s: Notificações %d -> %d, Esvaziados %d -> %d\n", a[EN_NOTIFICACAO], b[EN_NOTIFICACAO], a[EN_ESVAZIADO], b[EN_ESVAZIADO]);
+        check("SV-2204", "quantidade 0: a Notificação some e os outros continuam nascendo no mesmo ritmo", a[EN_NOTIFICACAO] > 10 && b[EN_NOTIFICACAO] == 0 && b[EN_ESVAZIADO] > a[EN_ESVAZIADO] * 6 / 10);
+
+        d.value[sv_ajuste_id_inimigo(EN_NOTIFICACAO, AJ_EN_QUANTIDADE)] = 3.0f;
+        individual_ondas(&d, 8810u, 1, 25.0f, b, &pico_b);
+        d.value[sv_ajuste_id_inimigo(EN_NOTIFICACAO, AJ_EN_QUANTIDADE)] = 1.0f;
+        individual_ondas(&d, 8810u, 1, 25.0f, a, &pico);
+        printf("      ato II, 25 s, Notificação x3: %d -> %d, Esvaziados %d -> %d\n", a[EN_NOTIFICACAO], b[EN_NOTIFICACAO], a[EN_ESVAZIADO], b[EN_ESVAZIADO]);
+        check("SV-2205", "quantidade 3: nascem bem mais Notificações sem tirar lugar dos Esvaziados", b[EN_NOTIFICACAO] > a[EN_NOTIFICACAO] * 2 && b[EN_ESVAZIADO] > a[EN_ESVAZIADO] * 6 / 10);
+
+        d = ajustes_site("personalizado", 1);
+        for (int t = 0; t < EN_COUNT; t++) d.value[sv_ajuste_id_inimigo(t, AJ_EN_QUANTIDADE)] = 0.0f;
+        individual_ondas(&d, 8811u, 0, 100.0f, a, &pico);
+        check("SV-2206", "todos em 0: não nasce ninguém, nem nos eventos, e a partida segue", pico == 0);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[sv_ajuste_id_inimigo(EN_ESVAZIADO, AJ_EN_MAXIMO)] = 5.0f;
+        individual_comecar(&d, 8812u, 1);
+        clear_enemies();
+        for (int i = 0; i < 20; i++) sv_spawn_enemy_at(EN_ESVAZIADO, (Vector2){sv_run.player.pos.x + 200.0f + (float)i * 20.0f, sv_run.player.pos.y}, false);
+        check("SV-2207", "máximo individual 5: nunca há mais de 5 Esvaziados vivos", sv_enemy_alive_count(EN_ESVAZIADO) == 5);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_MAX_TOTAL] = 30.0f;
+        individual_ondas(&d, 8813u, 4, 100.0f, a, &pico);
+        check("SV-2208", "máximo na tela 30: o ato V, com eventos e especiais, nunca passa de 30 vivos", pico <= 30 && pico >= 25);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[sv_ajuste_id_inimigo(EN_CRACHA, AJ_EN_ATO)] = 1.0f;
+        d.value[sv_ajuste_id_inimigo(EN_CHAMADO, AJ_EN_ATO)] = 3.0f;
+        individual_ondas(&d, 8814u, 0, 40.0f, a, &pico);
+        check("SV-2209", "estreia: o Crachá adiantado para o ato I aparece nele, e o Chamado atrasado para o ato III não", a[EN_CRACHA] > 0 && a[EN_CHAMADO] == 0);
+    }
+
+    // Eventos, duração e tetos do ato
+    {
+        d = ajustes_site("personalizado", 1);
+        for (int e = 0; e < EV_COUNT; e++) d.value[AJ_EVENTO_PRIMEIRO + e] = 0.0f;
+        individual_ondas(&d, 8820u, 1, 100.0f, a, &pico);
+        check("SV-2210", "eventos desligados: no ato II não há Parede de Dados nem Bando de Alucinações", a[EN_DADO] == 0 && a[EN_ALUCINACAO] == 0);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_DURACAO_ATO1] = 300.0f;
+        individual_comecar(&d, 8821u, 0);
+        sv_run.act_start = 0.0f;
+        sv_run.time = 150.0f;
+        check("SV-2211", "duração do ato I em 300 s: aos 150 s reais o ato está na metade das ondas, e o chefe só vem aos 300",
+              fabsf(sv_act_elapsed() - 75.0f) < 0.01f && sv_act_elapsed() < sv_act_seconds(0));
+        sv_cheat_jump_to_boss(3.0f);
+        check("SV-2212", "duração ajustada: o salto do debug para perto do chefe respeita a duração nova", fabsf(sv_run.time - 294.0f) < 0.1f);
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_MAX_ATO2] = 20.0f;
+        individual_ondas(&d, 8822u, 1, 45.0f, a, &pico);
+        check("SV-2213", "máximo do ato II em 20: as ondas param em 20 vivos", pico <= 20 + SV_CHAMADO_GROUP_MAX && pico >= 18);
+    }
+
+    // Chefes: só o mexido muda
+    {
+        float vida[BOSS_COUNT], fora, dentro;
+        bool so_ele = true;
+
+        d = ajustes_site("personalizado", 1);
+        individual_comecar(&d, 8830u, 0);
+        for (int k = 0; k < BOSS_COUNT; k++) { sv_boss_spawn(k); vida[k] = sv_run.boss.max_hp; }
+        d.value[sv_ajuste_id_chefe(BOSS_DIEGO, AJ_CH_VIDA)] = 2.0f;
+        d.value[sv_ajuste_id_chefe(BOSS_DIEGO, AJ_CH_FURIA)] = 30.0f;
+        d.value[sv_ajuste_id_chefe(BOSS_DIEGO, AJ_CH_FORA)] = 4.0f;
+        d.value[sv_ajuste_id_chefe(BOSS_DIEGO, AJ_CH_JANELA_DANO)] = 2.0f;
+        individual_comecar(&d, 8830u, 0);
+        for (int k = 0; k < BOSS_COUNT; k++)
+        {
+            sv_boss_spawn(k);
+            if (fabsf(sv_run.boss.max_hp - vida[k] * (k == BOSS_DIEGO ? 2.0f : 1.0f)) > 0.1f) so_ele = false;
+            if (sv_boss_rage_seconds() != (k == BOSS_DIEGO ? 30.0f : 120.0f)) so_ele = false;
+        }
+        check("SV-2214", "chefe: dobrar a vida e encurtar a fúria do Diego não muda os outros quatro", so_ele);
+        sv_boss_spawn(BOSS_DIEGO);
+        sv_run.boss.invulnerable = 0.0f;
+        fora = sv_run.boss.hp;
+        sv_damage_boss(10.0f);
+        fora -= sv_run.boss.hp;
+        sv_run.boss.window = 5.0f;
+        dentro = sv_run.boss.hp;
+        sv_damage_boss(10.0f);
+        dentro -= sv_run.boss.hp;
+        check("SV-2215", "chefe: dano fora da janela x4 no Diego (25% -> 100%, o teto) e dano na janela x2", fabsf(fora - 10.0f) < 0.01f && fabsf(dentro - 20.0f) < 0.01f);
+        sv_run.boss.window = 0.0f;
+        for (int f = 0; f < 60 * 31; f++) { sv_run.player.hp = sv_run.player.max_hp; sv_boss_update(1.0f / 60.0f); }
+        check("SV-2216", "chefe: com a fúria em 30 s o Diego entra em fúria aos 30 s de luta", sv_boss_in_rage());
+    }
+
+    // Renê: a troca de lugar das casas
+    {
+        float trocas[2] = {0.0f, 0.0f};
+
+        for (int caso = 0; caso < 2; caso++)
+        {
+            Vector2 antes;
+            float aviso = 0.0f, t = 0.0f;
+
+            d = ajustes_site("personalizado", 1);
+            if (caso == 1) d.value[AJ_RENE_TROCA] = 25.0f;
+            individual_comecar(&d, 8840u, 3);
+            sv_run.cheats[CHEAT_GOD] = true;
+            sv_boss_spawn(BOSS_RENE);
+            sv_cheat_boss_rage();
+            sv_boss_update(1.0f / 60.0f);
+            sv_run.player.pos = (Vector2){sv_run.boss.pos.x + 600.0f, sv_run.boss.pos.y};
+            antes = sv_run.boss.plates[0].pos;
+            while (t < 40.0f && Vector2Distance(antes, sv_run.boss.plates[0].pos) < 1.0f)
+            {
+                sv_boss_update(1.0f / 60.0f);
+                if (sv_boss_swap_warn() > 0.0f) aviso += 1.0f / 60.0f;
+                t += 1.0f / 60.0f;
+            }
+            trocas[caso] = t;
+            if (caso == 0) check("SV-2217", "Renê: o aviso da troca dura 1,5 s", fabsf(aviso - SV_PROVA_SWAP_WARN) < 0.1f);
+        }
+        printf("      troca das casas: %.1f s no padrão, %.1f s com o ajuste em 25\n", trocas[0], trocas[1]);
+        check("SV-2218", "Renê: na Prova Final as casas trocam a cada 10 s (eram 5), e o ajuste muda esse tempo", fabsf(trocas[0] - 10.0f) < 0.2f && fabsf(trocas[1] - 25.0f) < 0.2f);
+    }
+
+    // Jogador e recompensas
+    {
+        float antes;
+
+        d = ajustes_site("personalizado", 1);
+        d.value[AJ_JOGADOR_REGEN] = 1.0f;
+        d.value[AJ_MARMITA_CURA] = 2.0f;
+        individual_comecar(&d, 8850u, 0);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.hp = antes = sv_run.player.max_hp * 0.3f;
+        for (int f = 0; f < 600; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-2219", "jogador: 1 de vida por segundo cura 10 em 10 s, e a Marmita em 2x cura 40% em vez de 20%",
+              fabsf(sv_run.player.hp - antes - 10.0f) < 1.0f && fabsf(sv_marmita_card_heal(100.0f) - 40.0f) < 0.01f);
+    }
+    sv_ajustes_reset();
+    sv_cheat_clear_toggles();
 }
 
 // -----------------------------------------------------------------------------
@@ -15234,6 +15487,7 @@ int main(void)
     test_passo38();
     test_passo39();
     test_ajustes_remotos();
+    test_ajustes_individuais();
     test_final_23_a_40();
     test_final_parte2();
     test_final_parte3();

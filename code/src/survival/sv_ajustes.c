@@ -13,7 +13,7 @@ typedef struct
 } AjusteInfo;
 
 // Tabela do contrato do modo admin: o mesmo que o servidor limita em iara_salvar_ajustes
-static const AjusteInfo info[AJ_COUNT] = {
+static const AjusteInfo fixed[AJ_INIMIGO_PRIMEIRO] = {
     [AJ_INIMIGO_VIDA]       = {"inimigo_vida",       "Vida dos inimigos",       1.0f, 0.25f, 3.0f, 0.05f},
     [AJ_INIMIGO_DANO]       = {"inimigo_dano",       "Dano dos inimigos",       1.0f, 0.25f, 3.0f, 0.05f},
     [AJ_INIMIGO_QUANTIDADE] = {"inimigo_quantidade", "Quantidade de inimigos",  1.0f, 0.25f, 3.0f, 0.05f},
@@ -28,18 +28,115 @@ static const AjusteInfo info[AJ_COUNT] = {
     [AJ_JANELA_DANO]        = {"janela_dano",        "Dano na janela",          1.0f, 0.5f,  3.0f, 0.05f},
     [AJ_JANELA_SEGUNDOS]    = {"janela_segundos",    "Duração da janela (s)",   5.0f, 2.0f,  15.0f, 1.0f},
     [AJ_JANELA_RECARGA]     = {"janela_recarga",     "Recarga da janela (s)",   20.0f, 0.0f, 60.0f, 1.0f},
+
+    [AJ_MAX_TOTAL]          = {"max_total",          "Máximo na tela",          660.0f, 10.0f, 660.0f, 10.0f},
+    [AJ_MAX_ATO1]           = {"max_ato1",           "Máximo no ato I",         60.0f,  5.0f,  640.0f, 5.0f},
+    [AJ_MAX_ATO2]           = {"max_ato2",           "Máximo no ato II",        130.0f, 5.0f,  640.0f, 5.0f},
+    [AJ_MAX_ATO3]           = {"max_ato3",           "Máximo no ato III",       140.0f, 5.0f,  640.0f, 5.0f},
+    [AJ_MAX_ATO4]           = {"max_ato4",           "Máximo no ato IV",        150.0f, 5.0f,  640.0f, 5.0f},
+    [AJ_MAX_ATO5]           = {"max_ato5",           "Máximo no ato V",         160.0f, 5.0f,  640.0f, 5.0f},
+    [AJ_DURACAO_ATO1]       = {"duracao_ato1",       "Duração do ato I (s)",    150.0f, 30.0f, 600.0f, 5.0f},
+    [AJ_DURACAO_ATO2]       = {"duracao_ato2",       "Duração do ato II (s)",   120.0f, 30.0f, 600.0f, 5.0f},
+    [AJ_DURACAO_ATO3]       = {"duracao_ato3",       "Duração do ato III (s)",  120.0f, 30.0f, 600.0f, 5.0f},
+    [AJ_DURACAO_ATO4]       = {"duracao_ato4",       "Duração do ato IV (s)",   120.0f, 30.0f, 600.0f, 5.0f},
+    [AJ_DURACAO_ATO5]       = {"duracao_ato5",       "Duração do ato V (s)",    120.0f, 30.0f, 600.0f, 5.0f},
+    [AJ_ONDA_RITMO]         = {"onda_ritmo",         "Ritmo de nascimento",     1.0f, 0.25f, 3.0f, 0.05f},
+    [AJ_ONDA_CHEFE]         = {"onda_chefe",         "Nascimentos no chefe",    0.25f, 0.0f, 2.0f, 0.05f},
+    [AJ_EXTRA_FORCA]        = {"extra_forca",        "Força por ciclo",         0.5f, 0.0f,  2.0f, 0.05f},
+    [AJ_EVENTO_PRIMEIRO + 0] = {"evento_caixa",        "Caixa de entrada cheia", 1.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_EVENTO_PRIMEIRO + 1] = {"evento_parede",       "Parede de Dados",        1.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_EVENTO_PRIMEIRO + 2] = {"evento_alucinacoes",  "Bando de Alucinações",   1.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_EVENTO_PRIMEIRO + 3] = {"evento_crachas",      "Invasão de Crachás",     1.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_EVENTO_PRIMEIRO + 4] = {"evento_resposta",     "Resposta em massa",      1.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_EVENTO_PRIMEIRO + 5] = {"evento_mare",         "Maré",                   1.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_EVENTO_PRIMEIRO + 6] = {"evento_tabela",       "Tabela-Verdade",         1.0f, 0.0f, 1.0f, 1.0f},
+    [AJ_JOGADOR_REGEN]      = {"jogador_regen",      "Vida por segundo",        0.0f, 0.0f,  5.0f, 0.1f},
+    [AJ_JOGADOR_COLETA]     = {"jogador_coleta",     "Alcance de coleta",       1.0f, 0.5f,  5.0f, 0.05f},
+    [AJ_MARMITA_CURA]       = {"marmita_cura",       "Cura da Marmita",         1.0f, 0.25f, 4.0f, 0.05f},
+    [AJ_MOEDAS_CHEFE]       = {"moedas_chefe",       "Moedas por chefe",        1.0f, 0.0f,  5.0f, 0.05f},
+    [AJ_RENE_TROCA]         = {"rene_troca",         "Renê: troca das cores (s)", 10.0f, 3.0f, 60.0f, 1.0f},
+    [AJ_IARA_TERMINAL]      = {"iara_terminal",      "IARA: volta do terminal (s)", 20.0f, 4.0f, 90.0f, 1.0f},
+    [AJ_IARA_MARE]          = {"iara_mare",          "IARA: velocidade da maré", 1.0f, 0.0f, 3.0f, 0.05f},
 };
 
-const char *sv_ajuste_key(SvAjusteId id) { return id >= 0 && id < AJ_COUNT ? info[id].key : ""; }
-const char *sv_ajuste_label(SvAjusteId id) { return id >= 0 && id < AJ_COUNT ? info[id].label : ""; }
-float sv_ajuste_default(SvAjusteId id) { return id >= 0 && id < AJ_COUNT ? info[id].def : 1.0f; }
-float sv_ajuste_min(SvAjusteId id) { return id >= 0 && id < AJ_COUNT ? info[id].min : 1.0f; }
-float sv_ajuste_max(SvAjusteId id) { return id >= 0 && id < AJ_COUNT ? info[id].max : 1.0f; }
-float sv_ajuste_step(SvAjusteId id) { return id >= 0 && id < AJ_COUNT ? info[id].step : 0.05f; }
+// Inimigos (na ordem de EN_*) e chefes (na ordem de SvBossId): a chave é en_<nome>_<campo> e ch_<nome>_<campo>
+static const char *const enemy_key[SV_AJUSTE_INIMIGOS] = {"chamado", "notificacao", "esvaziado", "dado", "alucinacao", "autoresposta", "cracha", "afogado", "auditor", "eco", "mini"};
+static const float enemy_act[SV_AJUSTE_INIMIGOS] = {1, 2, 1, 2, 2, 3, 3, 4, 4, 5, 3};   // Ato de estreia (sv_enemy_debut + 1)
+static const char *const boss_key[SV_AJUSTE_CHEFES] = {"impressora", "modelo", "diego", "rene", "iara"};
+
+static const AjusteInfo enemy_field[AJ_EN_CAMPOS] = {
+    [AJ_EN_VIDA]       = {"vida",       "Vida",               1.0f,   0.1f, 10.0f,  0.05f},
+    [AJ_EN_DANO]       = {"dano",       "Dano",               1.0f,   0.0f, 10.0f,  0.05f},
+    [AJ_EN_VELOCIDADE] = {"velocidade", "Velocidade",         1.0f,   0.25f, 3.0f,  0.05f},
+    [AJ_EN_XP]         = {"xp",         "XP",                 1.0f,   0.0f, 10.0f,  0.05f},
+    [AJ_EN_QUANTIDADE] = {"quantidade", "Quantidade",         1.0f,   0.0f, 5.0f,   0.05f},
+    [AJ_EN_MAXIMO]     = {"maximo",     "Máximo vivos",       660.0f, 0.0f, 660.0f, 5.0f},
+    [AJ_EN_ATO]        = {"ato",        "Aparece no ato",     1.0f,   1.0f, 5.0f,   1.0f},
+};
+static const AjusteInfo boss_field[AJ_CH_CAMPOS] = {
+    [AJ_CH_VIDA]           = {"vida",           "Vida",                     1.0f,   0.1f,  10.0f,  0.05f},
+    [AJ_CH_DANO]           = {"dano",           "Dano",                     1.0f,   0.0f,  5.0f,   0.05f},
+    [AJ_CH_VELOCIDADE]     = {"velocidade",     "Velocidade",               1.0f,   0.0f,  3.0f,   0.05f},
+    [AJ_CH_RECARGA]        = {"recarga",        "Intervalo entre golpes",   1.0f,   0.25f, 5.0f,   0.05f},
+    [AJ_CH_FURIA]          = {"furia",          "Tempo até a fúria (s)",    120.0f, 10.0f, 600.0f, 5.0f},
+    [AJ_CH_JANELA_DANO]    = {"janela_dano",    "Dano na janela",           1.0f,   0.25f, 5.0f,   0.05f},
+    [AJ_CH_JANELA_DURACAO] = {"janela_duracao", "Duração da janela",        1.0f,   0.25f, 5.0f,   0.05f},
+    [AJ_CH_JANELA_RECARGA] = {"janela_recarga", "Recarga da janela",        1.0f,   0.0f,  5.0f,   0.05f},
+    [AJ_CH_FORA]           = {"fora",           "Dano fora da janela",      1.0f,   0.0f,  4.0f,   0.05f},
+};
+
+// A tabela completa, montada na primeira consulta: os campos fixos e um bloco por inimigo e por chefe
+static AjusteInfo info[AJ_COUNT];
+static char block_key[AJ_COUNT - AJ_INIMIGO_PRIMEIRO][40];
+static bool info_ready = false;
+
+static void build_info(void)
+{
+    if (info_ready) return;
+    for (int i = 0; i < AJ_INIMIGO_PRIMEIRO; i++) info[i] = fixed[i];
+    for (int i = AJ_INIMIGO_PRIMEIRO; i < AJ_COUNT; i++)
+    {
+        bool enemy = i < AJ_CHEFE_PRIMEIRO;
+        int at = i - (enemy ? AJ_INIMIGO_PRIMEIRO : AJ_CHEFE_PRIMEIRO);
+        int who = at / (enemy ? AJ_EN_CAMPOS : AJ_CH_CAMPOS), field = at % (enemy ? AJ_EN_CAMPOS : AJ_CH_CAMPOS);
+        char *key = block_key[i - AJ_INIMIGO_PRIMEIRO];
+
+        info[i] = enemy ? enemy_field[field] : boss_field[field];
+        snprintf(key, sizeof(block_key[0]), "%s_%s_%s", enemy ? "en" : "ch", enemy ? enemy_key[who] : boss_key[who], info[i].key);
+        info[i].key = key;
+        if (enemy && field == AJ_EN_ATO) info[i].def = enemy_act[who];
+    }
+    info_ready = true;
+}
+
+static const AjusteInfo *info_of(SvAjusteId id)
+{
+    build_info();
+    return id >= 0 && id < AJ_COUNT ? &info[id] : NULL;
+}
+
+const char *sv_ajuste_key(SvAjusteId id) { return info_of(id) ? info_of(id)->key : ""; }
+const char *sv_ajuste_label(SvAjusteId id) { return info_of(id) ? info_of(id)->label : ""; }
+float sv_ajuste_default(SvAjusteId id) { return info_of(id) ? info_of(id)->def : 1.0f; }
+float sv_ajuste_min(SvAjusteId id) { return info_of(id) ? info_of(id)->min : 1.0f; }
+float sv_ajuste_max(SvAjusteId id) { return info_of(id) ? info_of(id)->max : 1.0f; }
+float sv_ajuste_step(SvAjusteId id) { return info_of(id) ? info_of(id)->step : 0.05f; }
+
+SvAjusteId sv_ajuste_id_inimigo(int type, SvAjusteInimigo campo)
+{
+    if (type < 0 || type >= SV_AJUSTE_INIMIGOS || campo < 0 || campo >= AJ_EN_CAMPOS) return AJ_COUNT;
+    return (SvAjusteId)(AJ_INIMIGO_PRIMEIRO + type * AJ_EN_CAMPOS + (int)campo);
+}
+
+SvAjusteId sv_ajuste_id_chefe(int boss, SvAjusteChefe campo)
+{
+    if (boss < 0 || boss >= SV_AJUSTE_CHEFES || campo < 0 || campo >= AJ_CH_CAMPOS) return AJ_COUNT;
+    return (SvAjusteId)(AJ_CHEFE_PRIMEIRO + boss * AJ_CH_CAMPOS + (int)campo);
+}
 
 float sv_ajuste_clamp(SvAjusteId id, float value)
 {
-    if (id < 0 || id >= AJ_COUNT) return 1.0f;
+    if (info_of(id) == NULL) return 1.0f;
     if (value != value) return info[id].def;   // NaN
     if (value < info[id].min) return info[id].min;
     if (value > info[id].max) return info[id].max;
@@ -52,6 +149,7 @@ float sv_ajuste_clamp(SvAjusteId id, float value)
 
 bool sv_ajustes_preset_values(const char *preset, float out[AJ_COUNT])
 {
+    build_info();
     for (int i = 0; i < AJ_COUNT; i++) out[i] = info[i].def;
     if (preset == NULL) return false;
     if (strcmp(preset, "normal") == 0) return true;
@@ -104,6 +202,7 @@ static void start_once(void)
 {
     if (started) return;
     started = true;
+    build_info();
     for (int i = 0; i < AJ_COUNT; i++) current[i] = target[i] = info[i].def;
     memset(rate, 0, sizeof(rate));
 }
@@ -112,11 +211,13 @@ static void start_local_once(void)
 {
     if (local_started) return;
     local_started = true;
+    build_info();
     for (int i = 0; i < AJ_COUNT; i++) local_value[i] = info[i].def;
 }
 
 void sv_ajustes_data_default(SvAjustesData *out)
 {
+    build_info();
     for (int i = 0; i < AJ_COUNT; i++) out->value[i] = info[i].def;
     snprintf(out->preset, sizeof(out->preset), "normal");
     out->version = 0;
@@ -144,6 +245,22 @@ float sv_ajuste(SvAjusteId id)
 {
     start_once();
     return id >= 0 && id < AJ_COUNT ? current[id] : 1.0f;
+}
+
+float sv_ajuste_inimigo(int type, SvAjusteInimigo campo)
+{
+    return sv_ajuste(sv_ajuste_id_inimigo(type, campo));
+}
+
+float sv_ajuste_chefe(int boss, SvAjusteChefe campo)
+{
+    return sv_ajuste(sv_ajuste_id_chefe(boss, campo));
+}
+
+// Liga e desliga não caminham: valem quando o alvo muda (o evento em andamento termina)
+bool sv_ajuste_evento_ligado(int event)
+{
+    return event < 0 || event > AJ_EVENTO_ULTIMO - AJ_EVENTO_PRIMEIRO || sv_ajuste_target((SvAjusteId)(AJ_EVENTO_PRIMEIRO + event)) >= 0.5f;
 }
 
 float sv_ajuste_target(SvAjusteId id)
@@ -221,7 +338,7 @@ static bool all_default(const float *values)
 bool sv_ajustes_parse(const char *json, SvAjustesData *out)
 {
     cj_reader reader;
-    char key[32];
+    char key[48];
     bool has_preset = false;
 
     sv_ajustes_data_default(out);

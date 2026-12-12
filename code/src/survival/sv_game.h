@@ -776,7 +776,8 @@ void sv_credit_damage(float amount);
 
 // Para onde a mira automática dos poderes aponta a partir de from (inimigo ou chefe); falso se não há alvo no alcance.
 bool sv_aim_point(Vector2 from, float max_distance, Vector2 *pos);
-float sv_boss_swap_warn(void);         // Prova Final: > 0 nos 0,8 s antes de as casas trocarem de lugar
+float sv_boss_swap_warn(void);         // Prova Final: > 0 nos SV_PROVA_SWAP_WARN segundos antes de as casas trocarem de lugar
+float sv_boss_rage_seconds(void);      // Segundos de luta até a fúria do chefe em cena (ajuste remoto por chefe)
 
 // Renê, "A Prova" (passo 19): consultas para a interface (a barra do chefe e o desenho das casas e do quadro)
 bool sv_boss_plates_active(void);      // O chefe é o Renê, está em cena e as casas contam quem pisa agora?
