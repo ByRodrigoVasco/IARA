@@ -123,7 +123,7 @@ ao mesmo tempo.
 
 | Regra | Valor |
 |---|---|
-| Nome do save | `[A-Za-z0-9 _-]{1,20}`, único por modo, sem diferenciar maiúsculas |
+| Nome do save | `[A-Za-z0-9 _-]{1,20}`, único por modo dentro do ranking atual, sem diferenciar maiúsculas |
 | Trava de um save aberto | vence em 2 min; o jogo renova a cada 30 s |
 | Gravação mais velha que a do servidor | recusada (`conflito`) |
 | Conteúdo de um save | até 65536 caracteres |
@@ -146,6 +146,24 @@ ranking do jogo. Enquanto o SQL novo não rodar, as partidas do jogo novo espera
 Um jogo antigo (v1.1.0) contra o banco já atualizado não consegue mais registrar partida.
 
 O anon não lê as tabelas direto (`permission denied`): ele só executa as funções.
+
+## Um ranking por evento
+
+Cada save e cada partida do ranking pertencem a um ranking com nome (tabela `iara_eventos`). O primeiro é o
+**Tech Night**, e tudo o que existia antes ficou nele. Só um ranking é o atual por vez, e ele decide duas coisas:
+
+- o que aparece no telão, no site e na tabela do jogo;
+- quais saves o jogo lista e abre. Saves de outro ranking somem da lista, e um nome usado em outro ranking pode
+  ser criado de novo no atual.
+
+Os admins criam um ranking novo, escolhem o atual e renomeiam pela aba **Rankings** do painel do site
+(`iara_admin_rankings`). Voltar para um ranking antigo traz de volta os saves e as partidas dele. Nada é apagado
+ao trocar.
+
+Troque de ranking com ninguém jogando: um save aberto durante a troca passa a gravar no ranking novo. O jogo não
+precisa de versão nova, porque o filtro é feito no servidor. O ranking offline e os saves locais de cada
+computador não sabem de ranking: antes de um evento novo, apague nos notebooks as pastas `saves` e `nuvem` e os
+arquivos `iara.ranking` e `iara_duplas.ranking` em `Documentos\IARA`.
 
 ## Antes do evento
 
