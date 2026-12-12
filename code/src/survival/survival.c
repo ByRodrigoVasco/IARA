@@ -94,8 +94,20 @@ static const char *upgrade_names[UPG_COUNT] = {
     "Plano de Saúde Premium", "Bônus de Desempenho", "Sapato Confortável", "Atalhos de Teclado", "Monitor Ultrawide",
     "Network Ativo", "Mentoria", "Crachá Reforçado", "Ctrl+Z"};
 static const char *upgrade_descriptions[UPG_COUNT] = {
-    "+10 de vida máxima por nível", "+5% de dano por nível", "+4% de velocidade por nível", "-4% de recarga por nível", "+5% de área por nível",
-    "+15% de alcance de coleta por nível", "+5% de XP por nível", "-1 de dano em cada golpe por nível", "Ao morrer, volta uma vez com 50% da vida"};
+    "vida máxima", "dano", "velocidade", "menos tempo de recarga", "área dos poderes",
+    "alcance de coleta", "XP ganho", "menos dano em cada golpe", "Ao morrer, volta uma vez com 50% da vida"};
+
+// O efeito de um nível do Banco de Horas em texto ("+26 de vida máxima", "+11% de dano"); o dano é em relação ao dano base.
+static void upgrade_effect_text(int id, int level, char *out, int size)
+{
+    float effect = sv_upgrade_effect((SvUpgradeId)id, level);
+
+    if (id == UPG_RECOMECO) snprintf(out, (size_t)size, "%s", upgrade_descriptions[id]);
+    else if (id == UPG_VIDA) snprintf(out, (size_t)size, "%+.0f de %s", effect, upgrade_descriptions[id]);
+    else if (id == UPG_DANO) snprintf(out, (size_t)size, "%+.0f%% de %s", effect / SV_BASE_DAMAGE * 100.0f, upgrade_descriptions[id]);
+    else if (id == UPG_RECARGA || id == UPG_ARMADURA) snprintf(out, (size_t)size, "-%.0f%% de %s", effect * 100.0f, id == UPG_RECARGA ? "recarga" : "dano em cada golpe");
+    else snprintf(out, (size_t)size, "%+.0f%% de %s", effect * 100.0f, upgrade_descriptions[id]);
+}
 
 #define HUB_OPTIONS 6
 static const char *hub_labels[HUB_OPTIONS] = {"JOGAR", "PERSONAGEM", "PLANO DE CARREIRA", "COMO JOGAR", "TROCAR JOGADOR", "VOLTAR"};
@@ -117,6 +129,8 @@ static void save_meta(void)
     if (sv_meta_last_save_ok()) cloud_sync_active_save();
 }
 
+static int refund_notice_coins = 0;   // Moedas devolvidas na migração do save antigo, a avisar uma vez
+
 static float job_read_save(void)
 {
     char path[512];
@@ -133,6 +147,13 @@ static float job_read_save(void)
     else sv_meta_set_path(NULL);
 
     sv_meta_load(sv_meta_path());
+    if (sv_meta.refunded > 0)
+    {
+        // Save antigo: o Banco de Horas gasto voltou. Grava na hora (o arquivo passa a ser da versão nova, então o reembolso não se repete)
+        save_meta();
+        refund_notice_coins = sv_meta.refunded;   // O aviso sai ao chegar no início do modo (a tela de carregamento passa depressa demais)
+        sv_meta.refunded = 0;
+    }
     sv_ach_reset(sv_progress_saved()); // O que o save já tem não é novidade
     sv_meta.character = sv_playable_character(sv_meta.character);
     sv_meta.character2 = sv_playable_character(sv_meta.character2);
@@ -186,6 +207,14 @@ static float job_ready(void)
     shop_selected = 0;
     sv_music_play(MUS_MENU);
     sv_ambient_play(-1);
+    if (refund_notice_coins > 0)
+    {
+        char message[200];
+
+        snprintf(message, sizeof(message), "Banco de Horas recalibrado: %d moedas dos upgrades antigos voltaram para você. Compre de novo no Plano de Carreira.", refund_notice_coins);
+        notice_show(message, NOTICE_INFO);
+        refund_notice_coins = 0;
+    }
     return 1.0f;
 }
 
@@ -839,7 +868,18 @@ static void render_shop(void)
         if (selected) DrawRectangleLinesEx(row, 3.0f * ui, (Color){240, 50, 60, 255});
 
         sv_text(upgrade_names[i], row.x + 20.0f * ui, row.y + 4.0f * ui, 32.0f * ui, WHITE);
-        sv_text(upgrade_descriptions[i], row.x + 20.0f * ui, row.y + 34.0f * ui, 22.0f * ui, (Color){190, 180, 195, 255});
+        {
+            // Mostra o que o nível atual dá e o que o próximo acrescenta
+            char now[64], next[64], line[160];
+
+            upgrade_effect_text(i, level, now, sizeof(now));
+            upgrade_effect_text(i, level + 1 <= max ? level + 1 : max, next, sizeof(next));
+            if (i == UPG_RECOMECO) snprintf(line, sizeof(line), "%s", upgrade_descriptions[i]);
+            else if (level <= 0) snprintf(line, sizeof(line), "Próximo nível: %s", next);
+            else if (level >= max) snprintf(line, sizeof(line), "No máximo: %s", now);
+            else snprintf(line, sizeof(line), "Agora %s   |   Próximo: %s", now, next);
+            sv_text(line, row.x + 20.0f * ui, row.y + 34.0f * ui, 22.0f * ui, (Color){190, 180, 195, 255});
+        }
 
         // Pontos do nível
         for (int p = 0; p < max; p++)

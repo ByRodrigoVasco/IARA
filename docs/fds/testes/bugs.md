@@ -788,3 +788,10 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 
 **Ainda não verificado:** a sincronização contra o banco real com a rede caindo, e dois dispositivos ao mesmo tempo.
 
+<a id="bug-48"></a>
+
+## BUG-48: Vera Fischer dava imunidade quase permanente (09/12/2026, passo 4 do rebalanceamento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-48 | A imunidade da Vera Fischer podia durar mais que a recarga dela | No nível máximo ela dava 1,3 s de imunidade e a recarga era 1,9 s vezes o multiplicador de recarga; com o Banco de Horas e o Café no máximo a recarga caía para cerca de 0,9 s, e cada golpe renovava a imunidade antes de ela acabar | Corrigido na branch `feature/rebalanceamento-sobrevivencia`: recarga mínima de 1,6 s e imunidade limitada à recarga menos 0,8 s de janela vulnerável (`sv_vera_cooldown` e `sv_vera_immunity`, em `sv_rules.c`). **Issue a critério do Rodrigo** |

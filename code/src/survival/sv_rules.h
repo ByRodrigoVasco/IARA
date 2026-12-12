@@ -68,7 +68,12 @@ float sv_enemy_hp_scale(int act, float seconds_in_act);
 float sv_enemy_damage_scale(int act, float seconds_in_act);
 
 // XP necessário para sair do nível indicado (o primeiro nível é 1).
+// Curva do passo 6: 8 + 10 x nível + nível²/4. Mira em chegar perto do nível 10, 20, 30, 40 e 50 ao fim dos atos I a V
+// (conta no plano, Parte 7); a Colinha e o upgrade de XP aceleram, o Auditor não dá mais nível.
 int sv_xp_to_next(int level);
+
+// XP acumulado para chegar ao nível indicado (a soma de sv_xp_to_next dos níveis anteriores; o nível 1 vale 0).
+int sv_xp_total_for_level(int level);
 
 // Upgrades permanentes comprados com o Banco de Horas.
 typedef enum
@@ -79,11 +84,79 @@ typedef enum
 
 int sv_upgrade_max(SvUpgradeId id);
 
-// Preço do próximo nível, ou -1 se já está no máximo.
+// Preço do próximo nível, ou -1 se já está no máximo. Os primeiros níveis são baratos e fortes; os últimos, caros e pequenos.
 int sv_upgrade_cost(SvUpgradeId id, int current_level);
+
+// Efeito acumulado do upgrade no nível informado (0 a sv_upgrade_max; fora da faixa vale o limite). Os ganhos diminuem a cada nível.
+//   VIDA: pontos de vida somados | DANO: soma ao dano base (SV_BASE_DAMAGE) | VELOCIDADE, AREA, IMA, XP: fração somada (0,16 = +16%)
+//   RECARGA: fração da recarga que some (0,20 = -20%) | ARMADURA: fração do golpe que some (0,12 = -12%) | RECOMECO: 1 quando comprado
+float sv_upgrade_effect(SvUpgradeId id, int level);
+
+// Tudo o que custa comprar todos os níveis de um upgrade, e de todos os upgrades.
+int sv_upgrade_total_cost(SvUpgradeId id);
+int sv_upgrade_all_cost(void);
+
+// Reembolso do Banco de Horas (passo 6): os saves antigos (sem "versao" no arquivo) tinham outros preços e outros efeitos.
+// Devolve quanto custou chegar ao nível informado pelos preços ANTIGOS (nível acima do máximo antigo vale o máximo antigo).
+int sv_upgrade_legacy_spent(SvUpgradeId id, int level);
+
+/*
+ * Moedas do Banco de Horas por ato concluído (passo 6). O ato conta quando o chefe dele cai; o tempo de partida não rende mais
+ * moeda (as partidas ficaram longas). Os valores sobem com o ato (I a V) e, na Hora Extra, vezes o multiplicador do ciclo.
+ * Quem recebe é a partida (sv_run.coins), que também guarda as moedas do chão; na dupla o total continua num só lugar.
+ */
+#define SV_WIN_COINS 300   // Vitória (derrotar a IARA)
+
+// Moedas do ato de índice act (de 0: ato I = 0), pagas quando o chefe cai.
+int sv_act_coin_reward(int act);
+
+// Soma das moedas dos primeiros "acts_done" atos concluídos.
+int sv_act_coins_total(int acts_done);
 
 // Dano de cada golpe de chefe em pontos de vida: percentual da vida base, nunca acima do teto.
 float sv_boss_hit_damage(float percent_of_base_hp);
+
+// O mesmo golpe aplicado a um jogador com a vida máxima informada: o golpe é percentual da vida MÁXIMA dele
+// (hit é o dano numa vida de referência de SV_BASE_HP, ou seja, hit = % da vida máxima), nunca acima do teto de SV_BOSS_HIT_CAP.
+// Aplicado antes da armadura, que já é em % com teto de 50%.
+float sv_boss_hit_on_max_hp(float hit, float max_hp);
+
+/*
+ * Resistência e janela de vulnerabilidade dos chefes (passo 5 do rebalanceamento, Parte 1 do plano).
+ * Fora da janela o chefe toma só uma fração do dano; dentro dela, 150%. A janela é aberta jogando a mecânica do chefe.
+ * Valem para Impressora, Modelo e Diego. Renê e IARA (rework pendente) ficam sem resistência nem janela por enquanto.
+ */
+#define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela
+#define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
+#define SV_BOSS_RESIST_LIGHT 0.50f      // Dano fora da janela da Impressora e da Modelo (o começo do jogo já está bom)
+#define SV_BOSS_WINDOW_SECONDS 3.0f     // Duração da janela no primeiro ciclo
+#define SV_BOSS_WINDOW_CUT 0.15f        // A cada ciclo da Hora Extra a janela encurta 15% da duração base
+#define SV_BOSS_WINDOW_MIN 1.5f         // Piso da duração da janela
+#define SV_BOSS_RAGE_SECONDS 180.0f     // Depois de 3 min de luta o chefe entra em fúria (uma vez só)
+#define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
+
+// O chefe usa resistência, janela, fúria e golpes extras? (Impressora, Modelo e Diego; Renê e IARA aguardam o rework.)
+bool sv_boss_has_window(SvBossId boss);
+
+// Fração do dano que o chefe toma fora da janela: 0,5 (Impressora, Modelo), 0,25 (Diego), 1,0 (Renê e IARA, sem resistência).
+float sv_boss_resist(SvBossId boss);
+
+// Multiplicador de dano do chefe agora: 1,5 com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
+float sv_boss_damage_mult(SvBossId boss, bool window_open);
+
+// Duração de cada janela no ciclo: 3 s no ciclo 1, -15% da base por ciclo (2,55; 2,1; 1,65), com piso de 1,5 s.
+float sv_boss_window_seconds(int cycle);
+
+// A luta passou dos 180 s? (gatilho da fúria)
+bool sv_boss_rage_due(float fight_seconds);
+
+// Sobreajuste da Modelo: ela mira onde o jogador estará. Se ele chega ao alvo previsto a mais de SV_SOBREAJUSTE_TOLERANCE px
+// de distância (mudou de direção no último instante), ela errou e fica recalibrando (abre a janela).
+#define SV_SOBREAJUSTE_TOLERANCE 48.0f
+bool sv_boss_prediction_missed(float distance_to_prediction);
+
+// Golpes combinados extras do chefe repetido: 0 no ciclo 1, 1 no ciclo 2, 2 do ciclo 3 em diante.
+int sv_boss_combo_count(int cycle);
 
 // Personagens jogáveis. O primeiro está sempre liberado; os outros abrem com o progresso permanente.
 typedef enum
@@ -101,7 +174,7 @@ typedef struct
     const char *unlock_text;   // Como liberar
     int start_weapon;          // Índice do poder inicial (mesma ordem de SvWeaponId)
     float hp_bonus;            // Soma na vida máxima
-    float armor_bonus;         // Soma na armadura
+    float armor_bonus;         // Soma na armadura, em fração do golpe (0,08 = 8% menos dano)
     float speed_mult;          // Multiplicadores (1,0 = sem mudança)
     float cooldown_mult;
     float duration_mult;
@@ -132,6 +205,7 @@ typedef struct
     int best_level;    // Maior nível alcançado em uma partida
     int run_kills;     // Mais inimigos eliminados em uma partida
     int run_bosses;    // Mais chefes derrotados em uma partida
+    int best_act;      // Maior ato alcançado em uma partida (1 = ato I ... 6 = ato VI, a Hora Extra); libera os personagens que antes pediam tempo
 } SvProgress;
 
 // Se o personagem está liberado para o progresso informado.
@@ -149,8 +223,52 @@ const char *sv_weapon_unlock_text(int weapon);
 // Peso do poder novo no sorteio das cartas: quanto mais alto o tier, menor (veja sv_rules.c).
 int sv_weapon_weight(int weapon);
 
-// Chance, em partes por mil, de um inimigo forte soltar uma marmita no instante t. luck é o nível de Sorte.
+// Chance, em partes por mil, de um inimigo forte soltar uma marmita. seconds é o tempo da curva de dificuldade do ato
+// (sv_curve_seconds), não o tempo total da partida. luck é o nível de Sorte.
 int sv_heal_drop_chance(float seconds, int luck);
+
+// -----------------------------------------------------------------------------
+// Build (passo 4 do plano de rebalanceamento): armadura em percentual e tetos de sobrevivência
+// -----------------------------------------------------------------------------
+
+#define SV_DAMAGE_REDUCTION_CAP 0.50f   // Redução de dano somada (Banco de Horas, Crachá e personagem): no máximo 50%
+#define SV_CRACHA_STEP 0.02f            // Cada nível do Crachá reduz 2% do golpe (10 níveis = 20%)
+#define SV_HEAL_CAP_PERCENT 0.02f       // Cura contínua somada: no máximo 2% da vida máxima por segundo
+#define SV_HEAL_BUCKET_SECONDS 4.0f     // A cura que sobra pode se acumular por até este tempo (a enfermeira cura de uma vez)
+
+// Redução de dano de fato (0 a SV_DAMAGE_REDUCTION_CAP) para a armadura somada, em fração (0,15 = 15%).
+float sv_damage_reduction(float armor);
+
+// Dano que sobra de um golpe depois da redução, nunca menos que 1.
+float sv_damage_after_armor(float amount, float armor);
+
+// Teto de cura por segundo de uma vida máxima, somando regeneração, Colega de Plantão e abates.
+float sv_heal_cap_per_second(float max_hp);
+
+// Cura contínua: o balde de cura enche pelo teto por segundo (limitado ao seu tamanho) e cada cura tira dele.
+// refill devolve o balde depois de dt segundos; take tira até amount do balde e devolve o quanto de fato pode curar.
+float sv_heal_bucket_refill(float bucket, float max_hp, float dt);
+float sv_heal_bucket_take(float *bucket, float amount);
+
+// Vera Fischer: recarga mínima e janela vulnerável mínima. A imunidade nunca passa da recarga menos a janela.
+#define SV_VERA_MIN_COOLDOWN 1.6f
+#define SV_VERA_MIN_VULNERABLE 0.8f
+
+// Recarga da Vera já com o piso, e a imunidade que ela realmente dá para essa recarga.
+float sv_vera_cooldown(float cooldown);
+float sv_vera_immunity(float immunity, float cooldown);
+
+// Cartas do nível máximo (quando não há mais nada para subir).
+#define SV_MARMITA_CARD_BELOW 0.50f     // A Marmita só aparece com a vida abaixo de 50%
+#define SV_MARMITA_CARD_HEAL 0.20f      // e cura 20% da vida máxima (era 40%)
+#define SV_BANCO_CARD_COINS 15          // Moedas da carta de Banco de Horas
+
+bool sv_marmita_card_available(float hp, float max_hp);
+float sv_marmita_card_heal(float max_hp);
+
+// Pontos da carta de pontos de ranking, maior a cada ciclo da Hora Extra (ciclo 1 = primeira volta).
+// Valor provisório: o passo 7 (ranking) decide como soma na pontuação.
+int sv_bonus_card_points(int cycle);
 
 // O personagem que começa com o poder, ou -1 se o poder não é de ninguém.
 int sv_weapon_owner(int weapon);
