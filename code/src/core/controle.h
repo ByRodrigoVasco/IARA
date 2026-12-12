@@ -56,6 +56,53 @@ int controle_indice(void);
  */
 const char *controle_nome(void);
 
+// -----------------------------------------------------------------------------
+// Jogadores: qual controle é de quem
+// -----------------------------------------------------------------------------
+//
+// Os menus aceitam qualquer controle, mas na partida cada boneco precisa do seu. O
+// primeiro controle conectado vira o do Jogador 1 e o segundo, o do Jogador 2. O slot
+// do sistema não decide nada: com Bluetooth ou Steam Input o mesmo controle pode
+// aparecer em dois slots, e um controle que cai e volta pode voltar em outro slot.
+//
+// Quando um controle cai, o jogador continua dono da vaga: o próximo controle que
+// aparecer volta para ele. Um segundo controle que já estava ligado quando o jogo abriu
+// entra como Jogador 2 assim que alguém apertar um botão nele (dois slots que surgem
+// juntos podem ser o mesmo controle repetido, e um repetido nunca aperta sozinho).
+
+#define CONTROLE_JOGADORES 2   // Jogador 1 e Jogador 2 (dupla)
+
+/**
+ * @brief Slot do controle do jogador (0 é o Jogador 1, 1 é o Jogador 2), ou -1 se ele não tem controle.
+ */
+int controle_do_jogador(int jogador);
+
+/**
+ * @brief Informa se o jogador tem um controle conectado agora.
+ */
+bool controle_jogador_conectado(int jogador);
+
+/**
+ * @brief Informa se o controle do jogador caiu e ainda não voltou.
+ *
+ * Fica verdadeiro até o controle (ou outro no lugar dele) se conectar de novo, para a
+ * pausa explicar por que o jogo parou.
+ */
+bool controle_jogador_sem_conexao(int jogador);
+
+/**
+ * @brief Informa se o controle do jogador caiu exatamente neste quadro.
+ *
+ * É o sinal para a partida pausar. Vale só no quadro da queda, para uma queda
+ * no menu não pausar a partida que começar depois.
+ */
+bool controle_jogador_caiu_agora(int jogador);
+
+/**
+ * @brief Esquece os controles dos jogadores e começa a contagem do zero (usado pelos testes).
+ */
+void controle_reiniciar_jogadores(void);
+
 /**
  * @brief Informa se a ação foi acionada neste quadro (teclado ou controle).
  *

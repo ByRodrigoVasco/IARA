@@ -1980,7 +1980,16 @@ void render_game_loop(void)
 
     handle_game_loop_screens(); // Processa a tela ativa
 
-    if (was_walking_in_office && current_screen == IN_GAME_SCREEN && (acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR)))
+    // Um controle que cai no meio do escritório também pausa: quem jogava nele não fica andando sem querer
+    bool controller_lost = false;
+
+    for (int player = 0; player < CONTROLE_JOGADORES; player++)
+    {
+        if (controle_jogador_caiu_agora(player)) controller_lost = true;
+    }
+
+    if (was_walking_in_office && current_screen == IN_GAME_SCREEN &&
+        (controller_lost || acao_pressionada(ACAO_VOLTAR) || acao_pressionada(ACAO_PAUSAR)))
     {
         update_player_footstep_audio(false);
         pause_menu_open(); // Guarda este quadro como fundo da pausa

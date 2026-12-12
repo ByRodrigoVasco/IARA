@@ -843,3 +843,19 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 | Bug | Descrição | Como estava | Situação |
 |---|---|---|---|
 | BUG-54 | A tela juntava faixa, dica, barra do chefe e textos no mapa ao mesmo tempo, e muitos sumiam antes de dar para ler | Um aviso novo trocava o anterior na hora, no x3 a faixa durava um terço do tempo, e vários desenhos piscavam de 8 a 30 vezes por segundo | Corrigido na branch `feature/sv-iara-neon`: um aviso por vez, com 2 s no mínimo em tempo real; uma linha só de instrução embaixo da barra do chefe; piscadas rápidas removidas ou trocadas por pulsos lentos. Testes SV-2238, SV-2239 e SV-2242. **Issue a critério do Rodrigo** |
+
+<a id="bug-55"></a>
+
+## BUG-55: dois controles na dupla presos ao slot do sistema (12/12/2026, preparação do evento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-55 | Com dois controles de PS5, o Jogador 2 podia ficar sem controle ou andar com o controle do Jogador 1, e um controle que caía não pausava a partida nem avisava | A dupla lia sempre os slots 0 e 1 do sistema. Com Bluetooth ou Steam Input o mesmo controle pode ocupar dois slots, e um controle que cai e volta pode voltar em outro slot. Nada avisava quando um controle conectava ou caía | Corrigido na branch `feature/dois-controles`: `controle.c` guarda qual controle é de cada jogador (o primeiro é do Jogador 1, o segundo do Jogador 2, e quem perde o seu recebe o próximo que conectar), avisa na tela quando um controle conecta, cai ou volta, e a partida pausa quando o controle de quem joga cai (Sobrevivência solo e dupla, e o escritório da campanha). Teclado e mouse continuam valendo junto. Testes CTRL-14 a CTRL-19. **Issue a critério do Rodrigo** |
+
+<a id="bug-56"></a>
+
+## BUG-56: `test_controle` sem arquivos que a Sobrevivência passou a usar (12/12/2026, revisão do PR #161)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-56 | O `test_controle` não ligava (link) na `develop` atual | A lista de arquivos do `run_tests.ps1` foi feita quando a branch do controle estava atrás da `develop`, e faltavam `audio.c`, `preferences.c`, `sv_ajustes.c`, `sv_ajustes_cloud.c`, `sv_render_iara.c`, `sv_render_prova.c`, `sv_medicao.c` e `sv_nav.c` | Corrigido na branch `feature/dois-controles` (lista do `test_controle` em `tools/tests/run_tests.ps1`). **Issue a critério do Rodrigo** |
