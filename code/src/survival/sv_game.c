@@ -29,16 +29,16 @@ typedef struct
 
 static const EnemyStats enemy_stats[EN_COUNT] = {
     [EN_CHAMADO]      = {7.0f, SV_CHAMADO_SPEED, 4.0f, 0.75f, 9.0f},
-    [EN_NOTIFICACAO]  = {10.0f, 68.0f, 5.0f, 1.5f, 9.0f},
+    [EN_NOTIFICACAO]  = {10.0f, SV_NOTIFICACAO_SPEED, SV_NOTIFICACAO_DAMAGE, 1.5f, 9.0f},   // Passo 34: 68 -> 56 px/s e 5 -> 4 de dano
     [EN_ESVAZIADO]    = {SV_ESVAZIADO_BASE_HP, 36.0f, 8.0f, 2.75f, 11.0f},
     [EN_DADO]         = {20.0f, SV_DADO_SPEED, 10.0f, 2.75f, 12.0f},
     [EN_ALUCINACAO]   = {16.0f, 62.0f, 7.0f, 1.75f, 10.0f},
     [EN_AUTORESPOSTA] = {24.0f, 55.0f, 8.0f, 2.5f, 11.0f},
-    [EN_CRACHA]       = {28.0f, 78.0f, 11.0f, 4.25f, 10.0f},
+    [EN_CRACHA]       = {28.0f, SV_CRACHA_SPEED, SV_CRACHA_DAMAGE, 4.25f, 10.0f},   // Passo 35: 78 -> 70 px/s e 11 -> 9 de dano
     [EN_AFOGADO]      = {50.0f, 50.0f, 12.0f, 6.0f, 11.0f},
     [EN_AUDITOR]      = {260.0f, 60.0f, 18.0f, 40.0f, 13.0f},
     [EN_ECO]          = {90.0f, 60.0f, 14.0f, 13.0f, 11.0f},
-    [EN_MINI]         = {8.0f, 92.0f, 4.0f, 0.5f, 7.0f},
+    [EN_MINI]         = {8.0f, SV_MINI_SPEED, SV_MINI_DAMAGE, 0.5f, 7.0f},   // Passo 35: 92 -> 76 px/s (mais lento que o jogador, 86) e 4 -> 3 de dano
 };
 
 // Nível de força do inimigo (1 a 5): decide quem solta marmita e quem sempre solta o chip de XP
@@ -98,15 +98,15 @@ typedef struct { int type; int weight; float from; } SpawnWeight;
 
 static const SpawnWeight act_spawns[SV_ACT_COUNT][8] = {
     {{EN_CHAMADO, 70, 0.0f}, {EN_ESVAZIADO, 10, 100.0f}, {-1, 0, 0.0f}},   // A Notificação estreia no ato II (passo 17)
-    {{EN_CHAMADO, 40, 0.0f}, {EN_NOTIFICACAO, 18, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
-    {{EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 30, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}},
-    {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {-1, 0, 0.0f}},
-    {{EN_AUTORESPOSTA, 35, 0.0f}, {EN_CRACHA, 35, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},
+    {{EN_CHAMADO, 20, 0.0f}, {EN_NOTIFICACAO, 22, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},   // Passo 34: o Chamado cai de 40 para 20; o espaço vai para a Notificação
+    {{EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 26, 0.0f}, {EN_CRACHA, 22, 0.0f}, {-1, 0, 0.0f}},   // Passo 35: Auto-resposta 30 -> 26, Crachá 25 -> 22
+    {{EN_ESVAZIADO, 30, 0.0f}, {EN_AUTORESPOSTA, 26, 0.0f}, {EN_CRACHA, 24, 0.0f}, {-1, 0, 0.0f}},   // Passo 35: 35 e 35 -> 26 e 24
+    {{EN_AUTORESPOSTA, 22, 0.0f}, {EN_CRACHA, 16, 0.0f}, {EN_ESVAZIADO, 30, 0.0f}, {-1, 0, 0.0f}},   // Passo 35: 35 e 35 -> 22 e 16
 };
 
 // Hora Extra (ciclo 2 em diante): mistura de todos os atos
 static const SpawnWeight overtime_spawns[8] = {
-    {EN_CHAMADO, 10, 0.0f}, {EN_NOTIFICACAO, 10, 0.0f}, {EN_ESVAZIADO, 25, 0.0f}, {EN_AUTORESPOSTA, 25, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}};
+    {EN_CHAMADO, 4, 0.0f}, {EN_NOTIFICACAO, 12, 0.0f}, {EN_ESVAZIADO, 27, 0.0f}, {EN_AUTORESPOSTA, 25, 0.0f}, {EN_CRACHA, 25, 0.0f}, {-1, 0, 0.0f}};
 
 static const SpawnWeight *spawn_table(int act)
 {
@@ -124,7 +124,7 @@ int sv_spawn_weight(int act, int type, float seconds_in_act)
     return 0;
 }
 
-static const char *weapon_names[W_COUNT] = {"Grampeador", "Aviso Prévio", "Caneca Arremessada", "Post-its Orbitais", "Não Perturbe", "Deploy em Produção", "Nota Fiscal", "Modus Ponens", "Tabela-Verdade", "Colega de Plantão", "Nova Conversa", "Prompt da IARA", "Vera Fischer", "Fibra Óptica", "Mapa de Calor", "Negação", "Recursão", "Elástico", "Corretivo"};
+static const char *weapon_names[W_COUNT] = {"Grampeador", "Aviso Prévio", "Caneca Arremessada", "Post-its Orbitais", "Não Perturbe", "Deploy em Produção", "Nota Fiscal", "Modus Ponens", "Tabela-Verdade", "Colega de Plantão", "Nova Conversa", "Prompt da IARA", "Vera Fischer", "Fibra Óptica", "Mapa de Calor", "Negação", "Recursão", "Elástico", "Marca-texto"};
 static const char *weapon_descriptions[W_COUNT] = {
     "Tiros retos no inimigo mais próximo.",
     "Um avião de papel voa até o inimigo mais distante e carimba a demissão em área.",
@@ -144,7 +144,7 @@ static const char *weapon_descriptions[W_COUNT] = {
     "Um ¬ gigante cai sobre o maior grupo de inimigos: eles levam dano e ficam negados, andando para longe de você.",
     "Dispara um f() no inimigo mais próximo. Ao acertar, ele chama a si mesmo: divide-se em duas cópias menores que buscam outros inimigos, até chegar ao caso base.",
     "Atira um elástico no inimigo mais próximo, que ricocheteia para o vizinho mais próximo, de inimigo em inimigo.",
-    "Deixa um rastro de corretivo por onde você anda: quem pisa nas poças leva dano e fica mais lento."};
+    "Pinta o chão com uma faixa de marca-texto por onde você anda: quem pisa na tinta leva dano e fica mais lento."};
 static const SvSpriteId weapon_icons[W_COUNT] = {SPR_ic_grampeador, SPR_ic_aviso, SPR_ic_caneca, SPR_ic_postits, SPR_ic_naoperturbe, SPR_ic_deploy, SPR_ic_nota, SPR_ic_modus, SPR_ic_tabela, SPR_ic_colega, SPR_ic_novaconversa, SPR_ic_prompt, SPR_ps_cracha, SPR_ic_fibra, SPR_ic_calor, SPR_ic_negacao, SPR_ic_recursao, SPR_ic_elastico, SPR_ic_corretivo};
 
 static const char *passive_names[P_COUNT] = {"Café", "Manual", "Colinha", "Ergonomia", "Crachá", "Plano de Saúde", "Network", "Hora Extra", "Marmita Térmica", "Sorte de Principiante", "Espinhos Corporativos", "Foco", "Lanterna do Celular"};
@@ -198,8 +198,8 @@ static const WeaponDef weapon_defs[W_COUNT] = {
     [W_RECURSAO]     = {{11, 11.7f, 12.3f, 13, 13.7f, 14.4f, 15.3f, 16.2f, 17.1f, 18}, {1.7f, 1.65f, 1.6f, 1.55f, 1.5f, 1.45f, 1.4f, 1.33f, 1.27f, 1.2f}, {1, 1, 1, 1, 1, 2, 2, 2, 2, 2}, {300, 307, 313, 320, 327, 333, 340, 347, 353, 360}, {2, 2, 2, 3, 3, 3, 3, 4, 4, 4}},
     // Elástico (passo 24): dano, recarga, quantos ricochetes, alcance de cada salto (px) e (sem uso)
     [W_ELASTICO]     = {{7, 7.6f, 8.2f, 8.9f, 9.6f, 10.4f, 11.4f, 12.5f, 13.7f, 15}, {1.2f, 1.16f, 1.12f, 1.08f, 1.04f, 1.0f, 0.95f, 0.9f, 0.85f, 0.8f}, {2, 2, 3, 3, 3, 4, 4, 5, 5, 6}, {220, 220, 220, 220, 220, 220, 220, 220, 220, 220}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    // Corretivo (passo 24): dano a cada SV_CORRETIVO_TICK s, intervalo entre poças, lentidão em % (a contagem guarda o percentual), raio da poça e quanto ela dura
-    [W_CORRETIVO]    = {{3, 3.4f, 3.8f, 4.3f, 4.8f, 5.3f, 5.8f, 6.3f, 6.7f, 7}, {0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f}, {35, 37, 38, 40, 42, 43, 45, 47, 48, 50}, {16, 17, 18, 19, 20, 21, 22.5f, 24, 25, 26}, {2.5f, 2.7f, 2.9f, 3.1f, 3.3f, 3.5f, 3.7f, 3.8f, 3.9f, 4.0f}},
+    // Marca-texto, antes Corretivo (passos 24 e 33b): dano a cada SV_CORRETIVO_TICK s, intervalo entre poças, lentidão em % (a contagem guarda o percentual), raio da poça e quanto ela dura
+    [W_CORRETIVO]    = {{3, 3.4f, 3.8f, 4.3f, 4.8f, 5.3f, 5.8f, 6.3f, 6.7f, 7}, {0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f}, {35, 37, 38, 40, 42, 43, 45, 47, 48, 50}, {16, 17, 18, 19, 20, 21, 22.5f, 24, 25, 26}, {3.5f, 3.7f, 3.9f, 4.1f, 4.3f, 4.5f, 4.7f, 4.8f, 4.9f, 5.0f}},   // Passo 33b: o rastro dura 1 s a mais em todos os níveis
 };
 
 static const WeaponInfo weapon_infos[W_COUNT] = {
@@ -381,7 +381,7 @@ static void recompute_stats(void)
     if (p->cooldown_mult < 0.4f) p->cooldown_mult = 0.4f;
     p->area_mult = 1.0f + sv_upgrade_effect(UPG_AREA, u[UPG_AREA]) + 0.04f * passive_level(P_MANUAL);
     p->area_mult *= sv_character_area_mult(p->character);   // Lei de Fitts (Baudel): alvos maiores
-    p->magnet_range = 45.0f * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + 0.1f * passive_level(P_NETWORK));
+    p->magnet_range = SV_BASE_MAGNET * (1.0f + sv_upgrade_effect(UPG_IMA, u[UPG_IMA]) + 0.1f * passive_level(P_NETWORK));
     p->xp_mult = SV_BASE_XP + sv_upgrade_effect(UPG_XP, u[UPG_XP]) + 0.05f * passive_level(P_COLINHA);   // Colinha: +5% por nível, +50% no nível 10
     p->armor = sv_upgrade_effect(UPG_ARMADURA, u[UPG_ARMADURA]) + SV_CRACHA_STEP * (float)passive_level(P_CRACHA);   // Fração do golpe (veja sv_damage_reduction)
     p->duration_mult = 1.0f + 0.05f * passive_level(P_HORAEXTRA);
@@ -617,7 +617,7 @@ static int enemy_limit(void)
 
     // Ato I (passo 18): teto baixo de vivos; na dupla ele acompanha o fluxo maior
     if (sv_start_flow(sv_run.act_number)) return (int)((float)SV_START_ENEMY_CAP * (sv_run.duo ? SV_DUO_SPAWN_MULT : 1.0f));
-    limit = (int)((float)SV_ENEMY_LIMIT * sv_cycle_mult(sv_act_cycle(sv_run.act_number)));
+    limit = sv_enemy_cap(sv_run.act_number);   // Passo 39: 130 a 160 por ato (antes 320), x o ciclo da Hora Extra
 
     return limit < SV_MAX_ENEMIES - 20 ? limit : SV_MAX_ENEMIES - 20;
 }
@@ -692,7 +692,12 @@ static SvEnemy *spawn_enemy_ptr(int type, Vector2 pos, bool fake)
         e->nav_mark = e->pos;
         e->max_hp = enemy_stats[type].hp * scale;
         if (type == EN_ESVAZIADO) e->max_hp *= sv_esvaziado_hp_mult(sv_run.act_number);   // Passo 26: mais vida a cada ato
-        if (type == EN_CHAMADO && sv_start_flow(sv_run.act_number)) e->max_hp = SV_START_CHAMADO_HP;   // Ato I: um golpe de qualquer poder inicial
+        if (type == EN_CHAMADO)
+        {
+            e->tier = sv_chamado_spawn_tier(sv_run.act_number, sv_chamado_tier(sv_run.act_number) > 0 ? sv_rand() : 1.0f);   // Passo 34b: 1 em cada 4 nasce forte (nível do ato); os outros, nível 0
+            e->max_hp *= sv_chamado_hp_mult(e->tier);
+            if (sv_start_flow(sv_run.act_number)) e->max_hp = SV_START_CHAMADO_HP;   // Ato I: um golpe de qualquer poder inicial
+        }
         e->fake = fake;
         if (fake) e->max_hp = 1.0f;
         else if (sv_run.duo) e->max_hp *= SV_DUO_ENEMY_HP_MULT;
@@ -755,7 +760,7 @@ static int spawn_event(void)
 
     if (type == EN_CHAMADO && !sv_start_flow(sv_run.act_number))   // No ato I o Chamado nasce sozinho, sem grupos (passo 18)
     {
-        count = 1 + (int)(sv_rand() * 4.0f);
+        count = 1 + (int)(sv_rand() * (float)SV_CHAMADO_GROUP_MAX);   // Passo 34: grupos de 1 a 2 (eram de 1 a 4)
         for (int i = 0; i < count; i++)
         {
             sv_spawn_enemy_at(type, Vector2Add(origin, (Vector2){sv_rand_range(-24, 24), sv_rand_range(-24, 24)}), false);
@@ -921,7 +926,7 @@ static int mare_count(void)
 {
     int room = sv_special_cap(SV_SPECIAL_AFOGADO, sv_act_cycle(sv_run.act_number)) - sv_enemy_alive_count(EN_AFOGADO);
 
-    return room < scaled_count(6) ? room : scaled_count(6);
+    return room < scaled_count(SV_MARE_GROUP) ? room : scaled_count(SV_MARE_GROUP);
 }
 
 static void event_mare(float angle)
@@ -1235,7 +1240,7 @@ static void act_spawns_reset(void)
     sv_run.event_last = -1;
     for (int i = 0; i < SV_EVENTS_PER_ACT; i++)
     {
-        sv_run.event_time[i] = sv_event_trigger_time(i) + sv_rand_range(-SV_EVENT_JITTER, SV_EVENT_JITTER);
+        sv_run.event_time[i] = sv_event_trigger_time_for_act(sv_run.act_number, i) + sv_rand_range(-SV_EVENT_JITTER, SV_EVENT_JITTER);
     }
     for (int k = 0; k < SV_SPECIAL_COUNT; k++)
     {
@@ -1438,7 +1443,7 @@ static void kill_enemy(SvEnemy *e)
     if (e->type == EN_CHAMADO) sv_sfx(SND_chamadoMorre);
     // Cada chip vale o dobro do XP do inimigo; os mais fracos nem sempre soltam um
     if (sv_enemy_level(e->type) >= SV_STRONG_ENEMY || (int)(sv_rand() * 100.0f) < SV_WEAK_CHIP_PERCENT)
-        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2));
+        sv_add_gem(e->pos, 0, (float)(enemy_stats[e->type].xp * 2) * SV_CHIP_XP_MULT * (e->type == EN_CHAMADO ? sv_chamado_xp_mult(e->tier) : 1.0f));   // Passos 37 e 39: +50% de XP por chip (atos de 2:00 e menos inimigos vivos)
 
     if (e->type == EN_AUTORESPOSTA)
     {
@@ -2744,6 +2749,7 @@ static void update_continuous_weapon(SvWeapon *w, float dt)
                     z->shape = ZONE_CIRCLE;
                     z->kind = ZK_CORRETIVO;
                     z->pos = p->pos;
+                    z->from = sv_corretivo_liga(w->mark.x, w->mark.y, w->flash > 0.0f, p->pos.x, p->pos.y) ? w->mark : p->pos;   // Passo 33: faixa contínua até a poça anterior
                     z->radius = WS(W_CORRETIVO, WSTAT_AREA, level) * p->area_mult;
                     z->damage = WS(W_CORRETIVO, WSTAT_DAMAGE, level);
                     z->slow = WS(W_CORRETIVO, WSTAT_COUNT, level) / 100.0f;
@@ -2807,7 +2813,8 @@ static void apply_zone(SvZone *z)
 
         if (z->shape == ZONE_CIRCLE)
         {
-            inside = Vector2Distance(e->pos, z->pos) < z->radius + enemy_radius;
+            inside = z->kind == ZK_CORRETIVO ? sv_corretivo_atinge(e->pos.x, e->pos.y, z->from.x, z->from.y, z->pos.x, z->pos.y, z->radius, enemy_radius)
+                                             : Vector2Distance(e->pos, z->pos) < z->radius + enemy_radius;
         }
         else
         {
@@ -2829,7 +2836,8 @@ static void apply_zone(SvZone *z)
 
         if (z->shape == ZONE_CIRCLE)
         {
-            inside = Vector2Distance(sv_run.boss.pos, z->pos) < z->radius + sv_run.boss.radius;
+            inside = z->kind == ZK_CORRETIVO ? sv_corretivo_atinge(sv_run.boss.pos.x, sv_run.boss.pos.y, z->from.x, z->from.y, z->pos.x, z->pos.y, z->radius, sv_run.boss.radius)
+                                             : Vector2Distance(sv_run.boss.pos, z->pos) < z->radius + sv_run.boss.radius;
         }
         else
         {
@@ -2851,7 +2859,7 @@ static void corretivo_slow(const SvZone *z)
     {
         SvEnemy *e = &sv_run.enemies[i];
 
-        if (!e->alive || Vector2Distance(e->pos, z->pos) >= z->radius + enemy_stats[e->type].radius) continue;
+        if (!e->alive || !sv_corretivo_atinge(e->pos.x, e->pos.y, z->from.x, z->from.y, z->pos.x, z->pos.y, z->radius, enemy_stats[e->type].radius)) continue;
         if (e->slowed <= 0.0f || z->slow >= e->slow_pct)
         {
             e->slowed = SV_CORRETIVO_SLOW_TIME;
@@ -3317,7 +3325,7 @@ static Vector2 nav_separation(int index)
                 dx = e->pos.x - o->pos.x;
                 dy = e->pos.y - o->pos.y;
                 d2 = dx * dx + dy * dy;
-                reach = (enemy_stats[e->type].radius + enemy_stats[o->type].radius) * 0.9f + 6.0f;
+                reach = fminf((enemy_stats[e->type].radius + enemy_stats[o->type].radius) * SV_SEP_SOFT, SEP_CELL);   // Passo 39: folga de ~1 raio
                 if (d2 >= reach * reach) continue;
                 if (d2 < 0.0001f)
                 {
@@ -3518,12 +3526,19 @@ static void update_enemies(float dt)
         SvEnemy *e = &sv_run.enemies[i];
         const EnemyStats *stats;
         Vector2 toward, desired;
-        float distance;
+        float distance, speed, damage;
         int slot = 0, tier;
         bool used_flow = false;
 
         if (!e->alive) continue;
         stats = &enemy_stats[e->type];
+        speed = stats->speed;
+        damage = stats->damage;
+        if (e->type == EN_CHAMADO)   // Passo 34: o Chamado de ato avançado é mais rápido e bate mais forte
+        {
+            speed *= sv_chamado_speed_mult(e->tier);
+            damage *= sv_chamado_damage_mult(e->tier);
+        }
         tier = sv_nav_tier(sv_enemy_level(e->type));
 
         // Dupla: o inimigo vai atrás de quem está de pé e mais perto. p passa a ser esse jogador
@@ -3588,14 +3603,14 @@ static void update_enemies(float dt)
             // Bateu num objeto ou vai bater: contorna pelo lado livre até o caminho abrir
             if (!e->wall && e->type != EN_CRACHA) nav_avoid(e, stats->radius * 0.7f, tier, e->type == EN_AUDITOR ? safe_unit(desired, toward) : toward, e->type == EN_AUDITOR ? auditor_goal_distance : distance, used_flow, dt, &desired);
 
-            // Nível 3 em diante: mantém distância dos vizinhos, para não formar bolos
-            if (!e->wall && e->confused <= 0.0f && tier >= SV_NAV_TIER_OLHA)
+            // Passo 39: todos (não só o nível 3 em diante) mantêm distância dos vizinhos, para não formar bolos; a fila de Crachás fica como está
+            if (!e->wall && e->confused <= 0.0f && e->type != EN_CRACHA)
             {
                 desired = safe_unit(Vector2Add(desired, Vector2Scale(nav_separation(i), 0.9f)), desired);
             }
         }
 
-        e->pos = Vector2Add(e->pos, Vector2Scale(desired, stats->speed * (e->slowed > 0.0f ? 1.0f - e->slow_pct : 1.0f) * dt));
+        e->pos = Vector2Add(e->pos, Vector2Scale(desired, speed * (e->slowed > 0.0f ? 1.0f - e->slow_pct : 1.0f) * dt));
         e->pos = Vector2Add(e->pos, Vector2Scale(e->vel, dt));
         e->vel = Vector2Scale(e->vel, expf(-8.0f * dt));
 
@@ -3619,7 +3634,7 @@ static void update_enemies(float dt)
         // Percebe que travou (trocando de lado) e, preso de vez e fora da tela, renasce na borda
         if (nav && !e->wall && e->type != EN_CRACHA)
         {
-            if (nav_stuck_check(e, stats->speed, dt, toward, distance, Vector2Subtract(e->pos, p->pos)))
+            if (nav_stuck_check(e, speed, dt, toward, distance, Vector2Subtract(e->pos, p->pos)))
             {
                 spawn_ring_position(820.0f, &e->pos);
                 e->pos = free_of_props(e->type, e->pos);
@@ -3657,7 +3672,7 @@ static void update_enemies(float dt)
         }
 
         // Comportamentos próprios
-        if (e->type == EN_AFOGADO && distance < 280.0f && e->timer > 3.2f)
+        if (e->type == EN_AFOGADO && distance < 280.0f && e->timer > SV_AFOGADO_SHOT_INTERVAL)
         {
             SvHazard *h = NULL;
 
@@ -3673,10 +3688,10 @@ static void update_enemies(float dt)
                 h->kind = HZ_PROJ;
                 h->sprite = -2;
                 h->pos = e->pos;
-                h->vel = Vector2Scale(toward, 130.0f);
+                h->vel = Vector2Scale(toward, SV_AFOGADO_SHOT_SPEED);
                 h->radius = 6.0f;
                 h->life = h->max_life = 3.0f;
-                h->damage = 8.0f * danger_scale;
+                h->damage = SV_AFOGADO_SHOT_DAMAGE * danger_scale;
                 sv_sfx(SND_afogadoCospe);
             }
         }
@@ -3755,7 +3770,7 @@ static void update_enemies(float dt)
             }
             sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
             sv_hit_cause(SV_HIT_ENEMY, e->type);
-            sv_hurt_player(stats->damage * danger_scale, EFF_NONE, 0.0f);
+            sv_hurt_player(damage * danger_scale, EFF_NONE, 0.0f);
 
             // Espinhos Corporativos: quem encosta também leva dano
             if (passive_level(P_ESPINHOS) > 0 && e->wcd[W_GRAMPEADOR] <= 0.0f)
@@ -3782,7 +3797,7 @@ static void update_enemies(float dt)
                 }
                 sv_medicao_causa(SV_CAUSA_INIMIGO, e->type);
                 sv_hit_cause(SV_HIT_ENEMY, e->type);
-                sv_hurt_target(other, stats->damage * danger_scale, EFF_NONE, 0.0f);
+                sv_hurt_target(other, damage * danger_scale, EFF_NONE, 0.0f);
             }
         }
     }
@@ -3813,7 +3828,7 @@ static void update_enemies(float dt)
                         dx = a->pos.x - b->pos.x;
                         dy = a->pos.y - b->pos.y;
                         d2 = dx * dx + dy * dy;
-                        minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * 0.7f;
+                        minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * SV_SEP_HARD;
                         if (d2 < minimum * minimum && d2 > 0.01f)
                         {
                             float d = sqrtf(d2);
@@ -3842,10 +3857,10 @@ static void update_enemies(float dt)
 
             if (!b->alive || b->wall) continue;
             dx = a->pos.x - b->pos.x;
-            if (dx > 18.0f || dx < -18.0f) continue;
+            if (dx > 30.0f || dx < -30.0f) continue;
             dy = a->pos.y - b->pos.y;
             d2 = dx * dx + dy * dy;
-            minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * 0.7f;
+            minimum = (enemy_stats[a->type].radius + enemy_stats[b->type].radius) * SV_SEP_HARD;
             if (d2 < minimum * minimum && d2 > 0.01f)
             {
                 float d = sqrtf(d2);
@@ -4005,7 +4020,7 @@ static int run_act_reached(void)
 
 SvProgress sv_progress_saved(void)
 {
-    return (SvProgress){sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses, sv_meta.best_act};
+    return (SvProgress){sv_meta.runs, sv_meta.wins, sv_meta.best_seconds, sv_meta.kills, sv_meta.best_level, sv_meta.run_kills, sv_meta.run_bosses, sv_meta.best_act, sv_meta.legacy_unlocked};
 }
 
 SvProgress sv_progress_now(void)
@@ -4898,8 +4913,8 @@ void sv_game_update_duo(float dt, Vector2 move, Vector2 move2)
     if (sv_run.banner > 0.0f) sv_run.banner -= dt;
     if (sv_run.shake > 0.0f) sv_run.shake -= dt;
 
-    // Chefe do ato: surge depois de 2:30 de ondas. O ato seguinte só começa quando ele morre (sv_act_advance)
-    if (sv_run.boss_pending && !sv_run.boss.active && sv_act_elapsed() >= SV_ACT_SECONDS)
+    // Chefe do ato: surge depois de 2:30 de ondas no ato I e 2:00 nos outros. O ato seguinte só começa quando ele morre (sv_act_advance)
+    if (sv_run.boss_pending && !sv_run.boss.active && sv_act_elapsed() >= sv_act_seconds(sv_run.act_number))
     {
         sv_run.boss_pending = false;
         sv_boss_spawn(sv_act_boss(sv_run.act_number));
@@ -5213,7 +5228,7 @@ void sv_cheat_bancada(int act, int build)
     }
     sv_duo_use(active);
 
-    // A bancada começa no início do ato: os chefes dos atos anteriores já caíram e o do ato surge 2:30 depois
+    // A bancada começa no início do ato: os chefes dos atos anteriores já caíram e o do ato surge depois das ondas do ato
     sv_run.time = sv_act_nominal_start(act);
     sv_run.act_number = act;
     sv_run.act = sv_act_slot(act);
@@ -5310,7 +5325,7 @@ void sv_cheat_jump_time(float seconds)
 
 void sv_cheat_jump_to_boss(float lead_seconds)
 {
-    float target = SV_ACT_SECONDS - lead_seconds;
+    float target = sv_act_seconds(sv_run.act_number) - lead_seconds;
 
     if (!sv_run.boss_pending || sv_act_elapsed() >= target) return;
     sv_cheat_jump_time(target - sv_act_elapsed());

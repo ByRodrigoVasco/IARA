@@ -54,7 +54,29 @@ float sv_boss_hp_for_act(int act)
 
 float sv_act_nominal_start(int act)
 {
-    return act > 0 ? (float)act * SV_ACT_SECONDS : 0.0f;
+    return act > 0 ? SV_ACT_SECONDS + (float)(act - 1) * SV_ACT_SECONDS_LATER : 0.0f;
+}
+
+float sv_time_scale_factor(int scale)
+{
+    if (scale == 2) return 2.0f;
+    if (scale == 3) return 3.0f;
+    return SV_TIME_SCALE_X1;
+}
+
+int sv_time_scale_steps(int scale)
+{
+    return scale == 2 || scale == 3 ? scale : 1;
+}
+
+float sv_time_scale_step_dt(int scale, float dt)
+{
+    return dt * sv_time_scale_factor(scale) / (float)sv_time_scale_steps(scale);
+}
+
+float sv_act_seconds(int act)
+{
+    return act > 0 ? SV_ACT_SECONDS_LATER : SV_ACT_SECONDS;
 }
 
 void sv_act_label(int act, char *out, int size)
@@ -81,7 +103,7 @@ void sv_act_label(int act, char *out, int size)
 float sv_curve_seconds(int act, float seconds_in_act)
 {
     int slot = sv_act_slot(act);
-    float fraction = seconds_in_act / SV_ACT_SECONDS;
+    float fraction = seconds_in_act / sv_act_seconds(act);
 
     // Hora Extra (ato VI em diante): as ondas ficam no nível do fim do ato V, sem voltar ao início, e só o ciclo as multiplica
     if (act >= SV_ACT_COUNT) return SV_CURVA_SECONDS;
@@ -122,12 +144,37 @@ float sv_start_spawn_interval(int act, float seconds_in_act)
 float sv_spawn_rate(int act, float seconds_in_act)
 {
     if (sv_start_flow(act)) return 1.0f / sv_start_spawn_interval(act, seconds_in_act);
-    return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act));
+    return base_spawn_rate(sv_curve_seconds(act, seconds_in_act)) * sv_cycle_mult(sv_act_cycle(act)) * sv_act_spawn_mult(act);
+}
+
+float sv_act_spawn_mult(int act)
+{
+    static const float mult[SV_ACT_COUNT] = {1.0f, 0.75f, 0.7f, 0.7f, 0.7f};   // Passo 39: II 1,0 -> 0,75; III a V 0,85 -> 0,7
+
+    return act >= 0 && act < SV_ACT_COUNT ? mult[act] : 0.8f;   // Hora Extra (ato VI em diante): 1,0 -> 0,8
+}
+
+int sv_enemy_cap(int act)
+{
+    static const int cap[SV_ACT_COUNT] = {SV_START_ENEMY_CAP, 130, 140, 150, 160};   // Por posição no ciclo (a do ato I só vale no ato I)
+    int slot = sv_act_slot(act);
+    float base = act > 0 && slot == 0 ? 130.0f : (float)cap[slot];
+
+    if (act <= 0) return SV_START_ENEMY_CAP;
+    return (int)(base * sv_cycle_mult(sv_act_cycle(act)));
+}
+
+float sv_afogado_warn_progress(float timer)
+{
+    float start = SV_AFOGADO_SHOT_INTERVAL - SV_AFOGADO_SHOT_WARN;
+
+    if (timer <= start) return 0.0f;
+    return timer >= SV_AFOGADO_SHOT_INTERVAL ? 1.0f : (timer - start) / SV_AFOGADO_SHOT_WARN;
 }
 
 bool sv_calm_before_iara(int act, float seconds_in_act)
 {
-    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= SV_ACT_SECONDS - SV_IARA_CALM_SECONDS && seconds_in_act < SV_ACT_SECONDS;
+    return sv_act_boss(act) == BOSS_IARA && seconds_in_act >= sv_act_seconds(act) - SV_IARA_CALM_SECONDS && seconds_in_act < sv_act_seconds(act);
 }
 
 float sv_enemy_hp_scale(int act, float seconds_in_act)
@@ -144,12 +191,67 @@ float sv_esvaziado_hp_mult(int act)
 
 int sv_caixa_base_count(int act)
 {
-    return SV_CAIXA_BASE_COUNT + SV_CAIXA_PER_ACT * sv_act_slot(act);
+    static const int count[SV_ACT_COUNT] = {SV_CAIXA_BASE_COUNT, 9, 8, 7, 6};
+
+    return count[sv_act_slot(act)];
+}
+
+int sv_chamado_tier(int act)
+{
+    int slot = sv_act_slot(act);
+
+    if (sv_act_cycle(act) > 1) return SV_CHAMADO_TIERS - 1;   // Hora Extra: todos dourados
+    return slot < SV_CHAMADO_TIERS - 1 ? slot : SV_CHAMADO_TIERS - 1;
+}
+
+bool sv_chamado_forte(int act, float roll)
+{
+    return sv_chamado_tier(act) > 0 && roll < SV_CHAMADO_FORTE_CHANCE;
+}
+
+int sv_chamado_spawn_tier(int act, float roll)
+{
+    return sv_chamado_forte(act, roll) ? sv_chamado_tier(act) : 0;
+}
+
+static int clamp_tier(int tier)
+{
+    return tier < 0 ? 0 : (tier >= SV_CHAMADO_TIERS ? SV_CHAMADO_TIERS - 1 : tier);
+}
+
+float sv_chamado_hp_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 2.0f, 3.0f, 4.2f};   // Passo 34b: 1,7 / 2,6 / 3,8 antes (só 1 em 4 é forte)
+
+    return mult[clamp_tier(tier)];
+}
+
+float sv_chamado_damage_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 1.3f, 1.6f, 2.0f};
+
+    return mult[clamp_tier(tier)];
+}
+
+float sv_chamado_xp_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 3.0f, 5.0f, 7.0f};   // Passo 34b: 2 / 3 / 4 antes (o XP total do bando não cai tanto)
+
+    return mult[clamp_tier(tier)];
+}
+
+float sv_chamado_speed_mult(int tier)
+{
+    static const float mult[SV_CHAMADO_TIERS] = {1.0f, 1.04f, 1.08f, 1.12f};
+
+    return mult[clamp_tier(tier)];
 }
 
 float sv_enemy_damage_scale(int act, float seconds_in_act)
 {
-    return (1.0f + sv_curve_seconds(act, seconds_in_act) / SV_CURVA_SECONDS * 0.8f) * sv_cycle_mult(sv_act_cycle(act));
+    float easing = act >= 2 && act < SV_ACT_COUNT ? SV_ACT_DAMAGE_EASING : 1.0f;   // Passo 35: atos III a V
+
+    return (1.0f + sv_curve_seconds(act, seconds_in_act) / SV_CURVA_SECONDS * 0.8f) * sv_cycle_mult(sv_act_cycle(act)) * easing;
 }
 
 int sv_xp_to_next(int level)
@@ -607,23 +709,23 @@ static const SvCharacter characters[CH_COUNT] = {
                   3, -10.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.15f, 1.0f, 0, false},
     [CH_ANDERSON] = {"Anderson", "Anderson", "Infraestrutura", "Servidor Estável",
                      "Vida máxima +60 e 8% menos dano em cada golpe. Velocidade -5%.",
-                     "Elimine 1000 inimigos no total.",
+                     "Jogue 3 partidas.",
                      W_VERA_ID, 60.0f, 0.08f, 0.95f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_JULIO] = {"Julio", "Julio", "Desenvolvedor back-end", "Deploy Contínuo",
                   "Velocidade +18% e, enquanto anda, os poderes recarregam 12% mais rápido. Vida máxima -10.",
-                  "Jogue 5 partidas.",
+                  "Derrote a Modelo (chegue ao ato III).",
                   5, -10.0f, 0.0f, 1.18f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.12f},
     [CH_NICOLLAS] = {"Nicollas", "Nicollas", "Suporte técnico", "Plantão Estendido",
                      "Poderes recarregam 12% mais rápido e, a cada 20 inimigos derrotados, ela recupera 4 de vida. Vida máxima -10.",
-                     "Chegue ao ato IV em uma partida.",
+                     "Jogue 5 partidas.",
                      9, -10.0f, 0.0f, 1.0f, 0.88f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false, 0.0f, 4.0f, 20},
     [CH_VASCO] = {"Vasco", "Vasco", "Líder de projeto", "Rede de Contatos",
                   "Alcance de coleta 80% maior e 15% a mais de XP. Se pegar o Colega de Plantão, ele vem com 1 colega a mais.",
-                  "Elimine 6000 inimigos no total.",
+                  "Elimine 3000 inimigos no total.",
                   4, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.80f, 1.15f, 1.0f, 0.0f, 1.0f, 0, false, 0.0f, 0.0f, 0, 1},
     [CH_ZITO] = {"Zito", "Zito", "Financeiro", "Bônus de Produtividade",
                  "Ganha 25% a mais de Banco de Horas ao fim da partida e os inimigos soltam mais moedas.",
-                 "Jogue 15 partidas.",
+                 "Elimine 500 inimigos no total.",
                  6, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.25f, 4, false},
     [CH_JV] = {"JV", "JV", "Gerente de produto", "Segunda Chance",
                "Começa a partida com o Ctrl+Z já ativo e causa 5% a mais de dano.",
@@ -631,20 +733,20 @@ static const SvCharacter characters[CH_COUNT] = {
                7, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.05f, 0.0f, 1.0f, 0, true},
     [CH_LUCAS] = {"Lucas", "Prof. Lucas", "Engenharia de Software", "Metodologia Ágil",
                   "Poderes recarregam 10% mais rápido e ganha 10% a mais de XP. Vida máxima -10.",
-                  "Chegue ao ato V em uma partida.",
+                  "Derrote a IARA uma vez.",
                   11, -10.0f, 0.0f, 1.0f, 0.90f, 1.0f, 1.0f, 1.10f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_BAUDEL] = {"Baudel", "Prof. Baudel", "Interface Humano-Computador", "Feedback Imediato",
                    "Ao levar um golpe, todos os poderes disparam na hora (a cada 8 s). Áreas dos poderes +10%.",
-                   "Chegue à Hora Extra (ato VI) em uma partida.",
+                   "Passe do ato VI da Hora Extra em uma partida.",
                    W_CALOR_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
                    0.0f, 0.0f, 0, 0, 0.0f, 8.0f, 1.10f},
     [CH_GUILHERME] = {"Guilherme", "Prof. Guilherme", "Lógica para Computação", "Tautologia",
                       "Sempre verdadeiro: vida máxima +20 e 4% menos dano em cada golpe.",
-                      "Jogue 10 partidas.",
+                      "Derrote o Diego (chegue ao ato IV).",
                       W_NEGACAO_ID, 20.0f, 0.04f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false},
     [CH_DANILO] = {"Danilo", "Prof. Danilo", "Programação Imperativa e Funcional", "Função Pura",
                    "Sem efeitos colaterais: a cada 20 s, o próximo golpe que você levar é anulado.",
-                   "Elimine 3000 inimigos no total.",
+                   "Elimine 1000 inimigos no total.",
                    W_RECURSAO_ID, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0, false,
                    0.0f, 0.0f, 0, 0, 20.0f},
 };
@@ -764,6 +866,31 @@ bool sv_tabela_point_hot(float x, float y, int gx0, int gy0, int cells, int phas
     return sv_tabela_cell_hot(gx, gy, phase);
 }
 
+float sv_ponto_segmento_dist(float px, float py, float ax, float ay, float bx, float by)
+{
+    float dx = bx - ax, dy = by - ay;
+    float len2 = dx * dx + dy * dy;
+    float t = 0.0f;
+
+    if (len2 > 0.0001f)
+    {
+        t = ((px - ax) * dx + (py - ay) * dy) / len2;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+    }
+    return hypotf(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+bool sv_corretivo_atinge(float px, float py, float ax, float ay, float bx, float by, float raio, float folga)
+{
+    return sv_ponto_segmento_dist(px, py, ax, ay, bx, by) < raio + folga;
+}
+
+bool sv_corretivo_liga(float ax, float ay, bool anterior_vivo, float bx, float by)
+{
+    return anterior_vivo && hypotf(bx - ax, by - ay) <= SV_CORRETIVO_LIGACAO_MAX;
+}
+
 int sv_passive_slots(int passive_count, bool has_lanterna)
 {
     int used = passive_count - (has_lanterna ? 1 : 0);
@@ -848,7 +975,29 @@ int sv_bonus_card_points(int cycle)
     return 100 * (cycle > 1 ? cycle : 1);
 }
 
-bool sv_character_unlocked(int id, SvProgress progress)
+// Regras novas (passo 36): um marco por ato e o resto por partidas e abates.
+static bool character_rule_now(int id, SvProgress progress)
+{
+    switch (id)
+    {
+    case CH_ESTAGIARIO: return true;
+    case CH_LAURA: return progress.run_bosses >= 1;          // Derrotar a Impressora
+    case CH_JULIO: return progress.best_act >= 3;            // Derrotar a Modelo (chegar ao ato III)
+    case CH_GUILHERME: return progress.best_act >= 4;        // Derrotar o Diego (chegar ao ato IV)
+    case CH_ANDERSON: return progress.runs >= 3;
+    case CH_NICOLLAS: return progress.runs >= 5;
+    case CH_ZITO: return progress.kills >= 500;
+    case CH_DANILO: return progress.kills >= 1000;
+    case CH_VASCO: return progress.kills >= 3000;
+    case CH_JV: return progress.wins >= 1;                   // Vencer a IARA
+    case CH_LUCAS: return progress.wins >= 1;
+    case CH_BAUDEL: return progress.best_act >= 7;           // Passar do ato VI (vencer o primeiro chefe da Hora Extra)
+    default: return false;
+    }
+}
+
+// Regras de antes do passo 36, só para o legado dos saves antigos (veja sv_legacy_unlocked_mask)
+static bool character_rule_old(int id, SvProgress progress)
 {
     switch (id)
     {
@@ -866,6 +1015,33 @@ bool sv_character_unlocked(int id, SvProgress progress)
     case CH_DANILO: return progress.kills >= 3000;
     default: return false;
     }
+}
+
+bool sv_character_unlocked_now(int id, SvProgress progress)
+{
+    return character_rule_now(id, progress);
+}
+
+bool sv_character_unlocked_old(int id, SvProgress progress)
+{
+    return character_rule_old(id, progress);
+}
+
+unsigned sv_legacy_unlocked_mask(SvProgress progress)
+{
+    unsigned mask = 0;
+
+    for (int id = 0; id < CH_COUNT; id++)
+    {
+        if (character_rule_old(id, progress)) mask |= 1u << id;
+    }
+    return mask;
+}
+
+bool sv_character_unlocked(int id, SvProgress progress)
+{
+    if (id < 0 || id >= CH_COUNT) return false;
+    return character_rule_now(id, progress) || ((progress.legacy >> id) & 1u) != 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -901,6 +1077,11 @@ int sv_bancada_player_level(int build)
 float sv_event_trigger_time(int index)
 {
     return index <= 0 ? 60.0f : 120.0f;
+}
+
+float sv_event_trigger_time_for_act(int act, int index)
+{
+    return sv_event_trigger_time(index) * sv_act_seconds(act) / SV_ACT_SECONDS;
 }
 
 static const char *const event_titles[EV_COUNT] = {

@@ -9,13 +9,25 @@
 #include <stdbool.h>
 
 #define SV_CURVA_SECONDS 600.0f // Referência da curva de dificuldade de um ciclo (atos I a V); não é mais o fim da partida
-#define SV_ACT_SECONDS 150.0f   // Cada ato tem 2:30 de ondas, e então surge o chefe do ato
+#define SV_ACT_SECONDS 150.0f   // O ato I tem 2:30 de ondas (começo mais calmo); os outros têm SV_ACT_SECONDS_LATER. Depois surge o chefe do ato
+#define SV_ACT_SECONDS_LATER 120.0f   // Passo 37: do ato II em diante (e em cada ciclo da Hora Extra) o ato tem 2:00 de ondas
+/*
+ * Velocidade do jogo (passo 38). O botão TEMPO mostra x1, x2 e x3. O "x1" corre a SV_TIME_SCALE_X1 vezes o tempo real (1,25); o x2 e o x3 são
+ * exatos (2 e 3). Todo o tempo de jogo (física, recargas, avisos de chefe, relógio da partida e animações do jogo) anda pelo dt escalado; menus,
+ * pausa e áudio seguem o tempo real. O relógio da tela mostra tempo de jogo: no x1 ele avança 1,25 s a cada segundo real.
+ */
+#define SV_TIME_SCALE_X1 1.25f
+float sv_time_scale_factor(int scale);                 // Quantos segundos de jogo passam por segundo real: 1,25 / 2 / 3 (fora da faixa vale como x1)
+int sv_time_scale_steps(int scale);                    // Quantos passos de simulação por quadro: 1 no x1 (um passo maior) e 2 / 3 nos outros
+float sv_time_scale_step_dt(int scale, float dt);      // O dt de cada passo: dt do quadro x fator / passos
+
 #define SV_ACT_COUNT 5          // Atos de um ciclo (I a V); na Hora Extra a contagem continua (VI, VII...)
 #define SV_CYCLE_STEP 0.50f     // A cada ciclo da Hora Extra, as ondas somam +50% sobre a base (a vida dos chefes tem a própria regra, sv_boss_hp_mult)
 #define SV_BASE_HP 100.0f       // "Vida base": o teto de dano dos chefes é percentual dela
 #define SV_BOSS_HIT_CAP 0.30f   // Nenhum golpe de chefe passa de 30% da vida base
 #define SV_PLAYER_DAMAGE_MULT 1.12f  // Passo 28: +12% de dano para todos os personagens, por cima do bônus de cada um
 #define SV_BASE_DAMAGE 0.92f    // Dano dos poderes sem upgrade nenhum
+#define SV_CHIP_XP_MULT 1.5f    // XP de cada chip de inimigo (comum e Chamado): +25% no passo 37 (atos de 2:00) e +50% no passo 39 (menos inimigos ao mesmo tempo)
 #define SV_BASE_XP 0.95f        // XP ganho sem upgrade nenhum
 #define SV_STRONG_ENEMY 3       // Do nível 3 para cima o inimigo sempre solta o chip de XP e pode soltar marmita
 #define SV_WEAK_CHIP_PERCENT 75 // Chance (%) de um inimigo de nível 1 ou 2 soltar o chip de XP
@@ -27,7 +39,7 @@ typedef enum { BOSS_IMPRESSORA, BOSS_MODELO, BOSS_DIEGO, BOSS_RENE, BOSS_IARA, B
 float sv_boss_hp(SvBossId boss);
 
 /*
- * Atos. O ato (contado de 0: ato I = 0, VI = 5...) dura 2:30 de ondas, e então surge o chefe dele. O ato seguinte só
+ * Atos. O ato (contado de 0: ato I = 0, VI = 5...) dura 2:30 de ondas no ato I e 2:00 nos outros (passo 37), e então surge o chefe dele. O ato seguinte só
  * começa quando o chefe morre. O fim do jogo é derrotar a IARA (chefe do ato V); depois vem a Hora Extra, que repete
  * os 5 chefes em ciclos cada vez mais fortes.
  */
@@ -59,6 +71,9 @@ float sv_boss_hp_for_act(int act);
 // Segundo da partida em que o ato começa se os chefes anteriores caíssem sem luta (só para a bancada do debug).
 float sv_act_nominal_start(int act);
 
+// Segundos de ondas do ato antes de o chefe surgir: SV_ACT_SECONDS no ato I (act 0) e SV_ACT_SECONDS_LATER nos demais (passo 37).
+float sv_act_seconds(int act);
+
 // Texto do ato: "ATO I", "ATO VI"... (act contado de 0). O texto cabe em 24 bytes.
 void sv_act_label(int act, char *out, int size);
 
@@ -73,7 +88,7 @@ float sv_spawn_rate(int act, float seconds_in_act);
 
 // Calmaria antes da IARA (passo 22): nos últimos SV_IARA_CALM_SECONDS do ato da IARA (o V e, na Hora Extra, o de cada ciclo) não nasce
 // inimigo novo; ficam só os eventos do ato, para o jogador limpar o que sobrou. Depois que a IARA surge o fluxo é 25%, como antes.
-#define SV_IARA_CALM_SECONDS 30.0f
+#define SV_IARA_CALM_SECONDS 24.0f   // Passo 37: era 30 s dos 150 s do ato (20%); com 120 s o mesmo quinto são 24 s
 bool sv_calm_before_iara(int act, float seconds_in_act);
 
 /*
@@ -81,7 +96,7 @@ bool sv_calm_before_iara(int act, float seconds_in_act);
  * de nascimentos, e sim "mínimo em tela + intervalo". O jogo garante o mínimo de inimigos vivos (repondo aos poucos) e,
  * acima dele, faz nascer um Chamado por intervalo, sem grupos. Os atos II em diante e a Hora Extra seguem a curva de antes.
  */
-#define SV_START_ENEMY_CAP 60           // Teto de inimigos vivos no ato I (nos outros atos é SV_ENEMY_LIMIT)
+#define SV_START_ENEMY_CAP 60           // Teto de inimigos vivos no ato I (nos outros atos é sv_enemy_cap)
 #define SV_START_REFILL_RATE 4.0f       // Quantos inimigos por segundo o jogo repõe até o mínimo em tela
 #define SV_START_CHAMADO_HP 3.5f        // Vida do Chamado no ato I: morre em um golpe do poder inicial mais fraco (Não Perturbe, 3,68 por golpe)
 #define SV_START_MAGNET_MULT 1.3f       // Raio de coleta dos itens no ato I (+30%), para pegar o XP no meio da multidão
@@ -105,14 +120,44 @@ float sv_enemy_hp_scale(int act, float seconds_in_act);
 #define SV_CHAMADO_SPEED 46.0f
 #define SV_ESVAZIADO_BASE_HP 20.0f
 #define SV_CAIXA_BASE_COUNT 12
-#define SV_CAIXA_PER_ACT 3
 
 // Multiplicador de vida só do Esvaziado, por cima da curva do tempo: x1,0 no ato I, 1,3, 1,6, 1,8 e 2,0 no V.
 // Vale a posição do ato no ciclo (a Hora Extra repete a tabela: o ato VI é x1,0 de novo, e o ciclo entra por sv_enemy_hp_scale).
 float sv_esvaziado_hp_mult(int act);
 
-// Chamados que a Caixa de entrada solta, antes do multiplicador do ciclo: 12 no ato I e +3 por ato (15, 18, 21, 24). Pela posição do ato no ciclo.
+// Chamados que a Caixa de entrada solta, antes do multiplicador do ciclo (passo 34): 12 no ato I e menos a cada ato (9, 8, 7, 6),
+// porque cada Chamado de ato avançado é mais forte. Pela posição do ato no ciclo.
 int sv_caixa_base_count(int act);
+
+/*
+ * Passo 34: o Chamado fica mais forte a cada ato e aparece em menor quantidade, para limpar a tela e abrir espaço para os inimigos novos.
+ * O nível (tier) do Chamado vem do ato em que ele nasce: 0 no ato I (normal), 1 no II (laranja), 2 no III (roxo) e 3 do IV em diante
+ * e na Hora Extra (dourado). A vida, o dano, o XP e um pouco da velocidade sobem com o nível, por cima das curvas de sempre.
+ */
+#define SV_CHAMADO_TIERS 4
+#define SV_CHAMADO_GROUP_MAX 2          // Chamado em grupo, do ato II em diante: de 1 a 2 (antes 1 a 4)
+
+/*
+ * Passo 34b: só 1 Chamado em cada 4 nasce forte (do ato II em diante). Os outros nascem como o Chamado do ato I: nível 0, sem os
+ * multiplicadores e sem destaque. O forte tem o nível do ato (sv_chamado_tier) e uma tinta leve no cabeçalho.
+ */
+#define SV_CHAMADO_FORTE_CHANCE 0.25f
+
+// O Chamado que nasce agora é forte? roll é um sorteio em [0, 1). Nunca no ato I (onde o nível do ato é 0).
+bool sv_chamado_forte(int act, float roll);
+
+// O nível do Chamado que nasce agora: o do ato se for forte, senão 0.
+int sv_chamado_spawn_tier(int act, float roll);
+
+int sv_chamado_tier(int act);
+float sv_chamado_hp_mult(int tier);
+float sv_chamado_damage_mult(int tier);
+float sv_chamado_xp_mult(int tier);
+float sv_chamado_speed_mult(int tier);
+
+// Notificação (passo 34): mais lenta e com menos dano que antes (era 68 px/s e 5 de dano).
+#define SV_NOTIFICACAO_SPEED 56.0f
+#define SV_NOTIFICACAO_DAMAGE 4.0f
 
 // Multiplicador do dano dos inimigos. Inclui o multiplicador do ciclo.
 float sv_enemy_damage_scale(int act, float seconds_in_act);
@@ -176,13 +221,13 @@ float sv_boss_hit_on_max_hp(float hit, float max_hp);
  * Fora da janela o chefe toma só uma fração do dano; dentro dela, 100% (o dano normal). A janela é aberta jogando a mecânica do chefe.
  * Valem para todos os chefes: a Impressora e a Modelo com resistência leve, Diego, Renê (a prova dele abre a janela) e IARA (os terminais abrem a janela) com resistência cheia.
  */
-#define SV_BOSS_WINDOW_MULT 1.5f        // Dano dentro da janela (150%; o passo 11 baixou para 1,0 e o passo 31 devolveu)
+#define SV_BOSS_WINDOW_MULT 1.0f        // Dano dentro da janela (100%; o passo 11 baixou para 1,0, o passo 31 subiu para 1,5 e o passo 32 voltou a 1,0)
 #define SV_BOSS_RESIST_FULL 0.25f       // Dano fora da janela (resistência cheia: Diego)
 #define SV_BOSS_RESIST_LIGHT 0.50f      // Dano fora da janela da Impressora e da Modelo (o começo do jogo já está bom)
-#define SV_BOSS_WINDOW_SECONDS 10.0f    // Duração da janela no primeiro ciclo (passo 31: eram 3 s)
+#define SV_BOSS_WINDOW_SECONDS 5.0f     // Duração da janela no primeiro ciclo (passo 31: 10 s; passo 32: 5 s)
 #define SV_BOSS_WINDOW_CUT 0.15f        // A cada ciclo da Hora Extra a janela encurta 15% da duração base
-#define SV_BOSS_WINDOW_MIN 6.0f         // Piso da duração da janela (passo 31: eram 1,5 s)
-#define SV_BOSS_WINDOW_REARM 10.0f      // Passo 31: depois que a janela fecha, o chefe só pode ficar vulnerável de novo 10 s depois
+#define SV_BOSS_WINDOW_MIN 3.0f         // Piso da duração da janela (passo 31: 6 s; passo 32: 3 s)
+#define SV_BOSS_WINDOW_REARM 20.0f      // Passo 31 (10 s) e passo 32 (20 s): depois que a janela fecha, o chefe só pode ficar vulnerável de novo 20 s depois
 #define SV_BOSS_RAGE_SECONDS 120.0f     // Depois de 2 min de luta o chefe entra em fúria (uma vez só; eram 3 min até o passo 15)
 #define SV_BOSS_COMBO_MAX 2             // Máximo de golpes combinados extras por golpe na Hora Extra
 
@@ -195,14 +240,14 @@ float sv_boss_resist(SvBossId boss);
 // Multiplicador de dano do chefe agora: 1,0 (dano normal) com a janela aberta, a resistência dele fora dela (1,0 se não usa janela).
 float sv_boss_damage_mult(SvBossId boss, bool window_open);
 
-// Duração de cada janela no ciclo: 10 s no ciclo 1, -15% da base por ciclo (8,5; 7; 5,5), com piso de 6 s.
+// Duração de cada janela no ciclo: 5 s no ciclo 1, -15% da base por ciclo (4,25; 3,5; depois o piso de 3 s).
 float sv_boss_window_seconds(int cycle);
 
-// Desde o passo 31 a janela do Renê também parte de 10 s (eram 5 s). Cada ciclo encurta 15% da base, com piso de 6 s.
-#define SV_BOSS_WINDOW_SECONDS_RENE 10.0f
+// A janela do Renê também parte de 5 s (passo 31 subiu para 10 s, passo 32 voltou a 5 s). Cada ciclo encurta 15% da base, com piso de 3 s.
+#define SV_BOSS_WINDOW_SECONDS_RENE 5.0f
 float sv_boss_window_seconds_for(SvBossId boss, int cycle);
 
-// Recarga da vulnerabilidade (passo 31): com "rearm" segundos ainda por passar desde que a janela fechou, o chefe pode abrir outra janela?
+// Recarga da vulnerabilidade (passos 31 e 32): com "rearm" segundos ainda por passar desde que a janela fechou, o chefe pode abrir outra janela?
 bool sv_boss_window_can_open(float rearm);
 
 // Passa dt segundos da recarga (nunca abaixo de 0).
@@ -253,7 +298,7 @@ int sv_boss_combo_count(int cycle);
 #define SV_PROVA_HOLD_SECONDS 1.0f     // Quanto ficar parado em cima da casa da vez
 #define SV_PROVA_TILE_RADIUS 34.0f     // Quem está a menos disto do centro da casa está em cima dela
 #define SV_PROVA_SWAP_SECONDS 5.0f     // Fúria: de quanto em quanto tempo as casas trocam de lugar
-#define SV_PROVA_DECISION_PERCENT 25.0f // Decisão Final: cerca de 25% da vida máxima
+#define SV_PROVA_DECISION_PERCENT 20.0f // Decisão Final: cerca de 20% da vida máxima (passo 35: era 25)
 
 // Quantas cores tem a sequência no ciclo: 3 no ciclo 1, 4 no ciclo 2, 5 do ciclo 3 em diante.
 int sv_prova_chain_length(int cycle);
@@ -306,8 +351,8 @@ float sv_truth_flip_in(float elapsed);
 #define SV_IARA_TERMINAL_BACK 20.0f      // Segundos até um terminal desconectado voltar
 #define SV_IARA_TERMINAL_BACK_RAGE 10.0f // O mesmo na fúria
 #define SV_IARA_PAIR_SECONDS 1.0f        // Dois terminais desconectados com até 1 s de diferença dão a janela maior (dupla)
-// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 10 s
-#define SV_IARA_WINDOW_SECONDS 10.0f     // Tempo limite da janela, para quem não acerta não ficar preso nela (passo 31: eram 8 s)
+// Passo 21: cada terminal real desligado trava a IARA numa janela que fecha quando ela perde 20% da vida máxima (30% no par) ou em 5 s
+#define SV_IARA_WINDOW_SECONDS 5.0f      // Tempo limite da janela, para quem não acerta não ficar preso nela (passo 31: 10 s; passo 32: 5 s)
 #define SV_IARA_WINDOW_PERCENT 20.0f     // Quanto da vida máxima ela perde na janela antes de fechar (o que passa disso não conta)
 #define SV_IARA_PAIR_PERCENT 30.0f       // O mesmo para o par (dois terminais desligados com até 1 s de diferença)
 #define SV_IARA_FALSE_HEAL_PERCENT 10.0f // Desligar um terminal falso cura a IARA em 10% da vida máxima (nunca acima dela)
@@ -318,13 +363,14 @@ float sv_truth_flip_in(float elapsed);
 #define SV_IARA_SOCKET_RADIUS 26.0f      // Quem está a menos disto do centro da tomada está nela
 #define SV_IARA_SOCKET_HOLD 0.5f         // Segundos na tomada para puxar o cabo (ou errar)
 #define SV_IARA_SPARK_PERCENT 5.0f       // Faísca da tomada errada, em % da vida máxima
-#define SV_IARA_INVERT_MAX 1.5f          // O Canto inverte os controles por no máximo 1,5 s
+#define SV_IARA_INVERT_MAX 1.0f          // O Canto inverte os controles por no máximo 1 s (passo 35: era 1,5)
 #define SV_IARA_CANTO_WARN 1.0f          // Aviso visual do Canto antes do anel
+#define SV_IARA_WAVE_WARN 1.5f           // Aviso da Onda com rostos antes dela sair
 #define SV_IARA_MAOS_WARN 0.8f           // Aviso das Mãos d'Água
 #define SV_IARA_TIDE_SECONDS 100.0f      // A maré leva 100 s para ocupar tudo até o mínimo seco
 #define SV_IARA_TIDE_DROP 0.25f          // Cada terminal desconectado baixa a maré em 25% (do total)
 #define SV_IARA_WATER_TICK 2.0f          // Na água o jogador machuca de leve a cada 2 s
-#define SV_IARA_WATER_PERCENT 3.0f       // O dano leve da água, em % da vida máxima
+#define SV_IARA_WATER_PERCENT 2.0f       // O dano leve da água, em % da vida máxima (passo 35: era 3)
 #define SV_IARA_COPIES 2                 // Alucinação Total: cópias da IARA
 #define SV_IARA_COPY_DAMAGE 0.5f         // Os golpes das cópias valem a metade
 #define SV_IARA_ARENA_W 1700.0f          // A arena da luta (retângulo em volta de onde a IARA surge)
@@ -384,8 +430,8 @@ float sv_iara_cooldown_scale(int phase, int pattern);
 #define SV_IARA_ANSWER_WARN 2.0f              // Aviso antes do pulso
 #define SV_IARA_ANSWER_RADIUS 110.0f          // Raio das duas zonas (antes 70)
 #define SV_IARA_ANSWER_DISTANCE 170.0f        // Distância de cada zona ao jogador: com raio 110 só falta entrar ~60 px
-#define SV_IARA_ANSWER_OUTSIDE_PERCENT 10.0f  // O pulso de quem ficou fora das duas, em % da vida máxima, uma vez
-#define SV_IARA_ANSWER_FALSE_PERCENT 6.0f     // A zona falsa, a cada segundo
+#define SV_IARA_ANSWER_OUTSIDE_PERCENT 7.0f   // O pulso de quem ficou fora das duas, em % da vida máxima, uma vez (passo 35: era 10)
+#define SV_IARA_ANSWER_FALSE_PERCENT 4.0f     // A zona falsa, a cada segundo (passo 35: era 6)
 #define SV_IARA_ANSWER_ROOT 0.5f              // A zona falsa também prende por 0,5 s
 #define SV_IARA_ANSWER_REACH_SLACK 30.0f      // Folga somada ao alcance (o jogador pode estar a uma pequena distância a mais)
 #define SV_IARA_HINT_SECONDS 7.0f             // A dica de abertura da luta ("fique parado nos terminais") fica na tela este tempo
@@ -459,10 +505,18 @@ typedef struct
     int run_kills;     // Mais inimigos eliminados em uma partida
     int run_bosses;    // Mais chefes derrotados em uma partida
     int best_act;      // Maior ato alcançado em uma partida (1 = ato I ... 6 = ato VI, a Hora Extra); libera os personagens que antes pediam tempo
+    unsigned legacy;   // Passo 36: personagens que o save já tinha pelas regras antigas (bit = SvCharacterId); ninguém perde um personagem
 } SvProgress;
 
-// Se o personagem está liberado para o progresso informado.
+// Se o personagem está liberado para o progresso informado: a regra nova OU o bit do legado.
 bool sv_character_unlocked(int id, SvProgress progress);
+
+// Só a regra nova (sem o legado) e só a regra de antes do passo 36.
+bool sv_character_unlocked_now(int id, SvProgress progress);
+bool sv_character_unlocked_old(int id, SvProgress progress);
+
+// Quem as regras ANTIGAS liberariam com este progresso (um bit por personagem). Calculado uma única vez, ao abrir um save de versão menor que 3.
+unsigned sv_legacy_unlocked_mask(SvProgress progress);
 
 // Poderes sem dono que só saem nas cartas depois de uma conquista, do mais fácil para o mais difícil.
 #define SV_LOCKED_POWERS 3
@@ -544,8 +598,10 @@ typedef enum { EV_CAIXA, EV_PAREDE, EV_ALUCINACOES, EV_CRACHAS, EV_RESPOSTA, EV_
 // O evento corta o fluxo base pela metade? Só os que soltam inimigos; a Tabela-Verdade só muda o chão e não solta ninguém, então o fluxo fica inteiro.
 bool sv_event_cuts_flux(int id);
 
-// Segundo do ato em que o evento de índice 0 ou 1 dispara (1:00 e 2:00, antes do aviso de 2 s e do jitter).
+// Segundo do ato em que o evento de índice 0 ou 1 dispara no ato I (1:00 e 2:00, antes do aviso de 2 s e do jitter).
 float sv_event_trigger_time(int index);
+// Passo 37: nos atos de 2:00 os eventos disparam nas mesmas frações do ato (48 s e 96 s), para o segundo não cair em cima do chefe.
+float sv_event_trigger_time_for_act(int act, int index);
 
 // Nome do evento, em maiúsculas, para o aviso na tela.
 const char *sv_event_title(SvEventId event);
@@ -591,6 +647,36 @@ bool sv_special_in_act(SvSpecialId special, int act);
 // Estreia do inimigo: a posição do ato (0 a 4) em que ele passa a poder aparecer.
 // Os números seguem a ordem de SvEnemyType (chamado, notificação, esvaziado, dado, alucinação, auto-resposta, crachá, afogado, auditor, eco, mini).
 int sv_enemy_debut(int type);
+
+// Passo 35: atos III a V mais fáceis (o bot não passava do Diego e quase nunca do Renê).
+#define SV_MINI_SPEED 76.0f            // Era 92: o Mini agora é mais lento que o jogador (SV_PLAYER_BASE_SPEED, 86)
+#define SV_MINI_DAMAGE 3.0f            // Era 4
+#define SV_CRACHA_SPEED 70.0f          // Era 78
+#define SV_CRACHA_DAMAGE 9.0f          // Era 11
+#define SV_AFOGADO_SHOT_INTERVAL 4.5f  // Segundos entre um cuspe e o seguinte (era 3,2)
+#define SV_AFOGADO_SHOT_WARN 0.8f      // Aviso antes do cuspe: o Afogado brilha e a linha mostra a direção
+#define SV_AFOGADO_SHOT_SPEED 105.0f   // Velocidade do cuspe, em px/s (era 130)
+#define SV_AFOGADO_SHOT_DAMAGE 6.0f    // Dano base do cuspe (era 8)
+#define SV_AFOGADO_SHOT_RANGE 280.0f   // Distância em que o Afogado cospe
+#define SV_MARE_GROUP 5                // Afogados da Maré (eram 6)
+
+// Quanto do aviso do cuspe já passou (0 = ainda sem aviso, 1 = vai cuspir): o aviso ocupa os últimos SV_AFOGADO_SHOT_WARN segundos do intervalo.
+float sv_afogado_warn_progress(float timer);
+
+#define SV_ACT_DAMAGE_EASING 0.85f     // Dano de contato dos inimigos nos atos III a V (o dano dos chefes e a Hora Extra não mudam)
+
+// Multiplicador do ritmo de nascimento nos atos III a V do primeiro ciclo: 0,85 nos três (1,0 nos outros; igual nos três para a curva nunca cair na virada de ato).
+float sv_act_spawn_mult(int act);
+
+/*
+ * Passo 39: hordas mais devagar e mais espalhadas. O teto de inimigos vivos (sv_enemy_cap) cai de 320 para 130 a 160 conforme o ato, o fluxo de
+ * nascimento do ato II em diante cai (sv_act_spawn_mult) e os inimigos se afastam mais uns dos outros: o corpo a corpo nunca passa de
+ * SV_SEP_HARD x (soma dos raios) e a repulsão suave começa a SV_SEP_SOFT x a soma dos raios (cerca de 1 raio de folga entre os corpos).
+ */
+int sv_enemy_cap(int act);          // Teto de vivos do ato (act contado de 0). No ato I vale SV_START_ENEMY_CAP; na Hora Extra, o do ato da posição x o multiplicador do ciclo
+#define SV_SEP_HARD 1.5f            // Distância mínima entre dois inimigos, em somas dos raios (antes 0,7: eles se sobrepunham)
+#define SV_SEP_SOFT 2.2f            // Até aqui (em somas dos raios) o vizinho empurra (antes 0,9 x soma + 6 px, e só do nível 3 em diante)
+#define SV_BASE_MAGNET 60.0f        // Raio base de atração de chips, moedas e Marmitas, em px (antes 45); os upgrades e a Rede de contatos multiplicam
 
 // Eco: aviso, puxão e espera entre puxões (comum a todos os Ecos).
 #define SV_ECO_WARNING 1.0f       // Segundos de círculo de aviso antes do puxão
@@ -722,6 +808,16 @@ int sv_passive_slots(int passive_count, bool has_lanterna);
  */
 #define SV_CORRETIVO_TICK 0.5f          // Segundos entre uma queimadura e a próxima de quem está na poça
 #define SV_CORRETIVO_SLOW_TIME 0.2f     // Segundos de lentidão que cada quadro dentro da poça renova
+#define SV_CORRETIVO_LIGACAO_MAX 160.0f // Passo 33: o trecho ligado a um ponto anterior do rastro não passa disso (um salto de longe não vira faixa)
+
+/*
+ * Passo 33: o rastro do Corretivo é uma faixa contínua. Cada trecho vai do ponto anterior (ax, ay) ao atual (bx, by) com a largura do
+ * raio, e o efeito vale em qualquer ponto a até (raio + folga) do segmento, que é o que se desenha (faixa com pontas redondas). Sem lacuna
+ * entre pontos, ande o jogador devagar ou rápido.
+ */
+float sv_ponto_segmento_dist(float px, float py, float ax, float ay, float bx, float by);   // Distância do ponto ao segmento AB (A == B vira a distância ao ponto)
+bool sv_corretivo_atinge(float px, float py, float ax, float ay, float bx, float by, float raio, float folga);   // O ponto (com folga = raio do inimigo) toca a faixa?
+bool sv_corretivo_liga(float ax, float ay, bool anterior_vivo, float bx, float by);   // O trecho novo se liga ao ponto anterior? Só se ele ainda vive e está a no máximo SV_CORRETIVO_LIGACAO_MAX
 
 /*
  * Tabela-Verdade (poder, passo 25): um tabuleiro de casas de 32 px preso à grade do mundo e centrado na casa em que o jogador está. As

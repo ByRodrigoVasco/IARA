@@ -29,7 +29,9 @@ O `MODO SOBREVIVÊNCIA`, na escolha do modo depois de `INICIAR`, é separado da 
 
 ### Atos, chefes e Hora Extra
 
-- **Cada ato tem 2:30 de ondas, e então surge o chefe do ato.** O ato seguinte só começa quando o chefe cai; durante a luta as ondas continuam, mais fracas (25%). Nos últimos 30 s do ato da IARA (aviso "A IARA ESTÁ CHEGANDO") não nascem inimigos novos, só os eventos, para você limpar o que sobrou. O relógio do HUD conta o tempo total da partida, junto do nome do ato.
+- **O ato I tem 2:30 de ondas e os outros 2:00 (inclusive cada ciclo da Hora Extra), e então surge o chefe do ato.** O ato seguinte só começa quando o chefe cai; durante a luta as ondas continuam, mais fracas (25%). Nos últimos 24 s do ato da IARA (aviso "A IARA ESTÁ CHEGANDO") não nascem inimigos novos, só os eventos, para você limpar o que sobrou. O relógio do HUD conta o tempo total da partida, junto do nome do ato. Os eventos do ato disparam no ato I em 1:00 e 2:00 e nos atos de 2:00 em 0:48 e 1:36. Cada chip de XP vale 50% mais do que valia antes (para compensar os atos mais curtos e as hordas menores).
+- **Velocidade do jogo:** o botão **TEMPO** (ou **TAB**) alterna entre x1, x2 e x3. O **x1 corre 1,25 vez o tempo real** (a partida inteira, os chefes e as recargas andam um quarto mais rápido), e o x2 e o x3 são exatamente 2 e 3 vezes. O relógio da tela mostra tempo de jogo, então no x1 ele avança 1,25 s a cada segundo real; menus, pausa e música seguem o tempo real.
+- **Hordas menores e mais espalhadas (do ato II em diante):** o teto de inimigos vivos é 130 no ato II, 140 no III, 150 no IV e 160 no V (a Hora Extra sobe 50% a cada ciclo), o fluxo de nascimento cai e os inimigos mantêm uma folga de cerca de 1 raio uns dos outros, sem se empilhar. O raio base de coleta de chips, moedas e Marmitas sobe de 45 para 60 px (os upgrades e a Rede de contatos continuam somando por cima).
 - **A força das ondas vem do ato, não do relógio:** demorar num chefe não traz ondas piores no ato seguinte.
 - **Derrotar a IARA (ato V) vence a partida**, e o jogo pergunta se você quer **encerrar** ou **continuar na Hora Extra**. Perder durante a Hora Extra não tira a vitória.
 - **A Hora Extra repete os cinco chefes em ciclos** (ato VI é a Impressora de novo, depois VII, VIII...). A cada ciclo, as ondas (quantidade, vida e dano dos inimigos) sobem 50% sobre a base: 1,5x no 2º ciclo, 2x no 3º, e assim por diante. Os chefes repetidos têm o dobro da vida no 2º ciclo (2,5x no 3º, 3x no 4º) e **já nascem em fúria**, com a faixa do nome da fúria; também ganham mais golpes em sequência e janelas de vulnerabilidade mais curtas (a Impressora e a Modelo, em fúria, não abrem janela). Não há mais "tudo em dobro".
@@ -39,31 +41,33 @@ O `MODO SOBREVIVÊNCIA`, na escolha do modo depois de `INICIAR`, é separado da 
 Cada ato apresenta inimigos novos, e os antigos perdem espaço no fluxo base. Os especiais têm teto de vivos ao mesmo tempo e um intervalo entre um e outro, para o mapa não lotar: o **Afogado** (atirador) até 6 vivos, o **Eco** até 2 e o **Auditor** só 1.
 
 - **Eventos:** são 2 por ato, perto de 1:00 e de 2:00 das ondas, sorteados da lista do ato (Caixa de entrada cheia, Parede de Dados, Bando de Alucinações, Invasão de Crachás, Resposta automática em massa e Maré; do ato IV em diante entra também a Tabela-Verdade, que cobre o mapa inteiro e por isso não tem marca no chão). Um aviso de 2 s com faixa e som mostra o nome, e **marcas no chão** mostram onde cada grupo vai nascer: as formações aparecem **dentro da tela**, num anel em volta de você, e as marcas acompanham o seu movimento até o grupo nascer. A Parede de Dados é mais rápida (os Dados andam a 110 px/s) e as três paredes saem com 3,5 s entre elas. Dura de 10 a 15 s, e o fluxo base cai à metade enquanto ele acontece. Na Hora Extra todos entram no sorteio.
+- **Chamado e Notificação:** o Chamado, o inimigo básico, aparece em menor número a cada ato (grupos de 1 a 2, menos peso no fluxo e uma Caixa de entrada que solta menos Chamados do ato II em diante), mas fica mais forte (vida, dano, XP e um pouco de velocidade). Só **1 Chamado em cada 4** nasce forte, do ato II em diante; os outros são o Chamado de sempre. O forte se reconhece por uma tinta leve no cabeçalho (**laranja** no ato II, **roxo** no III, **dourado** do IV em diante e na Hora Extra), sem contorno e sem brilho: no escuro ele é igual ao comum. A Notificação é mais lenta e machuca menos do que antes.
+- **Atos III a V mais fáceis:** o Mini (as Auto-respostas soltam 2 ao morrer) anda a 76 px/s, mais devagar que você (86 px/s), e o Crachá a 70 px/s; os dois machucam menos. O Afogado cospe mais devagar e menos vezes (a cada 4,5 s) e, no último instante, mostra um anel que fecha e uma linha na direção do tiro: dá tempo de sair da frente. Os atos III a V nascem com menos inimigos (85% do ritmo da curva) e o dano de contato deles é 15% menor. Os chefes dos atos III a V também ficaram mais tolerantes: o Diego avisa mais cedo a porta e o Pelas Costas, e bate menos; o Renê tem a Decisão Final um pouco mais fraca; a IARA tem a Resposta, o Canto, a água, as Mãos d'Água e a Onda mais leves. A janela de vulnerabilidade (100% por 5 s, com 20 s de recarga) não mudou.
 - **Eco:** um círculo avisa por 1 s e vem um puxão de cerca de 120 px. Só um Eco puxa por vez (6 s de espera comum), e acertar o Eco durante o aviso cancela o puxão.
 - **Auditor:** não dá mais nível nem penalidade. Ele recolhe os chips de XP do chão, ficando maior a cada um, e foge de você. Se morrer, devolve tudo o que recolheu com 50% de bônus, mais Banco de Horas.
 - **Navegação:** os inimigos desviam dos obstáculos em vez de ficarem presos. Quanto maior o nível do inimigo, mais esperto: os de nível 1 e 2 escolhem o lado livre e contornam, os de nível 3 olham à frente e mantêm distância dos vizinhos, e os de nível 4 e 5 (e os chefes) seguem um mapa de caminho até o jogador. O Dado e o Crachá continuam atravessando objetos.
 
 ### Chefes: janela de vulnerabilidade e fúria
 
-Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, 150% do dano, por 10 s em todos os chefes. **Quando a janela fecha (pelo tempo ou, na IARA, pelo teto de 20%), o chefe só pode ficar vulnerável de novo 10 s depois:** nesse tempo a mecânica que abre a janela fica travada e não conta progresso (a Impressora não atola e o Diego não se expõe; as casas do Renê ficam apagadas e o quadro diz "AGUARDE n s"; os terminais da IARA, o falso também, ficam desligados e sem puzzle), e a barra do chefe mostra "VULNERÁVEL DE NOVO EM n s". Cada chefe abre a janela de um jeito:
+Fora da janela de vulnerabilidade o chefe toma só uma fração do dano (50% a Impressora e a Modelo, 25% o Diego, o Renê e a IARA); dentro dela, 100% do dano, por 5 s em todos os chefes. **Quando a janela fecha (pelo tempo ou, na IARA, pelo teto de 20%), o chefe só pode ficar vulnerável de novo 20 s depois:** nesse tempo a mecânica que abre a janela fica travada e não conta progresso (a Impressora não atola e o Diego não se expõe; as casas do Renê ficam apagadas e o quadro diz "AGUARDE n s"; os terminais da IARA, o falso também, ficam desligados e sem puzzle), e a barra do chefe mostra "VULNERÁVEL DE NOVO EM n s". Cada chefe abre a janela de um jeito:
 
 | Chefe | Como abrir a janela | Fúria (depois de 2 min de luta) |
 |---|---|---|
-| Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 10 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena; ela não atola mais (sem janela, sempre com 50% de resistência), ataca mais rápido, com a área 30% maior, e anda 25% mais rápido |
+| Impressora (ato I) | Depois do Leque de Rescisões, o papel atola e ela fica 5 s parada | Fila de impressão: o Leque sai sem pausa e a Papelada cobre metade da arena; ela não atola mais (sem janela, sempre com 50% de resistência), ataca mais rápido, com a área 30% maior, e anda 25% mais rápido |
 | Modelo (ato II) | Sobreajuste: ela mira prevendo a direção; mudar de direção no último instante a faz errar e recalibrar | Dois Sobreajustes seguidos e o rastro do Viés não some mais; ela não recalibra mais (sem janela, sempre com 50% de resistência), ataca mais rápido, com a área 30% maior, e anda 25% mais rápido |
 | Diego (ato III) | Atrair o Diego para atravessar a porta aberta, ou o Pelas Costas, que o deixa exposto | Duas portas abertas ao mesmo tempo e Pelas Costas a cada poucos segundos |
 | Renê (ato IV) | A prova das cores: pise, parado, nas casas coloridas na ordem que o quadro mostra, até dar "Q.E.D." | Prova Final: as casas trocam de lugar a cada 5 s (o progresso fica) e a cadeira desliza devagar atrás de você |
-| IARA (ato V) | Desligar os terminais reais: entre num terminal e puxe o cabo certo; a IARA trava até perder 20% da vida (ou 10 s) | Alucinação Total: duas cópias repetem o Canto, as Mãos e o golpe imitado, com metade do dano; só a verdadeira toma dano |
+| IARA (ato V) | Desligar os terminais reais: entre num terminal e puxe o cabo certo; a IARA trava até perder 20% da vida (ou 5 s) | Alucinação Total: duas cópias repetem o Canto, as Mãos e o golpe imitado, com metade do dano; só a verdadeira toma dano |
 
 O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca mais de 30% da vida base.
 
-**A prova do Renê.** Ele não sai da cadeira, mas a arena ganha casas coloridas no chão em volta dele (uma por cor: círculo vermelho, triângulo azul, quadrado amarelo, losango verde; o símbolo ajuda quem não distingue as cores). O quadro acima dele mostra uma sequência de cores (3 no primeiro ciclo, 4 no segundo e 5 do terceiro em diante). **Fique parado 1 s em cima da casa da vez**, com o anel branco enchendo: a casa acende e a próxima cor do quadro passa a ser a da vez. Sair antes de encher só zera aquela casa; encher uma casa que não é a da vez zera a sequência e o quadro sorteia outra ordem ("ORDEM ERRADA"), sem outro castigo. Fechar a sequência dá "Q.E.D.": um escudo cai, o Renê fica exposto por 10 s e as casas mudam de lugar com uma ordem nova. Os escudos só caem pela prova, nunca por dano, e **a prova é obrigatória**: enquanto houver escudo a vida do Renê não desce de um piso (3 escudos, 75% da vida; 2, 50%; 1, 25%) e o dano que passa disso se perde. Com o piso, a barra mostra um traço e um escudo no meio ("IMUNE"); depois do Q.E.D. o escudo aparece quebrado e a barra avisa "ATAQUE AGORA". Sem escudo, não há piso e cada Q.E.D. abre a janela de novo. Os golpes dele:
+**A prova do Renê.** Ele não sai da cadeira, mas a arena ganha casas coloridas no chão em volta dele (uma por cor: círculo vermelho, triângulo azul, quadrado amarelo, losango verde; o símbolo ajuda quem não distingue as cores). O quadro acima dele mostra uma sequência de cores (3 no primeiro ciclo, 4 no segundo e 5 do terceiro em diante). **Fique parado 1 s em cima da casa da vez**, com o anel branco enchendo: a casa acende e a próxima cor do quadro passa a ser a da vez. Sair antes de encher só zera aquela casa; encher uma casa que não é a da vez zera a sequência e o quadro sorteia outra ordem ("ORDEM ERRADA"), sem outro castigo. Fechar a sequência dá "Q.E.D.": um escudo cai, o Renê fica exposto por 5 s e as casas mudam de lugar com uma ordem nova. Os escudos só caem pela prova, nunca por dano, e **a prova é obrigatória**: enquanto houver escudo a vida do Renê não desce de um piso (3 escudos, 75% da vida; 2, 50%; 1, 25%) e o dano que passa disso se perde. Com o piso, a barra mostra um traço e um escudo no meio ("IMUNE"); depois do Q.E.D. o escudo aparece quebrado e a barra avisa "ATAQUE AGORA". Sem escudo, não há piso e cada Q.E.D. abre a janela de novo. Os golpes dele:
 
 - **Decisão Final:** o martelo no jogador, com aviso de 2 s.
 - **Corrente:** liga duas casas que não são a da vez e fecha o caminho entre elas por alguns segundos.
 - **Contrato:** persegue você.
 - **Dupla:** a primeira cor da sequência tem duas casas e os dois jogadores precisam estar nelas ao mesmo tempo.
-- **Hora Extra:** a cada ciclo entra mais uma cor (4 no ciclo 2, 5 no ciclo 3, o máximo) e a janela encurta 15% por ciclo (10; 8,5; 7 s), até o mínimo de 6 s; a recarga de 10 s não encurta. O Renê da Hora Extra já nasce na Prova Final.
+- **Hora Extra:** a cada ciclo entra mais uma cor (4 no ciclo 2, 5 no ciclo 3, o máximo) e a janela encurta 15% por ciclo (5; 4,25; 3,5 s), até o mínimo de 3 s; a recarga de 20 s não encurta. O Renê da Hora Extra já nasce na Prova Final.
 
 **Tabela-Verdade (evento).** Do ato IV em diante, e na Hora Extra, fora da luta com o chefe, o chão do mapa inteiro vira uma grade de casas V e F em xadrez (casas grandes, de 96 px), com aviso de 2 s. Dura 9 s e as casas se invertem a cada 2 s; as casas F machucam pouco (3% da vida máxima a cada 0,7 s), depois de uma folga curta após cada inversão. Sempre há uma casa V ao lado.
 
@@ -71,7 +75,7 @@ O golpe de qualquer chefe tira uma porcentagem da vida máxima do jogador, nunca
 
 **Desligar a IARA.** A luta tem três fases pela vida dela e uma arena marcada com terminais (3 reais e 1 falso; 2 falsos na Hora Extra), sempre alcançáveis a pé. Uma faixa avisa no começo, a barra mostra "PROTEGIDA: DESLIGUE OS TERMINAIS" e setas ciano na borda da tela apontam os terminais fora de vista (sem dizer qual é falso). Fora da janela os números de dano nela aparecem pequenos e cinza; dentro, grandes e amarelos.
 
-- **Terminais:** entre num terminal e saem dele 3 cabos emaranhados (4 na Hora Extra); um pisca na ponta do terminal. Siga o fio com os olhos e fique 0,5 s na tomada onde ele termina para puxá-lo; são 2 cabos por terminal (3 na Hora Extra). Tomada errada dá uma faísca (5% da vida) e os cabos se reembaralham. Os golpes da IARA continuam durante o puzzle. Cada terminal real desligado trava a IARA numa janela que fecha quando ela perde **20% da vida máxima** ou em 10 s (150% do dano dentro dela, o que passa de 20% não conta); dois terminais desligados com menos de 1 s de diferença valem 30%. O terminal volta em 20 s (10 s na fúria). Na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
+- **Terminais:** entre num terminal e saem dele 3 cabos emaranhados (4 na Hora Extra); um pisca na ponta do terminal. Siga o fio com os olhos e fique 0,5 s na tomada onde ele termina para puxá-lo; são 2 cabos por terminal (3 na Hora Extra). Tomada errada dá uma faísca (5% da vida) e os cabos se reembaralham. Os golpes da IARA continuam durante o puzzle. Cada terminal real desligado trava a IARA numa janela que fecha quando ela perde **20% da vida máxima** ou em 5 s (100% do dano dentro dela, o que passa de 20% não conta); dois terminais desligados com menos de 1 s de diferença valem 30%. O terminal volta em 20 s (10 s na fúria). Na dupla, quem encosta no parceiro preso nas Mãos d'Água o solta.
 - **Terminal falso:** o rosto da IARA pisca na tela e os cabos são azuis. Desligar um falso cura a IARA em 10% da vida máxima ("ACESSO NEGADO"); ele some e renasce em outro lugar. Curar não faz a luta voltar de fase.
 - **Fase 1, Assistente (100% a 66%):** golpes um pouco mais lentos. A Resposta Confiante é uma escolha: o aviso de 2 s ("ESCOLHA UMA RESPOSTA", com a tela tingida de azul) mostra duas zonas grandes, em lados opostos de você. Uma é segura de verdade e a outra é falsa (borda quebrada, tremida e piscando; machuca 6% por segundo e prende por 0,5 s). **Quando o aviso acaba, quem está fora das duas zonas leva um golpe de 10% da vida máxima**, uma vez só.
 - **Fase 2, Treinamento (66% a 33%):** a IARA copia o padrão de disparo do poder que mais causou dano a ela (a barra mostra "IMITANDO").
@@ -120,22 +124,24 @@ Cada personagem, escolhido em `PERSONAGEM`, começa com um poder próprio. Enqua
 |---|---|---|
 | Estagiário | Grampeador | Já liberado |
 | Laura | Post-its Orbitais | Derrote o primeiro chefe |
-| Anderson | Vera Fischer | Elimine 1000 inimigos no total |
-| Julio | Deploy em Produção | Jogue 5 partidas |
-| Nicollas | Colega de Plantão | Chegue ao ato IV em uma partida (derrote o Diego) |
-| Prof. Guilherme | Negação | Jogue 10 partidas |
-| Prof. Danilo | Recursão | Elimine 3000 inimigos no total |
-| Prof. Lucas | Prompt da IARA | Chegue ao ato V em uma partida (derrote o Renê) |
-| Zito | Nota Fiscal | Jogue 15 partidas |
-| Vasco | Não Perturbe | Elimine 6000 inimigos no total |
-| Prof. Baudel | Mapa de Calor | Chegue à Hora Extra (ato VI) em uma partida |
+| Anderson | Vera Fischer | Jogue 3 partidas |
+| Julio | Deploy em Produção | Derrote a Modelo (chegue ao ato III) |
+| Nicollas | Colega de Plantão | Jogue 5 partidas |
+| Prof. Guilherme | Negação | Derrote o Diego (chegue ao ato IV) |
+| Prof. Danilo | Recursão | Elimine 1000 inimigos no total |
+| Prof. Lucas | Prompt da IARA | Derrote a IARA uma vez |
+| Zito | Nota Fiscal | Elimine 500 inimigos no total |
+| Vasco | Não Perturbe | Elimine 3000 inimigos no total |
+| Prof. Baudel | Mapa de Calor | Passe do ato VI da Hora Extra em uma partida |
 | JV | Modus Ponens | Derrote a IARA uma vez |
+
+Os desbloqueios seguem os atos: derrotar a Impressora abre a Laura, a Modelo o Julio e o Diego o Prof. Guilherme; vencer a IARA abre o Prof. Lucas e o JV. Derrotar o Renê (ato IV) não abre ninguém novo. **Saves antigos não perdem nada:** quem já tinha um personagem pelas regras de antes (por exemplo o Anderson com 1000 abates, sem ter vencido o Renê) continua com ele; o jogo grava isso uma vez, ao abrir o save, e o aviso de conquista não toca de novo para o que já era seu.
 
 <p align="center">
   <img src="../assets/conquista.png" alt="Notificação de conquista ao liberar a Laura" width="420">
 </p>
 
-Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Corretivo** (deixa um rastro de poças que machuca e deixa lento quem pisa) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
+Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástico ricocheteia de inimigo em inimigo, de 2 a 6 vezes) e **Marca-texto** (pinta o chão com uma faixa contínua de marca-texto, em amarelo apagado e 80% opaca, que dura 1 s a mais que antes por onde você anda; quem pisa nela leva dano e fica mais lento) não são de ninguém e valem desde a primeira partida. Outros três têm conquista própria, da mais fácil para a mais difícil:
 
 | Poder | Como liberar |
 |---|---|
@@ -143,7 +149,7 @@ Os poderes **Caneca Arremessada**, **Tabela-Verdade**, **Elástico** (o elástic
 | Fibra Óptica | Elimine 900 inimigos em uma partida |
 | Aviso Prévio | Derrote 4 chefes em uma partida |
 
-Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico, Corretivo), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
+Cada poder tem um tier, e os mais fortes aparecem menos nas cartas: **C** (Grampeador, Caneca, Tabela-Verdade, Elástico, Marca-texto), **B** (Nova Conversa, Post-its, Vera Fischer, Deploy), **A** (Fibra Óptica, Colega de Plantão, Negação, Recursão, Prompt da IARA) e **S** (Aviso Prévio, Nota Fiscal, Não Perturbe, Mapa de Calor, Modus Ponens). Um poder de tier S tem 40% da chance de um de tier C.
 
 A marmita só cai de inimigos de nível 3 para cima, com chance que cresce de 1,0% a 2,0% ao longo da curva da partida (a moeda do Banco de Horas cai de 7% a 11% dos inimigos, conforme o ato). As regras ficam em `code/src/survival/sv_rules.c`.
 

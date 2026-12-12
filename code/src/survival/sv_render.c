@@ -327,8 +327,78 @@ static void draw_heatmap(const SvZone *z, float strength)
     }
 }
 
-static void draw_zones(void)
+// Passo 33b: o rastro do Marca-texto (antes Corretivo) é uma faixa contínua de tom sutil, com 80% de opacidade. Para a faixa não escurecer onde
+// dois trechos se cruzam, todos os trechos são desenhados opacos numa camada própria (do tamanho da tela, na mesma câmera) e só a camada
+// inteira leva a transparência. A borda é um tom mais escuro do mesmo amarelo; não há fio de brilho.
+#define MARCA_ALPHA 204   // 80% de opacidade, aplicado na camada inteira
+static const Color MARCA_BORDA = {150, 146, 62, 255};
+static const Color MARCA_CORPO = {205, 200, 100, 255};
+static RenderTexture2D marca_layer = {0};
+static int marca_w = 0, marca_h = 0;
+static bool marca_ativa = false;   // Há trecho vivo neste quadro (a camada foi pintada)
+
+static void prepare_marca_layer(Camera2D camera)
 {
+    int w = GetScreenWidth(), h = GetScreenHeight();
+    bool any = false;
+
+    for (int i = 0; i < SV_MAX_ZONES && !any; i++) any = sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO;
+    marca_ativa = any;
+    if (!any || w <= 0 || h <= 0) { marca_ativa = false; return; }
+    if (!marca_layer.id || w != marca_w || h != marca_h)
+    {
+        if (marca_layer.id) UnloadRenderTexture(marca_layer);
+        marca_layer = LoadRenderTexture(w, h);
+        SetTextureFilter(marca_layer.texture, TEXTURE_FILTER_POINT);
+        marca_w = w;
+        marca_h = h;
+    }
+    BeginTextureMode(marca_layer);
+    ClearBackground(BLANK);
+    BeginMode2D(camera);
+    for (int pass = 0; pass < 2; pass++)   // Primeiro a borda (um pouco maior), depois o corpo por cima, os dois opacos
+    {
+        for (int i = 0; i < SV_MAX_ZONES; i++)
+        {
+            const SvZone *z = &sv_run.zones[i];
+            float born, fade, r;
+
+            if (!z->alive || z->kind != ZK_CORRETIVO) continue;
+            born = fminf(1.0f, (z->max_life - z->life) / 0.15f);   // O trecho novo nasce engordando
+            fade = fminf(1.0f, z->life / 0.8f);                    // E as pontas mais velhas afinam até sumir (sem mexer na opacidade)
+            r = z->radius * (0.55f + 0.45f * born) * (0.35f + 0.65f * fade);
+            if (pass == 0) r += 2.0f;
+            DrawLineEx(z->from, z->pos, r * 2.0f, pass == 0 ? MARCA_BORDA : MARCA_CORPO);
+            DrawCircleV(z->from, r, pass == 0 ? MARCA_BORDA : MARCA_CORPO);
+            DrawCircleV(z->pos, r, pass == 0 ? MARCA_BORDA : MARCA_CORPO);
+        }
+    }
+    EndMode2D();
+    EndTextureMode();
+}
+
+void sv_render_unload(void)
+{
+    if (marca_layer.id) UnloadRenderTexture(marca_layer);
+    marca_layer = (RenderTexture2D){0};
+    marca_w = marca_h = 0;
+    marca_ativa = false;
+}
+
+// Dentro da câmera do mundo: a camada pintada em prepare_marca_layer, no retângulo que a tela cobre
+static void draw_corretivo_trail(Camera2D camera)
+{
+    Vector2 topo;
+
+    if (!marca_ativa || !marca_layer.id) return;
+    topo = GetScreenToWorld2D((Vector2){0.0f, 0.0f}, camera);
+    DrawTexturePro(marca_layer.texture, (Rectangle){0, 0, (float)marca_w, -(float)marca_h}, (Rectangle){topo.x, topo.y, marca_w / camera.zoom, marca_h / camera.zoom},
+                   (Vector2){0, 0}, 0.0f, (Color){255, 255, 255, MARCA_ALPHA});
+}
+
+static void draw_zones(Camera2D camera)
+{
+    draw_corretivo_trail(camera);
     for (int i = 0; i < SV_MAX_ZONES; i++)
     {
         SvZone *z = &sv_run.zones[i];
@@ -353,16 +423,7 @@ static void draw_zones(void)
             continue;
         }
 
-        if (z->kind == ZK_CORRETIVO)
-        {
-            // A poça de corretivo no chão: nasce crescendo, ondula e some nos últimos 0,6 s
-            float born = fminf(1.0f, (z->max_life - z->life) / 0.15f);
-            float fade = fminf(1.0f, z->life / 0.6f);
-            float scale = z->radius * 2.0f / 28.0f * (0.5f + 0.5f * born);
-
-            sv_draw(SPR_fx_corretivo, anim_frame(sv_run.time + z->pos.x * 0.01f, 3.0f) % 4, z->pos, scale, 0.0f, false, (Color){255, 255, 255, (unsigned char)(235.0f * fade)});
-            continue;
-        }
+        if (z->kind == ZK_CORRETIVO) continue;   // Passo 33: o rastro é desenhado todo de uma vez, em draw_corretivo_trail
 
         if (z->kind == ZK_AVISO)
         {
@@ -490,7 +551,8 @@ static void draw_enemy(SvEnemy *e)
         frame = e->facing * 4 + anim_frame(e->anim, 6.0f) % 4;
         draw_shadow(e->pos, 9.0f * scale);
         if (e->type == EN_CRACHA) tint.a = 190; // atravessa objetos
-        sv_draw(sv_enemy_sprite(e->type), frame, e->pos, scale, 0.0f, e->facing == 1 && e->flip, tint);
+        if (e->type == EN_CHAMADO && e->tier > 0) sv_draw_chamado_tier(e->tier, frame, e->pos, scale, e->facing == 1 && e->flip, tint);   // Passo 34b: cabeçalho tingido de leve (só o Chamado forte)
+        else sv_draw(sv_enemy_sprite(e->type), frame, e->pos, scale, 0.0f, e->facing == 1 && e->flip, tint);
 
         // Eco: o círculo fecha em volta dele durante o aviso, e a linha mostra para onde o puxão vai
         if (e->type == EN_ECO && e->warn > 0.0f)
@@ -503,6 +565,24 @@ static void draw_enemy(SvEnemy *e)
             DrawCircleLines((int)e->pos.x, (int)e->pos.y, 70.0f - 52.0f * t, (Color){230, 100, 255, (unsigned char)(120 + 120 * t)});
             DrawCircleLines((int)e->pos.x, (int)e->pos.y, 14.0f + 8.0f * t, (Color){230, 100, 255, 230});
             if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, SV_ECO_PULL / length))), 2.0f, (Color){230, 100, 255, (unsigned char)(80 + 120 * t)});
+        }
+
+        // Afogado (passo 35): nos últimos 0,8 s antes do cuspe o anel fecha em volta dele e a linha mostra para onde vai o tiro
+        if (e->type == EN_AFOGADO)
+        {
+            int near = sv_duo_nearest(e->pos) >= 0 ? sv_duo_nearest(e->pos) : 0;
+            Vector2 aim = sv_duo_player(near)->pos;
+            float t = Vector2Distance(aim, e->pos) < SV_AFOGADO_SHOT_RANGE ? sv_afogado_warn_progress(e->timer) : 0.0f;
+
+            if (t > 0.0f)
+            {
+                Vector2 to = Vector2Subtract(aim, e->pos);
+                float length = Vector2Length(to);
+
+                DrawCircleLines((int)e->pos.x, (int)e->pos.y, 34.0f - 22.0f * t, (Color){90, 220, 255, (unsigned char)(120 + 120 * t)});
+                DrawCircleLines((int)e->pos.x, (int)e->pos.y, 13.0f, (Color){90, 220, 255, 230});
+                if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, 60.0f / length))), 2.0f, (Color){90, 220, 255, (unsigned char)(90 + 140 * t)});
+            }
         }
 
         // Negado (confuso): um ¬ pequeno em cima da cabeça
@@ -1798,10 +1878,11 @@ void sv_render_game(void)
 
     ClearBackground((Color){6, 3, 8, 255});
 
+    prepare_marca_layer(camera);   // Antes da câmera do mundo: pinta a camada do Marca-texto fora da tela
     BeginMode2D(camera);
     draw_background(camera);
     draw_gems();
-    draw_zones();
+    draw_zones(camera);
     for (int i = 0; i < SV_MAX_HAZARDS; i++)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);

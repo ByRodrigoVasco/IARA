@@ -21,7 +21,7 @@
 #define SV_WORLD_H (SV_ROWS * SV_CELL_H)
 
 #define SV_MAX_ENEMIES 660          // Teto de inimigos em tela (a Hora Extra sobe o limite de nascimentos até aqui)
-#define SV_ENEMY_LIMIT 320          // Até onde os nascimentos vão no ciclo 1 (a cada ciclo da Hora Extra, +50%, até SV_MAX_ENEMIES)
+#define SV_ENEMY_LIMIT 320          // Teto antigo de nascimentos (até o passo 38); desde o passo 39 o teto é sv_enemy_cap(ato), de 130 a 160
 #define SV_MAX_SHOTS 120
 #define SV_MAX_ZONES 80
 #define SV_MAX_HAZARDS 140
@@ -91,6 +91,7 @@ typedef struct
     int chips;            // Auditor: quantos chips recolheu (ele cresce a cada um)
     int detour_sign;
     int type;
+    int tier;             // Chamado: nível de força pelo ato em que nasceu (sv_chamado_tier); 0 nos demais
     int facing;           // 0 frente, 1 lado, 2 costas
     bool flip;
     bool fake;            // Cópia da Alucinação: some ao ser tocada e não dá nada
@@ -131,6 +132,7 @@ typedef struct
     float damage;
     float confuse;
     float slow;            // Corretivo: fração da velocidade que o inimigo na poça perde
+    Vector2 from;          // Corretivo (passo 33): início do trecho do rastro (a poça vai de from até pos; sem ligação, from == pos)
     int shape, kind;
     unsigned target_id;    // Prompt da IARA: o inimigo que recebe o comando (0xB055 é o chefe)
     bool target_boss;

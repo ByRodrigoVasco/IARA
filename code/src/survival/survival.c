@@ -154,6 +154,11 @@ static float job_read_save(void)
         refund_notice_coins = sv_meta.refunded;   // O aviso sai ao chegar no início do modo (a tela de carregamento passa depressa demais)
         sv_meta.refunded = 0;
     }
+    else if (sv_meta.migrated)
+    {
+        save_meta();   // Passo 36: o legado dos personagens fica gravado na hora (o arquivo passa a ser da versão 3)
+    }
+    sv_meta.migrated = false;
     sv_ach_reset(sv_progress_saved()); // O que o save já tem não é novidade
     sv_meta.character = sv_playable_character(sv_meta.character);
     sv_meta.character2 = sv_playable_character(sv_meta.character2);
@@ -239,6 +244,7 @@ void unload_survival(void)
     sv_unload_characters();   // Também solta os conjuntos dos jogadores
     sv_unload_sprites();
     sv_light_unload();
+    sv_render_unload();
     SetMouseCursor(MOUSE_CURSOR_ARROW);
     sv_ranking_set_path(NULL);
     duo = false;
@@ -959,10 +965,16 @@ static void render_run(void)
                 sv_sfx(SND_escolha);
             }
 
-            for (int step = 0; step < sv_time_scale && sv_run.phase == SV_PLAYING; step++)
+            // Passo 38: o x1 corre 1,25 vez o tempo real (um passo maior); x2 e x3 repetem o passo (sv_time_scale_*)
             {
-                if (duo) sv_game_update_duo(dt, read_movement_p1(), read_movement_p2());
-                else sv_game_update(dt, read_movement());
+                int steps = sv_time_scale_steps(sv_time_scale);
+                float step_dt = sv_time_scale_step_dt(sv_time_scale, dt);
+
+                for (int step = 0; step < steps && sv_run.phase == SV_PLAYING; step++)
+                {
+                    if (duo) sv_game_update_duo(step_dt, read_movement_p1(), read_movement_p2());
+                    else sv_game_update(step_dt, read_movement());
+                }
             }
         }
     }

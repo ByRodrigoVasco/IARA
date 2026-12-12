@@ -34,7 +34,7 @@ static void test_rules(void)
 {
     printf("\nRegras\n");
 
-    check("SV-01", "cada ato tem 2:30 de ondas e o fim do jogo não é mais um relógio de 10 minutos", SV_ACT_SECONDS == 150.0f && SV_CURVA_SECONDS == 600.0f);
+    check("SV-01", "o ato I tem 2:30 de ondas e os outros 2:00 (passo 37), e o fim do jogo não é mais um relógio de 10 minutos", SV_ACT_SECONDS == 150.0f && SV_ACT_SECONDS_LATER == 120.0f && sv_act_seconds(0) == 150.0f && sv_act_seconds(1) == 120.0f && sv_act_seconds(14) == 120.0f && SV_CURVA_SECONDS == 600.0f);
     check("SV-02", "o chefe do ato repete a cada ciclo e o ciclo vale 1, 1,5, 2, 2,5",
           sv_act_boss(0) == BOSS_IMPRESSORA && sv_act_boss(4) == BOSS_IARA && sv_act_boss(5) == BOSS_IMPRESSORA && sv_act_boss(9) == BOSS_IARA && sv_act_boss(7) == BOSS_DIEGO &&
           sv_act_cycle(0) == 1 && sv_act_cycle(4) == 1 && sv_act_cycle(5) == 2 && sv_act_cycle(10) == 3 && sv_act_cycle(15) == 4 &&
@@ -53,7 +53,8 @@ static void test_rules(void)
                 if (now < before) rising = false;
                 if (t > 150 && now != before) rising = false;
             }
-            if (a > 0 && sv_spawn_rate(a, 0.0f) < sv_spawn_rate(a - 1, 150.0f) - 0.001f) rising = false;
+            // A curva (sem o alívio do passo 35 nos atos III a V) nunca cai na virada de ato
+            if (a > 0 && sv_spawn_rate(a, 0.0f) / sv_act_spawn_mult(a) < sv_spawn_rate(a - 1, 150.0f) / sv_act_spawn_mult(a - 1) - 0.001f) rising = false;
         }
         check("SV-03", "a dificuldade sobe com o ato e não cresce na luta com o chefe", rising && sv_spawn_rate(4, 150.0f) > 2.0f * sv_spawn_rate(0, 0.0f));
     }
@@ -524,12 +525,16 @@ static void test_characters(void)
     check("SV-42", "só o Estagiário vem liberado; os outros abrem com o progresso",
           sv_character_unlocked(CH_ESTAGIARIO, P(0, 0, 0, 0, 0)) && !sv_character_unlocked(CH_LAURA, P(9, 0, 6, 9999, 0)) &&
           sv_character_unlocked(CH_LAURA, P(0, 0, 0, 0, 1)) &&
-          !sv_character_unlocked(CH_ANDERSON, P(0, 0, 0, 999, 0)) && sv_character_unlocked(CH_ANDERSON, P(0, 0, 0, 1000, 0)) && sv_character_unlocked(CH_JULIO, P(5, 0, 0, 0, 0)) &&
-          !sv_character_unlocked(CH_NICOLLAS, P(0, 0, 3, 0, 0)) && sv_character_unlocked(CH_NICOLLAS, P(0, 0, 4, 0, 0)) &&
-          !sv_character_unlocked(CH_DANILO, P(0, 0, 0, 2999, 0)) && sv_character_unlocked(CH_DANILO, P(0, 0, 0, 3000, 0)) &&
-          !sv_character_unlocked(CH_VASCO, P(0, 0, 0, 5999, 0)) && sv_character_unlocked(CH_VASCO, P(0, 0, 0, 6000, 0)) &&
-          !sv_character_unlocked(CH_BAUDEL, P(0, 0, 5, 0, 0)) && sv_character_unlocked(CH_BAUDEL, P(0, 0, 6, 0, 0)) &&
-          sv_character_unlocked(CH_ZITO, P(15, 0, 0, 0, 0)) && !sv_character_unlocked(CH_JV, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_JV, P(0, 1, 0, 0, 0)));
+          !sv_character_unlocked(CH_ANDERSON, P(2, 0, 0, 99999, 0)) && sv_character_unlocked(CH_ANDERSON, P(3, 0, 0, 0, 0)) &&
+          !sv_character_unlocked(CH_JULIO, P(99, 0, 2, 99999, 0)) && sv_character_unlocked(CH_JULIO, P(0, 0, 3, 0, 0)) &&
+          !sv_character_unlocked(CH_GUILHERME, P(99, 0, 3, 99999, 0)) && sv_character_unlocked(CH_GUILHERME, P(0, 0, 4, 0, 0)) &&
+          !sv_character_unlocked(CH_NICOLLAS, P(4, 0, 6, 99999, 5)) && sv_character_unlocked(CH_NICOLLAS, P(5, 0, 0, 0, 0)) &&
+          !sv_character_unlocked(CH_ZITO, P(99, 0, 6, 499, 5)) && sv_character_unlocked(CH_ZITO, P(0, 0, 0, 500, 0)) &&
+          !sv_character_unlocked(CH_DANILO, P(0, 0, 0, 999, 0)) && sv_character_unlocked(CH_DANILO, P(0, 0, 0, 1000, 0)) &&
+          !sv_character_unlocked(CH_VASCO, P(0, 0, 0, 2999, 0)) && sv_character_unlocked(CH_VASCO, P(0, 0, 0, 3000, 0)) &&
+          !sv_character_unlocked(CH_BAUDEL, P(0, 0, 6, 0, 0)) && sv_character_unlocked(CH_BAUDEL, P(0, 0, 7, 0, 0)) &&
+          !sv_character_unlocked(CH_JV, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_JV, P(0, 1, 0, 0, 0)) &&
+          !sv_character_unlocked(CH_LUCAS, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_LUCAS, P(0, 1, 0, 0, 0)));
 
     {
         bool all_open = true;
@@ -944,7 +949,7 @@ static void test_boss_balance(void)
     check("SV-56", "cada chefe tem mais vida que o anterior", rising);
     check("SV-57", "os inimigos comuns ficam mais fortes aos poucos, sem salto, e o ato V fecha na curva de antes",
           sv_enemy_hp_scale(0, 0.0f) == 1.0f && sv_enemy_hp_scale(4, 150.0f) < 8.0f && sv_spawn_rate(4, 150.0f) < 11.0f &&
-          fabsf(sv_enemy_hp_scale(1, 0.0f) - sv_enemy_hp_scale(0, 150.0f)) < 0.001f && fabsf(sv_spawn_rate(4, 150.0f) - 10.0f) < 0.001f);
+          fabsf(sv_enemy_hp_scale(1, 0.0f) - sv_enemy_hp_scale(0, 150.0f)) < 0.001f && fabsf(sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4) - 10.0f) < 0.001f);   // Passo 35: o ato V nasce a 0,85 da curva (que continua fechando em 10)
 }
 
 static void test_level_up(void)
@@ -1045,8 +1050,8 @@ static void test_ajustes_do_teste_com_jogadores(void)
         base_cd = sv_run.player.cooldown_mult;
         sv_meta.character = CH_LUCAS;
         sv_game_start(7);
-        check("SV-99", "Prof. Lucas (Engenharia de Software): abre ao chegar ao ato V, começa com o Prompt, recarrega mais rápido e perde 10 de vida",
-              !sv_character_unlocked(CH_LUCAS, P(99, 9, 4, 99999, 5)) && sv_character_unlocked(CH_LUCAS, P(0, 0, 5, 0, 0)) &&
+        check("SV-99", "Prof. Lucas (Engenharia de Software): abre ao derrotar a IARA, começa com o Prompt, recarrega mais rápido e perde 10 de vida",
+              !sv_character_unlocked(CH_LUCAS, P(99, 0, 6, 99999, 5)) && sv_character_unlocked(CH_LUCAS, P(0, 1, 0, 0, 0)) &&
               sv_run.player.weapons[0].id == W_PROMPT && sv_run.player.max_hp == base_hp - 10.0f && sv_run.player.cooldown_mult < base_cd);
     }
 }
@@ -1962,8 +1967,8 @@ static void test_hora_extra(void)
     sv_meta_reset();
     check("SV-180", "a Hora Extra fica no nível do fim do ato V (curva em 600 s) vezes o ciclo: 1,5x, 2x, 2,5x, sem voltar ao início",
           sv_curve_seconds(5, 0.0f) == SV_CURVA_SECONDS && sv_curve_seconds(12, 99.0f) == SV_CURVA_SECONDS &&
-          fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 75.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
-          fabsf(sv_enemy_damage_scale(15, 150.0f) - 2.5f * sv_enemy_damage_scale(4, 150.0f)) < 0.001f && sv_enemy_damage_scale(0, 0.0f) == 1.0f);
+          fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 75.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
+          fabsf(sv_enemy_damage_scale(15, 150.0f) - 2.5f * sv_enemy_damage_scale(4, 150.0f) / SV_ACT_DAMAGE_EASING) < 0.001f && sv_enemy_damage_scale(0, 0.0f) == 1.0f);
     check("SV-180B", "o ato VI nunca é mais fraco que o fim do ato V: spawn, vida e dano das ondas, em qualquer segundo do ato",
           sv_spawn_rate(5, 0.0f) >= sv_spawn_rate(4, 150.0f) && sv_enemy_hp_scale(5, 0.0f) >= sv_enemy_hp_scale(4, 150.0f) && sv_enemy_damage_scale(5, 0.0f) >= sv_enemy_damage_scale(4, 150.0f) &&
           sv_spawn_rate(5, 150.0f) == sv_spawn_rate(5, 0.0f) && sv_spawn_rate(6, 0.0f) >= sv_spawn_rate(5, 0.0f));
@@ -2003,7 +2008,7 @@ static void test_hora_extra(void)
         hp = last ? last->max_hp : 0.0f;
         check("SV-185", "no ciclo 2 o inimigo nasce com 50% mais vida (e não o dobro)", sv_run.enemy_count == spawned + 1 && fabsf(hp - 20.0f * sv_enemy_hp_scale(5, sv_act_elapsed())) < 0.1f && sv_cycle_mult(2) == 1.5f);
     }
-    sv_run.time = sv_run.act_start + SV_ACT_SECONDS;
+    sv_run.time = sv_run.act_start + sv_act_seconds(sv_run.act_number);
     sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
     check("SV-18A", "o ato VI repete a Impressora com 2x a vida (passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 2.0f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
     sv_damage_boss(1000000.0f);
@@ -2250,7 +2255,7 @@ static void test_medicao(void)
 
     // ---- Regras puras: início de cada ato e builds ----
     check("SV-193", "cada ato começa 2:30 depois do anterior se nenhum chefe demorasse: 0, 150, 300, 450, 600",
-          sv_act_nominal_start(0) == 0.0f && sv_act_nominal_start(1) == 150.0f && sv_act_nominal_start(2) == 300.0f && sv_act_nominal_start(3) == 450.0f && sv_act_nominal_start(4) == 600.0f);
+          sv_act_nominal_start(0) == 0.0f && sv_act_nominal_start(1) == 150.0f && sv_act_nominal_start(2) == 270.0f && sv_act_nominal_start(3) == 390.0f && sv_act_nominal_start(4) == 510.0f);
     {
         char label[24];
         bool ok = true;
@@ -2319,11 +2324,11 @@ static void test_medicao(void)
         sv_cheat_toggle(CHEAT_NO_SPAWN);
         sv_cheat_bancada(1, 2);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        check("SV-202", "bancada no ato II: nenhum chefe no primeiro quadro, mas ele surge 2:30 depois",
+        check("SV-202", "bancada no ato II: nenhum chefe no primeiro quadro, mas ele surge 2:00 depois",
               !sv_run.boss.active && sv_run.act == 1 && sv_act_elapsed() < 1.0f);
-        sv_run.time += SV_ACT_SECONDS;
+        sv_run.time += sv_act_seconds(1);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        check("SV-202B", "bancada no ato II: depois de 2:30 surge o Modelo", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO);
+        check("SV-202B", "bancada no ato II: depois de 2:00 surge o Modelo", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO);
 
         sv_game_start(712);
         sv_cheat_toggle(CHEAT_NO_SPAWN);
@@ -2335,9 +2340,9 @@ static void test_medicao(void)
         sv_cheat_toggle(CHEAT_NO_SPAWN);
         sv_cheat_bancada(4, 1);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        sv_run.time += SV_ACT_SECONDS;
+        sv_run.time += sv_act_seconds(4);
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
-        check("SV-204", "bancada no ato V: depois de 2:30 surge a IARA e o tempo total já passou dos 600s", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && sv_run.time >= 600.0f);
+        check("SV-204", "bancada no ato V: depois de 2:00 surge a IARA e o tempo total já passou dos 600s", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && sv_run.time >= 600.0f);
     }
     {
         bool ok = true;
@@ -2815,23 +2820,23 @@ static void test_atos_por_chefe(void)
 
         for (int a = 0; a < 20; a++)
         {
-            float no_fim = sv_curve_seconds(a, SV_ACT_SECONDS);
+            float no_fim = sv_curve_seconds(a, sv_act_seconds(a));
 
             for (int t = 150; t <= 2000; t += 10)
             {
                 if (sv_curve_seconds(a, (float)t) != no_fim) parada = false;
-                if (sv_spawn_rate(a, (float)t) != sv_spawn_rate(a, SV_ACT_SECONDS)) parada = false;
-                if (sv_enemy_hp_scale(a, (float)t) != sv_enemy_hp_scale(a, SV_ACT_SECONDS)) parada = false;
-                if (sv_enemy_damage_scale(a, (float)t) != sv_enemy_damage_scale(a, SV_ACT_SECONDS)) parada = false;
+                if (sv_spawn_rate(a, (float)t) != sv_spawn_rate(a, sv_act_seconds(a))) parada = false;
+                if (sv_enemy_hp_scale(a, (float)t) != sv_enemy_hp_scale(a, sv_act_seconds(a))) parada = false;
+                if (sv_enemy_damage_scale(a, (float)t) != sv_enemy_damage_scale(a, sv_act_seconds(a))) parada = false;
             }
             for (int t = 1; t <= 150; t++)
                 if (sv_curve_seconds(a, (float)t) < sv_curve_seconds(a, (float)t - 1.0f)) subindo = false;
-            if (a < 4 && fabsf(sv_curve_seconds(a, SV_ACT_SECONDS) - sv_curve_seconds(a + 1, 0.0f)) > 0.001f) continua = false;
+            if (a < 4 && fabsf(sv_curve_seconds(a, sv_act_seconds(a)) - sv_curve_seconds(a + 1, 0.0f)) > 0.001f) continua = false;
         }
-        check("SV-260", "quem demora no chefe (400 s no ato) recebe a mesma onda de quem chegou aos 150 s: curva, nascimento, vida e dano, em 20 atos", parada);
+        check("SV-260", "quem demora no chefe (400 s no ato) recebe a mesma onda de quem chegou ao fim das ondas do ato (150 s no ato I, 120 s nos outros): curva, nascimento, vida e dano, em 20 atos", parada);
         check("SV-261", "dentro do ato a curva só sobe, e o fim de cada ato do ciclo emenda no começo do seguinte (0, 180, 285, 390, 495, 600)",
-              subindo && continua && sv_curve_seconds(0, 0.0f) == 0.0f && fabsf(sv_curve_seconds(0, 150.0f) - 180.0f) < 0.01f && fabsf(sv_curve_seconds(1, 150.0f) - 285.0f) < 0.01f &&
-              fabsf(sv_curve_seconds(2, 150.0f) - 390.0f) < 0.01f && fabsf(sv_curve_seconds(3, 150.0f) - 495.0f) < 0.01f && fabsf(sv_curve_seconds(4, 150.0f) - 600.0f) < 0.01f);
+              subindo && continua && sv_curve_seconds(0, 0.0f) == 0.0f && fabsf(sv_curve_seconds(0, 150.0f) - 180.0f) < 0.01f && fabsf(sv_curve_seconds(1, 120.0f) - 285.0f) < 0.01f &&
+              fabsf(sv_curve_seconds(2, 120.0f) - 390.0f) < 0.01f && fabsf(sv_curve_seconds(3, 120.0f) - 495.0f) < 0.01f && fabsf(sv_curve_seconds(4, 120.0f) - 600.0f) < 0.01f);
     }
     {
         // Quem demora 400 s no ato I luta com a onda de 150 s, não com a de 400 s do relógio
@@ -2871,10 +2876,10 @@ static void test_atos_por_chefe(void)
         check("SV-267", "matar o chefe passa ao ato II no segundo da morte: relógio do ato zera, chefe seguinte pendente, ondas voltam ao começo do ato",
               sv_run.act_number == 1 && sv_run.act == 1 && sv_run.act_start == morreu_em && sv_act_elapsed() == 0.0f && sv_run.boss_pending && !sv_run.boss.active &&
               sv_run.bosses_defeated == 1 && sv_spawn_rate(sv_run.act_number, sv_act_elapsed()) == sv_spawn_rate(1, 0.0f));
-        quadro_em(morreu_em + 149.0f);
-        check("SV-268", "depois da morte do chefe, o seguinte não surge antes de 150 s do ato novo (nem por o relógio total já ser grande)", !sv_run.boss.active && sv_run.boss_pending);
-        quadro_em(morreu_em + 150.0f);
-        check("SV-269", "aos 150 s do ato II surge o Modelo Enviesado, e uma só vez", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO && !sv_run.boss_pending);
+        quadro_em(morreu_em + 119.0f);
+        check("SV-268", "depois da morte do chefe, o seguinte não surge antes de 120 s do ato novo (nem por o relógio total já ser grande)", !sv_run.boss.active && sv_run.boss_pending);
+        quadro_em(morreu_em + 120.0f);
+        check("SV-269", "aos 120 s do ato II surge o Modelo Enviesado, e uma só vez", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO && !sv_run.boss_pending);
     }
 
     // ---- Morrer na luta com o chefe ----
@@ -2910,7 +2915,7 @@ static void test_atos_por_chefe(void)
             sv_run.act = sv_act_slot(ato);
             sv_run.act_start = 1000.0f;
             sv_run.boss_pending = true;
-            quadro_em(1000.0f + SV_ACT_SECONDS);
+            quadro_em(1000.0f + sv_act_seconds(ato));
             esperado = sv_boss_hp(sv_act_boss(ato)) * sv_boss_hp_mult(sv_act_cycle(ato));
             if (!sv_run.boss.active || sv_run.boss.id != (int)sv_act_boss(ato) || fabsf(sv_run.boss.max_hp - esperado) > 0.5f) ok = false;
         }
@@ -2929,7 +2934,7 @@ static void test_atos_por_chefe(void)
             sv_run.act = sv_act_slot(ato);
             sv_run.act_start = 0.0f;
             sv_run.boss_pending = true;
-            sv_run.time = SV_ACT_SECONDS;
+            sv_run.time = sv_act_seconds(ato);
             step_duo(1, (Vector2){0, 0}, (Vector2){0, 0});
             if (!sv_run.boss.active || fabsf(sv_run.boss.max_hp - sv_boss_hp_for_act(ato) * SV_DUO_BOSS_HP_MULT) > 0.5f || sv_run.boss.hp != sv_run.boss.max_hp) ok = false;
         }
@@ -2980,7 +2985,7 @@ static void test_atos_por_chefe(void)
     sv_run.act = 4;
     sv_run.act_start = 0.0f;
     sv_run.boss_pending = true;
-    quadro_em(SV_ACT_SECONDS);
+    quadro_em(sv_act_seconds(9));
     check("SV-279", "ato X: surge a IARA do ciclo 2, com 2x a vida (passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IARA && fabsf(sv_run.boss.max_hp - 2.0f * sv_boss_hp(BOSS_IARA)) < 0.5f);
     {
         int vitorias = sv_meta.wins;
@@ -2992,8 +2997,8 @@ static void test_atos_por_chefe(void)
         quadro_em(morte + SV_ACT_SECONDS);
         check("SV-281", "ato XI: volta a Impressora, agora com 2,5x a vida (ciclo 3, passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 2.5f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
         check("SV-282", "ato XI: ondas no nível do fim do ato V vezes 2,0 (nascimento, vida e dano)",
-              fabsf(sv_spawn_rate(10, 0.0f) - 2.0f * sv_spawn_rate(4, 150.0f)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 0.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
-              fabsf(sv_enemy_damage_scale(10, 0.0f) - 2.0f * sv_enemy_damage_scale(4, 150.0f)) < 0.001f);
+              fabsf(sv_spawn_rate(10, 0.0f) - 2.0f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 0.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
+              fabsf(sv_enemy_damage_scale(10, 0.0f) - 2.0f * sv_enemy_damage_scale(4, 150.0f) / SV_ACT_DAMAGE_EASING) < 0.001f);
     }
     {
         char a[24], b[24], c[24], d[24];
@@ -3031,9 +3036,9 @@ static void test_atos_por_chefe(void)
         check("SV-285", "sv_act_name entrega três atos grandes ao mesmo tempo sem um apagar o outro (aviso, HUD e relatório)", ok);
     }
     {
-        // Limite de nascimentos: 320 x ciclo, nunca passando de 640 (SV_MAX_ENEMIES - 20)
+        // Limite de nascimentos (passo 39): o teto do ato x o ciclo, nunca passando de 640 (SV_MAX_ENEMIES - 20)
         bool ok = true;
-        int esperado[] = {320, 480, 640, 640, 640};
+        int esperado[] = {sv_enemy_cap(0), sv_enemy_cap(5), sv_enemy_cap(10), sv_enemy_cap(15), 640};
         int atos[] = {0, 5, 10, 15, 40};
 
         for (int i = 0; i < 5; i++)
@@ -3056,7 +3061,7 @@ static void test_atos_por_chefe(void)
             }
             if (sv_run.enemy_count > esperado[i] + 20 || sv_run.enemy_count > SV_MAX_ENEMIES) ok = false;
         }
-        check("SV-286", "o limite de nascimentos fica em 320 x ciclo (320, 480, 640) e nunca passa do teto de inimigos em tela, mesmo no ato 41", ok);
+        check("SV-286", "o limite de nascimentos fica no teto do ato x ciclo (sv_enemy_cap: 60, 195, 260 e 325 nos atos 1, 6, 11 e 16) e nunca passa do teto de inimigos em tela, mesmo no ato 41", ok);
     }
 
     // ---- Medição: só o primeiro ciclo entra nas colunas dos chefes ----
@@ -3099,10 +3104,10 @@ static void test_atos_por_chefe(void)
         wins = sv_meta.wins;
         best = sv_meta.best_seconds;
         sv_cheat_bancada(4, 2);
-        check("SV-289", "bancada no ato V: começa no segundo 600, ato 4 e ciclo 1, IARA pendente e sem chefe em cena", sv_run.act_number == 4 && sv_run.time == 600.0f && sv_act_elapsed() == 0.0f && sv_run.boss_pending && !sv_run.boss.active && sv_run_cycle() == 1);
+        check("SV-289", "bancada no ato V: começa no segundo 510 (150 + 3 x 120), ato 4 e ciclo 1, IARA pendente e sem chefe em cena", sv_run.act_number == 4 && sv_run.time == 510.0f && sv_act_elapsed() == 0.0f && sv_run.boss_pending && !sv_run.boss.active && sv_run_cycle() == 1);
         sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
         sv_cheat_toggle(CHEAT_NO_SPAWN);
-        quadro_em(600.0f + SV_ACT_SECONDS);
+        quadro_em(510.0f + sv_act_seconds(4));
         (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
         ganho = sv_game_finish();
         remove(SV_SAVE_PATH);
@@ -3563,7 +3568,7 @@ static void test_spawn_por_ato(void)
             for (unsigned seed = 0; seed < 1u; seed++)
             {
                 sim_prepara(ato, 3000u + (unsigned)ato * 10u + seed, false);
-                sim_roda(SV_ACT_SECONDS, &sim);
+                sim_roda(sv_act_seconds(ato), &sim);
                 estreia += sim.estreia_violada;
                 invalida += sim.posicao_invalida;
                 contagem += sim.contagem_errada;
@@ -3597,9 +3602,13 @@ static void test_spawn_por_ato(void)
             for (unsigned seed = 0; seed < 1u; seed++)
             {
                 sim_prepara(ato, 3100u + (unsigned)ato * 10u + seed, false);
-                sim_roda(SV_ACT_SECONDS, &sim);
+                sim_roda(sv_act_seconds(ato), &sim);
                 if (sim.lancamentos != 2 || sv_run.event_launched != 2) { dois = false; continue; }
-                if (sim.lanca_em[0] < 55.0f - 0.05f || sim.lanca_em[0] > 65.0f + 0.05f || sim.lanca_em[1] < 115.0f - 0.05f || sim.lanca_em[1] > 125.0f + 0.05f) horarios = false;
+                {
+                    float e = sv_act_seconds(ato) / SV_ACT_SECONDS;   // 1 no ato I; 0,8 nos de 2:00 (eventos em 48 s e 96 s)
+
+                    if (sim.lanca_em[0] < 55.0f * e - 0.05f || sim.lanca_em[0] > 65.0f * e + 0.05f || sim.lanca_em[1] < 115.0f * e - 0.05f || sim.lanca_em[1] > 125.0f * e + 0.05f) horarios = false;
+                }
                 menor_1 = fminf(menor_1, sim.lanca_em[0]); maior_1 = fmaxf(maior_1, sim.lanca_em[0]);
                 menor_2 = fminf(menor_2, sim.lanca_em[1]); maior_2 = fmaxf(maior_2, sim.lanca_em[1]);
                 for (int k = 0; k < 2; k++)
@@ -3618,8 +3627,8 @@ static void test_spawn_por_ato(void)
             }
         }
         printf("      horários observados: 1o evento %.1f a %.1f s, 2o %.1f a %.1f s; erro máximo do aviso %.3f s\n", menor_1, maior_1, menor_2, maior_2, pior_aviso);
-        check("SV-319", "cada ato dispara exatamente 2 eventos em 150 s, e ao fim dos 150 s nenhum está ativo (5 partidas)", dois && sv_run.event_launched == 2);
-        check("SV-320", "o 1o evento dispara entre 55 e 65 s do ato e o 2o entre 115 e 125 s (1:00 e 2:00 com 5 s de variação)", horarios);
+        check("SV-319", "cada ato dispara exatamente 2 eventos nas ondas do ato (150 s no I, 120 s nos outros), e ao fim delas nenhum está ativo (5 partidas)", dois && sv_run.event_launched == 2);
+        check("SV-320", "o 1o evento dispara entre 55 e 65 s do ato I e o 2o entre 115 e 125 s (1:00 e 2:00 com 5 s de variação); nos atos de 2:00, entre 43 e 53 s e entre 91 e 101 s", horarios);
         check("SV-321", "o aviso dura 2 s (erro de no máximo um quadro) antes de o evento soltar inimigos", aviso);
         check("SV-322", "cada evento termina entre 12 e 17 s depois de disparar (aviso + duração 10 a 15 s; a Tabela-Verdade, 9 s, termina em 11), o ativo volta a 0 e o 2o só começa com o 1o acabado", termina);
         check("SV-323", "no ciclo 1 só sai evento da lista do ato (máscara), um por vez, e o 2o evento do ato difere do 1o quando a lista tem mais de um", mascara && simples && diferentes);
@@ -3689,7 +3698,7 @@ static void test_spawn_por_ato(void)
 
         sim_prepara(2, 3400u, true);
         sv_cheat_event(EV_CRACHAS);
-        sv_run.time = sv_run.act_start + SV_ACT_SECONDS - 0.01f;
+        sv_run.time = sv_run.act_start + sv_act_seconds(2) - 0.01f;
         sv_run.event_time[0] = 10.0f;
         sv_run.event_time[1] = 12.0f;
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // O chefe surge
@@ -3784,8 +3793,8 @@ static void test_spawn_por_ato(void)
     // ---- Quantidades de cada formação (sem fluxo, só o evento) ----
     {
         struct { int ev; int tipo; int ato; int esperado; } casos[] = {
-            {EV_CAIXA, EN_CHAMADO, 0, 24}, {EV_CAIXA, EN_CHAMADO, 2, 36}, {EV_CAIXA, EN_CHAMADO, 4, 48}, {EV_PAREDE, EN_DADO, 1, 14}, {EV_PAREDE, EN_DADO, 2, 21}, {EV_ALUCINACOES, EN_ALUCINACAO, 1, 12},
-            {EV_ALUCINACOES, EN_ALUCINACAO, 3, 16}, {EV_CRACHAS, EN_CRACHA, 2, 20}, {EV_RESPOSTA, EN_AUTORESPOSTA, 2, 10}, {EV_CAIXA, EN_CHAMADO, 5, 36}, {EV_CAIXA, EN_CHAMADO, 9, 72}, {EV_RESPOSTA, EN_AUTORESPOSTA, 5, 16},
+            {EV_CAIXA, EN_CHAMADO, 0, 24}, {EV_CAIXA, EN_CHAMADO, 2, 16}, {EV_CAIXA, EN_CHAMADO, 4, 12}, {EV_PAREDE, EN_DADO, 1, 14}, {EV_PAREDE, EN_DADO, 2, 21}, {EV_ALUCINACOES, EN_ALUCINACAO, 1, 12},
+            {EV_ALUCINACOES, EN_ALUCINACAO, 3, 16}, {EV_CRACHAS, EN_CRACHA, 2, 20}, {EV_RESPOSTA, EN_AUTORESPOSTA, 2, 10}, {EV_CAIXA, EN_CHAMADO, 5, 36}, {EV_CAIXA, EN_CHAMADO, 9, 18}, {EV_RESPOSTA, EN_AUTORESPOSTA, 5, 16},
         };
         bool ok = true;
 
@@ -3807,7 +3816,7 @@ static void test_spawn_por_ato(void)
                 printf("      formação %d no ato %d: esperado %d, obtido %d\n", casos[c].ev, casos[c].ato + 1, casos[c].esperado, obtido);
             }
         }
-        check("SV-338", "cada formação solta o grupo do plano: Caixa 2x12 no ato I e +3 por ato (2x24 no V), x1,5 no ciclo 2, Parede 2 (ato II) ou 3 (III em diante) de 7 Dados, Bando 3 ou 4 grupos de 4, Crachás 5x4, Resposta 2x5 (x1,5 no ciclo 2)", ok);
+        check("SV-338", "cada formação solta o grupo do plano: Caixa 2x12 no ato I e menos a cada ato (2x6 no V, passo 34), x1,5 no ciclo 2, Parede 2 (ato II) ou 3 (III em diante) de 7 Dados, Bando 3 ou 4 grupos de 4, Crachás 5x4, Resposta 2x5 (x1,5 no ciclo 2)", ok);
     }
     {
         int reais = 0, falsos_vivos = 0;
@@ -7190,10 +7199,10 @@ static int hazards_com_raio(float radius)
 static void test_chefes_regras(void)
 {
     // Resistência e janela
-    check("SV-600", "multiplicador de dano: Impressora e Modelo 50% fora da janela, Diego e Renê 25%, 150% dentro (passo 31); a IARA também (25% fora, 150% dentro)",
+    check("SV-600", "multiplicador de dano: Impressora e Modelo 50% fora da janela, Diego e Renê 25%, 100% dentro (passo 32); a IARA também (25% fora, 100% dentro)",
           sv_boss_damage_mult(BOSS_IMPRESSORA, false) == 0.5f && sv_boss_damage_mult(BOSS_MODELO, false) == 0.5f && sv_boss_damage_mult(BOSS_DIEGO, false) == 0.25f &&
-          sv_boss_damage_mult(BOSS_IMPRESSORA, true) == 1.5f && sv_boss_damage_mult(BOSS_MODELO, true) == 1.5f && sv_boss_damage_mult(BOSS_DIEGO, true) == 1.5f &&
-          sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, true) == 1.5f && sv_boss_damage_mult(BOSS_IARA, false) == 0.25f && sv_boss_damage_mult(BOSS_IARA, true) == 1.5f &&
+          sv_boss_damage_mult(BOSS_IMPRESSORA, true) == 1.0f && sv_boss_damage_mult(BOSS_MODELO, true) == 1.0f && sv_boss_damage_mult(BOSS_DIEGO, true) == 1.0f &&
+          sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, true) == 1.0f && sv_boss_damage_mult(BOSS_IARA, false) == 0.25f && sv_boss_damage_mult(BOSS_IARA, true) == 1.0f &&
           sv_boss_has_window(BOSS_DIEGO) && sv_boss_has_window(BOSS_RENE) && sv_boss_has_window(BOSS_IARA));
 
     // Duração da janela por ciclo, com piso
@@ -7204,9 +7213,9 @@ static void test_chefes_regras(void)
         {
             if (sv_boss_window_seconds(c + 1) > sv_boss_window_seconds(c) + 0.0001f) nao_cresce = false;
         }
-        check("SV-601", "janela: 10 s no ciclo 1, 8,5 s no 2, 7 s no 3, e o piso de 6 s do ciclo 4 em diante (ciclo inválido vale o 1; passo 31)",
-              fabsf(sv_boss_window_seconds(1) - 10.0f) < 0.001f && fabsf(sv_boss_window_seconds(2) - 8.5f) < 0.001f && fabsf(sv_boss_window_seconds(3) - 7.0f) < 0.001f &&
-              sv_boss_window_seconds(4) == 6.0f && sv_boss_window_seconds(5) == 6.0f && sv_boss_window_seconds(50) == 6.0f && sv_boss_window_seconds(0) == 10.0f && nao_cresce);
+        check("SV-601", "janela: 5 s no ciclo 1, 4,25 s no 2, 3,5 s no 3, e o piso de 3 s do ciclo 4 em diante (ciclo inválido vale o 1; passo 32)",
+              fabsf(sv_boss_window_seconds(1) - 5.0f) < 0.001f && fabsf(sv_boss_window_seconds(2) - 4.25f) < 0.001f && fabsf(sv_boss_window_seconds(3) - 3.5f) < 0.001f &&
+              sv_boss_window_seconds(4) == 3.0f && sv_boss_window_seconds(5) == 3.0f && sv_boss_window_seconds(50) == 3.0f && sv_boss_window_seconds(0) == 5.0f && nao_cresce);
     }
     check("SV-602", "a fúria vem aos 120 s de luta (2 min, passo 15): 119,9 s ainda não, 120 s sim", SV_BOSS_RAGE_SECONDS == 120.0f && !sv_boss_rage_due(0.0f) && !sv_boss_rage_due(119.9f) && sv_boss_rage_due(120.0f) && sv_boss_rage_due(500.0f));
     check("SV-603", "golpe de chefe é percentual da vida máxima: 20% de 100 = 20, de 200 = 40, de 180 = 36; o teto de 30% vale para a vida alta; vida inválida usa a base",
@@ -7232,12 +7241,12 @@ static void test_chefes_dano(void)
     antes = b->hp;
     sv_run.player.stats.damage_dealt = 0.0f;
     sv_damage_boss(10.0f);
-    check("SV-608", "Impressora na janela: 10 de dano tira 15 da vida (150%) e o damage_dealt conta 15", fabsf((antes - b->hp) - 15.0f) < 0.001f && fabsf(sv_run.player.stats.damage_dealt - 15.0f) < 0.001f);
+    check("SV-608", "Impressora na janela: 10 de dano tira 10 da vida (100%, passo 32) e o damage_dealt conta 10", fabsf((antes - b->hp) - 10.0f) < 0.001f && fabsf(sv_run.player.stats.damage_dealt - 10.0f) < 0.001f);
 
     b = boss_pronto(BOSS_DIEGO, 2, -1);
     antes = b->hp;
     sv_damage_boss(10.0f);
-    check("SV-609", "Diego fora da janela toma 25% (10 vira 2,5) e dentro dela 150% (10 vira 15)", fabsf((antes - b->hp) - 2.5f) < 0.001f && (b->window = 1.0f, antes = b->hp, sv_damage_boss(10.0f), fabsf((antes - b->hp) - 15.0f) < 0.001f));
+    check("SV-609", "Diego fora da janela toma 25% (10 vira 2,5) e dentro dela 100% (10 vira 10)", fabsf((antes - b->hp) - 2.5f) < 0.001f && (b->window = 1.0f, antes = b->hp, sv_damage_boss(10.0f), fabsf((antes - b->hp) - 10.0f) < 0.001f));
 
     // O damage_dealt nunca passa da vida que sobrou, mesmo com o multiplicador
     b = boss_pronto(BOSS_MODELO, 1, -1);
@@ -7274,7 +7283,7 @@ static void test_chefes_dano(void)
     sv_damage_boss(10.0f);
     sv_duo_use(0);
     sv_damage_boss(10.0f);
-    check("SV-615", "dupla: o golpe de qualquer dos dois jogadores vale 150% na janela e o dano de cada um conta em damage_dealt", fabsf((antes - b->hp) - 30.0f) < 0.001f && sv_duo_player(0)->stats.damage_dealt > 9.9f && sv_duo_player(1)->stats.damage_dealt > 9.9f);
+    check("SV-615", "dupla: o golpe de qualquer dos dois jogadores vale 100% na janela e o dano de cada um conta em damage_dealt", fabsf((antes - b->hp) - 20.0f) < 0.001f && sv_duo_player(0)->stats.damage_dealt > 9.9f && sv_duo_player(1)->stats.damage_dealt > 9.9f);
     sv_cheat_clear_toggles();
 }
 
@@ -7334,21 +7343,21 @@ static void test_chefes_impressora(void)
     b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
     boss_passos(1);
     antes = b->pos;
-    check("SV-620", "depois do Leque a Impressora atola: a janela abre com cerca de 10 s e o multiplicador vai a 150%",
-          sv_boss_window_open() && sv_boss_window_left() > 9.9f && sv_boss_window_left() <= 10.0f && fabsf(sv_boss_window_total() - 10.0f) < 0.001f && sv_boss_damage_mult_now() == 1.5f && b->cooldown[2] > 8.0f);
+    check("SV-620", "depois do Leque a Impressora atola: a janela abre com cerca de 5 s e o multiplicador fica em 100% (passo 32)",
+          sv_boss_window_open() && sv_boss_window_left() > 4.9f && sv_boss_window_left() <= 5.0f && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && sv_boss_damage_mult_now() == 1.0f && b->cooldown[2] > 8.0f);
     b->cooldown[0] = b->cooldown[1] = 0.0f;
     boss_passos(90);
     check("SV-621", "atolada, ela não anda nem lança outro golpe (os golpes em espera seguem prontos)", Vector2Distance(b->pos, antes) < 0.5f && b->cooldown[0] <= 0.0f && b->cooldown[1] <= 0.0f && sv_boss_window_open());
-    boss_passos(525);
-    check("SV-622", "passados os 10 s a janela fecha e o chefe volta a 50% de dano e a atacar", !sv_boss_window_open() && sv_boss_window_left() == 0.0f && sv_boss_damage_mult_now() == 0.5f && (b->cooldown[0] > 0.0f || b->cooldown[1] > 0.0f));
+    boss_passos(225);
+    check("SV-622", "passados os 5 s a janela fecha e o chefe volta a 50% de dano e a atacar", !sv_boss_window_open() && sv_boss_window_left() == 0.0f && sv_boss_damage_mult_now() == 0.5f && (b->cooldown[0] > 0.0f || b->cooldown[1] > 0.0f));
 
     // Hora Extra: a janela encurta e o chefe repetido ganha golpe combinado
     b = boss_pronto(BOSS_IMPRESSORA, 5, 2);
     boss_passos(1);
-    check("SV-623", "Hora Extra, ciclo 2: o Leque abre uma janela de 8,5 s", b->cycle == 2 && fabsf(sv_boss_window_total() - 8.5f) < 0.001f);
+    check("SV-623", "Hora Extra, ciclo 2: o Leque abre uma janela de 4,25 s", b->cycle == 2 && fabsf(sv_boss_window_total() - 4.25f) < 0.001f);
     b = boss_pronto(BOSS_IMPRESSORA, 20, 2);
     boss_passos(1);
-    check("SV-624", "Hora Extra, ciclo 5: a janela está no piso de 6 s", b->cycle == 5 && fabsf(sv_boss_window_total() - 6.0f) < 0.001f);
+    check("SV-624", "Hora Extra, ciclo 5: a janela está no piso de 3 s", b->cycle == 5 && fabsf(sv_boss_window_total() - 3.0f) < 0.001f);
 
     b = boss_pronto(BOSS_IMPRESSORA, 5, 1);
     boss_passos(1);
@@ -7433,8 +7442,8 @@ static void test_chefes_modelo(void)
     sv_boss_update(BOSS_DT);
     guarda = 0;
     while (b->scheduled > 0.0f && guarda++ < 400) jogador_anda(b, 1, sul);
-    check("SV-642", "quem vira 90 graus depois da previsão faz a Modelo errar: ela fica recalibrando com a janela de 10 s aberta",
-          sv_boss_window_open() && sv_boss_window_left() > 9.5f && sv_boss_damage_mult_now() == 1.5f);
+    check("SV-642", "quem vira 90 graus depois da previsão faz a Modelo errar: ela fica recalibrando com a janela de 5 s aberta",
+          sv_boss_window_open() && sv_boss_window_left() > 4.5f && sv_boss_damage_mult_now() == 1.0f);
     b->cooldown[1] = 0.0f;
     boss_passos(60);
     check("SV-643", "recalibrando, ela não lança outro golpe", b->cooldown[1] <= 0.0f);
@@ -7460,7 +7469,7 @@ static void test_chefes_modelo(void)
     sv_boss_update(BOSS_DT);
     guarda = 0;
     while (b->scheduled > 0.0f && guarda++ < 400) jogador_anda(b, 1, sul);
-    check("SV-646", "Hora Extra, ciclo 3: a janela da Modelo dura 7 s", b->cycle == 3 && fabsf(sv_boss_window_total() - 7.0f) < 0.001f);
+    check("SV-646", "Hora Extra, ciclo 3: a janela da Modelo dura 3,5 s", b->cycle == 3 && fabsf(sv_boss_window_total() - 3.5f) < 0.001f);
 
     // Fúria: Overfitting total
     b = boss_pronto(BOSS_MODELO, 1, -1);
@@ -7532,9 +7541,9 @@ static void test_chefes_diego(void)
     sv_run.player.pos = (Vector2){800.0f, 800.0f};
     boss_passos(1);
     check("SV-660", "Pelas Costas marcado: ainda não expõe o Diego antes do teleporte", b->scheduled_id == 1 && b->scheduled > 0.0f && !sv_boss_window_open());
-    boss_passos(40);
-    check("SV-661", "depois do teleporte o Diego está atrás do jogador (70 px a oeste) e exposto, com 150% de dano por 10 s",
-          sv_boss_window_open() && Vector2Distance(b->pos, sv_run.player.pos) < 100.0f && b->pos.x < sv_run.player.pos.x && sv_boss_window_left() > 8.0f && sv_boss_damage_mult_now() == 1.5f);
+    boss_passos(50);   // Passo 35: o aviso do Pelas Costas subiu de 0,4 para 0,7 s
+    check("SV-661", "depois do teleporte o Diego está atrás do jogador (70 px a oeste) e exposto, com 100% de dano por 5 s",
+          sv_boss_window_open() && Vector2Distance(b->pos, sv_run.player.pos) < 100.0f && b->pos.x < sv_run.player.pos.x && sv_boss_window_left() > 4.0f && sv_boss_damage_mult_now() == 1.0f);
     check("SV-662", "e a recarga das garras ficou em 10 s", b->cooldown[3] > 9.0f);
 
     // Porta das 03:12: desviar da porta faz o Diego atravessar e ficar exposto
@@ -7544,7 +7553,7 @@ static void test_chefes_diego(void)
     porta = porta_do_diego();
     check("SV-663", "a porta abre perto do jogador, com aviso, e sem janela ainda", porta != NULL && Vector2Distance(porta->pos, sv_run.player.pos) > 60.0f && !sv_boss_window_open());
     pos_porta = porta ? porta->pos : (Vector2){0, 0};
-    boss_passos(110);
+    boss_passos(130);   // Passo 35: o aviso da porta subiu de 1,6 para 2 s
     check("SV-664", "o jogador que desviou da porta vê o Diego atravessar (a posição dele é a da porta) e ficar exposto", Vector2Distance(b->pos, pos_porta) < 80.0f && sv_boss_window_open());
 
     // Quem fica dentro da porta leva o golpe e o Diego não fica exposto
@@ -7553,9 +7562,9 @@ static void test_chefes_diego(void)
     boss_passos(1);
     porta = porta_do_diego();
     pos_porta = porta ? porta->pos : (Vector2){0, 0};
-    boss_passos(80);
+    boss_passos(100);
     sv_run.player.pos = pos_porta;
-    boss_passos(30);
+    boss_passos(40);
     check("SV-665", "se o jogador está dentro da porta quando o Diego chega, não há janela", !sv_boss_window_open());
 
     // Fúria: Plantão das 03:12
@@ -7584,7 +7593,7 @@ static void test_chefes_diego(void)
     // Hora Extra: janela mais curta
     b = boss_pronto(BOSS_DIEGO, 12, 3);
     boss_passos(40);
-    check("SV-668", "Hora Extra, ciclo 3: a janela do Diego é de 7 s", b->cycle == 3 && fabsf(sv_boss_window_total() - 7.0f) < 0.001f);
+    check("SV-668", "Hora Extra, ciclo 3: a janela do Diego é de 3,5 s", b->cycle == 3 && fabsf(sv_boss_window_total() - 3.5f) < 0.001f);
 
     // Golpe combinado: Diego repetido solta o combo depois de um golpe que não é janela
     b = boss_pronto(BOSS_DIEGO, 7, 2);
@@ -7615,7 +7624,7 @@ static void test_chefes_interface(void)
     check("SV-681", "com a luta aos 100 s faltam 20 s para a fúria; fora da janela o multiplicador é 0,5", fabsf(sv_boss_rage_left() - 20.0f) < 0.01f && sv_boss_damage_mult_now() == 0.5f && !sv_boss_window_open());
     b->window = 1.2f;
     b->window_total = 3.0f;
-    check("SV-682", "janela aberta: quanto falta, o total e o multiplicador de 1,5", sv_boss_window_open() && fabsf(sv_boss_window_left() - 1.2f) < 0.001f && sv_boss_window_total() == 3.0f && sv_boss_damage_mult_now() == 1.5f);
+    check("SV-682", "janela aberta: quanto falta, o total e o multiplicador de 1,0", sv_boss_window_open() && fabsf(sv_boss_window_left() - 1.2f) < 0.001f && sv_boss_window_total() == 3.0f && sv_boss_damage_mult_now() == 1.0f);
     sv_cheat_kill_boss();
     check("SV-683", "o cheat de matar o chefe derruba a Modelo mesmo com a janela e a resistência", !sv_run.boss.active);
     b = boss_pronto(BOSS_DIEGO, 2, -1);
@@ -7704,11 +7713,11 @@ static void test_passo6_curva(void)
     check("SV-701", "com o XP que cada ato oferece, o jogador fica a no máximo 2 níveis do alvo 10, 20, 30, 40 e 50 ao fim dos atos I a V", perto);
 
     {
-        // Ritmo: de 20 a 27 s por nível em média, com ~3,5 a 4,5 min por ato (2:30 de ondas + 1 a 2 min de luta); só vale do ato III em diante, onde o XP já flui
+        // Ritmo: de 20 a 27 s por nível em média, com ~3,5 a 4,5 min por ato (2:00 de ondas + 1 a 2 min de luta); só vale do ato III em diante, onde o XP já flui
         for (int act = 2; act < SV_ACT_COUNT; act++)
         {
             float niveis = (float)(nivel_com_xp(oferta[act]) - nivel_com_xp(oferta[act - 1]));
-            float segundos_por_nivel = (SV_ACT_SECONDS + 90.0f) / niveis;
+            float segundos_por_nivel = (SV_ACT_SECONDS_LATER + 90.0f) / niveis;
 
             if (niveis < 8.0f || niveis > 14.0f || segundos_por_nivel < 17.0f || segundos_por_nivel > 31.0f) no_prazo = false;
         }
@@ -7793,7 +7802,7 @@ static void test_passo6_banco(void)
         check("SV-711", "na partida os upgrades no máximo valem a tabela: +50 de vida, dano +0,28, recarga -20%, velocidade +16%, área +20%, ímã +50%, armadura 12%, XP +20%",
               fabsf(sv_run.player.max_hp - (SV_BASE_HP + 50.0f)) < 0.001f && fabsf(sv_run.player.dmg_mult - ((SV_BASE_DAMAGE + 0.28f) * SV_PLAYER_DAMAGE_MULT)) < 0.001f &&
               fabsf(sv_run.player.cooldown_mult - 0.80f) < 0.001f && fabsf(sv_run.player.speed_mult - 1.16f) < 0.001f && fabsf(sv_run.player.area_mult - 1.20f) < 0.001f &&
-              fabsf(sv_run.player.magnet_range - 45.0f * 1.5f) < 0.001f && fabsf(sv_run.player.armor - 0.12f) < 0.001f &&
+              fabsf(sv_run.player.magnet_range - SV_BASE_MAGNET * 1.5f) < 0.001f && fabsf(sv_run.player.armor - 0.12f) < 0.001f &&
               fabsf(sv_run.player.xp_mult - (SV_BASE_XP + 0.20f) * sv_character(CH_ESTAGIARIO)->xp_mult) < 0.001f && sv_run.player.revive_ready);
     }
 
@@ -7936,7 +7945,7 @@ static void test_passo6_reembolso(void)
 
         sv_meta_load(TEST_META_PATH);
         depois_da_primeira = sv_meta.coins;
-        check("SV-727", "migrado, o save é regravado já na versão nova (versao=2 no arquivo) e o aviso só vem uma vez", sv_meta.refunded > 0 && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=2"));
+        check("SV-727", "migrado, o save é regravado já na versão nova (versao=3 no arquivo) e o aviso só vem uma vez", sv_meta.refunded > 0 && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3"));
         sv_meta_reset();
         sv_meta_load(TEST_META_PATH);
         depois_da_segunda = sv_meta.coins;
@@ -8005,7 +8014,7 @@ static void test_passo6_reembolso(void)
     remove(TEST_META_PATH);
     sv_meta_reset();
     check("SV-735", "um save novo (sem arquivo) já nasce na versão nova, e o arquivo gravado traz versao=2",
-          !sv_meta_load(TEST_META_PATH) && sv_meta.version == SV_META_VERSION && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=2") && arquivo_tem("best_act="));
+          !sv_meta_load(TEST_META_PATH) && sv_meta.version == SV_META_VERSION && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3") && arquivo_tem("best_act="));
 
     // Cópia de segurança (.bak) de um save antigo também é migrada
     {
@@ -8049,25 +8058,27 @@ static void test_passo6_desbloqueios(void)
 {
     printf("\nPasso 6: desbloqueios por ato alcançado\n");
 
-    check("SV-739", "Nicollas abre no ato IV, o Prof. Lucas no ato V e o Prof. Baudel no ato VI (a Hora Extra); o tempo sozinho não libera mais ninguém",
-          !sv_character_unlocked(CH_NICOLLAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 3}) && sv_character_unlocked(CH_NICOLLAS, (SvProgress){0, 0, 0, 0, 0, 0, 0, 4}) &&
-          !sv_character_unlocked(CH_LUCAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 4}) && sv_character_unlocked(CH_LUCAS, (SvProgress){0, 0, 0, 0, 0, 0, 0, 5}) &&
-          !sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 5}) && sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 0, 0, 0, 0, 0, 6}));
+    check("SV-739", "o ato alcançado libera Julio (ato III, derrotar a Modelo), Prof. Guilherme (ato IV, derrotar o Diego) e Prof. Baudel (passar do ato VI da Hora Extra); o tempo sozinho não libera ninguém (passo 36: antes Nicollas abria no ato IV e Lucas no V)",
+          !sv_character_unlocked(CH_JULIO, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 2}) && sv_character_unlocked(CH_JULIO, (SvProgress){0, 0, 0, 0, 0, 0, 0, 3}) &&
+          !sv_character_unlocked(CH_GUILHERME, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 3}) && sv_character_unlocked(CH_GUILHERME, (SvProgress){0, 0, 0, 0, 0, 0, 0, 4}) &&
+          !sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 6}) && sv_character_unlocked(CH_BAUDEL, (SvProgress){0, 0, 0, 0, 0, 0, 0, 7}) &&
+          !sv_character_unlocked(CH_NICOLLAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 6}) && !sv_character_unlocked(CH_LUCAS, (SvProgress){0, 0, 9999, 0, 0, 0, 0, 5}));
     check("SV-740", "os textos dos desbloqueios falam do ato e não mais do relógio",
-          strstr(sv_character(CH_NICOLLAS)->unlock_text, "ato IV") && strstr(sv_character(CH_LUCAS)->unlock_text, "ato V") && strstr(sv_character(CH_BAUDEL)->unlock_text, "Hora Extra") &&
-          !strstr(sv_character(CH_NICOLLAS)->unlock_text, ":") && !strstr(sv_character(CH_LUCAS)->unlock_text, ":") && !strstr(sv_character(CH_BAUDEL)->unlock_text, ":"));
+          strstr(sv_character(CH_JULIO)->unlock_text, "Modelo") && strstr(sv_character(CH_JULIO)->unlock_text, "ato III") && strstr(sv_character(CH_GUILHERME)->unlock_text, "Diego") && strstr(sv_character(CH_GUILHERME)->unlock_text, "ato IV") &&
+          strstr(sv_character(CH_LUCAS)->unlock_text, "IARA") && strstr(sv_character(CH_BAUDEL)->unlock_text, "Hora Extra") &&
+          !strstr(sv_character(CH_JULIO)->unlock_text, ":") && !strstr(sv_character(CH_GUILHERME)->unlock_text, ":") && !strstr(sv_character(CH_BAUDEL)->unlock_text, ":"));
 
     // Na partida: o ato alcançado conta assim que o chefe do anterior cai, e o save guarda o maior
     sv_meta_reset();
     sv_game_start(7020);
-    check("SV-741", "no ato I o ato alcançado é 1 e o progresso da partida ainda não libera Nicollas", sv_progress_now().best_act == 1 && !sv_character_unlocked(CH_NICOLLAS, sv_progress_now()));
+    check("SV-741", "no ato I o ato alcançado é 1 e o progresso da partida ainda não libera o Prof. Guilherme", sv_progress_now().best_act == 1 && !sv_character_unlocked(CH_GUILHERME, sv_progress_now()));
     sv_boss_spawn(BOSS_IMPRESSORA);
     (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
     sv_boss_spawn(BOSS_MODELO);
     (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
     sv_boss_spawn(BOSS_DIEGO);
     (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
-    check("SV-742", "derrotar o Diego abre o ato IV na hora e libera o Nicollas no meio da partida (como o tempo antes), sem esperar o fim", sv_run.act_number == 3 && sv_progress_now().best_act == 4 && sv_character_unlocked(CH_NICOLLAS, sv_progress_now()) && sv_meta.best_act == 0);
+    check("SV-742", "derrotar o Diego abre o ato IV na hora e libera o Prof. Guilherme (e o Julio) no meio da partida, sem esperar o fim", sv_run.act_number == 3 && sv_progress_now().best_act == 4 && sv_character_unlocked(CH_GUILHERME, sv_progress_now()) && sv_character_unlocked(CH_JULIO, sv_progress_now()) && sv_meta.best_act == 0);
     sv_run.player.hp = 0.0f;
     sv_run.player.revive_ready = false;
     sv_game_update(1.0f / 60.0f, (Vector2){0, 0});
@@ -8076,7 +8087,7 @@ static void test_passo6_desbloqueios(void)
     check("SV-743", "o fim da partida grava o ato alcançado (IV) e ele não diminui numa partida pior", sv_meta.best_act == 4 && sv_meta_save(TEST_META_PATH) && arquivo_tem("best_act=4"));
     sv_meta_reset();
     sv_meta_load(TEST_META_PATH);
-    check("SV-744", "o ato alcançado volta igual do arquivo", sv_meta.best_act == 4 && sv_character_unlocked(CH_NICOLLAS, sv_progress_saved()) && !sv_character_unlocked(CH_LUCAS, sv_progress_saved()));
+    check("SV-744", "o ato alcançado volta igual do arquivo", sv_meta.best_act == 4 && sv_character_unlocked(CH_GUILHERME, sv_progress_saved()) && !sv_character_unlocked(CH_LUCAS, sv_progress_saved()));
     sv_game_start(7021);
     sv_run.player.hp = 0.0f;
     sv_run.player.revive_ready = false;
@@ -8094,10 +8105,14 @@ static void test_passo6_desbloqueios(void)
         (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 8.0f));
         if (sv_run.phase == SV_LEVELUP) sv_run.phase = SV_PLAYING;
     }
-    check("SV-746", "vencer a IARA alcança o ato V (Lucas), mas só o ato VI da Hora Extra libera o Baudel",
+    check("SV-746", "vencer a IARA libera o Prof. Lucas (e o JV), mas só passar do ato VI da Hora Extra libera o Baudel",
           sv_run.phase == SV_WON && sv_progress_now().best_act == 5 && sv_character_unlocked(CH_LUCAS, sv_progress_now()) && !sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
     sv_game_continue();
-    check("SV-747", "continuar na Hora Extra abre o ato VI e libera o Baudel", sv_run.act_number == 5 && sv_progress_now().best_act == 6 && sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
+    check("SV-747", "continuar na Hora Extra abre o ato VI, mas ainda não libera o Baudel", sv_run.act_number == 5 && sv_progress_now().best_act == 6 && !sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
+    sv_boss_spawn((int)sv_act_boss(sv_run.act_number));
+    (sv_run.boss.shields = 0, sv_damage_boss(sv_run.boss.max_hp * 20.0f));
+    if (sv_run.phase == SV_LEVELUP) sv_run.phase = SV_PLAYING;
+    check("SV-747b", "derrotar o chefe do ato VI (passar do ato VI) libera o Baudel", sv_progress_now().best_act == 7 && sv_character_unlocked(CH_BAUDEL, sv_progress_now()));
 
     // Partida com trapaça não conta o ato alcançado
     sv_meta_reset();
@@ -8753,8 +8768,8 @@ static void test_prova_casas_e_sequencia(void)
     b = boss_pronto(BOSS_RENE, 3, -1);
     boss_passos(80);
     prova_fecha_cadeia();
-    check("SV-1320", "acertar as três cores na ordem dá Q.E.D.: um escudo cai, a janela abre por 10 s, o quadro acende inteiro e as casas pausam",
-          b->shields == 2 && sv_boss_window_open() && sv_boss_window_left() > 9.9f && fabsf(sv_boss_window_total() - 10.0f) < 0.001f && sv_boss_qed_flash() > 0.0f && sv_boss_chain_progress() == 3 && !sv_boss_plates_active());
+    check("SV-1320", "acertar as três cores na ordem dá Q.E.D.: um escudo cai, a janela abre por 5 s, o quadro acende inteiro e as casas pausam",
+          b->shields == 2 && sv_boss_window_open() && sv_boss_window_left() > 4.9f && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && sv_boss_qed_flash() > 0.0f && sv_boss_chain_progress() == 3 && !sv_boss_plates_active());
     for (int i = 0; i < b->plate_count; i++) pos_antes[i] = b->plates[i].pos;
     antes = b->seq[0];
     boss_passos(140);   // 2,2 s de pausa
@@ -8765,7 +8780,7 @@ static void test_prova_casas_e_sequencia(void)
         check("SV-1321", "2,2 s depois do Q.E.D. as casas mudam de lugar e o quadro sorteia outra ordem, com a prova viva de novo (a janela segue aberta)",
               moveu && b->plate_count == 4 && sv_boss_plates_active() && b->chain_next == 0 && sv_prova_sequence_ok(b->seq, 3) && prova_casas_validas(b) && sv_boss_window_open() && antes >= 0);
     }
-    check("SV-1322", "o Renê toma 150% na janela e só 25% fora dela (resistência cheia)", sv_boss_damage_mult_now() == SV_BOSS_WINDOW_MULT);
+    check("SV-1322", "o Renê toma 100% na janela e só 25% fora dela (resistência cheia)", sv_boss_damage_mult_now() == SV_BOSS_WINDOW_MULT);
 
     // Só pisar vale
     b = boss_pronto(BOSS_RENE, 3, -1);
@@ -8983,16 +8998,16 @@ static void test_prova_furia_dupla_hora_extra(void)
     check("SV-1341", "Hora Extra, ciclo 2: sequência de 4 cores com as mesmas 4 casas", b->plate_count == 4 && b->chain_len == 4 && prova_casas_validas(b) && sv_prova_sequence_ok(b->seq, 4));
     boss_passos(80);
     prova_fecha_cadeia();
-    check("SV-1342", "ciclo 2: as quatro na ordem dão Q.E.D. com janela de 8,5 s (10 s menos 15%)", sv_boss_window_open() && fabsf(sv_boss_window_total() - 8.5f) < 0.001f && b->shields == 2);
+    check("SV-1342", "ciclo 2: as quatro na ordem dão Q.E.D. com janela de 4,25 s (5 s menos 15%)", sv_boss_window_open() && fabsf(sv_boss_window_total() - 4.25f) < 0.001f && b->shields == 2);
     b = boss_pronto(BOSS_RENE, 13, -1);
     boss_passos(80);
     check("SV-1343", "ciclo 3: sequência de 5 cores (com cores que se repetem, mas nunca vizinhas)", b->chain_len == 5 && sv_prova_sequence_ok(b->seq, 5));
     prova_fecha_cadeia();
-    check("SV-1344", "ciclo 3: janela de 7 s depois de pisar as 5 cores", sv_boss_window_open() && fabsf(sv_boss_window_total() - 7.0f) < 0.001f);
+    check("SV-1344", "ciclo 3: janela de 3,5 s depois de pisar as 5 cores", sv_boss_window_open() && fabsf(sv_boss_window_total() - 3.5f) < 0.001f);
     b = boss_pronto(BOSS_RENE, 28, -1);
     boss_passos(80);
     prova_fecha_cadeia();
-    check("SV-1345", "ciclo 6: teto de 5 cores e a janela no piso de 6 s", b->plate_count == 4 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 6.0f) < 0.001f);
+    check("SV-1345", "ciclo 6: teto de 5 cores e a janela no piso de 3 s", b->plate_count == 4 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 3.0f) < 0.001f);
 }
 
 // A Tabela-Verdade como evento: o chão do mapa inteiro machuca em F
@@ -9146,9 +9161,9 @@ static void test_prova_piso(void)
     check("SV-958f", "o damage_dealt conta só o que de fato saiu da vida (até o piso), não o dano perdido", fabsf(sv_run.player.stats.damage_dealt - b->max_hp * 0.01f) < 0.01f);
     b = boss_pronto(BOSS_IARA, 4, -1);
     check("SV-958g", "o piso só vale para o Renê: a IARA e os outros não têm piso nem imunidade", sv_boss_hp_floor() == 0.0f && !sv_boss_immune());
-    check("SV-958h", "a janela de todos os chefes parte de 10 s (passo 31: a do Renê eram 5 s e a dos outros 3 s), com piso de 6 s",
-          sv_boss_window_seconds_for(BOSS_RENE, 1) == 10.0f && sv_boss_window_seconds_for(BOSS_DIEGO, 1) == 10.0f && sv_boss_window_seconds_for(BOSS_IARA, 1) == 10.0f &&
-          fabsf(sv_boss_window_seconds_for(BOSS_RENE, 2) - 8.5f) < 0.001f && fabsf(sv_boss_window_seconds_for(BOSS_RENE, 3) - 7.0f) < 0.001f && sv_boss_window_seconds_for(BOSS_RENE, 4) == 6.0f && sv_boss_window_seconds_for(BOSS_RENE, 6) == 6.0f && sv_boss_window_seconds_for(BOSS_RENE, 99) == 6.0f && sv_boss_window_seconds_for(BOSS_DIEGO, 2) == sv_boss_window_seconds(2));
+    check("SV-958h", "a janela de todos os chefes parte de 5 s (passo 32; no passo 31 eram 10 s), com piso de 3 s",
+          sv_boss_window_seconds_for(BOSS_RENE, 1) == 5.0f && sv_boss_window_seconds_for(BOSS_DIEGO, 1) == 5.0f && sv_boss_window_seconds_for(BOSS_IARA, 1) == 5.0f &&
+          fabsf(sv_boss_window_seconds_for(BOSS_RENE, 2) - 4.25f) < 0.001f && fabsf(sv_boss_window_seconds_for(BOSS_RENE, 3) - 3.5f) < 0.001f && sv_boss_window_seconds_for(BOSS_RENE, 4) == 3.0f && sv_boss_window_seconds_for(BOSS_RENE, 6) == 3.0f && sv_boss_window_seconds_for(BOSS_RENE, 99) == 3.0f && sv_boss_window_seconds_for(BOSS_DIEGO, 2) == sv_boss_window_seconds(2));
 }
 
 static void test_passo8a(void)
@@ -9307,13 +9322,13 @@ static void test_iara_regras(void)
           sv_iara_phase(1.0f, 1) == 1 && sv_iara_phase(0.67f, 1) == 1 && sv_iara_phase(0.66f, 1) == 2 && sv_iara_phase(0.34f, 1) == 2 && sv_iara_phase(0.33f, 1) == 3 && sv_iara_phase(0.01f, 1) == 3 &&
           sv_iara_phase(1.0f, 2) == 2 && sv_iara_phase(0.5f, 2) == 2 && sv_iara_phase(0.2f, 5) == 3 &&
           strcmp(sv_iara_phase_name(1), "ASSISTENTE") == 0 && strcmp(sv_iara_phase_name(2), "TREINAMENTO") == 0 && strcmp(sv_iara_phase_name(3), "MARÉ") == 0 && sv_iara_phase_name(0)[0] == '\0');
-    check("SV-961", "terminais exigidos: 1 no ciclo 1, 2 no 2, 3 do 3 em diante; a janela de cada terminal real dura 10 s e fecha com 20% da vida máxima (30% no par); terminais voltam em 20 s (10 s na fúria)",
+    check("SV-961", "terminais exigidos: 1 no ciclo 1, 2 no 2, 3 do 3 em diante; a janela de cada terminal real dura 5 s e fecha com 20% da vida máxima (30% no par); terminais voltam em 20 s (10 s na fúria)",
           sv_iara_terminals_needed(1) == 1 && sv_iara_terminals_needed(2) == 2 && sv_iara_terminals_needed(3) == 3 && sv_iara_terminals_needed(30) == 3 && sv_iara_terminals_needed(0) == 1 &&
-          SV_IARA_WINDOW_SECONDS == 10.0f && sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f &&
+          SV_IARA_WINDOW_SECONDS == 5.0f && sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f &&
           sv_iara_pair_ok(0.0f) && sv_iara_pair_ok(1.0f) && !sv_iara_pair_ok(1.01f) && !sv_iara_pair_ok(-0.1f) &&
           sv_iara_terminal_back(false) == 20.0f && sv_iara_terminal_back(true) == 10.0f);
-    check("SV-962", "o Canto nunca inverte por mais de 1,5 s; avisos do Canto (1 s) e das Mãos (0,8 s)",
-          sv_iara_invert_seconds(5.0f) == 1.5f && sv_iara_invert_seconds(1.0f) == 1.0f && sv_iara_invert_seconds(-3.0f) == 0.0f && SV_IARA_CANTO_WARN == 1.0f && SV_IARA_MAOS_WARN == 0.8f);
+    check("SV-962", "o Canto nunca inverte por mais de 1 s (passo 35: era 1,5); avisos do Canto (1 s) e das Mãos (0,8 s)",
+          sv_iara_invert_seconds(5.0f) == 1.0f && sv_iara_invert_seconds(0.5f) == 0.5f && SV_IARA_INVERT_MAX == 1.0f && sv_iara_invert_seconds(-3.0f) == 0.0f && SV_IARA_CANTO_WARN == 1.0f && SV_IARA_MAOS_WARN == 0.8f);
 
     for (int i = 0; i <= 100; i++)
     {
@@ -9432,16 +9447,16 @@ static void test_iara_terminais(void)
         sv_boss_terminal_info(0, NULL, &progresso, NULL, NULL);
         check("SV-970a", "um cabo puxado: o progresso vai a 50%, faltam 1 cabo, os cabos se embaralham e o terminal segue ligado", sv_boss_cables_left(0) == 1 && fabsf(progresso - 0.5f) < 0.01f && b->terminals[0].on && !sv_boss_window_open() && sv_boss_terminal_pulled(0) > 0.0f);
         iara_puxa_cabo(0);
-        check("SV-970", "o segundo cabo desconecta o terminal e abre a janela de 10 s, travada para 20% da vida máxima (IARA trava: o dano passa a valer mais)",
-              !b->terminals[0].on && sv_boss_window_open() && sv_boss_window_left() > 9.0f && fabsf(sv_boss_window_total() - 10.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f &&
+        check("SV-970", "o segundo cabo desconecta o terminal e abre a janela de 5 s, travada para 20% da vida máxima (IARA trava: o dano passa a valer mais)",
+              !b->terminals[0].on && sv_boss_window_open() && sv_boss_window_left() > 4.0f && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f &&
               sv_boss_damage_mult_now() > sv_boss_damage_mult(BOSS_IARA, false) && sv_boss_terminals_down() == 1);
         onde = b->pos;   // A posição vale a partir do instante em que a janela abre (antes disso ela ainda andava)
         b->cooldown[1] = 0.0f;
         boss_passos(60);
         check("SV-971", "na janela a IARA não anda nem lança golpe novo", Vector2Distance(onde, b->pos) < 0.5f && iara_hz(HZ_CIRCLE, SPR_bp_canto) == 0 && b->scheduled <= 0.0f);
     }
-    boss_passos(60 * 10);
-    check("SV-972", "a janela fecha depois de 10 s se ninguém bate nela", !sv_boss_window_open());
+    boss_passos(60 * 5);
+    check("SV-972", "a janela fecha depois de 5 s se ninguém bate nela", !sv_boss_window_open());
 
     // Passar pelo terminal sem ir à tomada não faz nada; sem ninguém por perto o puzzle fecha e recomeça
     b = boss_pronto(BOSS_IARA, 4, -1);
@@ -9590,8 +9605,8 @@ static void test_iara_fases_e_golpes(void)
         boss_passos(cenario == 2 ? 140 : 200);
         hp = sv_run.player.max_hp - sv_run.player.hp;
         if (cenario == 0) check("SV-991", "parado na zona segura de verdade não machuca nada", hp == 0.0f);
-        if (cenario == 1) check("SV-992", "parado na zona falsa machuca (a queimadura de 6% a cada segundo, depois do aviso)", hp > 5.0f);
-        if (cenario == 2) check("SV-993", "com o aviso acabado, ficar fora das duas zonas leva o pulso de 10% da vida máxima (a escolha da Resposta Confiante)", segura->warn <= 0.0f && falsa->warn <= 0.0f && hp > 9.0f && hp < 13.0f);
+        if (cenario == 1) check("SV-992", "parado na zona falsa machuca (a queimadura de 4% a cada segundo, depois do aviso; passo 35: era 6%)", hp > 3.5f);
+        if (cenario == 2) check("SV-993", "com o aviso acabado, ficar fora das duas zonas leva o pulso de 7% da vida máxima (a escolha da Resposta Confiante; passo 35: era 10%)", segura->warn <= 0.0f && falsa->warn <= 0.0f && hp > 6.5f && hp < 10.0f);
         sv_run.cheats[CHEAT_GOD] = true;
     }
 
@@ -9711,7 +9726,7 @@ static void test_iara_fases_e_golpes(void)
             boss_passos(1);
         }
         hp = sv_run.player.max_hp - sv_run.player.hp;
-        check("SV-1004", "na água machuca de leve a cada 2 s: em 5,5 s foram 2 golpes de cerca de 3%", hp > 5.0f && hp < 8.5f);
+        check("SV-1004", "na água machuca de leve a cada 2 s: em 5,5 s foram 2 golpes de cerca de 2% (passo 35: era 3%)", hp > 3.5f && hp < 6.5f);
         sv_run.player.pos = seco;
         sv_run.player.slow = 0.0f;
         sv_run.player.hp = sv_run.player.max_hp;
@@ -9791,7 +9806,7 @@ static void test_iara_fases_e_golpes(void)
         {
             if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_CIRCLE && sv_run.hazards[i].sprite == SPR_bp_maos) mao = &sv_run.hazards[i];
         }
-        check("SV-1013", "as Mãos d'Água avisam por 0,8 s e prendem por 1 s", mao && fabsf(mao->warn_total - 0.8f) < 0.001f && mao->effect == EFF_ROOT && fabsf(mao->effect_time - 1.0f) < 0.001f);
+        check("SV-1013", "as Mãos d'Água avisam por 0,8 s e prendem por 0,8 s (passo 35: era 1 s)", mao && fabsf(mao->warn_total - 0.8f) < 0.001f && mao->effect == EFF_ROOT && fabsf(mao->effect_time - 0.8f) < 0.001f);
     }
 }
 
@@ -9856,8 +9871,8 @@ static void test_iara_furia_dupla_hora_extra(void)
         }
         boss_passos(33);
     }
-    check("SV-1021", "dupla: cada um segue o cabo do seu terminal e os dois desconectam juntos (menos de 1 s de diferença): janela de 10 s e 30% da vida máxima",
-          sv_boss_terminals_down() == 2 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 10.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 30.0f) < 0.01f);
+    check("SV-1021", "dupla: cada um segue o cabo do seu terminal e os dois desconectam juntos (menos de 1 s de diferença): janela de 5 s e 30% da vida máxima",
+          sv_boss_terminals_down() == 2 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 30.0f) < 0.01f);
     check("SV-1022", "o par desconecta dois terminais e deixa o terceiro ligado", !b->terminals[0].on && !b->terminals[1].on && b->terminals[2].on);
     sv_duo_player(0)->pos = Vector2Add(b->terminals[0].pos, (Vector2){-500.0f, 0.0f});
     sv_duo_player(1)->pos = Vector2Add(sv_duo_player(0)->pos, (Vector2){300.0f, 0.0f});
@@ -9876,7 +9891,7 @@ static void test_iara_furia_dupla_hora_extra(void)
     boss_passos(100);
     iara_falta_um(1);
     iara_puxa_cabo(1);
-    check("SV-1025", "terminais com mais de 1 s de diferença não formam par: janela normal (20% da vida máxima)", fabsf(sv_boss_window_total() - 10.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f && sv_boss_terminals_down() == 2);
+    check("SV-1025", "terminais com mais de 1 s de diferença não formam par: janela normal (20% da vida máxima)", fabsf(sv_boss_window_total() - 5.0f) < 0.001f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f && sv_boss_terminals_down() == 2);
     b = boss_pronto(BOSS_IARA, 4, -1);
     iara_falta_um(0);
     iara_puxa_cabo(0);
@@ -9895,7 +9910,7 @@ static void test_iara_furia_dupla_hora_extra(void)
     boss_passos(100);
     check("SV-1028", "um terminal só não abre a janela no ciclo 2", sv_boss_terminals_down() == 1 && !sv_boss_window_open());
     iara_desconecta(1);
-    check("SV-1029", "sem par (mais de 1 s entre os dois), os dois terminais abrem a janela normal de 10 s e 20%", sv_boss_window_open() && fabsf(sv_boss_window_total() - 10.0f) < 0.01f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f);
+    check("SV-1029", "sem par (mais de 1 s entre os dois), os dois terminais abrem a janela normal de 5 s e 20%", sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.01f && fabsf(sv_boss_window_damage_left() - 20.0f) < 0.01f);
     check("SV-1029a", "Hora Extra: 3 cabos para puxar entre 4 cabos e 4 tomadas, e a arena tem 5 terminais (3 reais e 2 falsos)",
           sv_iara_cables_to_pull(2) == 3 && sv_iara_cables_shown(2) == 4 && b->terminal_count == 5 && sv_boss_terminal_fake(3) && sv_boss_terminal_fake(4) && !sv_boss_terminal_fake(2));
     b = boss_pronto(BOSS_IARA, 9, -1);
@@ -9927,7 +9942,7 @@ static void test_iara_furia_dupla_hora_extra(void)
     iara_desconecta(1);
     check("SV-1032f", "e dois terminais desligados na fúria abrem a janela", sv_boss_window_open());
     b = boss_pronto(BOSS_IARA, 29, -1);
-    check("SV-1032b", "ciclo 6: o teto de terminais exigidos é 3 e a janela segue em 10 s e 20% (não encolhe com o ciclo)", sv_boss_terminals_needed() == 3 && b->cycle == 6 && SV_IARA_WINDOW_SECONDS == 10.0f && sv_iara_window_cap_percent(false) == 20.0f);
+    check("SV-1032b", "ciclo 6: o teto de terminais exigidos é 3 e a janela segue em 5 s e 20% (não encolhe com o ciclo)", sv_boss_terminals_needed() == 3 && b->cycle == 6 && SV_IARA_WINDOW_SECONDS == 5.0f && sv_iara_window_cap_percent(false) == 20.0f);
 
     // A IARA pode ser derrotada, e a vitória continua
     b = boss_pronto(BOSS_IARA, 4, -1);
@@ -9992,8 +10007,8 @@ static void test_iara_passo20(void)
     float sx, sy, fx, fy, hp, hp_depois;
 
     sv_iara_answer_centers(1000.0f, 1000.0f, 0.3f, &sx, &sy, &fx, &fy);
-    check("SV-1357", "regras da Resposta Confiante: zonas de 110 px a 170 px do jogador, em lados opostos, e só leva o pulso (10%) quem está fora das duas",
-          SV_IARA_ANSWER_RADIUS == 110.0f && SV_IARA_ANSWER_DISTANCE == 170.0f && SV_IARA_ANSWER_OUTSIDE_PERCENT == 10.0f && SV_IARA_ANSWER_ROOT == 0.5f &&
+    check("SV-1357", "regras da Resposta Confiante: zonas de 110 px a 170 px do jogador, em lados opostos, e só leva o pulso (7%, passo 35: era 10%) quem está fora das duas",
+          SV_IARA_ANSWER_RADIUS == 110.0f && SV_IARA_ANSWER_DISTANCE == 170.0f && SV_IARA_ANSWER_OUTSIDE_PERCENT == 7.0f && SV_IARA_ANSWER_ROOT == 0.5f &&
           fabsf(hypotf(sx - 1000.0f, sy - 1000.0f) - 170.0f) < 0.01f && fabsf(hypotf(fx - 1000.0f, fy - 1000.0f) - 170.0f) < 0.01f &&
           fabsf((sx + fx) / 2.0f - 1000.0f) < 0.01f && fabsf((sy + fy) / 2.0f - 1000.0f) < 0.01f &&
           sv_iara_answer_outside(200.0f, 200.0f) && !sv_iara_answer_outside(100.0f, 200.0f) && !sv_iara_answer_outside(200.0f, 100.0f) && !sv_iara_answer_outside(110.0f, 110.0f));
@@ -10009,14 +10024,14 @@ static void test_iara_passo20(void)
           fabsf(Vector2Distance(segura->pos, sv_run.player.pos) - 170.0f) < 1.0f && fabsf(Vector2Distance(falsa->pos, sv_run.player.pos) - 170.0f) < 1.0f &&
           fabsf(Vector2Distance(segura->pos, falsa->pos) - 340.0f) < 1.0f && falsa->effect == EFF_ROOT && fabsf(falsa->effect_time - 0.5f) < 0.001f);
 
-    // O pulso: quem fica parado no meio (fora das duas) leva 10% uma vez; o aviso termina e o clarão sobe
+    // O pulso: quem fica parado no meio (fora das duas) leva 7% uma vez; o aviso termina e o clarão sobe
     sv_run.cheats[CHEAT_GOD] = false;
     sv_run.player.hp = sv_run.player.max_hp;
     boss_passos(110);
     check("SV-1359", "durante o aviso nada machuca (a tela azulada é só aviso)", sv_run.player.hp == sv_run.player.max_hp && sv_boss_answer_warn() > 0.0f && sv_boss_answer_flash() == 0.0f);
     boss_passos(15);
     hp = sv_run.player.max_hp - sv_run.player.hp;
-    check("SV-1360", "quando o aviso acaba, quem ficou fora das duas zonas leva o golpe de 10% do chefe (12 de 100 com a escala de dano da IARA), e o clarão do pulso aparece", hp > 9.0f && hp < 13.0f && sv_boss_answer_warn() == 0.0f && sv_boss_answer_flash() > 0.0f);
+    check("SV-1360", "quando o aviso acaba, quem ficou fora das duas zonas leva o golpe de 7% do chefe (8,4 de 100 com a escala de dano da IARA; passo 35), e o clarão do pulso aparece", hp > 6.5f && hp < 10.0f && sv_boss_answer_warn() == 0.0f && sv_boss_answer_flash() > 0.0f);
     sv_run.player.invulnerable = 0.0f;
     boss_passos(240);
     hp_depois = sv_run.player.max_hp - sv_run.player.hp;
@@ -10113,8 +10128,8 @@ static void test_iara_passo21(void)
             if (perm[0] == 0 && perm[1] == 1 && perm[2] == 2 && perm[3] == 3) nunca_identidade = 0;
         }
         sv_iara_socket_pos(1000.0f, 500.0f, 0.7f, 2, 3, &x, &y);
-        check("SV-1368", "regras: janela de 10 s com teto de 20% (30% no par), 1 falso (2 na Hora Extra), 2 cabos para puxar entre 3 (3 entre 4), tomada a 90 px e cabos nunca na ordem de saída",
-              SV_IARA_WINDOW_SECONDS == 10.0f && sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f &&
+        check("SV-1368", "regras: janela de 5 s com teto de 20% (30% no par), 1 falso (2 na Hora Extra), 2 cabos para puxar entre 3 (3 entre 4), tomada a 90 px e cabos nunca na ordem de saída",
+              SV_IARA_WINDOW_SECONDS == 5.0f && sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f &&
               sv_iara_false_terminals(1) == 1 && sv_iara_false_terminals(2) == 2 && sv_iara_false_terminals(9) == 2 &&
               sv_iara_cables_to_pull(1) == 2 && sv_iara_cables_to_pull(2) == 3 && sv_iara_cables_shown(1) == 3 && sv_iara_cables_shown(2) == 4 &&
               fabsf(hypotf(x - 1000.0f, y - 500.0f) - 90.0f) < 0.01f && nunca_identidade && SV_IARA_SOCKET_HOLD == 0.5f && SV_IARA_SPARK_PERCENT == 5.0f);
@@ -10302,10 +10317,10 @@ static void calmaria_passos(int quadros, int *maximo)
 
 static void test_calmaria_iara(void)
 {
-    check("SV-1385", "regra: a calmaria vai de 2:00 a 2:30 do ato da IARA (o V e, na Hora Extra, o de cada ciclo) e de nenhum outro ato",
-          !sv_calm_before_iara(4, 119.9f) && sv_calm_before_iara(4, 120.0f) && sv_calm_before_iara(4, 149.9f) && !sv_calm_before_iara(4, 150.0f) && !sv_calm_before_iara(4, -1.0f) &&
-          sv_calm_before_iara(9, 130.0f) && sv_calm_before_iara(14, 130.0f) && !sv_calm_before_iara(0, 130.0f) && !sv_calm_before_iara(1, 130.0f) && !sv_calm_before_iara(2, 130.0f) &&
-          !sv_calm_before_iara(3, 130.0f) && !sv_calm_before_iara(5, 130.0f) && !sv_calm_before_iara(8, 130.0f) && SV_IARA_CALM_SECONDS == 30.0f);
+    check("SV-1385", "regra: a calmaria vai de 1:36 a 2:00 do ato da IARA (passo 37) (o V e, na Hora Extra, o de cada ciclo) e de nenhum outro ato",
+          !sv_calm_before_iara(4, 95.9f) && sv_calm_before_iara(4, 96.0f) && sv_calm_before_iara(4, 119.9f) && !sv_calm_before_iara(4, 120.0f) && !sv_calm_before_iara(4, -1.0f) &&
+          sv_calm_before_iara(9, 100.0f) && sv_calm_before_iara(14, 100.0f) && !sv_calm_before_iara(0, 100.0f) && !sv_calm_before_iara(1, 100.0f) && !sv_calm_before_iara(2, 100.0f) &&
+          !sv_calm_before_iara(3, 100.0f) && !sv_calm_before_iara(5, 100.0f) && !sv_calm_before_iara(8, 100.0f) && SV_IARA_CALM_SECONDS == 24.0f);
 
     for (int rodada = 0; rodada < 2; rodada++)
     {
@@ -10319,21 +10334,21 @@ static void test_calmaria_iara(void)
         sv_run.cheats[CHEAT_GOD] = true;
         sv_run.act_number = ato;
         sv_run.act = sv_act_slot(ato);
-        sv_run.act_start = sv_run.time - 100.0f;   // 100 s dentro do ato
+        sv_run.act_start = sv_run.time - 80.0f;   // 80 s dentro do ato
         sv_run.boss_pending = true;
         for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;   // Sem eventos: só os nascimentos comuns
         clear_enemies();
-        calmaria_passos(60 * 19, &antes);
-        check(rodada == 0 ? "SV-1386" : "SV-1390", "antes da calmaria (de 1:40 a 1:59) os inimigos nascem normalmente", antes > 0 && sv_act_elapsed() < 120.0f && !sv_calm_before_iara(ato, sv_act_elapsed()));
+        calmaria_passos(60 * 15, &antes);
+        check(rodada == 0 ? "SV-1386" : "SV-1390", "antes da calmaria (de 1:20 a 1:35) os inimigos nascem normalmente", antes > 0 && sv_act_elapsed() < 96.0f && !sv_calm_before_iara(ato, sv_act_elapsed()));
         calmaria_passos(90, NULL);   // Entra na calmaria
         aviso = sv_run.banner_text && strcmp(sv_run.banner_text, "A IARA ESTÁ CHEGANDO") == 0;
         check(rodada == 0 ? "SV-1387" : "SV-1391", "ao entrar na calmaria sai o aviso A IARA ESTÁ CHEGANDO", aviso && sv_calm_before_iara(ato, sv_act_elapsed()) && sv_run.calm_warned);
         clear_enemies();
         sv_run.spawn_accumulator = 5.0f;   // Mesmo com nascimento guardado, nada nasce na calmaria
-        calmaria_passos(60 * 26, &calmaria);
-        check(rodada == 0 ? "SV-1388" : "SV-1392", "durante a calmaria nenhum inimigo novo nasce (e o nascimento guardado não sai de uma vez)", calmaria == 0 && sv_run.spawn_accumulator == 0.0f && sv_act_elapsed() < 150.0f);
-        calmaria_passos(60 * 6, NULL);   // A IARA surge aos 2:30
-        check(rodada == 0 ? "SV-1389" : "SV-1393", "aos 2:30 a IARA surge", sv_run.boss.active && sv_run.boss.id == BOSS_IARA);
+        calmaria_passos(60 * 20, &calmaria);
+        check(rodada == 0 ? "SV-1388" : "SV-1392", "durante a calmaria nenhum inimigo novo nasce (e o nascimento guardado não sai de uma vez)", calmaria == 0 && sv_run.spawn_accumulator == 0.0f && sv_act_elapsed() < 120.0f);
+        calmaria_passos(60 * 6, NULL);   // A IARA surge aos 2:00
+        check(rodada == 0 ? "SV-1389" : "SV-1393", "aos 2:00 a IARA surge", sv_run.boss.active && sv_run.boss.id == BOSS_IARA);
         calmaria_passos(60 * 20, &com_chefe);
         check(rodada == 0 ? "SV-1389b" : "SV-1393b", "com a IARA em cena os inimigos voltam a nascer, no fluxo de 25% de sempre", com_chefe > 0);
         (void)sem_calmaria_outro_ato;
@@ -10609,7 +10624,7 @@ static void test_passo18(void)
     check("SV-1112", "só o ato I tem o começo suave: atos II a V e a Hora Extra (ato VI em diante) ficam sem mínimo e com a curva de antes",
           sv_start_flow(0) && !sv_start_flow(1) && !sv_start_flow(4) && !sv_start_flow(5) && !sv_start_flow(10) &&
           sv_start_min_alive(1, 30.0f) == 0 && sv_start_min_alive(5, 30.0f) == 0 && sv_start_spawn_interval(1, 30.0f) == 0.0f &&
-          fabsf(sv_spawn_rate(1, 0.0f) - 3.56f) < 0.01f && fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f)) < 0.001f);
+          fabsf(sv_spawn_rate(1, 0.0f) - 3.56f) < 0.01f && fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4)) < 0.001f);
 
     // Chamado de um golpe: o dano do nível 1 de cada poder inicial, com o bônus do personagem, cobre a vida do Chamado no ato I
     ok = true;
@@ -10682,7 +10697,7 @@ static void test_passo18(void)
     }
     printf("      ato I parado: pico de %d inimigos vivos, maior salto num quadro %d\n", pico, maior_salto);
     check("SV-1117", "o pico de vivos do ato I fica no teto de 60 mais a reserva dos especiais (16)", pico >= 60 && pico <= SV_START_ENEMY_CAP + 16);
-    check("SV-1118", "no ato I o Chamado nasce sozinho: nenhum quadro soma mais que 2 inimigos (grupos de até 4 só nos outros atos)", maior_salto <= 2);
+    check("SV-1118", "no ato I o Chamado nasce sozinho: nenhum quadro soma mais que 2 inimigos (grupos de até 2 só nos outros atos)", maior_salto <= 2);
 
     // Luta com o chefe e o cheat de não nascer: sem reposição
     sv_meta_reset();
@@ -10703,7 +10718,7 @@ static void test_passo18(void)
     check("SV-1120", "com o cheat de não nascer o ato I não repõe ninguém", sv_run.enemy_count == 0);
     sv_cheat_clear_toggles();
 
-    // Atos II em diante continuam como estavam: grupos de Chamado, sem mínimo
+    // Atos II em diante: grupos de Chamado (de 1 a 2, passo 34), sem mínimo
     sim_prepara(1, 1850u, false);
     sv_run.event_time[0] = 500.0f;
     sv_run.event_time[1] = 500.0f;
@@ -10715,7 +10730,7 @@ static void test_passo18(void)
         if (sv_run.enemy_count - anterior > maior_salto) maior_salto = sv_run.enemy_count - anterior;
         anterior = sv_run.enemy_count;
     }
-    check("SV-1121", "o ato II segue com grupos de Chamado (um quadro soma 3 ou mais) e sem teto de 80", maior_salto >= 3);
+    check("SV-1121", "o ato II segue com grupos de Chamado (um quadro soma 2 ou mais; os grupos são de 1 a 2 desde o passo 34) e sem teto de 80", maior_salto >= 2);
 
     // Dupla: o mínimo e o teto acompanham o fluxo maior
     start_duo(1860);
@@ -10810,9 +10825,9 @@ static void test_passo9(void)
     printf("\nPasso 9: chip de XP dos inimigos fracos em 75%%\n");
 
     check("SV-1130", "a chance de chip dos inimigos de nível 1 e 2 é 75% e do nível 3 em diante continua sempre", SV_WEAK_CHIP_PERCENT == 75 && SV_STRONG_ENEMY == 3);
-    chamado = soma_xp_ctrl_z(EN_CHAMADO, 600, 1900u) / (600.0f * 1.5f);
-    notificacao = soma_xp_ctrl_z(EN_NOTIFICACAO, 600, 1901u) / (600.0f * 3.0f);
-    esvaziado = soma_xp_ctrl_z(EN_ESVAZIADO, 300, 1902u) / (300.0f * 5.5f);
+    chamado = soma_xp_ctrl_z(EN_CHAMADO, 600, 1900u) / (600.0f * 1.5f * SV_CHIP_XP_MULT);
+    notificacao = soma_xp_ctrl_z(EN_NOTIFICACAO, 600, 1901u) / (600.0f * 3.0f * SV_CHIP_XP_MULT);
+    esvaziado = soma_xp_ctrl_z(EN_ESVAZIADO, 300, 1902u) / (300.0f * 5.5f * SV_CHIP_XP_MULT);
     printf("      fração do XP que cai: Chamado %.3f, Notificação %.3f, Esvaziado %.3f\n", chamado, notificacao, esvaziado);
     check("SV-1131", "600 Chamados soltam perto de três quartos do XP (70% a 80%) e 600 Notificações também", chamado > 0.70f && chamado < 0.80f && notificacao > 0.70f && notificacao < 0.80f);
     check("SV-1132", "o Esvaziado (nível 3) solta o chip sempre: 100% do XP", fabsf(esvaziado - 1.0f) < 0.001f);
@@ -10835,9 +10850,9 @@ static void test_passo17(void)
 
     printf("\nPasso 17: Notificação só a partir do ato II\n");
 
-    check("SV-1140", "a Notificação estreia no ato II: peso 0 no ato I em qualquer segundo, 18 no ato II, 12 no III e 10 na Hora Extra",
+    check("SV-1140", "a Notificação estreia no ato II: peso 0 no ato I em qualquer segundo, 22 no ato II, 12 no III e 12 na Hora Extra",
           sv_enemy_debut(EN_NOTIFICACAO) == 1 && sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(0, EN_NOTIFICACAO, 149.0f) == 0 &&
-          sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 18 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(7, EN_NOTIFICACAO, 0.0f) == 10);
+          sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 22 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(7, EN_NOTIFICACAO, 0.0f) == 12);
     check("SV-1141", "o ato I fica com Chamado (70) e o Esvaziado do fim (10, a partir de 100 s)",
           sv_spawn_weight(0, EN_CHAMADO, 0.0f) == 70 && sv_spawn_weight(0, EN_ESVAZIADO, 99.0f) == 0 && sv_spawn_weight(0, EN_ESVAZIADO, 100.0f) == 10);
 
@@ -10868,31 +10883,31 @@ static void test_passo11(void)
 
     for (int id = 0; id < BOSS_COUNT; id++)
     {
-        if (sv_boss_damage_mult((SvBossId)id, true) != 1.5f) todos_normais = false;
+        if (sv_boss_damage_mult((SvBossId)id, true) != 1.0f) todos_normais = false;
         if (sv_boss_damage_mult((SvBossId)id, false) >= sv_boss_damage_mult((SvBossId)id, true)) resistencia_menor = false;
     }
-    check("SV-1150", "a janela dá 150% (passo 31, era 100% no passo 11) em todos os chefes e a resistência de fora continua menor que ela",
-          SV_BOSS_WINDOW_MULT == 1.5f && todos_normais && resistencia_menor && sv_boss_damage_mult(BOSS_IMPRESSORA, false) == 0.5f &&
+    check("SV-1150", "a janela dá 100% (passo 32; o passo 31 tinha subido para 150%) em todos os chefes e a resistência de fora continua menor que ela",
+          SV_BOSS_WINDOW_MULT == 1.0f && todos_normais && resistencia_menor && sv_boss_damage_mult(BOSS_IMPRESSORA, false) == 0.5f &&
           sv_boss_damage_mult(BOSS_MODELO, false) == 0.5f && sv_boss_damage_mult(BOSS_DIEGO, false) == 0.25f && sv_boss_damage_mult(BOSS_RENE, false) == 0.25f && sv_boss_damage_mult(BOSS_IARA, false) == 0.25f);
-    check("SV-1151", "a janela dura 10 s em todos os chefes (passo 31); a da IARA mantém o teto de 20% da vida (30% no par)",
-          sv_boss_window_seconds(1) == 10.0f && SV_BOSS_WINDOW_SECONDS_RENE == 10.0f && SV_IARA_WINDOW_SECONDS == 10.0f &&
+    check("SV-1151", "a janela dura 5 s em todos os chefes (passo 32); a da IARA mantém o teto de 20% da vida (30% no par)",
+          sv_boss_window_seconds(1) == 5.0f && SV_BOSS_WINDOW_SECONDS_RENE == 5.0f && SV_IARA_WINDOW_SECONDS == 5.0f &&
           sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f);
 
     b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
     b->window = 2.0f;
     antes = b->hp;
     sv_damage_boss(10.0f);
-    check("SV-1152", "Impressora na janela: 10 de dano tiram 15 (150%, passo 31)", fabsf((antes - b->hp) - 15.0f) < 0.001f);
+    check("SV-1152", "Impressora na janela: 10 de dano tiram 10 (100%, passo 32)", fabsf((antes - b->hp) - 10.0f) < 0.001f);
     b = boss_pronto(BOSS_MODELO, 1, -1);
     b->window = 2.0f;
     antes = b->hp;
     sv_damage_boss(10.0f);
-    check("SV-1153", "Modelo na janela: 10 de dano tiram 15; fora dela, 5", fabsf((antes - b->hp) - 15.0f) < 0.001f && (b->window = 0.0f, antes = b->hp, sv_damage_boss(10.0f), fabsf((antes - b->hp) - 5.0f) < 0.001f));
+    check("SV-1153", "Modelo na janela: 10 de dano tiram 10; fora dela, 5", fabsf((antes - b->hp) - 10.0f) < 0.001f && (b->window = 0.0f, antes = b->hp, sv_damage_boss(10.0f), fabsf((antes - b->hp) - 5.0f) < 0.001f));
     b = boss_pronto(BOSS_RENE, 3, -1);
     b->window = 2.0f;
     antes = b->hp;
     sv_damage_boss(10.0f);
-    check("SV-1154", "Renê na janela: 10 de dano tiram 15, e o piso de vida por escudo continua valendo", fabsf((antes - b->hp) - 15.0f) < 0.001f && b->hp >= sv_boss_hp_floor() - 0.001f);
+    check("SV-1154", "Renê na janela: 10 de dano tiram 10, e o piso de vida por escudo continua valendo", fabsf((antes - b->hp) - 10.0f) < 0.001f && b->hp >= sv_boss_hp_floor() - 0.001f);
 }
 
 // Passo 12: fúria sem janela na Impressora e na Modelo
@@ -10942,7 +10957,7 @@ static void test_passo12(void)
           guarda == 0 && !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.5f && sv_boss_in_rage());
     b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
     boss_passos(1);
-    check("SV-1164", "fora da fúria o Leque continua atolando a Impressora (janela de 10 s e dano de 150%)", sv_boss_window_open() && sv_boss_damage_mult_now() == 1.5f);
+    check("SV-1164", "fora da fúria o Leque continua atolando a Impressora (janela de 5 s e dano de 100%)", sv_boss_window_open() && sv_boss_damage_mult_now() == 1.0f);
     b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
     b->rage = true;
     boss_passos(1);
@@ -11400,7 +11415,7 @@ static void test_integracao_19_22(void)
     g_nasce_em_furia = true;
     b = boss_pronto(BOSS_RENE, 8, -1);
     check("SV-1407", "Renê do ato IX (ciclo 2) nasce em fúria, com 4 cores na sequência, 4 casas e 3 escudos; a fúria não impede a janela (a regra sem janela é só da Impressora e da Modelo)",
-          b->rage && b->chain_len == 4 && sv_boss_plate_count() >= 4 && b->shields == 3 && !sv_boss_rage_no_window(BOSS_RENE) && sv_boss_window_seconds_for(BOSS_RENE, b->cycle) > 6.0f);
+          b->rage && b->chain_len == 4 && sv_boss_plate_count() >= 4 && b->shields == 3 && !sv_boss_rage_no_window(BOSS_RENE) && sv_boss_window_seconds_for(BOSS_RENE, b->cycle) > 3.0f);
     g_nasce_em_furia = false;
     sv_cheat_clear_toggles();
 
@@ -11415,7 +11430,7 @@ static void test_integracao_19_22(void)
                 if (sv_calm_before_iara(ato, t) && (sv_start_flow(ato) || sv_start_min_alive(ato, t) > 0)) separados = false;
             }
         }
-        check("SV-1408", "a calmaria antes da IARA nunca coincide com o fluxo e o mínimo em tela do ato I (refill_start_enemies só vale no ato I)", separados && !sv_start_flow(4) && !sv_start_flow(9) && sv_calm_before_iara(4, 130.0f) && sv_calm_before_iara(9, 130.0f));
+        check("SV-1408", "a calmaria antes da IARA nunca coincide com o fluxo e o mínimo em tela do ato I (refill_start_enemies só vale no ato I)", separados && !sv_start_flow(4) && !sv_start_flow(9) && sv_calm_before_iara(4, 100.0f) && sv_calm_before_iara(9, 100.0f));
     }
 }
 
@@ -11565,7 +11580,7 @@ static void test_lote_testador_8_5_a_22(void)
 
         sim_prepara(4, 1520u, false);
         sv_cheat_clear_toggles();
-        sv_run.act_start = sv_run.time - 125.0f;   // 2:05 do ato
+        sv_run.act_start = sv_run.time - 105.0f;   // 1:45 do ato
         for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
         sv_run.boss_pending = true;
         clear_enemies();
@@ -11809,9 +11824,9 @@ static void test_passo26(void)
     float chamado_a_vida = 0.0f, esv_ato[5];
 
     // Regras puras
-    check("SV-1550", "regra: a Caixa solta 12 Chamados no ato I e +3 por ato (15, 18, 21, 24); a Hora Extra repete pela posição no ciclo",
-          sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) == 15 && sv_caixa_base_count(2) == 18 && sv_caixa_base_count(3) == 21 && sv_caixa_base_count(4) == 24 &&
-          sv_caixa_base_count(5) == 12 && sv_caixa_base_count(9) == 24 && sv_caixa_base_count(-3) == 12);
+    check("SV-1550", "regra: a Caixa solta 12 Chamados no ato I e menos a cada ato (9, 8, 7, 6; passo 34); a Hora Extra repete pela posição no ciclo",
+          sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) == 9 && sv_caixa_base_count(2) == 8 && sv_caixa_base_count(3) == 7 && sv_caixa_base_count(4) == 6 &&
+          sv_caixa_base_count(5) == 12 && sv_caixa_base_count(9) == 6 && sv_caixa_base_count(-3) == 12);
     check("SV-1551", "regra: vida do Esvaziado x1,0 / 1,3 / 1,6 / 1,8 / 2,0 do ato I ao V, e o ato VI (Hora Extra) volta a x1,0",
           sv_esvaziado_hp_mult(0) == 1.0f && sv_esvaziado_hp_mult(1) == 1.3f && sv_esvaziado_hp_mult(2) == 1.6f && sv_esvaziado_hp_mult(3) == 1.8f && sv_esvaziado_hp_mult(4) == 2.0f &&
           sv_esvaziado_hp_mult(5) == 1.0f && sv_esvaziado_hp_mult(9) == 2.0f && sv_esvaziado_hp_mult(-1) == 1.0f);
@@ -11857,8 +11872,8 @@ static void test_passo26(void)
         sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
         for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) e = &sv_run.enemies[i];
         chamado_a_vida = e ? e->max_hp : 0.0f;
-        check("SV-1556", "o Chamado do ato III segue com 7 de vida base (só a velocidade mudou)",
-              e && fabsf(chamado_a_vida - 7.0f * sv_enemy_hp_scale(2, sv_act_elapsed())) < 0.1f);
+        check("SV-1556", "o Chamado do ato III tem 7 de vida base vezes a curva e vezes o nível 2 (x2,6, passo 34)",
+              e && fabsf(chamado_a_vida - 7.0f * sv_chamado_hp_mult(2) * sv_enemy_hp_scale(2, sv_act_elapsed())) < 0.1f);
     }
 
     // O Chamado anda a 46 px/s: sem obstáculo e sem poder, em 5 s anda perto de 230 px
@@ -11877,7 +11892,7 @@ static void test_passo26(void)
         for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
         andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
         printf("      Chamado andou %.1f px em 5 s\n", andou);
-        check("SV-1557", "em jogo o Chamado anda a cerca de 46 px/s (entre 40 e 50 px/s) e não mais os 52 de antes", e && andou > 5.0f * 40.0f && andou < 5.0f * 50.0f);
+        check("SV-1557", "em jogo o Chamado do ato III anda a cerca de 50 px/s (46 x 1,08 do nível 2, menos o que se perde desviando: entre 40 e 54 px/s) e não mais os 52 de antes", e && andou > 5.0f * 40.0f && andou < 5.0f * 54.0f);
         sv_cheat_clear_toggles();
     }
 
@@ -11897,10 +11912,10 @@ static void test_passo26(void)
             sv_cheat_event(EV_CAIXA);
             for (int i = 0; i < 60 * 20; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
             total[a] = (int)(sv_run.next_enemy_id - id_antes);
-            if (total[a] != 2 * (12 + 3 * a)) ok = false;
+            if (total[a] != 2 * sv_caixa_base_count(a)) ok = false;
             sv_cheat_clear_toggles();
         }
-        check("SV-1558", "a Caixa solta, em 2 passos, 24, 30, 36, 42 e 48 Chamados do ato I ao V", ok && total[0] == 24 && total[4] == 48);
+        check("SV-1558", "a Caixa solta, em 2 passos, 24, 18, 16, 14 e 12 Chamados do ato I ao V (passo 34)", ok && total[0] == 24 && total[1] == 18 && total[4] == 12);
     }
     sv_cheat_clear_toggles();
     sv_meta_reset();
@@ -12488,7 +12503,7 @@ static void test_passo24(void)
     // Tabela, tier, dono e conquista
     check("SV-1610", "os dois entram depois dos 17 antigos (ids 17 e 18), com nome, ícone, tier C (peso 10), sem dono e sem conquista, e os valores de partida do plano",
           W_COUNT == 19 && W_RECURSAO == 16 && W_ELASTICO == 17 && W_CORRETIVO == 18 &&
-          strcmp(sv_weapon_name(W_ELASTICO), "Elástico") == 0 && strcmp(sv_weapon_name(W_CORRETIVO), "Corretivo") == 0 &&
+          strcmp(sv_weapon_name(W_ELASTICO), "Elástico") == 0 && strcmp(sv_weapon_name(W_CORRETIVO), "Marca-texto") == 0 &&
           sv_weapon_weight(W_ELASTICO) == 10 && sv_weapon_weight(W_CORRETIVO) == 10 && sv_weapon_weight(W_GRAMPEADOR) == 10 && sv_weapon_weight(W_TABELA) == 10 &&
           sv_weapon_owner(W_ELASTICO) == -1 && sv_weapon_owner(W_CORRETIVO) == -1 &&
           sv_weapon_unlock_text(W_ELASTICO) == NULL && sv_weapon_unlock_text(W_CORRETIVO) == NULL &&
@@ -12499,7 +12514,7 @@ static void test_passo24(void)
           sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 1) == 2.0f && sv_weapon_stat(W_ELASTICO, WSTAT_COUNT, 10) == 6.0f && sv_weapon_stat(W_ELASTICO, WSTAT_AREA, 1) == 220.0f &&
           sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 1) == 3.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) == 7.0f &&
           sv_weapon_stat(W_CORRETIVO, WSTAT_COOLDOWN, 1) == 0.4f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 1) == 16.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 10) == 26.0f &&
-          sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) == 2.5f && sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 10) == 4.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) == 3.5f && sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 10) == 5.0f &&
           sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 1) == 35.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 10) == 50.0f);
 
     // Todo poder tem nome, ícone e as linhas da carta (nível 1 e subida)
@@ -12609,15 +12624,15 @@ static void test_passo24(void)
         partida_so_com_poder(3220, W_CORRETIVO, 1);
         sv_run.player.weapons[0].cooldown = 0.0f;
         inicio = sv_run.player.pos;
-        for (int f = 0; f < 60 * 3; f++)
+        for (int f = 0; f < 60 * 4; f++)
         {
             vivas = 0;
             sv_game_update(1.0f / 60.0f, (Vector2){1.0f, 0.0f});
             for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vivas++;
             if (vivas > max_vivas) max_vivas = vivas;
         }
-        printf("      Corretivo andando 3 s (%.0f px): no máximo %d poças ao mesmo tempo\n", sv_run.player.pos.x - inicio.x, max_vivas);
-        check("SV-1618", "Corretivo nível 1: andando, deixa uma poça a cada 0,4 s (de 5 a 8 ao mesmo tempo, já que cada uma dura 2,5 s) e o jogador anda sem travar", max_vivas >= 5 && max_vivas <= 8 && sv_run.player.pos.x > inicio.x + 100.0f);
+        printf("      Marca-texto andando 4 s (%.0f px): no máximo %d poças ao mesmo tempo\n", sv_run.player.pos.x - inicio.x, max_vivas);
+        check("SV-1618", "Corretivo nível 1: andando, deixa uma poça a cada 0,4 s (de 8 a 11 ao mesmo tempo, já que cada uma dura 3,5 s depois do passo 33b) e o jogador anda sem travar", max_vivas >= 8 && max_vivas <= 11 && sv_run.player.pos.x > inicio.x + 100.0f);
 
         // Parado: uma poça só, que é reposta quando acaba
         partida_so_com_poder(3221, W_CORRETIVO, 1);
@@ -12699,8 +12714,8 @@ static void test_passo24(void)
                 lento = sv_run.zones[i].slow;
             }
         }
-        check("SV-1622", "Corretivo nível 10: poça de 26 px, que dura 4 s e deixa 50% mais lento, com 7 de dano por golpe",
-              fabsf(raio - 26.0f * sv_run.player.area_mult) < 0.01f && fabsf(vida_poca - 4.0f * sv_run.player.duration_mult) < 0.01f && fabsf(lento - 0.5f) < 0.001f &&
+        check("SV-1622", "Corretivo nível 10: poça de 26 px, que dura 5 s (passo 33b) e deixa 50% mais lento, com 7 de dano por golpe",
+              fabsf(raio - 26.0f * sv_run.player.area_mult) < 0.01f && fabsf(vida_poca - 5.0f * sv_run.player.duration_mult) < 0.01f && fabsf(lento - 0.5f) < 0.001f &&
               dentro->slowed > 0.0f && dentro->hp < dentro->max_hp && fabsf(sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) - 7.0f) < 0.001f);
         check("SV-1623", "o dano do Corretivo vai para o relatório do poder", sv_run.player.stats.weapon_damage[W_CORRETIVO] > 0.0f);
     }
@@ -13060,7 +13075,7 @@ static void test_passo29(void)
 }
 
 // -----------------------------------------------------------------------------
-// Passo 31: janela de 150% por 10 s e recarga de 10 s da vulnerabilidade
+// Passo 31 (e passo 32, que desfez parte dele): janela de 100% por 5 s e recarga de 20 s da vulnerabilidade
 // -----------------------------------------------------------------------------
 
 static void test_passo31(void)
@@ -13068,40 +13083,40 @@ static void test_passo31(void)
     SvBoss *b;
     float hp0;
 
-    printf("\nPasso 31: janela do chefe de 10 s a 150%% com recarga de 10 s\n");
+    printf("\nPasso 31 e 32: janela do chefe de 5 s a 100%% com recarga de 20 s\n");
 
-    check("SV-1700", "regras: dano na janela 150%, janela de 10 s (Renê e IARA também), piso de 6 s, recarga de 10 s; a janela encurta 15% por ciclo da Hora Extra (10; 8,5; 7; 6)",
-          SV_BOSS_WINDOW_MULT == 1.5f && SV_BOSS_WINDOW_SECONDS == 10.0f && SV_BOSS_WINDOW_SECONDS_RENE == 10.0f && SV_IARA_WINDOW_SECONDS == 10.0f && SV_BOSS_WINDOW_MIN == 6.0f && SV_BOSS_WINDOW_REARM == 10.0f &&
-          fabsf(sv_boss_window_seconds_for(BOSS_DIEGO, 2) - 8.5f) < 0.001f && fabsf(sv_boss_window_seconds_for(BOSS_MODELO, 3) - 7.0f) < 0.001f && sv_boss_window_seconds_for(BOSS_RENE, 4) == 6.0f &&
+    check("SV-1700", "regras (passo 32): dano na janela 100%, janela de 5 s (Renê e IARA também), piso de 3 s, recarga de 20 s; a janela encurta 15% por ciclo da Hora Extra (5; 4,25; 3,5; 3)",
+          SV_BOSS_WINDOW_MULT == 1.0f && SV_BOSS_WINDOW_SECONDS == 5.0f && SV_BOSS_WINDOW_SECONDS_RENE == 5.0f && SV_IARA_WINDOW_SECONDS == 5.0f && SV_BOSS_WINDOW_MIN == 3.0f && SV_BOSS_WINDOW_REARM == 20.0f &&
+          fabsf(sv_boss_window_seconds_for(BOSS_DIEGO, 2) - 4.25f) < 0.001f && fabsf(sv_boss_window_seconds_for(BOSS_MODELO, 3) - 3.5f) < 0.001f && sv_boss_window_seconds_for(BOSS_RENE, 4) == 3.0f && sv_boss_window_seconds_for(BOSS_RENE, 9) == 3.0f &&
           sv_iara_window_cap_percent(false) == 20.0f && sv_iara_window_cap_percent(true) == 30.0f);
     check("SV-1701", "regras da recarga: só abre com 0 s por passar, e o relógio nunca fica abaixo de 0",
-          sv_boss_window_can_open(0.0f) && !sv_boss_window_can_open(0.01f) && !sv_boss_window_can_open(10.0f) && sv_boss_window_rearm_tick(10.0f, 4.0f) == 6.0f && sv_boss_window_rearm_tick(1.0f, 4.0f) == 0.0f);
+          sv_boss_window_can_open(0.0f) && !sv_boss_window_can_open(0.01f) && !sv_boss_window_can_open(20.0f) && sv_boss_window_rearm_tick(20.0f, 4.0f) == 16.0f && sv_boss_window_rearm_tick(1.0f, 4.0f) == 0.0f);
 
     // Impressora: fecha a janela pelo tempo e o Leque seguinte não atola; passada a recarga, atola de novo
     b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
     boss_passos(1);
-    check("SV-1702", "o primeiro Leque atola a Impressora (10 s) e não há recarga com a janela aberta", sv_boss_window_open() && sv_boss_window_rearm_left() == 0.0f);
-    boss_passos(605);
-    check("SV-1703", "a janela fechou pelo tempo: o chefe volta a 50% e a barra mostra a recarga de cerca de 10 s", !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.5f && sv_boss_window_rearm_left() > 9.0f && sv_boss_window_rearm_left() <= 10.0f);
+    check("SV-1702", "o primeiro Leque atola a Impressora (5 s) e não há recarga com a janela aberta", sv_boss_window_open() && sv_boss_window_rearm_left() == 0.0f);
+    boss_passos(305);
+    check("SV-1703", "a janela fechou pelo tempo: o chefe volta a 50% e a barra mostra a recarga de cerca de 20 s", !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.5f && sv_boss_window_rearm_left() > 19.0f && sv_boss_window_rearm_left() <= 20.0f);
     b->cooldown[2] = 0.0f;
     b->attack_anim = 0.0f;
     b->scheduled = 0.0f;
     boss_passos(1);
     check("SV-1704", "na recarga o Leque sai mas a Impressora não atola (a janela não abre)", b->cooldown[2] > 1.0f && !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.5f);
-    boss_passos(620);
-    check("SV-1705", "passados os 10 s a recarga termina (a consulta devolve 0)", sv_boss_window_rearm_left() == 0.0f);
+    boss_passos(1220);
+    check("SV-1705", "passados os 20 s a recarga termina (a consulta devolve 0)", sv_boss_window_rearm_left() == 0.0f);
     b->cooldown[2] = 0.0f;
     b->attack_anim = 0.0f;
     b->scheduled = 0.0f;
     boss_passos(1);
-    check("SV-1706", "e o próximo Leque atola a Impressora de novo, com a janela inteira de 10 s", sv_boss_window_open() && fabsf(sv_boss_window_total() - 10.0f) < 0.001f);
+    check("SV-1706", "e o próximo Leque atola a Impressora de novo, com a janela inteira de 5 s", sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.001f);
 
     // Diego: a recarga impede o Pelas Costas de expô-lo
     b = boss_pronto(BOSS_DIEGO, 2, 3);
     b->window_rearm = 5.0f;
     sv_run.player.facing_vector = (Vector2){1.0f, 0.0f};
     sv_run.player.pos = (Vector2){800.0f, 800.0f};
-    boss_passos(45);
+    boss_passos(55);   // Pelas Costas com aviso de 0,7 s (passo 35)
     check("SV-1707", "Diego em recarga: o Pelas Costas acontece (ele reaparece atrás) mas a janela não abre, e a contagem segue", Vector2Distance(b->pos, sv_run.player.pos) < 100.0f && !sv_boss_window_open() && b->cooldown[3] > 5.0f && sv_boss_window_rearm_left() > 3.5f && sv_boss_window_rearm_left() < 4.5f);
 
     // Renê: casas apagadas, prova sem progresso e quadro em contagem; depois da recarga a prova volta
@@ -13109,9 +13124,9 @@ static void test_passo31(void)
     boss_passos(80);
     prova_fecha_cadeia();
     prova_afasta();
-    check("SV-1708", "Renê: o Q.E.D. derruba um escudo e abre a janela de 10 s", b->shields == 2 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 10.0f) < 0.001f);
-    boss_passos(610);
-    check("SV-1709", "Renê: a janela fecha pelo tempo e começa a recarga", !sv_boss_window_open() && sv_boss_window_rearm_left() > 0.0f && sv_boss_window_rearm_left() <= 10.0f && b->shields == 2);
+    check("SV-1708", "Renê: o Q.E.D. derruba um escudo e abre a janela de 5 s", b->shields == 2 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.001f);
+    boss_passos(310);
+    check("SV-1709", "Renê: a janela fecha pelo tempo e começa a recarga", !sv_boss_window_open() && sv_boss_window_rearm_left() > 0.0f && sv_boss_window_rearm_left() > 19.0f && sv_boss_window_rearm_left() <= 20.0f && b->shields == 2);
     {
         int casa = prova_casa(b->seq[0], 0);
         bool sem_hold = true;
@@ -13119,10 +13134,10 @@ static void test_passo31(void)
         if (casa >= 0) sv_run.player.pos = b->plates[casa].pos;
         boss_passos(120);
         for (int i = 0; i < b->plate_count; i++) sem_hold = sem_hold && b->plates[i].hold == 0.0f && b->plates[i].state == PLATE_OFF;
-        check("SV-1710", "Renê em recarga: ficar em cima da casa certa não enche, não acende e não conta progresso", casa >= 0 && sem_hold && b->chain_next == 0 && b->shields == 2 && !sv_boss_window_open() && sv_boss_window_rearm_left() > 7.0f);
+        check("SV-1710", "Renê em recarga: ficar em cima da casa certa não enche, não acende e não conta progresso", casa >= 0 && sem_hold && b->chain_next == 0 && b->shields == 2 && !sv_boss_window_open() && sv_boss_window_rearm_left() > 15.0f);
     }
     prova_afasta();
-    boss_passos(60 * 8 + 30);
+    boss_passos(60 * 18 + 30);
     check("SV-1711", "Renê: terminada a recarga a prova volta a funcionar", sv_boss_window_rearm_left() == 0.0f);
     prova_fecha_cadeia();
     check("SV-1712", "e um novo Q.E.D. derruba outro escudo e reabre a janela", b->shields == 1 && sv_boss_window_open());
@@ -13153,9 +13168,9 @@ static void test_passo31(void)
     b = boss_pronto(BOSS_IARA, 4, -1);
     boss_passos(2);
     iara_desconecta(0);
-    check("SV-1714", "IARA: o terminal real abre a janela de 10 s", sv_boss_window_open() && fabsf(sv_boss_window_total() - 10.0f) < 0.001f && sv_boss_window_rearm_left() == 0.0f);
+    check("SV-1714", "IARA: o terminal real abre a janela de 5 s", sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.001f && sv_boss_window_rearm_left() == 0.0f);
     sv_damage_boss(b->max_hp * 10.0f);
-    check("SV-1715", "o teto de 20% fecha a janela e começa a recarga de 10 s", !sv_boss_window_open() && sv_boss_window_rearm_left() > 9.0f && sv_boss_window_rearm_left() <= 10.0f);
+    check("SV-1715", "o teto de 20% fecha a janela e começa a recarga de 20 s", !sv_boss_window_open() && sv_boss_window_rearm_left() > 19.0f && sv_boss_window_rearm_left() <= 20.0f);
     hp0 = b->hp;
     iara_abre(1);
     boss_passos(5);
@@ -13164,10 +13179,10 @@ static void test_passo31(void)
     check("SV-1716", "na recarga o puzzle não abre nem no terminal real nem no falso, e o falso não cura a IARA", !sv_boss_terminal_engaged(1) && !sv_boss_terminal_engaged(3) && b->terminals[1].on && b->terminals[3].on && b->terminals[1].progress == 0.0f && b->hp == hp0);
     iara_desconecta(1);
     check("SV-1717", "na recarga nem seguir os cabos desconecta o terminal: a janela não abre", b->terminals[1].on && !sv_boss_window_open() && sv_boss_terminals_down() == 1);
-    boss_passos(620);
+    boss_passos(1220);
     check("SV-1718", "passada a recarga os terminais voltam a aceitar o puzzle", sv_boss_window_rearm_left() == 0.0f);
     iara_desconecta(1);
-    check("SV-1719", "e desconectar o segundo terminal reabre a janela de 10 s", !b->terminals[1].on && sv_boss_window_open() && fabsf(sv_boss_window_total() - 10.0f) < 0.01f);
+    check("SV-1719", "e desconectar o segundo terminal reabre a janela de 5 s", !b->terminals[1].on && sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.01f);
 
     // Cheats: a fúria entra pelo caminho normal e o de matar chefe ignora a recarga
     b = boss_pronto(BOSS_IMPRESSORA, 0, -1);
@@ -13180,7 +13195,7 @@ static void test_passo31(void)
     b->window = 0.5f;
     sv_cheat_boss_rage();
     boss_passos(60);
-    check("SV-1722", "Diego: a fúria não apaga a recarga (ele ainda vai poder ficar vulnerável)", b->rage && !sv_boss_window_open() && sv_boss_window_rearm_left() > 8.0f);
+    check("SV-1722", "Diego: a fúria não apaga a recarga (ele ainda vai poder ficar vulnerável)", b->rage && !sv_boss_window_open() && sv_boss_window_rearm_left() > 18.0f);
     b = boss_pronto(BOSS_RENE, 3, -1);
     b->window_rearm = 7.0f;
     sv_cheat_kill_boss();
@@ -13192,6 +13207,759 @@ static void test_passo31(void)
 }
 
 // Passo 28: jogador mais forte (velocidade +10%, dano +12%), chip dos fracos 75%, começo do ato I mais leve e Notificação mais branda (SV-1580 em diante)
+static void test_passo33(void)
+{
+    printf("\nPasso 33: Corretivo vira uma faixa contínua (pintada no chão, sem lacunas entre os pontos)\n");
+
+    check("SV-1730", "regra: distância do ponto ao segmento (no meio, depois das pontas e com A == B)",
+          fabsf(sv_ponto_segmento_dist(5.0f, 3.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 3.0f) < 0.001f &&
+          fabsf(sv_ponto_segmento_dist(13.0f, 4.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 5.0f) < 0.001f &&
+          fabsf(sv_ponto_segmento_dist(-3.0f, 4.0f, 0.0f, 0.0f, 10.0f, 0.0f) - 5.0f) < 0.001f &&
+          fabsf(sv_ponto_segmento_dist(3.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f) - 5.0f) < 0.001f);
+    check("SV-1731", "regra: o efeito vale no meio do trecho (onde duas poças redondas deixariam uma lacuna) e não vale fora da faixa",
+          sv_corretivo_atinge(40.0f, 0.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 0.0f) && sv_corretivo_atinge(40.0f, 20.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 6.0f) &&
+          !sv_corretivo_atinge(40.0f, 23.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 6.0f) && !sv_corretivo_atinge(100.0f, 0.0f, 0.0f, 0.0f, 80.0f, 0.0f, 16.0f, 0.0f));
+    check("SV-1732", "regra: o trecho só se liga ao ponto anterior se ele ainda vive e está a até SV_CORRETIVO_LIGACAO_MAX",
+          sv_corretivo_liga(0.0f, 0.0f, true, 100.0f, 0.0f) && !sv_corretivo_liga(0.0f, 0.0f, false, 100.0f, 0.0f) && !sv_corretivo_liga(0.0f, 0.0f, true, SV_CORRETIVO_LIGACAO_MAX + 1.0f, 0.0f));
+
+    // Andando rápido: os trechos formam uma corrente e o meio do trecho (longe dos dois centros) também atola
+    {
+        const SvZone *zs[SV_MAX_ZONES];
+        int n = 0, encadeados = 0, lacunas = 0;
+        SvZone *meio = NULL;
+        SvEnemy *e;
+        float raio = 0.0f;
+
+        partida_so_com_poder(3300, W_CORRETIVO, 1);
+        sv_run.player.speed_mult *= 3.0f;
+        for (int f = 0; f < 60 * 2; f++) sv_game_update(1.0f / 60.0f, (Vector2){1.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) zs[n++] = &sv_run.zones[i];
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+                if (i != j && Vector2Distance(zs[j]->pos, zs[i]->from) < 0.01f && Vector2Distance(zs[i]->from, zs[i]->pos) > 0.01f) { encadeados++; break; }
+            if (Vector2Distance(zs[i]->from, zs[i]->pos) / 2.0f > zs[i]->radius + 2.0f) { lacunas++; meio = (SvZone *)zs[i]; }
+        }
+        printf("      Marca-texto andando a x3: %d trechos vivos, %d ligados ao anterior, %d com o meio fora dos dois círculos\n", n, encadeados, lacunas);
+        check("SV-1733", "andando rápido o rastro vira corrente: cada trecho começa onde o anterior termina (todos menos o mais velho)", n >= 4 && encadeados >= n - 1);
+        check("SV-1734", "andando rápido há trechos mais longos que o diâmetro da poça: ali duas poças redondas deixariam lacuna", lacunas >= 1);
+        if (meio)
+        {
+            Vector2 m = Vector2Lerp(meio->from, meio->pos, 0.5f);
+
+            raio = meio->radius;
+            e = alvo_parado(m.x - sv_run.player.pos.x, m.y - sv_run.player.pos.y);
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            check("SV-1735", "inimigo parado no meio de um trecho longo (longe dos dois centros) fica lento: a faixa não tem lacuna",
+                  e != NULL && e->slowed > 0.0f && Vector2Distance(m, meio->pos) > raio);
+        }
+        else check("SV-1735", "inimigo parado no meio de um trecho longo fica lento", false);
+    }
+
+    // Parado: a poça continua só um ponto (sem trecho), e depois de um salto grande o rastro não se liga
+    {
+        partida_so_com_poder(3301, W_CORRETIVO, 1);
+        for (int f = 0; f < 30; f++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        {
+            int vivas = 0, pontos = 0;
+
+            for (int i = 0; i < SV_MAX_ZONES; i++)
+                if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO)
+                {
+                    vivas++;
+                    if (Vector2Distance(sv_run.zones[i].from, sv_run.zones[i].pos) < 0.01f) pontos++;
+                }
+            check("SV-1736", "Corretivo parado: a primeira poça é um ponto só (início igual ao fim, sem faixa)", vivas == 1 && pontos == 1);
+        }
+    }
+}
+
+// Passo 34: menos Chamados, mais fortes a cada ato e com cor própria; Notificação mais lenta e mais fraca (SV-1760 em diante)
+static SvEnemy *p34_ultimo(void)
+{
+    for (int i = 0; i < SV_MAX_ENEMIES; i++) if (sv_run.enemies[i].alive && sv_run.enemies[i].id == sv_run.next_enemy_id) return &sv_run.enemies[i];
+    return NULL;
+}
+
+static void test_passo34(void)
+{
+    printf("\nPasso 34: Chamados em menor número e mais fortes por ato, com cor de nível; Notificação mais branda\n");
+
+    // Regra do nível
+    check("SV-1760", "regra: o nível do Chamado é 0, 1, 2, 3, 3 do ato I ao V e 3 em toda a Hora Extra",
+          sv_chamado_tier(0) == 0 && sv_chamado_tier(1) == 1 && sv_chamado_tier(2) == 2 && sv_chamado_tier(3) == 3 && sv_chamado_tier(4) == 3 &&
+          sv_chamado_tier(5) == 3 && sv_chamado_tier(6) == 3 && sv_chamado_tier(9) == 3 && sv_chamado_tier(14) == 3);
+    check("SV-1761", "regra: vida, dano, XP e velocidade do Chamado sobem a cada nível (o nível 0 vale x1,0) e nível fora da faixa não quebra",
+          sv_chamado_hp_mult(0) == 1.0f && sv_chamado_damage_mult(0) == 1.0f && sv_chamado_xp_mult(0) == 1.0f && sv_chamado_speed_mult(0) == 1.0f &&
+          sv_chamado_hp_mult(1) > sv_chamado_hp_mult(0) && sv_chamado_hp_mult(2) > sv_chamado_hp_mult(1) && sv_chamado_hp_mult(3) > sv_chamado_hp_mult(2) &&
+          sv_chamado_damage_mult(1) > 1.0f && sv_chamado_damage_mult(2) > sv_chamado_damage_mult(1) && sv_chamado_damage_mult(3) > sv_chamado_damage_mult(2) &&
+          sv_chamado_xp_mult(1) > 1.0f && sv_chamado_xp_mult(2) > sv_chamado_xp_mult(1) && sv_chamado_xp_mult(3) > sv_chamado_xp_mult(2) &&
+          sv_chamado_speed_mult(1) > 1.0f && sv_chamado_speed_mult(2) > sv_chamado_speed_mult(1) && sv_chamado_speed_mult(3) > sv_chamado_speed_mult(2) &&
+          sv_chamado_hp_mult(-5) == sv_chamado_hp_mult(0) && sv_chamado_hp_mult(99) == sv_chamado_hp_mult(3) && sv_chamado_xp_mult(99) == sv_chamado_xp_mult(3));
+    check("SV-1762", "regra: o Chamado do último nível ainda é mais lento que o jogador (a velocidade sobe pouco) e o XP sobe mais que o dano, para compensar a menor quantidade",
+          SV_CHAMADO_SPEED * sv_chamado_speed_mult(3) < SV_PLAYER_BASE_SPEED * 0.65f && sv_chamado_xp_mult(3) > sv_chamado_damage_mult(3) &&
+          sv_chamado_hp_mult(1) >= 1.5f && sv_chamado_hp_mult(3) >= 3.0f);
+
+    // Peso de nascimento e grupos
+    check("SV-1763", "regra: o peso do Chamado no fluxo cai do ato I (70) para o II (20, metade ou menos do que era) e fica em 0 do III ao V; na Hora Extra cai de 10 para 4",
+          sv_spawn_weight(0, EN_CHAMADO, 0.0f) == 70 && sv_spawn_weight(1, EN_CHAMADO, 0.0f) == 20 && sv_spawn_weight(1, EN_CHAMADO, 0.0f) * 2 <= 40 &&
+          sv_spawn_weight(2, EN_CHAMADO, 0.0f) == 0 && sv_spawn_weight(3, EN_CHAMADO, 0.0f) == 0 && sv_spawn_weight(4, EN_CHAMADO, 0.0f) == 0 &&
+          sv_spawn_weight(5, EN_CHAMADO, 0.0f) == 4 && sv_spawn_weight(9, EN_CHAMADO, 0.0f) == 4);
+    check("SV-1764", "regra: o grupo de Chamado é de 1 a 2 (era de 1 a 4) e a Caixa de entrada solta cada vez menos: 12, 9, 8, 7 e 6 do ato I ao V",
+          SV_CHAMADO_GROUP_MAX == 2 && sv_caixa_base_count(0) == 12 && sv_caixa_base_count(1) < sv_caixa_base_count(0) && sv_caixa_base_count(2) < sv_caixa_base_count(1) &&
+          sv_caixa_base_count(3) < sv_caixa_base_count(2) && sv_caixa_base_count(4) < sv_caixa_base_count(3));
+
+    // Em jogo (passo 34b): de cada 4 Chamados nasce 1 forte, com o nível do ato; os outros nascem no nível 0, sem multiplicador
+    {
+        bool vida_ok = true, nivel_ok = true, proporcao_ok = true;
+        int fortes[5] = {0}, total = 200;
+        float media_vida_ato2 = 0.0f;
+
+        for (int a = 0; a < 5; a++)
+        {
+            sim_prepara(a, 6100u + (unsigned)a, false);
+            sv_run.time = sv_run.act_start + 60.0f;
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_cheat_clear_enemies();
+            for (int n = 0; n < total; n++)
+            {
+                SvEnemy *e;
+                float esperado;
+
+                sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+                e = p34_ultimo();
+                if (!e) { nivel_ok = false; continue; }
+                if (e->tier != 0 && e->tier != sv_chamado_tier(a)) nivel_ok = false;
+                if (e->tier > 0) fortes[a]++;
+                esperado = a == 0 ? SV_START_CHAMADO_HP : 7.0f * sv_chamado_hp_mult(e->tier) * sv_enemy_hp_scale(a, sv_act_elapsed());
+                if (fabsf(e->max_hp - esperado) > 0.1f) vida_ok = false;
+                if (a == 1) media_vida_ato2 += e->max_hp / (7.0f * sv_enemy_hp_scale(a, sv_act_elapsed())) / (float)total;
+            }
+            if (a == 0 && fortes[a] != 0) proporcao_ok = false;
+            if (a > 0 && (fortes[a] < total * 15 / 100 || fortes[a] > total * 35 / 100)) proporcao_ok = false;
+            printf("      ato %d: %d Chamados fortes em %d\n", a + 1, fortes[a], total);
+            sv_cheat_clear_toggles();
+        }
+        check("SV-1765", "em jogo o Chamado nasce no nível 0 ou no nível do ato (forte), com a vida do ato I em 3,5 e, nos outros, 7 x multiplicador do nível x curva", nivel_ok && vida_ok);
+        check("SV-1766", "em jogo, cerca de 1 em cada 4 Chamados é forte do ato II em diante (entre 15% e 35% em 200 por ato) e nenhum no ato I", proporcao_ok);
+        check("SV-1767", "o bando do ato II fica mais fraco na média que antes (todos x1,7 antes): a vida média por Chamado fica em torno de 1,25 vezes a do comum (entre 1,1 e 1,45)", media_vida_ato2 > 1.1f && media_vida_ato2 < 1.45f);
+    }
+    {
+        SvEnemy *e;
+
+        sim_prepara(1, 6120u, false);   // Outros inimigos ficam no nível 0
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_spawn_enemy_at(EN_NOTIFICACAO, sv_run.player.pos, false);
+        e = p34_ultimo();
+        check("SV-1768", "só o Chamado recebe nível: a Notificação nasce no nível 0", e && e->tier == 0);
+        sv_cheat_clear_toggles();
+    }
+
+    // Velocidade em jogo: o Chamado do ato IV (nível 3) anda mais que o do ato I
+    {
+        float andou[2];
+        int atos[2] = {1, 3};
+
+        for (int k = 0; k < 2; k++)
+        {
+            SvEnemy *e;
+            Vector2 inicio;
+
+            sim_prepara(atos[k], 6130u + (unsigned)k, false);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_cheat_clear_enemies();
+            sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+            sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 450.0f, sv_run.player.pos.y}, false);
+            e = p34_ultimo();
+            if (e) e->tier = sv_chamado_tier(atos[k]);   // O forte do ato (o nascimento sorteia; aqui a velocidade do nível é o que importa)
+            inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+            for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            andou[k] = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+            sv_cheat_clear_toggles();
+        }
+        printf("      Chamado andou %.1f px (ato II) e %.1f px (ato IV) em 5 s\n", andou[0], andou[1]);
+        check("SV-1769", "em jogo o Chamado forte do ato IV (x1,12) anda mais que o forte do ato II (x1,04) em 5 s, e os dois seguem abaixo de 60 px/s", andou[1] > andou[0] && andou[1] < 5.0f * 60.0f && andou[0] > 5.0f * 40.0f);
+    }
+
+    // Notificação mais lenta e mais fraca
+    check("SV-1770", "regra: a Notificação passa de 68 para 56 px/s (-18%) e de 5 para 4 de dano (-20%)",
+          SV_NOTIFICACAO_SPEED == 56.0f && SV_NOTIFICACAO_DAMAGE == 4.0f && SV_NOTIFICACAO_SPEED <= 68.0f * 0.85f && SV_NOTIFICACAO_SPEED >= 68.0f * 0.80f &&
+          SV_NOTIFICACAO_DAMAGE <= 5.0f * 0.80f + 0.001f);
+    {
+        SvEnemy *e;
+        Vector2 inicio;
+        float andou;
+
+        sim_prepara(1, 6140u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_spawn_enemy_at(EN_NOTIFICACAO, (Vector2){sv_run.player.pos.x + 450.0f, sv_run.player.pos.y}, false);
+        e = p34_ultimo();
+        inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+        for (int i = 0; i < 60 * 5; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+        printf("      Notificação andou %.1f px em 5 s\n", andou);
+        check("SV-1771", "em jogo a Notificação anda perto de 56 px/s em 5 s (entre 240 e 310 px), menos que os 340 de antes", e && andou > 240.0f && andou < 310.0f);
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Dano de contato: a Notificação parada em cima do jogador tira a vida base (4) vezes a curva do ato, não os 5 de antes
+        SvEnemy *e;
+        float antes, tirou;
+
+        sim_prepara(1, 6150u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.hp = sv_run.player.max_hp = 1000.0f;
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.armor = 0.0f;
+        antes = sv_run.player.hp;
+        sv_spawn_enemy_at(EN_NOTIFICACAO, sv_run.player.pos, false);
+        e = p34_ultimo();
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        tirou = antes - sv_run.player.hp;
+        printf("      Notificação tirou %.2f de vida no primeiro golpe\n", tirou);
+        check("SV-1772", "o primeiro golpe da Notificação tira no máximo 4 x a curva de dano do ato (e não 5 x)",
+              e && tirou > 0.0f && tirou <= 4.0f * sv_enemy_damage_scale(1, sv_act_elapsed()) * 1.02f + 0.01f);
+        sv_cheat_clear_toggles();
+    }
+
+    // A contagem: Chamados em jogo no ato II, parado e sem ninguém para morrer (sim_prepara zera o dano do jogador)
+    {
+        float esperado_antes = 0.0f;
+        int chamados, todos;
+
+        sim_prepara(1, 6160u, false);
+        sv_run.event_time[0] = 500.0f;
+        sv_run.event_time[1] = 500.0f;
+        sv_cheat_clear_enemies();
+        for (int f = 0; f < 60 * 60; f++)
+        {
+            if (f % 60 == 0) esperado_antes += sv_spawn_rate(1, sv_act_elapsed());
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        chamados = sv_enemy_alive_count(EN_CHAMADO);
+        todos = sv_run.enemy_count;
+        esperado_antes *= 1.14f;   // Antes do passo 34: 40/88 dos nascimentos eram Chamado, em grupos de 2,5 em média
+        printf("      ato II, 60 s: %d Chamados de %d inimigos vivos (antes do passo 34 eram cerca de %.0f Chamados)\n", chamados, todos, esperado_antes);
+        check("SV-1773", "contagem: em 60 s do ato II há menos da metade dos Chamados de antes", (float)chamados < esperado_antes * 0.5f);
+        check("SV-1774", "contagem: os Chamados deixam de dominar a tela do ato II (menos da metade dos inimigos vivos)", chamados * 2 < todos);
+    }
+
+    // Passo 34b: só 1 em cada 4 é forte, e o comum não tem destaque
+    check("SV-1775", "regra: a chance de um Chamado nascer forte é de 25%, nunca no ato I, e o forte leva o nível do ato (o comum, nível 0)",
+          SV_CHAMADO_FORTE_CHANCE == 0.25f && !sv_chamado_forte(0, 0.0f) && !sv_chamado_forte(0, 0.1f) && sv_chamado_forte(1, 0.0f) && sv_chamado_forte(1, 0.249f) && !sv_chamado_forte(1, 0.25f) && !sv_chamado_forte(1, 0.99f) &&
+          sv_chamado_forte(4, 0.1f) && sv_chamado_forte(5, 0.1f) && sv_chamado_forte(14, 0.1f) && !sv_chamado_forte(14, 0.5f) &&
+          sv_chamado_spawn_tier(1, 0.1f) == 1 && sv_chamado_spawn_tier(2, 0.1f) == 2 && sv_chamado_spawn_tier(3, 0.1f) == 3 && sv_chamado_spawn_tier(5, 0.1f) == 3 &&
+          sv_chamado_spawn_tier(1, 0.5f) == 0 && sv_chamado_spawn_tier(4, 0.9f) == 0 && sv_chamado_spawn_tier(0, 0.0f) == 0);
+    {
+        int fortes = 0, amostras = 4000;
+
+        sv_meta_reset();
+        sv_game_start(7340);
+        for (int n = 0; n < amostras; n++) if (sv_chamado_forte(1, sv_rand())) fortes++;
+        printf("      %d fortes em %d sorteios (semente 7340)\n", fortes, amostras);
+        check("SV-1776", "com o sorteio do jogo (semente fixa), cerca de 25% dos Chamados do ato II são fortes em 4000 amostras (entre 22% e 28%)", fortes > amostras * 22 / 100 && fortes < amostras * 28 / 100);
+    }
+    {
+        SvEnemy *comum = NULL;
+
+        sim_prepara(1, 6170u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        for (int n = 0; n < 40 && !comum; n++)
+        {
+            SvEnemy *e;
+
+            sv_spawn_enemy_at(EN_CHAMADO, sv_run.player.pos, false);
+            e = p34_ultimo();
+            if (e && e->tier == 0) comum = e;
+        }
+        check("SV-1777", "o Chamado comum do ato II nasce no nível 0: sem multiplicador de vida, dano, XP e velocidade, e sem variante de cor (o desenho só pinta o nível 1 a 3)",
+              comum && comum->tier == 0 && fabsf(comum->max_hp - 7.0f * sv_enemy_hp_scale(1, sv_act_elapsed())) < 0.1f &&
+              sv_chamado_hp_mult(0) == 1.0f && sv_chamado_damage_mult(0) == 1.0f && sv_chamado_xp_mult(0) == 1.0f && sv_chamado_speed_mult(0) == 1.0f);
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1778", "o forte compensa ser raro: vida x2,0 / 3,0 / 4,2 e XP x3 / 5 / 7 nos níveis 1 a 3 (passo 34b), e o XP do bando do ato II (1 forte em 4) fica em 1,5 vezes o do comum",
+          sv_chamado_hp_mult(1) == 2.0f && sv_chamado_hp_mult(2) == 3.0f && sv_chamado_hp_mult(3) == 4.2f &&
+          sv_chamado_xp_mult(1) == 3.0f && sv_chamado_xp_mult(2) == 5.0f && sv_chamado_xp_mult(3) == 7.0f &&
+          fabsf((0.75f + 0.25f * sv_chamado_xp_mult(1)) - 1.5f) < 0.001f);
+    sv_meta_reset();
+}
+
+
+// Passo 35: atos III a V mais fáceis (Mini mais lento que o jogador, Crachá e Afogado mais fracos, fluxo e dano de contato aliviados, chefes mais tolerantes)
+static void test_passo35(void)
+{
+    printf("\nPasso 35: atos III a V mais fáceis (Minis, Crachás, Afogados, fluxo e chefes)\n");
+
+    check("SV-1780", "regra: o Mini passa de 92 para 76 px/s (mais lento que o jogador, 86) e de 4 para 3 de dano",
+          SV_MINI_SPEED == 76.0f && SV_MINI_SPEED < SV_PLAYER_BASE_SPEED && SV_MINI_DAMAGE == 3.0f);
+    check("SV-1781", "regra: o Crachá passa de 78 para 70 px/s e de 11 para 9 de dano, e continua mais rápido que o Chamado",
+          SV_CRACHA_SPEED == 70.0f && SV_CRACHA_DAMAGE == 9.0f && SV_CRACHA_SPEED > SV_CHAMADO_SPEED * sv_chamado_speed_mult(3));
+    check("SV-1782", "regra: o cuspe do Afogado sai a cada 4,5 s (era 3,2), a 105 px/s (era 130), com 6 de dano (era 8) e 0,8 s de aviso dentro do intervalo",
+          SV_AFOGADO_SHOT_INTERVAL == 4.5f && SV_AFOGADO_SHOT_SPEED == 105.0f && SV_AFOGADO_SHOT_DAMAGE == 6.0f && SV_AFOGADO_SHOT_WARN == 0.8f && SV_AFOGADO_SHOT_WARN < SV_AFOGADO_SHOT_INTERVAL &&
+          SV_MARE_GROUP == 5);
+    check("SV-1783", "regra: o aviso do cuspe ocupa os últimos 0,8 s do intervalo (0 antes, 0,5 no meio, 1 ao fim e depois)",
+          sv_afogado_warn_progress(0.0f) == 0.0f && sv_afogado_warn_progress(SV_AFOGADO_SHOT_INTERVAL - SV_AFOGADO_SHOT_WARN) == 0.0f &&
+          fabsf(sv_afogado_warn_progress(SV_AFOGADO_SHOT_INTERVAL - SV_AFOGADO_SHOT_WARN / 2.0f) - 0.5f) < 0.001f &&
+          sv_afogado_warn_progress(SV_AFOGADO_SHOT_INTERVAL) == 1.0f && sv_afogado_warn_progress(99.0f) == 1.0f);
+    check("SV-1784", "regra: o fluxo dos atos III a V nasce a 0,85 da curva e o ato I, o II e a Hora Extra ficam como estavam; o dano de contato dos atos III a V vale 0,85",
+          sv_act_spawn_mult(0) == 1.0f && sv_act_spawn_mult(1) == 1.0f && sv_act_spawn_mult(2) == 0.85f && sv_act_spawn_mult(3) == 0.85f && sv_act_spawn_mult(4) == 0.85f &&
+          sv_act_spawn_mult(5) == 1.0f && sv_act_spawn_mult(14) == 1.0f && sv_act_spawn_mult(-1) == 1.0f &&
+          SV_ACT_DAMAGE_EASING == 0.85f && fabsf(sv_enemy_damage_scale(2, 0.0f) - sv_enemy_damage_scale(1, 150.0f) * 0.85f) < 0.001f &&
+          sv_enemy_damage_scale(5, 0.0f) >= sv_enemy_damage_scale(4, 150.0f));
+    check("SV-1785", "regra: os pesos do fluxo caem (Auto-resposta e Crachá: III 26 e 22, IV 26 e 24, V 22 e 16) e o Chamado segue fora dos atos III a V",
+          sv_spawn_weight(2, EN_AUTORESPOSTA, 10.0f) == 26 && sv_spawn_weight(2, EN_CRACHA, 10.0f) == 22 && sv_spawn_weight(3, EN_AUTORESPOSTA, 10.0f) == 26 && sv_spawn_weight(3, EN_CRACHA, 10.0f) == 24 &&
+          sv_spawn_weight(4, EN_AUTORESPOSTA, 10.0f) == 22 && sv_spawn_weight(4, EN_CRACHA, 10.0f) == 16 && sv_spawn_weight(2, EN_CHAMADO, 10.0f) == 0);
+
+    // Mini em jogo: mais lento que o jogador
+    {
+        SvEnemy *e;
+        Vector2 inicio;
+        float andou;
+
+        sim_prepara(2, 6200u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_spawn_enemy_at(EN_MINI, (Vector2){sv_run.player.pos.x + 450.0f, sv_run.player.pos.y}, false);
+        e = p34_ultimo();
+        inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+        for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+        printf("      Mini andou %.1f px em 4 s\n", andou);
+        check("SV-1786", "em jogo o Mini anda perto de 76 px/s em 4 s (entre 270 e 330 px) e fica abaixo do que o jogador anda no mesmo tempo (344 px)", e && andou > 270.0f && andou < 330.0f && andou < SV_PLAYER_BASE_SPEED * 4.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Crachá em jogo: vai reto, 70 px/s
+    {
+        SvEnemy *e;
+        Vector2 inicio;
+        float andou;
+
+        sim_prepara(2, 6210u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_spawn_enemy_at(EN_CRACHA, (Vector2){sv_run.player.pos.x + 450.0f, sv_run.player.pos.y}, false);
+        e = p34_ultimo();
+        inicio = e ? e->pos : (Vector2){0.0f, 0.0f};
+        for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
+        printf("      Crachá andou %.1f px em 4 s\n", andou);
+        check("SV-1787", "em jogo o Crachá anda perto de 70 px/s em 4 s (entre 250 e 310 px), menos que os 312 de antes", e && andou > 250.0f && andou < 310.0f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Dano de contato do Crachá no ato III: 9 vezes a curva do ato (já com o alívio), não os 11 de antes
+    {
+        SvEnemy *e;
+        float antes, tirou;
+
+        sim_prepara(2, 6220u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_clear_enemies();
+        sv_run.player.hp = sv_run.player.max_hp = 1000.0f;
+        sv_run.player.invulnerable = 0.0f;
+        sv_run.player.armor = 0.0f;
+        antes = sv_run.player.hp;
+        sv_spawn_enemy_at(EN_CRACHA, sv_run.player.pos, false);
+        e = p34_ultimo();
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        tirou = antes - sv_run.player.hp;
+        printf("      Crachá tirou %.2f de vida no primeiro golpe (ato III)\n", tirou);
+        check("SV-1788", "o primeiro golpe do Crachá no ato III tira no máximo 9 x a curva de dano do ato (e não 11 x)",
+              e && tirou > 0.0f && tirou <= SV_CRACHA_DAMAGE * sv_enemy_damage_scale(2, sv_act_elapsed()) * 1.02f + 0.01f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Afogado: o cuspe demora até 4,5 s, vai a 105 px/s e machuca menos
+    {
+        SvEnemy *e;
+        int antes_do_cuspe = 0, depois = 0;
+        float velocidade = 0.0f, dano = 0.0f;
+
+        sim_prepara(3, 6230u, false);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_cheat_toggle(CHEAT_GOD);
+        sv_cheat_clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
+        sv_spawn_enemy_at(EN_AFOGADO, (Vector2){sv_run.player.pos.x + 220.0f, sv_run.player.pos.y}, false);
+        e = p34_ultimo();
+        if (e) e->timer = 0.0f;
+        for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // 4 s: ainda dentro do intervalo, nenhum cuspe
+        for (int k = 0; k < SV_MAX_HAZARDS; k++) if (sv_run.hazards[k].alive && sv_run.hazards[k].kind == HZ_PROJ) antes_do_cuspe++;
+        for (int i = 0; i < 60 * 1; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // até 5 s: o cuspe saiu (aos 4,5 s)
+        for (int k = 0; k < SV_MAX_HAZARDS; k++)
+        {
+            if (sv_run.hazards[k].alive && sv_run.hazards[k].kind == HZ_PROJ)
+            {
+                depois++;
+                velocidade = Vector2Length(sv_run.hazards[k].vel);
+                dano = sv_run.hazards[k].damage;
+            }
+        }
+        printf("      Afogado: %d cuspes aos 4 s, %d aos 5 s, velocidade %.1f, dano %.2f\n", antes_do_cuspe, depois, velocidade, dano);
+        check("SV-1789", "em jogo o Afogado não cospe antes dos 4,5 s (antes cuspia aos 3,2 s) e cospe a 105 px/s com 6 x a curva de dano (já com o alívio do ato IV)",
+              e && antes_do_cuspe == 0 && depois >= 1 && fabsf(velocidade - SV_AFOGADO_SHOT_SPEED) < 0.5f && fabsf(dano - SV_AFOGADO_SHOT_DAMAGE * sv_enemy_damage_scale(3, sv_act_elapsed())) < 0.5f);
+        sv_cheat_clear_toggles();
+    }
+
+    // Chefes: números novos
+    check("SV-1790", "IARA: Resposta Confiante 7% (era 10) e zona falsa 4% por segundo (era 6), Canto inverte no máximo 1 s (era 1,5), água 2% (era 3), Onda 150 px/s",
+          SV_IARA_ANSWER_OUTSIDE_PERCENT == 7.0f && SV_IARA_ANSWER_FALSE_PERCENT == 4.0f && SV_IARA_INVERT_MAX == 1.0f && SV_IARA_WATER_PERCENT == 2.0f && SV_IARA_WAVE_WARN == 1.5f);
+    check("SV-1791", "Renê: a Decisão Final cai de 25% para 20% da vida máxima",
+          SV_PROVA_DECISION_PERCENT == 20.0f);
+    {
+        // Diego: porta de 2 s de aviso (era 1,6) e Pelas Costas com 0,7 s de aviso (era 0,4)
+        const SvHazard *porta;
+        SvBoss *b;
+
+        b = boss_pronto(BOSS_DIEGO, 2, 1);
+        sv_run.player.pos = (Vector2){800.0f, 800.0f};
+        boss_passos(1);
+        porta = porta_do_diego();
+        check("SV-1792", "Diego: a porta das 03:12 avisa por 2 s (era 1,6) e tira 16% (era 22%)", porta != NULL && fabsf(porta->warn_total - 2.0f) < 0.001f && fabsf(porta->damage - sv_boss_hit_damage(16.0f) * 0.61f) < 0.1f);
+        b = boss_pronto(BOSS_DIEGO, 2, 3);
+        sv_run.player.facing_vector = (Vector2){1.0f, 0.0f};
+        sv_run.player.pos = (Vector2){800.0f, 800.0f};
+        boss_passos(1);
+        check("SV-1793", "Diego: o Pelas Costas marca 0,7 s antes do golpe (era 0,4)", b->scheduled_id == 1 && b->scheduled > 0.6f && b->scheduled <= 0.7f);
+    }
+    sv_meta_reset();
+}
+
+
+// Passo 36: desbloqueio por ato e legado dos saves antigos
+static void test_passo36(void)
+{
+    printf("\nPasso 36: desbloqueio dos personagens por ato e legado dos saves antigos\n");
+
+    // As regras novas, uma por personagem (so a regra, sem legado)
+    check("SV-1800", "regras novas: Laura 1 chefe, Julio ato III, Guilherme ato IV, Anderson 3 partidas, Nicollas 5 partidas, Zito 500 abates, Danilo 1000, Vasco 3000, JV e Lucas 1 vitória, Baudel ato VI",
+          sv_character_unlocked_now(CH_LAURA, P(0, 0, 0, 0, 1)) && !sv_character_unlocked_now(CH_LAURA, P(9, 9, 6, 99999, 0)) &&
+          sv_character_unlocked_now(CH_JULIO, P(0, 0, 3, 0, 0)) && !sv_character_unlocked_now(CH_JULIO, P(99, 0, 2, 99999, 0)) &&
+          sv_character_unlocked_now(CH_GUILHERME, P(0, 0, 4, 0, 0)) && !sv_character_unlocked_now(CH_GUILHERME, P(99, 0, 3, 99999, 0)) &&
+          sv_character_unlocked_now(CH_ANDERSON, P(3, 0, 0, 0, 0)) && !sv_character_unlocked_now(CH_ANDERSON, P(2, 0, 6, 99999, 5)) &&
+          sv_character_unlocked_now(CH_NICOLLAS, P(5, 0, 0, 0, 0)) && !sv_character_unlocked_now(CH_NICOLLAS, P(4, 0, 6, 99999, 5)) &&
+          sv_character_unlocked_now(CH_ZITO, P(0, 0, 0, 500, 0)) && !sv_character_unlocked_now(CH_ZITO, P(99, 0, 6, 499, 5)) &&
+          sv_character_unlocked_now(CH_DANILO, P(0, 0, 0, 1000, 0)) && !sv_character_unlocked_now(CH_DANILO, P(99, 0, 6, 999, 5)) &&
+          sv_character_unlocked_now(CH_VASCO, P(0, 0, 0, 3000, 0)) && !sv_character_unlocked_now(CH_VASCO, P(99, 0, 6, 2999, 5)) &&
+          sv_character_unlocked_now(CH_JV, P(0, 1, 0, 0, 0)) && sv_character_unlocked_now(CH_LUCAS, P(0, 1, 0, 0, 0)) && !sv_character_unlocked_now(CH_LUCAS, P(99, 0, 6, 99999, 5)) &&
+          sv_character_unlocked_now(CH_BAUDEL, P(0, 0, 7, 0, 0)) && !sv_character_unlocked_now(CH_BAUDEL, P(99, 9, 6, 99999, 5)));
+    check("SV-1801", "os textos dos desbloqueios batem com as regras novas",
+          strstr(sv_character(CH_ANDERSON)->unlock_text, "3 partidas") && strstr(sv_character(CH_NICOLLAS)->unlock_text, "5 partidas") &&
+          strstr(sv_character(CH_ZITO)->unlock_text, "500 inimigos") && strstr(sv_character(CH_DANILO)->unlock_text, "1000 inimigos") && strstr(sv_character(CH_VASCO)->unlock_text, "3000 inimigos") &&
+          strstr(sv_character(CH_LUCAS)->unlock_text, "IARA") && strstr(sv_character(CH_JV)->unlock_text, "IARA"));
+    check("SV-1802", "as regras antigas continuam calculáveis: 1000 abates abriam o Anderson, 5 partidas o Julio, ato IV o Nicollas, ato V o Lucas, 15 partidas o Zito, 10 o Guilherme, 3000 abates o Danilo e 6000 o Vasco",
+          sv_character_unlocked_old(CH_ANDERSON, P(0, 0, 0, 1000, 0)) && !sv_character_unlocked_old(CH_ANDERSON, P(99, 0, 6, 999, 5)) &&
+          sv_character_unlocked_old(CH_JULIO, P(5, 0, 0, 0, 0)) && sv_character_unlocked_old(CH_NICOLLAS, P(0, 0, 4, 0, 0)) && sv_character_unlocked_old(CH_LUCAS, P(0, 0, 5, 0, 0)) &&
+          sv_character_unlocked_old(CH_ZITO, P(15, 0, 0, 0, 0)) && sv_character_unlocked_old(CH_GUILHERME, P(10, 0, 0, 0, 0)) &&
+          sv_character_unlocked_old(CH_DANILO, P(0, 0, 0, 3000, 0)) && sv_character_unlocked_old(CH_VASCO, P(0, 0, 0, 6000, 0)) && !sv_character_unlocked_old(CH_VASCO, P(0, 0, 0, 5999, 0)));
+    {
+        SvProgress antigo = P(0, 0, 0, 1000, 0);   // 1000 abates e nenhum marco de ato: o Anderson é do legado
+        unsigned mascara = sv_legacy_unlocked_mask(antigo);
+
+        antigo.legacy = mascara;
+        check("SV-1803", "legado: o save com 1000 abates mas sem vencer o Renê mantém o Anderson (e só ele, além do Estagiário); sem o legado o Anderson fecha",
+              (mascara & (1u << CH_ANDERSON)) && (mascara & (1u << CH_ESTAGIARIO)) && !(mascara & (1u << CH_JULIO)) && !(mascara & (1u << CH_ZITO)) &&
+              sv_character_unlocked(CH_ANDERSON, antigo) && !sv_character_unlocked_now(CH_ANDERSON, antigo) && !sv_character_unlocked(CH_ANDERSON, P(0, 0, 0, 1000, 0)) &&
+              !sv_character_unlocked(CH_ZITO, antigo));
+    }
+
+    // Save antigo (versão 2) com 5 partidas, 1200 abates e ato IV: carrega, migra uma vez e grava a chave
+    remove(TEST_META_PATH);
+    escrever_save("versao=2\ncoins=50\nruns=5\nwins=0\nbest_seconds=300\nkills=1200\nbest_level=20\nbest_act=4\n");
+    sv_meta_reset();
+    {
+        SvProgress salvo;
+
+        check("SV-1804", "abrir um save da versão 2 calcula o legado uma vez: Anderson (1000 abates), Julio (5 partidas) e Nicollas (ato IV) ficam, e o save passa à versão 3",
+              sv_meta_load(TEST_META_PATH) && sv_meta.version == 3 && sv_meta.migrated &&
+              (sv_meta.legacy_unlocked & (1u << CH_ANDERSON)) && (sv_meta.legacy_unlocked & (1u << CH_JULIO)) && (sv_meta.legacy_unlocked & (1u << CH_NICOLLAS)) &&
+              !(sv_meta.legacy_unlocked & (1u << CH_ZITO)) && !(sv_meta.legacy_unlocked & (1u << CH_LUCAS)));
+        salvo = sv_progress_saved();
+        check("SV-1805", "com o legado, quem o save já tinha continua liberado pelo progresso salvo, e o que as regras novas abrem a mais também (Guilherme, ato IV; Zito, 500 abates)",
+              sv_character_unlocked(CH_ANDERSON, salvo) && sv_character_unlocked(CH_JULIO, salvo) && sv_character_unlocked(CH_NICOLLAS, salvo) && sv_character_unlocked(CH_GUILHERME, salvo) &&
+              sv_character_unlocked(CH_ZITO, salvo) && !sv_character_unlocked(CH_LUCAS, salvo));
+    }
+    check("SV-1806", "persistência: regravado, o arquivo tem versao=3 e liberados_legado; ao reabrir, a máscara é a mesma e a migração não acontece de novo",
+          sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3") && arquivo_tem("liberados_legado="));
+    {
+        unsigned antes = sv_meta.legacy_unlocked;
+
+        sv_meta_reset();
+        check("SV-1807", "reabrir o save da versão 3 devolve a mesma máscara, sem migrar e sem reembolsar", sv_meta_load(TEST_META_PATH) && sv_meta.legacy_unlocked == antes && !sv_meta.migrated && sv_meta.refunded == 0 && sv_meta.version == 3);
+    }
+    {
+        // Os números só crescem: depois do legado gravado, o jogador pode ganhar mais e o bit continua
+        sv_meta.kills = 0;
+        sv_meta.runs = 0;
+        sv_meta.best_act = 0;
+        check("SV-1808", "o legado vale mesmo que os números caiam (o bit é do arquivo, não do cálculo): o Anderson segue liberado com 0 abates e 0 partidas",
+              sv_character_unlocked(CH_ANDERSON, sv_progress_saved()) && sv_character_unlocked(CH_JULIO, sv_progress_saved()) && !sv_character_unlocked_now(CH_ANDERSON, sv_progress_saved()));
+    }
+
+    // Executável antigo que regrava sem a chave: o cálculo se repete com o mesmo resultado
+    remove(TEST_META_PATH);
+    escrever_save("versao=2\ncoins=50\nruns=5\nwins=0\nbest_seconds=300\nkills=1200\nbest_level=20\nbest_act=4\n");
+    sv_meta_reset();
+    sv_meta_load(TEST_META_PATH);
+    {
+        unsigned primeira = sv_meta.legacy_unlocked;
+
+        sv_meta_reset();
+        sv_meta_load(TEST_META_PATH);
+        check("SV-1809", "se um executável antigo regrava o arquivo sem a chave (versao=2), a nova carga recalcula a mesma máscara", sv_meta.legacy_unlocked == primeira && primeira != 0 && sv_meta.migrated);
+    }
+
+    // Save novo: legado vazio e nada migrado
+    remove(TEST_META_PATH);
+    sv_meta_reset();
+    check("SV-1810", "um save novo nasce na versão 3 com o legado vazio, sem a chave no arquivo e com a regra nova valendo sozinha",
+          sv_meta.version == 3 && sv_meta.legacy_unlocked == 0 && !sv_meta.migrated && sv_meta_save(TEST_META_PATH) && arquivo_tem("versao=3") && !arquivo_tem("liberados_legado") &&
+          !sv_character_unlocked(CH_ANDERSON, sv_progress_saved()) && sv_character_unlocked(CH_ESTAGIARIO, sv_progress_saved()));
+
+    // Aviso de conquista: o que o save já tem (legado incluído) não é novidade; o snapshot da carga e o da partida coincidem
+    remove(TEST_META_PATH);
+    escrever_save("versao=2\ncoins=0\nruns=2\nwins=0\nbest_seconds=0\nkills=1500\nbest_level=3\nbest_act=5\n");
+    sv_meta_reset();
+    sv_meta_load(TEST_META_PATH);
+    sv_game_start(7360);
+    {
+        bool igual = true;
+        SvProgress base = sv_progress_saved(), agora = sv_progress_now();
+
+        for (int c = 0; c < CH_COUNT; c++)
+        {
+            if (sv_character_unlocked(c, base) != sv_character_unlocked(c, agora)) igual = false;
+        }
+        check("SV-1811", "o aviso de desbloqueio não toca de novo: ao começar a partida, ninguém passa de fechado a aberto em relação ao que o save já tinha (Anderson, Nicollas e Lucas, do legado, já constam)",
+              igual && sv_character_unlocked(CH_ANDERSON, base) && sv_character_unlocked(CH_NICOLLAS, base) && sv_character_unlocked(CH_LUCAS, base) && sv_character_unlocked(CH_JULIO, base));
+    }
+    remove(TEST_META_PATH);
+    sv_meta_reset();
+}
+
+
+// Passo 33b: o Corretivo vira Marca-texto (nome, tom sutil, rastro 1 s mais longo)
+static void test_passo33b(void)
+{
+    const float antes[10] = {2.5f, 2.7f, 2.9f, 3.1f, 3.3f, 3.5f, 3.7f, 3.8f, 3.9f, 4.0f};
+    bool mais_um = true;
+
+    printf("\nPasso 33b: Marca-texto (antes Corretivo), tom sutil e rastro 1 s mais longo\n");
+    for (int l = 1; l <= 10; l++)
+        if (fabsf(sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, l) - (antes[l - 1] + 1.0f)) > 0.001f) mais_um = false;
+    check("SV-1860", "o poder se chama Marca-texto na carta e no relatório (o id interno W_CORRETIVO e o som continuam)", strcmp(sv_weapon_name(W_CORRETIVO), "Marca-texto") == 0 && W_CORRETIVO == 18);
+    check("SV-1861", "a descrição fala de marca-texto, sem o corretivo branco", strstr(sv_choice_text(&(SvChoice){.kind = 1, .id = W_CORRETIVO}), "marca-texto") && !strstr(sv_choice_text(&(SvChoice){.kind = 1, .id = W_CORRETIVO}), "corretivo"));
+    check("SV-1862", "o rastro dura 1 s a mais em todos os 10 níveis (3,5 a 5 s), com dano, intervalo, raio e lentidão como estavam",
+          mais_um && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 1) == 3.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_DAMAGE, 10) == 7.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 1) == 35.0f &&
+          sv_weapon_stat(W_CORRETIVO, WSTAT_COUNT, 10) == 50.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_AREA, 1) == 16.0f && sv_weapon_stat(W_CORRETIVO, WSTAT_COOLDOWN, 1) == 0.4f);
+    {
+        float vida_zona = 0.0f;
+
+        partida_so_com_poder(3400, W_CORRETIVO, 1);
+        sv_run.player.weapons[0].cooldown = 0.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        for (int i = 0; i < SV_MAX_ZONES; i++) if (sv_run.zones[i].alive && sv_run.zones[i].kind == ZK_CORRETIVO) vida_zona = sv_run.zones[i].max_life;
+        check("SV-1863", "em jogo a poça do nível 1 nasce com 3,5 s de vida (e a lentidão e o dano valem enquanto ela existe)", fabsf(vida_zona - 3.5f * sv_run.player.duration_mult) < 0.01f);
+    }
+    {
+        // O efeito: um inimigo que fica parado no trecho leva mais golpes e mais tempo de lentidão que com os 2,5 s de antes
+        float golpes = 0.0f;
+
+        golpes = floorf(sv_weapon_stat(W_CORRETIVO, WSTAT_EXTRA, 1) / SV_CORRETIVO_TICK) - floorf(antes[0] / SV_CORRETIVO_TICK);
+        check("SV-1864", "um trecho do nível 1 dá 2 queimaduras a mais (7 contra 5) a quem fica nele até o fim, e o do nível 10 também (10 contra 8)",
+              golpes == 2.0f && floorf(5.0f / SV_CORRETIVO_TICK) - floorf(4.0f / SV_CORRETIVO_TICK) == 2.0f);
+    }
+    check("SV-1865", "os ícones do poder existem e o texto do guia mudou de nome (arquivo do ícone recolorido continua no mesmo lugar)",
+          arquivo_existe("code/assets/sprites/sobrevivencia/ic_corretivo.png") && arquivo_existe("code/assets/sprites/sobrevivencia/fx_corretivo.png"));
+}
+
+
+// Passo 37: atos de 2:00 (do II em diante e na Hora Extra) e +25% de XP por chip
+static void test_passo37(void)
+{
+    printf("\nPasso 37: atos de 2:00 e mais XP por chip\n");
+
+    check("SV-1820", "regra: o ato I dura 150 s e os demais 120 s; cada ato começa em 0, 150, 270, 390 e 510 (e a Hora Extra segue de 120 em 120)",
+          sv_act_seconds(0) == 150.0f && sv_act_seconds(1) == 120.0f && sv_act_seconds(4) == 120.0f && sv_act_seconds(5) == 120.0f && sv_act_seconds(30) == 120.0f &&
+          sv_act_nominal_start(1) == 150.0f && sv_act_nominal_start(2) == 270.0f && sv_act_nominal_start(5) == 630.0f && sv_act_nominal_start(6) == 750.0f);
+    {
+        bool mesma = true;
+
+        for (int a = 0; a < 5; a++)
+        {
+            float fim = sv_act_seconds(a);
+
+            // A curva de força de cada ato é a de sempre, só que esticada no tempo do ato: no meio do ato está no meio do caminho
+            if (fabsf(sv_curve_seconds(a, fim / 2.0f) - (sv_curve_seconds(a, 0.0f) + sv_curve_seconds(a, fim)) / 2.0f) > 0.01f) mesma = false;
+            if (a < 4 && fabsf(sv_curve_seconds(a, fim) - sv_curve_seconds(a + 1, 0.0f)) > 0.01f) mesma = false;
+        }
+        check("SV-1821", "a força da onda cobre os mesmos tempos da curva em menos segundos: cada ato emenda no seguinte (0, 180, 285, 390, 495, 600) e anda em linha reta dentro dele",
+              mesma && fabsf(sv_curve_seconds(1, 0.0f) - 180.0f) < 0.01f && fabsf(sv_curve_seconds(1, 120.0f) - 285.0f) < 0.01f && fabsf(sv_curve_seconds(1, 60.0f) - 232.5f) < 0.01f);
+    }
+    check("SV-1822", "eventos: no ato I em 1:00 e 2:00; nos atos de 2:00 nas mesmas frações (0:48 e 1:36), antes do chefe",
+          sv_event_trigger_time_for_act(0, 0) == 60.0f && sv_event_trigger_time_for_act(0, 1) == 120.0f && sv_event_trigger_time_for_act(1, 0) == 48.0f && sv_event_trigger_time_for_act(1, 1) == 96.0f &&
+          sv_event_trigger_time_for_act(9, 1) == 96.0f && sv_event_trigger_time_for_act(1, 1) + SV_EVENT_JITTER + SV_EVENT_WARNING + 15.0f < 120.0f);
+    {
+        bool horarios = true;
+
+        for (int ato = 0; ato < 8; ato++)
+        {
+            float esperado = sv_event_trigger_time_for_act(ato, 1);
+
+            sim_prepara(ato, 4300u + (unsigned)ato, false);
+            for (int i = 0; i < SV_EVENTS_PER_ACT; i++)
+                if (fabsf(sv_run.event_time[i] - sv_event_trigger_time_for_act(ato, i)) > SV_EVENT_JITTER + 0.001f) horarios = false;
+            if (sv_run.event_time[1] < esperado - SV_EVENT_JITTER - 0.001f) horarios = false;
+        }
+        check("SV-1823", "em jogo o sorteio dos eventos usa o horário do ato (jitter de até 5 s em volta de 48/96 s nos atos de 2:00)", horarios);
+    }
+    check("SV-1824", "a calmaria antes da IARA é de 24 s (o mesmo quinto do ato de antes): de 1:36 a 2:00 no ato V e em cada ciclo da Hora Extra",
+          SV_IARA_CALM_SECONDS == 24.0f && !sv_calm_before_iara(4, 95.9f) && sv_calm_before_iara(4, 96.0f) && !sv_calm_before_iara(4, 120.0f) && sv_calm_before_iara(14, 110.0f));
+    {
+        sim_prepara(1, 4310u, false);   // Ato II: o Modelo surge aos 2:00
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
+        sv_run.time = sv_run.act_start + 119.5f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1825", "no ato II o chefe ainda não surgiu aos 119,5 s", !sv_run.boss.active && sv_run.boss_pending);
+        sv_run.time = sv_run.act_start + 120.0f;
+        sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        check("SV-1826", "e surge aos 120 s do ato (não espera os 150 s do ato I)", sv_run.boss.active && sv_run.boss.id == BOSS_MODELO && !sv_run.boss_pending);
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1827", "o XP de cada chip sobe (SV_CHIP_XP_MULT: +25% no passo 37 e +50% desde o passo 39), comum e Chamado, para compensar os 30 s a menos por ato e o bando menor", SV_CHIP_XP_MULT == 1.5f);
+    {
+        float soma = soma_xp_ctrl_z(EN_NOTIFICACAO, 400, 4320u);
+
+        check("SV-1828", "em jogo 400 Notificações soltam o XP das tabelas x 1,25 (cerca de 75% delas soltam chip; entre 68% e 82% do total multiplicado)",
+              soma > 400.0f * 3.0f * SV_CHIP_XP_MULT * 0.68f && soma < 400.0f * 3.0f * SV_CHIP_XP_MULT * 0.82f);
+    }
+    check("SV-1829", "pontuação por tempo e 'p_segundos' continuam em tempo de jogo: o ato de 120 s ainda soma pelo menos 110 s por chefe (limite do servidor)",
+          sv_act_seconds(0) >= 110.0f && sv_act_seconds(1) >= 110.0f && (SV_ACT_SECONDS + 4.0f * SV_ACT_SECONDS_LATER) / 5.0f >= 110.0f);
+}
+
+
+// Passo 38: o "x1" corre 1,25 vez o tempo real; x2 e x3 continuam exatos
+static void test_passo38(void)
+{
+    printf("\nPasso 38: velocidade x1 = 1,25 do tempo real\n");
+
+    check("SV-1840", "regra: x1 vale 1,25 (SV_TIME_SCALE_X1), x2 vale 2 e x3 vale 3; valor fora da faixa cai no x1",
+          SV_TIME_SCALE_X1 == 1.25f && sv_time_scale_factor(1) == 1.25f && sv_time_scale_factor(2) == 2.0f && sv_time_scale_factor(3) == 3.0f && sv_time_scale_factor(0) == 1.25f && sv_time_scale_factor(9) == 1.25f);
+    check("SV-1841", "passos por quadro: 1 no x1 (um passo de 1,25 x dt) e 2 e 3 no x2 e x3 (cada um de dt inteiro)",
+          sv_time_scale_steps(1) == 1 && sv_time_scale_steps(2) == 2 && sv_time_scale_steps(3) == 3 && sv_time_scale_steps(7) == 1 &&
+          fabsf(sv_time_scale_step_dt(1, 0.016f) - 0.020f) < 0.00001f && fabsf(sv_time_scale_step_dt(2, 0.016f) - 0.016f) < 0.00001f && fabsf(sv_time_scale_step_dt(3, 0.016f) - 0.016f) < 0.00001f);
+    {
+        float tempo[3] = {0.0f, 0.0f, 0.0f};
+
+        for (int escala = 1; escala <= 3; escala++)
+        {
+            sv_meta_reset();
+            sv_game_start(4400u + (unsigned)escala);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
+            for (int quadro = 0; quadro < 60 * 10; quadro++)
+                for (int passo = 0; passo < sv_time_scale_steps(escala); passo++) sv_game_update(sv_time_scale_step_dt(escala, 1.0f / 60.0f), (Vector2){0.0f, 0.0f});
+            tempo[escala - 1] = sv_run.time;
+            sv_cheat_clear_toggles();
+        }
+        printf("      10 s reais: x1 = %.2f s de jogo, x2 = %.2f, x3 = %.2f\n", tempo[0], tempo[1], tempo[2]);
+        check("SV-1842", "em jogo, 10 s reais dão 12,5 s de jogo no x1, 20 no x2 e 30 no x3 (relógio da partida)",
+              fabsf(tempo[0] - 12.5f) < 0.05f && fabsf(tempo[1] - 20.0f) < 0.05f && fabsf(tempo[2] - 30.0f) < 0.05f);
+    }
+    {
+        // A recarga do poder e o aviso do chefe andam pelo mesmo tempo de jogo: o ato I chega ao chefe em 120 s reais no x1
+        sv_meta_reset();
+        sv_game_start(4410u);
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
+        for (int quadro = 0; quadro < 60 * 119; quadro++) sv_game_update(sv_time_scale_step_dt(1, 1.0f / 60.0f), (Vector2){0.0f, 0.0f});
+        check("SV-1843", "no x1 a Impressora ainda não surgiu aos 119 s reais", !sv_run.boss.active && sv_run.boss_pending);
+        for (int quadro = 0; quadro < 60 * 2; quadro++) sv_game_update(sv_time_scale_step_dt(1, 1.0f / 60.0f), (Vector2){0.0f, 0.0f});
+        check("SV-1844", "e surge antes dos 121 s reais (os 150 s de jogo do ato I passam em 120 s a 1,25x)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA);
+        sv_cheat_clear_toggles();
+    }
+    check("SV-1845", "o tempo de jogo enviado ao ranking continua em segundos de jogo: um chefe por 120 s de ato ainda passa de 110 s por chefe, qualquer que seja a velocidade (o dt escalado não muda a conta de tempo de jogo)",
+          (SV_ACT_SECONDS + 4.0f * SV_ACT_SECONDS_LATER) / 5.0f >= 110.0f);
+}
+
+
+// Passo 39: hordas mais devagar, raio de coleta maior e inimigos mais espalhados
+static void test_passo39(void)
+{
+    printf("\nPasso 39: menos inimigos ao mesmo tempo, coleta maior e dispersão\n");
+
+    check("SV-1880", "teto de vivos por ato: 60 no I e 130, 140, 150 e 160 do II ao V (antes 320); a Hora Extra usa o do ato da posição x o ciclo (130 x 1,5 = 195 no ato VI)",
+          sv_enemy_cap(0) == 60 && sv_enemy_cap(1) == 130 && sv_enemy_cap(2) == 140 && sv_enemy_cap(3) == 150 && sv_enemy_cap(4) == 160 && sv_enemy_cap(5) == 195 && sv_enemy_cap(6) == 195 &&
+          sv_enemy_cap(10) == 260 && sv_enemy_cap(9) == 240);
+    check("SV-1881", "o fluxo de nascimento cai do ato II em diante: x0,75 no II, x0,7 do III ao V e x0,8 na Hora Extra (o ato I segue em 1)",
+          sv_act_spawn_mult(0) == 1.0f && sv_act_spawn_mult(1) == 0.75f && sv_act_spawn_mult(2) == 0.7f && sv_act_spawn_mult(4) == 0.7f && sv_act_spawn_mult(5) == 0.8f && sv_act_spawn_mult(20) == 0.8f);
+    {
+        int pico = 0;
+
+        sim_prepara(1, 4500u, false);   // Ato II: sem poder, sem eventos e o jogador parado e imortal: o bando enche até o teto
+        sv_cheat_clear_toggles();
+        sv_run.cheats[CHEAT_GOD] = true;
+        sv_run.player.weapon_count = 0;
+        for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
+        for (int quadro = 0; quadro < 60 * 90; quadro++)
+        {
+            sv_run.player.hp = sv_run.player.max_hp;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+            if (sv_run.enemy_count > pico) pico = sv_run.enemy_count;
+        }
+        printf("      ato II, 90 s sem matar ninguém: pico de %d inimigos vivos (teto %d)\n", pico, sv_enemy_cap(1));
+        check("SV-1882", "no ato II o bando enche só até o teto de 130 (e passa dele por, no máximo, um grupo)", pico >= 100 && pico <= sv_enemy_cap(1) + 12);
+    }
+    check("SV-1883", "o raio base de coleta sobe de 45 para 60 px (+33%) e um save novo começa com ele: o jogador sem upgrade atrai a 60 px",
+          SV_BASE_MAGNET == 60.0f && (sv_meta_reset(), sv_game_start(4510u), fabsf(sv_run.player.magnet_range - SV_BASE_MAGNET * sv_character(CH_ESTAGIARIO)->magnet_mult) < 0.001f));
+    check("SV-1884", "a dispersão pede folga: o corpo a corpo vai a 1,5 vez a soma dos raios e a repulsão suave a 2,2 vezes (antes 0,7 e 0,9 + 6 px)", SV_SEP_HARD == 1.5f && SV_SEP_SOFT == 2.2f);
+    {
+        int sobrepostos = 0, pares = 0;
+        float gap_menor = 1.0e9f;
+
+        sim_prepara(1, 4520u, false);
+        liga_navegacao(true);
+        sv_cheat_clear_toggles();
+        sv_cheat_toggle(CHEAT_NO_SPAWN);
+        sv_run.cheats[CHEAT_GOD] = true;
+        sv_run.player.weapon_count = 0;
+        clear_enemies();
+        sv_run.player.pos = (Vector2){SV_WORLD_W * 0.5f, SV_WORLD_H * 0.5f};
+        for (int i = 0; i < 40; i++) colocar_inimigo(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 400.0f + (float)(i % 8) * 2.0f, sv_run.player.pos.y + (float)(i / 8) * 2.0f});   // Bolo de 40 num canto
+        for (int quadro = 0; quadro < 60 * 6; quadro++)
+        {
+            sv_run.player.hp = sv_run.player.max_hp;
+            sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+        }
+        for (int i = 0; i < SV_MAX_ENEMIES; i++)
+        {
+            for (int j = i + 1; j < SV_MAX_ENEMIES; j++)
+            {
+                float folga;
+
+                if (!sv_run.enemies[i].alive || !sv_run.enemies[j].alive) continue;
+                if (Vector2Distance(sv_run.enemies[i].pos, sv_run.player.pos) < 80.0f || Vector2Distance(sv_run.enemies[j].pos, sv_run.player.pos) < 80.0f) continue;   // Em volta do jogador a fila é natural
+                folga = Vector2Distance(sv_run.enemies[i].pos, sv_run.enemies[j].pos) - sv_enemy_radius(sv_run.enemies[i].type) - sv_enemy_radius(sv_run.enemies[j].type);
+                pares++;
+                if (folga < 0.0f) sobrepostos++;
+                if (folga < gap_menor) gap_menor = folga;
+            }
+        }
+        printf("      bolo de 40 Chamados, 6 s: %d pares fora do jogador, %d sobrepostos, menor folga %.1f px\n", pares, sobrepostos, gap_menor);
+        check("SV-1885", "um bolo de 40 Chamados nascido no mesmo canto se abre sem sobreposição (nenhum par com corpos dentro um do outro, fora da fila em volta do jogador)", pares > 0 && sobrepostos == 0);
+        sv_cheat_clear_toggles();
+    }
+}
+
 static void test_passo28(void)
 {
     printf("\nPasso 28: jogador mais forte e começo mais leve\n");
@@ -13265,13 +14033,13 @@ static void test_passo28(void)
         for (int i = 0; i < 60 * 2; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
         andou = e ? Vector2Distance(inicio, e->pos) : 0.0f;
         printf("      Notificação andou %.1f px em 2 s\n", andou);
-        check("SV-1657", "em jogo a Notificação anda a cerca de 68 px/s (entre 60 e 72), abaixo dos 86 do jogador e não mais os 80 de antes",
-              e && andou > 2.0f * 60.0f && andou < 2.0f * 72.0f && 68.0f < SV_PLAYER_BASE_SPEED);
+        check("SV-1657", "em jogo a Notificação anda a cerca de 56 px/s (entre 46 e 62; passo 34, eram 68), abaixo dos 86 do jogador",
+              e && andou > 2.0f * 46.0f && andou < 2.0f * 62.0f && SV_NOTIFICACAO_SPEED < SV_PLAYER_BASE_SPEED);
         sv_cheat_clear_toggles();
     }
-    check("SV-1658", "regra: peso da Notificação 18 no ato II, 12 no III e 10 na Hora Extra; o ato I segue sem ela",
-          sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 18 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 &&
-          sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(6, EN_NOTIFICACAO, 0.0f) == 10 && sv_spawn_weight(3, EN_NOTIFICACAO, 0.0f) == 0);
+    check("SV-1658", "regra: peso da Notificação 22 no ato II, 12 no III e 12 na Hora Extra; o ato I segue sem ela",
+          sv_spawn_weight(0, EN_NOTIFICACAO, 0.0f) == 0 && sv_spawn_weight(1, EN_NOTIFICACAO, 0.0f) == 22 && sv_spawn_weight(2, EN_NOTIFICACAO, 0.0f) == 12 &&
+          sv_spawn_weight(5, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(6, EN_NOTIFICACAO, 0.0f) == 12 && sv_spawn_weight(3, EN_NOTIFICACAO, 0.0f) == 0);
     sv_meta_reset();
 }
 
@@ -13393,6 +14161,14 @@ int main(void)
     test_passo31();
     test_passo28();
     test_passo30();
+    test_passo33();
+    test_passo34();
+    test_passo35();
+    test_passo36();
+    test_passo33b();
+    test_passo37();
+    test_passo38();
+    test_passo39();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
