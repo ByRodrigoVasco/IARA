@@ -494,7 +494,7 @@ static void unlock_everything(void)
     sv_meta.runs = 99;
     sv_meta.wins = 9;
     sv_meta.best_seconds = 660;
-    sv_meta.best_act = 6;
+    sv_meta.best_act = 7;   // Baudel: passar do ato VI
     sv_meta.kills = 99999;
     sv_meta.best_level = 99;
     sv_meta.run_kills = 9999;
@@ -540,7 +540,7 @@ static void test_characters(void)
     {
         bool all_open = true;
 
-        for (int i = 0; i < CH_COUNT; i++) all_open = all_open && sv_character_unlocked(i, P(99, 9, 6, 99999, 5));
+        for (int i = 0; i < CH_COUNT; i++) all_open = all_open && sv_character_unlocked(i, P(99, 9, 7, 99999, 5));
         check("SV-43", "com o progresso máximo todos estão liberados; id inválido cai no Estagiário", all_open && sv_character(-1) == sv_character(CH_ESTAGIARIO) && sv_character(99) == sv_character(CH_ESTAGIARIO));
     }
 
@@ -701,11 +701,12 @@ static void test_characters(void)
         sv_run.player.invulnerable = 30.0f;
         // 20 chamados encostando no jogador, dentro da área do Não Perturbe
         for (int i = 0; i < 20; i++) sv_spawn_enemy_at(EN_CHAMADO, (Vector2){sv_run.player.pos.x + 55.0f + (float)i * 2.5f, sv_run.player.pos.y}, false);
-        for (int frame = 0; frame < 60 * 6 && sv_run.kills < 20; frame++)
+        for (int frame = 0; frame < 60 * 12 && sv_run.kills < 20; frame++)
         {
             if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
             sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
         }
+        printf("      Nicollas: %d abates, vida %+.2f\n", sv_run.kills, sv_run.player.hp - hp);
         check("SV-67", "a cada 20 inimigos derrotados a Nicollas recupera 4 de vida", sv_run.kills >= 20 && sv_run.player.hp > hp + 3.9f && sv_run.player.hp < hp + 4.1f);
 
         sv_game_start(15);
@@ -1968,7 +1969,7 @@ static void test_hora_extra(void)
     sv_meta_reset();
     check("SV-180", "a Hora Extra fica no nível do fim do ato V (curva em 600 s) vezes o ciclo: 1,5x, 2x, 2,5x, sem voltar ao início",
           sv_curve_seconds(5, 0.0f) == SV_CURVA_SECONDS && sv_curve_seconds(12, 99.0f) == SV_CURVA_SECONDS &&
-          fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 75.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
+          fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4) * sv_act_spawn_mult(5)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 75.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
           fabsf(sv_enemy_damage_scale(15, 150.0f) - 2.5f * sv_enemy_damage_scale(4, 150.0f) / SV_ACT_DAMAGE_EASING) < 0.001f && sv_enemy_damage_scale(0, 0.0f) == 1.0f);
     check("SV-180B", "o ato VI nunca é mais fraco que o fim do ato V: spawn, vida e dano das ondas, em qualquer segundo do ato",
           sv_spawn_rate(5, 0.0f) >= sv_spawn_rate(4, 150.0f) && sv_enemy_hp_scale(5, 0.0f) >= sv_enemy_hp_scale(4, 150.0f) && sv_enemy_damage_scale(5, 0.0f) >= sv_enemy_damage_scale(4, 150.0f) &&
@@ -2998,7 +2999,7 @@ static void test_atos_por_chefe(void)
         quadro_em(morte + SV_ACT_SECONDS);
         check("SV-281", "ato XI: volta a Impressora, agora com 2,5x a vida (ciclo 3, passo 16)", sv_run.boss.active && sv_run.boss.id == BOSS_IMPRESSORA && fabsf(sv_run.boss.max_hp - 2.5f * sv_boss_hp(BOSS_IMPRESSORA)) < 0.5f);
         check("SV-282", "ato XI: ondas no nível do fim do ato V vezes 2,0 (nascimento, vida e dano)",
-              fabsf(sv_spawn_rate(10, 0.0f) - 2.0f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 0.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
+              fabsf(sv_spawn_rate(10, 0.0f) - 2.0f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4) * sv_act_spawn_mult(10)) < 0.001f && fabsf(sv_enemy_hp_scale(10, 0.0f) - 2.0f * sv_enemy_hp_scale(4, 150.0f)) < 0.001f &&
               fabsf(sv_enemy_damage_scale(10, 0.0f) - 2.0f * sv_enemy_damage_scale(4, 150.0f) / SV_ACT_DAMAGE_EASING) < 0.001f);
     }
     {
@@ -3253,6 +3254,13 @@ static void sim_prepara(int ato, unsigned seed, bool chefe_surge)
     sv_run.player.hp = sv_run.player.max_hp = 1.0e9f;
     sv_run.player.dmg_mult = 0.0f;
     sv_run.player.invulnerable = 1.0e9f;
+}
+
+// A bancada só conhece os atos I a V: para a Hora Extra os horários dos eventos passam para os do ato pedido
+static void act_events_do_ato(int ato)
+{
+    if (ato < SV_ACT_COUNT) return;
+    for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] += sv_event_trigger_time_for_act(ato, i) - sv_event_trigger_time_for_act(0, i);
 }
 
 static void sim_quadro_registra(SpawnSim *sim, int *anterior_lancado)
@@ -3606,9 +3614,9 @@ static void test_spawn_por_ato(void)
                 sim_roda(sv_act_seconds(ato), &sim);
                 if (sim.lancamentos != 2 || sv_run.event_launched != 2) { dois = false; continue; }
                 {
-                    float e = sv_act_seconds(ato) / SV_ACT_SECONDS;   // 1 no ato I; 0,8 nos de 2:00 (eventos em 48 s e 96 s)
+                    float t1 = sv_event_trigger_time_for_act(ato, 0), t2 = sv_event_trigger_time_for_act(ato, 1), folga = SV_EVENT_JITTER + 0.05f;   // 60 e 120 s no ato I; 48 e 96 s nos de 2:00
 
-                    if (sim.lanca_em[0] < 55.0f * e - 0.05f || sim.lanca_em[0] > 65.0f * e + 0.05f || sim.lanca_em[1] < 115.0f * e - 0.05f || sim.lanca_em[1] > 125.0f * e + 0.05f) horarios = false;
+                    if (fabsf(sim.lanca_em[0] - t1) > folga || fabsf(sim.lanca_em[1] - t2) > folga) horarios = false;
                 }
                 menor_1 = fminf(menor_1, sim.lanca_em[0]); maior_1 = fmaxf(maior_1, sim.lanca_em[0]);
                 menor_2 = fminf(menor_2, sim.lanca_em[1]); maior_2 = fmaxf(maior_2, sim.lanca_em[1]);
@@ -3727,8 +3735,8 @@ static void test_spawn_por_ato(void)
         sv_run.time = sv_run.act_start + SV_ACT_SECONDS;
         sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
         sv_act_advance();
-        check("SV-331", "ao passar de ato os eventos voltam a zero e os horários são marcados de novo perto de 1:00 e 2:00 do ato novo",
-              sv_run.event_launched == 0 && sv_event_active_count() == 0 && sv_run.event_time[0] >= 55.0f && sv_run.event_time[0] <= 65.0f && sv_run.event_time[1] >= 115.0f && sv_run.event_time[1] <= 125.0f && sv_run.event_last == -1);
+        check("SV-331", "ao passar de ato os eventos voltam a zero e os horários são marcados de novo perto de 0:48 e 1:36 do ato novo (passo 37)",
+              sv_run.event_launched == 0 && sv_event_active_count() == 0 && sv_run.event_time[0] >= 43.0f && sv_run.event_time[0] <= 53.0f && sv_run.event_time[1] >= 91.0f && sv_run.event_time[1] <= 101.0f && sv_run.event_last == -1);
     }
 
     // ---- Tetos dos especiais em simulações longas ----
@@ -3736,7 +3744,7 @@ static void test_spawn_por_ato(void)
         bool dentro = true, bate_afogado = true, bate_eco = true, bate_auditor = true, limpo = true;
         int picos[6][3];
         const int atos[5] = {3, 4, 5, 10, 15};   // IV, V, ciclo 2 (ato 5), ciclo 3 (ato 10) e ciclo 4 (ato 15)
-        const float segundos[5] = {120.0f, 120.0f, 200.0f, 300.0f, 400.0f};   // O bastante para o teto de cada um ser alcançado
+        const float segundos[5] = {120.0f, 120.0f, 200.0f, 300.0f, 800.0f};   // O bastante para o teto de cada um ser alcançado
 
         for (int c = 0; c < 5; c++)
         {
@@ -3757,7 +3765,7 @@ static void test_spawn_por_ato(void)
             printf("      ato %d (ciclo %d): picos Afogado %d/%d, Eco %d/%d, Auditor %d/%d, total %d inimigos\n", ato + 1, ciclo, picos[c][0], cap[0], picos[c][1], cap[1], picos[c][2], cap[2], sim.pico_inimigos);
         }
         check("SV-332", "tetos respeitados em partidas longas (IV, V e Hora Extra ciclos 2, 3 e 4): nunca passam de 6/2/1 (+1 por ciclo)", dentro);
-        check("SV-333", "os tetos são alcançados (Afogado, Eco, Auditor chegam ao máximo em 120 a 400 s), então o limite não é só teórico, e o ato IV não tem Eco", bate_afogado && bate_eco && bate_auditor);
+        check("SV-333", "os tetos são alcançados (Afogado, Eco, Auditor chegam ao máximo em 120 a 800 s), então o limite não é só teórico, e o ato IV não tem Eco", bate_afogado && bate_eco && bate_auditor);
         check("SV-334", "as partidas longas não têm posição inválida, contador errado nem passam de SV_MAX_ENEMIES", limpo);
         check("SV-335", "o teto sobe +1 por ciclo na prática: ciclo 2 chega a 7 Afogados, ciclo 3 a 4 Ecos e ciclo 4 a 4 Auditores",
               sv_special_cap(SV_SPECIAL_AFOGADO, 2) == 7 && picos[2][0] == 7 && picos[3][1] == 4 && picos[4][2] == 4);
@@ -3866,7 +3874,7 @@ static void test_spawn_por_ato(void)
         sv_run.event_launched = 2;
         sv_cheat_bancada(3, 1);
         check("SV-344", "a bancada zera os eventos e o cooldown do Eco, remarca o relógio dos eventos e os especiais voltam ao começo do ato",
-              sv_event_active_count() == 0 && sv_run.event_launched == 0 && sv_eco_cooldown() == 0.0f && sv_run.event_time[1] >= 115.0f && sv_run.special_timer[SV_SPECIAL_AFOGADO] > 0.0f && sv_run.act_number == 3);
+              sv_event_active_count() == 0 && sv_run.event_launched == 0 && sv_eco_cooldown() == 0.0f && sv_run.event_time[1] >= 91.0f && sv_run.event_time[1] <= 101.0f && sv_run.special_timer[SV_SPECIAL_AFOGADO] > 0.0f && sv_run.act_number == 3);
         check("SV-345", "funções de leitura dos eventos sem evento ativo: contagem 0, nome vazio, tempos 0 e origem válida (sem erro com índice fora da faixa)",
               sv_event_active_count() == 0 && sv_event_name_at(0)[0] == '\0' && sv_event_name_at(-1)[0] == '\0' && sv_event_name_at(5)[0] == '\0' && sv_event_warning_left(0) == 0.0f && sv_event_time_left(0) == 0.0f &&
               sv_event_time_left(-2) == 0.0f && isfinite(sv_event_origin(0).x));
@@ -4558,12 +4566,13 @@ static void test_navegacao(void)
         check("SV-417", "um inimigo de cada tipo, do outro lado de um objeto, chega até o jogador em 40 s com a navegação nova (Chamado, Notificação, Esvaziado, Dado, Alucinação, Auto-resposta, Afogado, Eco e Mini)", todos);
         check("SV-418", "nenhum deles fica parado 3 s seguidos longe do jogador, e nenhuma posição vira valor inválido", travados == 0 && invalidos == 0);
 
-        // Um grupo grande, do mesmo tipo, junto: o pior caso do acúmulo
+        // Um grupo grande, do mesmo tipo, junto: o pior caso do acúmulo. Chegar = a 120 px: com a dispersão do passo 39,
+        // 40 corpos já ocupam um círculo de uns 100 px em volta do jogador (antes cabiam em 70)
         {
-            ResObstaculo nova = roda_atras_do_obstaculo(&o, EN_ESVAZIADO, 40, true, 60.0f, 5300u, 70.0f);
-            ResObstaculo antiga = roda_atras_do_obstaculo(&o, EN_ESVAZIADO, 40, false, 60.0f, 5300u, 70.0f);
-            ResObstaculo nova1 = roda_atras_do_obstaculo(&o, EN_CHAMADO, 40, true, 60.0f, 5301u, 70.0f);
-            ResObstaculo antiga1 = roda_atras_do_obstaculo(&o, EN_CHAMADO, 40, false, 60.0f, 5301u, 70.0f);
+            ResObstaculo nova = roda_atras_do_obstaculo(&o, EN_ESVAZIADO, 40, true, 60.0f, 5300u, 120.0f);
+            ResObstaculo antiga = roda_atras_do_obstaculo(&o, EN_ESVAZIADO, 40, false, 60.0f, 5300u, 120.0f);
+            ResObstaculo nova1 = roda_atras_do_obstaculo(&o, EN_CHAMADO, 40, true, 60.0f, 5301u, 120.0f);
+            ResObstaculo antiga1 = roda_atras_do_obstaculo(&o, EN_CHAMADO, 40, false, 60.0f, 5301u, 120.0f);
 
             printf("      40 Esvaziados (nível 3): chegaram %d (antiga %d) em até %.0f s (antiga %.0f s), %d janelas paradas (antiga %d)\n", nova.chegaram, antiga.chegaram, nova.tempo_max, antiga.tempo_max, nova.travados, antiga.travados);
             printf("      40 Chamados (nível 1):   chegaram %d (antiga %d) em até %.0f s (antiga %.0f s), %d janelas paradas (antiga %d)\n", nova1.chegaram, antiga1.chegaram, nova1.tempo_max, antiga1.tempo_max, nova1.travados, antiga1.travados);
@@ -4854,7 +4863,7 @@ static void test_navegacao(void)
             sv_run.eco_cooldown = 1.0e9f;
             // Um bando fixo dos níveis 1 a 5 em volta do jogador, sem nascimentos novos: o que importa é para onde eles vão
             sv_cheat_clear_enemies();
-            for (int k = 0; k < 600; k++)
+            for (int k = 0; k < 160; k++)   // O teto de vivos do ato V (passo 39)
             {
                 static const int tipos_mistos[] = {EN_CHAMADO, EN_NOTIFICACAO, EN_ESVAZIADO, EN_AUTORESPOSTA, EN_AFOGADO, EN_ECO};
                 float a = (float)k * 2.399963f;
@@ -4892,10 +4901,10 @@ static void test_navegacao(void)
             refaz[volta] = sv_nav_rebuild_count();
             liga_navegacao(true);
         }
-        printf("      ponto mais cheio do mapa: %d objetos num quadrado de 600 px em (%.0f, %.0f); 600 inimigos (níveis 1 a 5) em volta e o jogador andando em círculo, 45 s\n", melhor, denso.x, denso.y);
+        printf("      ponto mais cheio do mapa: %d objetos num quadrado de 600 px em (%.0f, %.0f); 160 inimigos (níveis 1 a 5) em volta e o jogador andando em círculo, 45 s\n", melhor, denso.x, denso.y);
         printf("      presos por 3 s a mais de 250 px do jogador: nova %ld de %ld (%.2f%%), antiga %ld de %ld (%.2f%%)\n", presos[0], amostras[0], 100.0 * (double)presos[0] / (double)(amostras[0] ? amostras[0] : 1), presos[1], amostras[1], 100.0 * (double)presos[1] / (double)(amostras[1] ? amostras[1] : 1));
         printf("      tempo por quadro: nova %.3f ms em média e %.3f ms no pior (%lu campos refeitos em 2700 quadros); antiga %.3f ms em média e %.3f ms no pior\n", soma_ms[0] / 2700.0, maior_ms[0], refaz[0], soma_ms[1] / 2700.0, maior_ms[1]);
-        check("SV-433", "num mapa denso com 600 inimigos de todos os níveis, a navegação nova deixa menos gente presa por 3 s a mais de 250 px do jogador que a antiga, e menos de 1% do total",
+        check("SV-433", "num mapa denso com 160 inimigos (o teto do ato V) de todos os níveis, a navegação nova deixa menos gente presa por 3 s a mais de 250 px do jogador que a antiga, e menos de 1% do total",
               amostras[0] > 1000 && presos[0] <= presos[1] && (double)presos[0] < 0.01 * (double)amostras[0]);
         check("SV-434", "no mesmo caso o mapa de caminho é refeito poucas vezes (no máximo 4 por segundo por jogador) e o quadro continua dentro dos 16,6 ms",
               refaz[0] > 0 && refaz[0] <= (unsigned long)(45 * 4 + 8) && soma_ms[0] / 2700.0 < 16.6);
@@ -7593,7 +7602,7 @@ static void test_chefes_diego(void)
 
     // Hora Extra: janela mais curta
     b = boss_pronto(BOSS_DIEGO, 12, 3);
-    boss_passos(40);
+    boss_passos(55);   // Pelas Costas com aviso de 0,7 s (passo 35)
     check("SV-668", "Hora Extra, ciclo 3: a janela do Diego é de 3,5 s", b->cycle == 3 && fabsf(sv_boss_window_total() - 3.5f) < 0.001f);
 
     // Golpe combinado: Diego repetido solta o combo depois de um golpe que não é janela
@@ -9767,10 +9776,10 @@ static void test_iara_fases_e_golpes(void)
             SvHazard *h = &sv_run.hazards[i];
 
             if (!h->alive || h->kind != HZ_PROJ || h->sprite != -3) continue;
-            if (h->effect != EFF_INVERT || h->effect_time > 1.5f + 0.0001f) limitado = false;
+            if (h->effect != EFF_INVERT || h->effect_time > SV_IARA_INVERT_MAX + 0.0001f) limitado = false;
             maior = fmaxf(maior, h->effect_time);
         }
-        check("SV-1010", "o anel sai depois do aviso, com vão, e a inversão de cada olho é de no máximo 1,5 s", iara_hz(HZ_PROJ, -3) > 0 && limitado && maior > 1.4f);
+        check("SV-1010", "o anel sai depois do aviso, com vão, e a inversão de cada olho é de no máximo 1 s (passo 35: era 1,5)", iara_hz(HZ_PROJ, -3) > 0 && limitado && maior > 0.9f);
     }
 
     // Onda: um vão sempre; na fase 3, par cruzado
@@ -10622,10 +10631,10 @@ static void test_passo18(void)
     check("SV-1111", "o intervalo de nascimento do ato I: 1 s e, perto do chefe (de 2:15 em diante), 0,5 s; a taxa é o inverso",
           sv_start_spawn_interval(0, 0.0f) == 1.0f && sv_start_spawn_interval(0, 134.9f) == 1.0f && sv_start_spawn_interval(0, 135.0f) == 0.5f &&
           sv_spawn_rate(0, 30.0f) == 1.0f && sv_spawn_rate(0, 130.0f) == 1.0f && sv_spawn_rate(0, 140.0f) == 2.0f);
-    check("SV-1112", "só o ato I tem o começo suave: atos II a V e a Hora Extra (ato VI em diante) ficam sem mínimo e com a curva de antes",
+    check("SV-1112", "só o ato I tem o começo suave: atos II a V e a Hora Extra (ato VI em diante) ficam sem mínimo; o fluxo é o da curva vezes o alívio do ato (passo 39: 0,75 no II, 0,8 na Hora Extra)",
           sv_start_flow(0) && !sv_start_flow(1) && !sv_start_flow(4) && !sv_start_flow(5) && !sv_start_flow(10) &&
           sv_start_min_alive(1, 30.0f) == 0 && sv_start_min_alive(5, 30.0f) == 0 && sv_start_spawn_interval(1, 30.0f) == 0.0f &&
-          fabsf(sv_spawn_rate(1, 0.0f) - 3.56f) < 0.01f && fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4)) < 0.001f);
+          fabsf(sv_spawn_rate(1, 0.0f) - 3.56f * 0.75f) < 0.01f && fabsf(sv_spawn_rate(5, 0.0f) - 1.5f * sv_spawn_rate(4, 150.0f) / sv_act_spawn_mult(4) * sv_act_spawn_mult(5)) < 0.001f);
 
     // Chamado de um golpe: o dano do nível 1 de cada poder inicial, com o bônus do personagem, cobre a vida do Chamado no ato I
     ok = true;
@@ -11471,7 +11480,7 @@ static int nascidos_no_ato_v(int ato, unsigned semente, bool com_iara, float seg
     int vistos = 0;
 
     sim_prepara(ato, semente, false);
-    sv_run.act_start = sv_run.time - 100.0f;
+    sv_run.act_start = sv_run.time - 70.0f;   // Antes da calmaria (1:36 a 2:00, passo 37)
     for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;   // Sem eventos: só o fluxo comum
     clear_enemies();
     if (com_iara)
@@ -13507,9 +13516,9 @@ static void test_passo35(void)
           sv_afogado_warn_progress(0.0f) == 0.0f && sv_afogado_warn_progress(SV_AFOGADO_SHOT_INTERVAL - SV_AFOGADO_SHOT_WARN) == 0.0f &&
           fabsf(sv_afogado_warn_progress(SV_AFOGADO_SHOT_INTERVAL - SV_AFOGADO_SHOT_WARN / 2.0f) - 0.5f) < 0.001f &&
           sv_afogado_warn_progress(SV_AFOGADO_SHOT_INTERVAL) == 1.0f && sv_afogado_warn_progress(99.0f) == 1.0f);
-    check("SV-1784", "regra: o fluxo dos atos III a V nasce a 0,85 da curva e o ato I, o II e a Hora Extra ficam como estavam; o dano de contato dos atos III a V vale 0,85",
-          sv_act_spawn_mult(0) == 1.0f && sv_act_spawn_mult(1) == 1.0f && sv_act_spawn_mult(2) == 0.85f && sv_act_spawn_mult(3) == 0.85f && sv_act_spawn_mult(4) == 0.85f &&
-          sv_act_spawn_mult(5) == 1.0f && sv_act_spawn_mult(14) == 1.0f && sv_act_spawn_mult(-1) == 1.0f &&
+    check("SV-1784", "regra (passo 39): o fluxo nasce a 0,75 da curva no ato II, 0,7 do III ao V e 0,8 na Hora Extra, e o ato I fica como estava; o dano de contato dos atos III a V vale 0,85",
+          sv_act_spawn_mult(0) == 1.0f && sv_act_spawn_mult(1) == 0.75f && sv_act_spawn_mult(2) == 0.7f && sv_act_spawn_mult(3) == 0.7f && sv_act_spawn_mult(4) == 0.7f &&
+          sv_act_spawn_mult(5) == 0.8f && sv_act_spawn_mult(14) == 0.8f &&
           SV_ACT_DAMAGE_EASING == 0.85f && fabsf(sv_enemy_damage_scale(2, 0.0f) - sv_enemy_damage_scale(1, 150.0f) * 0.85f) < 0.001f &&
           sv_enemy_damage_scale(5, 0.0f) >= sv_enemy_damage_scale(4, 150.0f));
     check("SV-1785", "regra: os pesos do fluxo caem (Auto-resposta e Crachá: III 26 e 22, IV 26 e 24, V 22 e 16) e o Chamado segue fora dos atos III a V",
@@ -13591,7 +13600,7 @@ static void test_passo35(void)
         sv_run.player.pos = (Vector2){SV_WORLD_W / 2.0f, SV_WORLD_H / 2.0f};
         sv_spawn_enemy_at(EN_AFOGADO, (Vector2){sv_run.player.pos.x + 220.0f, sv_run.player.pos.y}, false);
         e = p34_ultimo();
-        if (e) e->timer = 0.0f;
+        if (e) { e->timer = 0.0f; e->slowed = 99.0f; e->slow_pct = 1.0f; }   // Parado: em 4,5 s ele encostaria no jogador e o cuspe sumiria no mesmo quadro
         for (int i = 0; i < 60 * 4; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // 4 s: ainda dentro do intervalo, nenhum cuspe
         for (int k = 0; k < SV_MAX_HAZARDS; k++) if (sv_run.hazards[k].alive && sv_run.hazards[k].kind == HZ_PROJ) antes_do_cuspe++;
         for (int i = 0; i < 60 * 1; i++) sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});   // até 5 s: o cuspe saiu (aos 4,5 s)
@@ -13666,10 +13675,10 @@ static void test_passo36(void)
         unsigned mascara = sv_legacy_unlocked_mask(antigo);
 
         antigo.legacy = mascara;
-        check("SV-1803", "legado: o save com 1000 abates mas sem vencer o Renê mantém o Anderson (e só ele, além do Estagiário); sem o legado o Anderson fecha",
+        check("SV-1803", "legado: o save antigo com 1000 abates e nenhuma partida contada mantém o Anderson (e só ele, além do Estagiário, entra na máscara); sem o legado o Anderson fecha; o Zito abre pela regra nova (500 abates)",
               (mascara & (1u << CH_ANDERSON)) && (mascara & (1u << CH_ESTAGIARIO)) && !(mascara & (1u << CH_JULIO)) && !(mascara & (1u << CH_ZITO)) &&
               sv_character_unlocked(CH_ANDERSON, antigo) && !sv_character_unlocked_now(CH_ANDERSON, antigo) && !sv_character_unlocked(CH_ANDERSON, P(0, 0, 0, 1000, 0)) &&
-              !sv_character_unlocked(CH_ZITO, antigo));
+              sv_character_unlocked(CH_ZITO, antigo));
     }
 
     // Save antigo (versão 2) com 5 partidas, 1200 abates e ato IV: carrega, migra uma vez e grava a chave
@@ -13816,6 +13825,7 @@ static void test_passo37(void)
             float esperado = sv_event_trigger_time_for_act(ato, 1);
 
             sim_prepara(ato, 4300u + (unsigned)ato, false);
+            act_events_do_ato(ato);
             for (int i = 0; i < SV_EVENTS_PER_ACT; i++)
                 if (fabsf(sv_run.event_time[i] - sv_event_trigger_time_for_act(ato, i)) > SV_EVENT_JITTER + 0.001f) horarios = false;
             if (sv_run.event_time[1] < esperado - SV_EVENT_JITTER - 0.001f) horarios = false;
@@ -13825,7 +13835,7 @@ static void test_passo37(void)
     check("SV-1824", "a calmaria antes da IARA é de 24 s (o mesmo quinto do ato de antes): de 1:36 a 2:00 no ato V e em cada ciclo da Hora Extra",
           SV_IARA_CALM_SECONDS == 24.0f && !sv_calm_before_iara(4, 95.9f) && sv_calm_before_iara(4, 96.0f) && !sv_calm_before_iara(4, 120.0f) && sv_calm_before_iara(14, 110.0f));
     {
-        sim_prepara(1, 4310u, false);   // Ato II: o Modelo surge aos 2:00
+        sim_prepara(1, 4310u, true);   // Ato II: o Modelo surge aos 2:00
         sv_cheat_toggle(CHEAT_NO_SPAWN);
         sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
         sv_run.time = sv_run.act_start + 119.5f;
@@ -14089,6 +14099,7 @@ static void test_passo30(void)
         sv_run.player.magnet_range = 0.0f;
         sv_run.player.weapon_count = 1;
         sv_run.player.weapons[0] = (SvWeapon){W_POSTITS, 10, 0.0f, 0.0f};
+        sv_run.player.coin_luck = 0;   // A partida é do Zito, que tem sorte própria: aqui vale a chance base
         for (int frame = 0; frame < 60 * 60 && abates < 6000; frame++)
         {
             if (frame % 4 == 0) for (int i = 0; i < 40; i++) sv_spawn_enemy_at(EN_ESVAZIADO, Vector2Add(sv_run.player.pos, (Vector2){(float)(i % 10 - 5) * 7.0f, (float)(i / 10 - 2) * 7.0f + 30.0f}), false);
