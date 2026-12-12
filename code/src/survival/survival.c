@@ -1259,19 +1259,36 @@ static void draw_report_summary(float x, float y, float width, bool won)
     char text[160];
     float damage = 0.0f;
 
-    // Quem jogou
+    // Quem jogou. Na dupla, o MVP ("Funcionário do mês") ganha moldura dourada e a faixa MVP no retrato,
+    // e a terceira linha diz quem foi e por quê (ou empate técnico, se os pontos ficaram muito perto)
     if (sv_run.duo)
     {
+        char reason[96];
+        int mvp = sv_duo_mvp(reason, sizeof(reason));
+        float tx = x + box * 2.0f + 36.0f * ui;
+        float text_w = width - box * 2.0f - 36.0f * ui;
+        Color gold = (Color){255, 214, 80, 255};
+
         for (int k = 0; k < SV_DUO_PLAYERS; k++)
         {
             float px = x + (float)k * (box + 12.0f * ui);
 
-            draw_report_portrait(k, px, y, box, sv_duo_color(k));
+            draw_report_portrait(k, px, y, box, k == mvp ? gold : sv_duo_color(k));
+            if (k == mvp)
+            {
+                float band = 22.0f * ui;
+
+                DrawRectangleRec((Rectangle){px, y + box - band, box, band}, gold);
+                sv_text_centered("MVP", px + box / 2.0f, y + box - band + 1.0f * ui, 20.0f * ui, (Color){40, 26, 6, 255});
+            }
         }
         snprintf(text, sizeof(text), "%s e %s", sv_character(sv_duo_player(0)->character)->name, sv_character(sv_duo_player(1)->character)->name);
-        sv_text(text, x + box * 2.0f + 36.0f * ui, y + 6.0f * ui, report_fit(text, 36.0f * ui, width - box * 2.0f - 36.0f * ui), WHITE);
+        sv_text(text, tx, y, report_fit(text, 30.0f * ui, text_w), WHITE);
         snprintf(text, sizeof(text), "Dupla · %s", sv_act_name(sv_run.act_number));
-        sv_text(text, x + box * 2.0f + 36.0f * ui, y + 48.0f * ui, 26.0f * ui, (Color){200, 170, 170, 255});
+        sv_text(text, tx, y + 34.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
+        if (mvp >= 0) snprintf(text, sizeof(text), "FUNCIONÁRIO DO MÊS: J%d%s%s", mvp + 1, reason[0] ? " · " : "", reason);
+        else snprintf(text, sizeof(text), "EMPATE TÉCNICO NO EXPEDIENTE · %s", reason);
+        sv_text(text, tx, y + 60.0f * ui, report_fit(text, 24.0f * ui, text_w), mvp >= 0 ? gold : (Color){230, 220, 230, 255});
     }
     else
     {
@@ -1448,6 +1465,87 @@ static void draw_report_powers(const SvPlayer *p, float x, float y, float width)
     }
 }
 
+// Dupla: os números dos dois lado a lado, sem trocar de aba. Uma linha por número, todas com o mesmo
+// desenho: rótulo, valor do J1, o meio e o valor do J2 (o J1 sempre à esquerda e o J2 à direita: a
+// posição diz quem é, não só a cor). No meio, dano, abates e Banco de Horas têm uma barra fina dividida
+// na parte de cada um; quedas e levantadas, que são poucas, têm um quadradinho por vez, o do J1 crescendo
+// da esquerda e o do J2 da direita. ("Foi levantado" sai: é o "levantou o parceiro" do outro.)
+#define COMPARE_ROWS 5
+#define COMPARE_ROW_H 25.0f
+#define COMPARE_PIPS_MAX 8   // Passou disso, o último quadradinho vira "+"
+
+static void draw_compare_pips(float x, float y, float width, float pip, int count, Color color, bool from_right)
+{
+    float ui = sv_ui();
+    float gap = 5.0f * ui;
+    int shown = count > COMPARE_PIPS_MAX ? COMPARE_PIPS_MAX : count;
+
+    for (int i = 0; i < shown; i++)
+    {
+        float px = from_right ? x + width - (float)(i + 1) * pip - (float)i * gap : x + (float)i * (pip + gap);
+
+        if (i == COMPARE_PIPS_MAX - 1 && count > COMPARE_PIPS_MAX) sv_text_centered("+", px + pip / 2.0f, y - 6.0f * ui, 22.0f * ui, color);
+        else DrawRectangleRounded((Rectangle){px, y, pip, pip}, 0.3f, 4, color);
+    }
+}
+
+static void draw_duo_compare(float x, float y, float width)
+{
+    static const char *labels[COMPARE_ROWS] = {"DANO", "ABATES", "BANCO DE HORAS", "QUEDAS", "LEVANTOU O PARCEIRO"};
+    float ui = sv_ui();
+    float row = COMPARE_ROW_H * ui;
+    float size = 20.0f * ui;
+    float label_w = 250.0f * ui;
+    float value_w = 100.0f * ui;
+    float mid_x = x + label_w + value_w + 16.0f * ui;
+    float mid_w = width - label_w - 2.0f * value_w - 32.0f * ui;
+    const SvPlayerStats *a = &sv_duo_player(0)->stats, *b = &sv_duo_player(1)->stats;
+    int values[COMPARE_ROWS][2] = {{(int)(a->damage_dealt + 0.5f), (int)(b->damage_dealt + 0.5f)}, {a->kills, b->kills}, {a->coins, b->coins},
+                                   {a->falls, b->falls}, {a->revives_given, b->revives_given}};
+    char text[32];
+
+    for (int i = 0; i < COMPARE_ROWS; i++)
+    {
+        float cy = y + (float)i * row;
+        float center = cy + size / 2.0f + 1.0f * ui;
+        Color c0 = sv_duo_color(0), c1 = sv_duo_color(1);
+
+        // Uma linha bem fina separa as barras das contagens
+        if (i == 3) DrawRectangle((int)x, (int)(cy - 4.0f * ui), (int)width, (int)(1.0f * ui + 0.5f), (Color){70, 50, 70, 255});
+
+        sv_text(labels[i], x, cy, size, (Color){160, 150, 165, 255});
+        format_thousands(text, sizeof(text), values[i][0]);
+        sv_text(text, x + label_w + value_w - sv_text_width(text, size), cy, size, c0);
+        format_thousands(text, sizeof(text), values[i][1]);
+        sv_text(text, x + width - value_w, cy, size, c1);
+
+        c0.a = 200;
+        c1.a = 200;
+        if (i < 3)
+        {
+            float bar_h = 8.0f * ui;
+            float share = sv_duo_share((float)values[i][0], (float)values[i][1]);
+
+            if (values[i][0] == 0 && values[i][1] == 0) DrawRectangleRec((Rectangle){mid_x, center - bar_h / 2.0f, mid_w, bar_h}, (Color){60, 50, 65, 255});
+            else
+            {
+                DrawRectangleRec((Rectangle){mid_x, center - bar_h / 2.0f, mid_w * share, bar_h}, c0);
+                DrawRectangleRec((Rectangle){mid_x + mid_w * share, center - bar_h / 2.0f, mid_w * (1.0f - share), bar_h}, c1);
+            }
+        }
+        else
+        {
+            float pip = 12.0f * ui;
+            float half = mid_w / 2.0f - 6.0f * ui;
+
+            // Nenhuma vez: um traço apagado no lugar, para a linha não parecer vazia por engano
+            if (values[i][0] == 0 && values[i][1] == 0) DrawRectangle((int)(mid_x + mid_w / 2.0f - 12.0f * ui), (int)center, (int)(24.0f * ui), (int)(2.0f * ui + 0.5f), (Color){90, 80, 95, 255});
+            draw_compare_pips(mid_x, center - pip / 2.0f, half, pip, values[i][0], c0, false);
+            draw_compare_pips(mid_x + mid_w - half, center - pip / 2.0f, half, pip, values[i][1], c1, true);
+        }
+    }
+}
+
 // Coluna da direita: no solo, os poderes; na dupla, abas J1 e J2 com os números e os poderes de cada um
 static void draw_report_players(float x, float y, float width)
 {
@@ -1472,27 +1570,19 @@ static void draw_report_players(float x, float y, float width)
         snprintf(label, sizeof(label), "J%d", k + 1);
         sv_text_centered(label, tab.x + tab.width / 2.0f, tab.y + 8.0f * ui, 34.0f * ui, active ? color : (Color){160, 150, 165, 255});
     }
-    sv_text("Q / E: trocar", x + width - sv_text_width("Q / E: trocar", 22.0f * ui), y + 14.0f * ui, 22.0f * ui, (Color){160, 150, 165, 255});
+    {
+        // A troca de aba também vale no L1/R1 do controle, então a dica mostra o que estiver em uso
+        const char *switch_hint = controle_em_uso() ? "L1 / R1: trocar poderes" : "Q / E: trocar poderes";
+
+        sv_text(switch_hint, x + width - sv_text_width(switch_hint, 22.0f * ui), y + 14.0f * ui, 22.0f * ui, (Color){160, 150, 165, 255});
+    }
     y += 70.0f * ui;
 
     {
         const SvPlayer *p = sv_duo_player(over_tab);
-        const SvPlayerStats *st = &p->stats;
-        const char *labels[6] = {"ABATES", "BANCO DE HORAS", "DANO CAUSADO", "QUEDAS", "FOI LEVANTADO", "LEVANTOU O PARCEIRO"};
-        int values[6] = {st->kills, st->coins, (int)(st->damage_dealt + 0.5f), st->falls, st->revived, st->revives_given};
-        float half = width / 2.0f;
-        char text[32];
 
-        for (int i = 0; i < 6; i++)
-        {
-            float cx = x + half * (float)(i % 2);
-            float cy = y + (float)(i / 2) * 34.0f * ui;
-
-            sv_text(labels[i], cx, cy, 22.0f * ui, (Color){200, 190, 205, 255});
-            format_thousands(text, sizeof(text), values[i]);
-            sv_text(text, cx + half - 24.0f * ui - sv_text_width(text, 26.0f * ui), cy - 2.0f * ui, 26.0f * ui, sv_duo_color(over_tab));
-        }
-        y += 3.0f * 34.0f * ui + 24.0f * ui;
+        draw_duo_compare(x, y, width);
+        y += (float)COMPARE_ROWS * COMPARE_ROW_H * ui + 1.0f * ui;   // A mesma altura dos números de antes: nada mais sai do lugar
         draw_report_powers(p, x, y, width);
     }
 }

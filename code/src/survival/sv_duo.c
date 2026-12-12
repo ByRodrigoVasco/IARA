@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "raymath.h"
 #include "sv_duo.h"
@@ -277,4 +278,68 @@ void sv_duo_update(float dt)
     if (!sv_run.duo) return;
     update_revive(dt);
     keep_together();
+}
+
+// -----------------------------------------------------------------------------
+// MVP e comparação do fim da partida
+// -----------------------------------------------------------------------------
+
+float sv_duo_share(float a, float b)
+{
+    if (a + b <= 0.0f) return 0.5f;
+    return a / (a + b);
+}
+
+float sv_duo_mvp_score(int index)
+{
+    const SvPlayerStats *me, *other;
+    float damage, kills;
+
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return 0.0f;
+    me = &sv_duo_player(index)->stats;
+    other = &sv_duo_player(1 - index)->stats;
+    damage = sv_duo_share(me->damage_dealt, other->damage_dealt);
+    kills = sv_duo_share((float)me->kills, (float)other->kills);
+    return damage * SV_MVP_DAMAGE_WEIGHT + kills * SV_MVP_KILLS_WEIGHT +
+           (float)me->revives_given * SV_MVP_REVIVE_POINTS - (float)me->falls * SV_MVP_FALL_POINTS;
+}
+
+int sv_duo_mvp(char *reason, int size)
+{
+    float a, b;
+    int mvp;
+    const SvPlayerStats *me, *other;
+    char parts[2][48];
+    int count = 0;
+
+    if (reason && size > 0) reason[0] = '\0';
+    if (!sv_run.duo) return -1;
+
+    a = sv_duo_mvp_score(0);
+    b = sv_duo_mvp_score(1);
+    if (fabsf(a - b) < SV_MVP_TIE_MARGIN)
+    {
+        if (reason && size > 0) snprintf(reason, (size_t)size, "pontos muito próximos");
+        return -1;
+    }
+    mvp = a > b ? 0 : 1;
+    me = &sv_duo_player(mvp)->stats;
+    other = &sv_duo_player(1 - mvp)->stats;
+
+    // Os dois motivos mais fortes, na ordem: dano, abates, levantadas, quedas
+    if (me->damage_dealt > other->damage_dealt)
+        snprintf(parts[count++], sizeof(parts[0]), "%d%% do dano", (int)(sv_duo_share(me->damage_dealt, other->damage_dealt) * 100.0f + 0.5f));
+    if (me->kills > other->kills && count < 2)
+        snprintf(parts[count++], sizeof(parts[0]), "%d%% dos abates", (int)(sv_duo_share((float)me->kills, (float)other->kills) * 100.0f + 0.5f));
+    if (me->revives_given > 0 && count < 2)
+        snprintf(parts[count++], sizeof(parts[0]), "levantou o parceiro %d %s", me->revives_given, me->revives_given == 1 ? "vez" : "vezes");
+    if (me->falls < other->falls && count < 2)
+        snprintf(parts[count++], sizeof(parts[0]), "%s", me->falls == 0 ? "não caiu nenhuma vez" : "caiu menos vezes");
+
+    if (reason && size > 0)
+    {
+        if (count == 2) snprintf(reason, (size_t)size, "%s e %s", parts[0], parts[1]);
+        else if (count == 1) snprintf(reason, (size_t)size, "%s", parts[0]);
+    }
+    return mvp;
 }
