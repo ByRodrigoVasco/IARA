@@ -14208,6 +14208,970 @@ static void test_ajustes_remotos(void)
     sv_debug_mode = false;
 }
 
+// -----------------------------------------------------------------------------
+// Teste final dos passos 23 a 40 e dos ajustes remotos (SV-1950 em diante): o que a suíte dos passos não cobria
+// -----------------------------------------------------------------------------
+
+// Depois de qualquer leitura, os números têm de estar na faixa, o rótulo tem de ser um dos conhecidos e, se a leitura falhou, tudo no padrão
+static bool ajustes_leitura_sa(const SvAjustesData *d, bool leu)
+{
+    bool ok = d->version >= 0 && (strcmp(d->preset, "facil") == 0 || strcmp(d->preset, "normal") == 0 || strcmp(d->preset, "dificil") == 0 || strcmp(d->preset, "personalizado") == 0);
+
+    for (int i = 0; i < AJ_COUNT; i++)
+    {
+        SvAjusteId id = (SvAjusteId)i;
+
+        if (!(d->value[i] >= sv_ajuste_min(id) && d->value[i] <= sv_ajuste_max(id))) ok = false;   // Pega também o NaN
+        if (!leu && d->value[i] != sv_ajuste_default(id)) ok = false;
+    }
+    return ok;
+}
+
+static bool arquivo_contem(const char *caminho, const char *texto)
+{
+    FILE *f = fopen(caminho, "rb");
+    long tamanho;
+    char *dados;
+    bool achou;
+
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    tamanho = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    dados = (char *)calloc((size_t)tamanho + 1, 1);
+    if (dados && fread(dados, 1, (size_t)tamanho, f) != (size_t)tamanho) { free(dados); fclose(f); return false; }
+    fclose(f);
+    achou = dados && strstr(dados, texto) != NULL;
+    free(dados);
+    return achou;
+}
+
+static void escreve_arquivo(const char *caminho, const char *texto)
+{
+    FILE *f = fopen(caminho, "wb");
+
+    if (f)
+    {
+        fputs(texto, f);
+        fclose(f);
+    }
+}
+
+static void test_final_23_a_40(void)
+{
+    printf("\nTeste final dos passos 23 a 40 e dos ajustes remotos\n");
+
+    // ---- Passo 40: Marca-texto removido ----
+    {
+        bool nomes = true;
+        int disponiveis = 0;
+        bool ids_certos = true;
+
+        sv_debug_mode = false;
+        sv_meta_reset();
+        for (int w = 0; w < W_COUNT; w++)
+        {
+            const char *nome = sv_weapon_name(w);
+            SvChoice nova = {0, w}, sobe = {1, w};
+
+            if (nome == NULL || nome[0] == '\0' || strstr(nome, "orretivo") || strstr(nome, "Marca")) nomes = false;
+            if (sv_choice_title(&nova) == NULL || sv_choice_text(&nova) == NULL || sv_choice_text(&nova)[0] == '\0' || sv_choice_title(&sobe) == NULL) nomes = false;
+            if (sv_weapon_available(w))
+            {
+                disponiveis++;
+                if (w != W_GRAMPEADOR && w != W_CANECA && w != W_TABELA && w != W_ELASTICO) ids_certos = false;
+            }
+        }
+        check("SV-1950", "passo 40: 18 poderes (o Elástico, id 17, é o último) e todos com nome, título e texto de carta; nenhum cita o Corretivo ou o Marca-texto", W_COUNT == 18 && W_ELASTICO == 17 && nomes);
+        check("SV-1951", "passo 40: o save novo libera exatamente 4 poderes (Grampeador, Caneca, Tabela-Verdade e Elástico)", disponiveis == 4 && ids_certos);
+    }
+    {
+        bool so_liberados = true, tem_cartas = true, titulos = true;
+        int maos = 0;
+
+        for (unsigned seed = 0; seed < 150; seed++)
+        {
+            sv_debug_mode = false;
+            sv_meta_reset();
+            sv_duo_mode = false;
+            sv_game_start(9500u + seed);
+            sv_cheat_clear_toggles();
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            for (int up = 0; up < 40; up++)
+            {
+                sv_run.phase = SV_PLAYING;
+                sv_run.player.xp = (float)sv_run.player.xp_needed;
+                sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+                if (sv_run.phase != SV_LEVELUP) break;
+                maos++;
+                if (sv_run.choice_count < 1) tem_cartas = false;
+                for (int c = 0; c < sv_run.choice_count; c++)
+                {
+                    const SvChoice *carta = &sv_run.choices[c];
+
+                    if ((carta->kind == 0 || carta->kind == 1) && (carta->id < 0 || carta->id >= W_COUNT || !sv_weapon_available(carta->id))) so_liberados = false;
+                    if (sv_choice_title(carta) == NULL || sv_choice_title(carta)[0] == '\0') titulos = false;
+                }
+                sv_game_choose(up % (sv_run.choice_count > 0 ? sv_run.choice_count : 1));
+            }
+        }
+        printf("      %d mãos de cartas em 150 partidas do save novo\n", maos);
+        check("SV-1952", "passo 40: em 150 partidas do save novo (só 4 poderes) toda carta de poder é de um poder liberado e dentro da faixa, e nenhuma mão sai vazia ou sem título", maos > 500 && so_liberados && tem_cartas && titulos);
+    }
+    {
+        SvMeta antes;
+
+        sv_meta_reset();
+        escreve_arquivo(TEST_META_PATH, "versao=3\ncoins=77\nruns=4\nwins=0\nkills=120\ncharacter=0\ncorretivo=1\narma_18=3\npoderes=262144\nbest_act=2\n");
+        sv_debug_mode = false;
+        check("SV-1953", "passo 40: um save com chaves do poder que saiu (corretivo, arma_18) carrega sem erro e ignora o que não conhece", sv_meta_load(TEST_META_PATH) && sv_meta.coins == 77 && sv_meta.runs == 4 && sv_meta.best_act == 2 && !sv_meta.migrated);
+        antes = sv_meta;
+        sv_meta_save(TEST_META_PATH);
+        sv_meta_load(TEST_META_PATH);
+        check("SV-1954", "passo 40: regravado, o save perde as chaves velhas e o resto volta igual", !arquivo_contem(TEST_META_PATH, "corretivo") && !arquivo_contem(TEST_META_PATH, "arma_18") && sv_meta.coins == antes.coins && sv_meta.kills == antes.kills && sv_meta.best_act == antes.best_act);
+        remove(TEST_META_PATH);
+        sv_meta_reset();
+    }
+    {
+        // A IARA da fase 2 copia o poder que mais machucou: o Elástico (id 17, o último) tem de ter um padrão, e sem dano nenhum ela não copia nada
+        boss_pronto(BOSS_IARA, 4, -1);
+        sv_run.player.stats.weapon_damage[W_ELASTICO] = 0.0f;
+        check("SV-1955", "passo 40: sem dano de poder nenhum a IARA não escolhe cópia (-1); só o Elástico machucando, ela copia o Elástico (perseguidor)",
+              sv_iara_best_weapon() == -1 && (sv_run.player.stats.weapon_damage[W_ELASTICO] = 50.0f, sv_iara_best_weapon() == W_ELASTICO) && sv_iara_copy_for_weapon(W_ELASTICO) == sv_iara_copy_for_weapon(W_AVISO));
+        sv_run.player.stats.weapon_damage[W_ELASTICO] = 0.0f;
+        sv_cheat_clear_toggles();
+    }
+
+    // ---- BUG-49: janela do chefe com recarga de 20 s ----
+    {
+        // Hora Extra (ciclo 2): a janela do Diego dura 4,25 s; fecha pelo tempo e começa a recarga de 20 s; morrer na janela não leva recarga ao chefe seguinte
+        SvBoss *b;
+        float total;
+
+        sv_ajustes_reset();
+        b = boss_pronto(BOSS_DIEGO, 7, 3);
+        sv_run.player.facing_vector = (Vector2){1.0f, 0.0f};
+        sv_run.player.pos = (Vector2){800.0f, 800.0f};
+        boss_passos(55);
+        total = sv_boss_window_total();
+        check("SV-1956", "BUG-49: no ciclo 2 da Hora Extra a janela do Diego abre com 4,25 s (15% a menos)", b->cycle == 2 && sv_boss_window_open() && fabsf(total - 4.25f) < 0.01f);
+        boss_passos((int)(4.25f * 60.0f) + 2);
+        check("SV-1957", "BUG-49: a janela de 4,25 s fecha pelo tempo e a recarga é de 20 s cheios", !sv_boss_window_open() && sv_boss_window_rearm_left() > 19.0f && sv_boss_window_rearm_left() <= 20.0f);
+        b->window = 3.0f;
+        b->window_total = 3.0f;
+        sv_damage_boss(b->max_hp * 20.0f);
+        check("SV-1958", "BUG-49: o chefe que morre com a janela aberta não deixa recarga nem janela para trás", !sv_run.boss.active && !sv_boss_window_open() && sv_boss_window_rearm_left() == 0.0f);
+        sv_boss_spawn(BOSS_DIEGO);
+        check("SV-1959", "BUG-49: o chefe seguinte nasce sem recarga e sem janela", sv_run.boss.window == 0.0f && sv_run.boss.window_rearm == 0.0f && sv_boss_window_rearm_left() == 0.0f);
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Os cinco chefes, ciclos 1 a 6: a duração da janela segue 5; 4,25; 3,5; 3; 3; 3
+        bool duracoes = true;
+        float esperado[6] = {5.0f, 4.25f, 3.5f, 3.0f, 3.0f, 3.0f};
+
+        for (int ciclo = 1; ciclo <= 6; ciclo++)
+        {
+            for (int boss = 0; boss < BOSS_COUNT; boss++)
+            {
+                float segundos = sv_boss_window_seconds_for((SvBossId)boss, ciclo);
+
+                if (fabsf(segundos - esperado[ciclo - 1]) > 0.001f) duracoes = false;
+                if (fabsf(sv_boss_window_seconds_custom(5.0f, ciclo) - esperado[ciclo - 1]) > 0.001f) duracoes = false;
+            }
+        }
+        check("SV-1960", "janela: os cinco chefes, ciclos 1 a 6, têm 5; 4,25; 3,5; 3; 3; 3 s (piso de 60%), e o padrão do ajuste dá o mesmo", duracoes);
+    }
+    {
+        SvBoss *b;
+
+        sv_ajustes_reset();
+        b = boss_pronto(BOSS_IARA, 4, -1);
+        boss_passos(2);
+        iara_desconecta(0);
+        check("SV-1961", "IARA: o terminal real abre a janela de 5 s", sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.01f);
+        boss_passos(5 * 60 + 5);
+        check("SV-1962", "IARA: sem ninguém bater, a janela fecha pelo tempo (5 s) e começa a recarga de 20 s", !sv_boss_window_open() && sv_boss_window_rearm_left() > 19.0f && sv_boss_window_rearm_left() <= 20.0f && b->window_cap > 0.0f);
+        iara_desconecta(1);
+        check("SV-1963", "IARA: na recarga o segundo terminal não abre a janela (e o dano continua a 25%)", !sv_boss_window_open() && sv_boss_damage_mult_now() == 0.25f);
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Ajuste de recarga e de dano da janela por cima do BUG-49
+        SvAjustesData d = ajustes_site("personalizado", 1);
+        SvBoss *b;
+        float vida;
+
+        sv_ajustes_reset();
+        d.value[AJ_JANELA_RECARGA] = 0.0f;
+        d.value[AJ_JANELA_DANO] = 2.0f;
+        sv_ajustes_set_site(&d);
+        ajustes_chegar();
+        b = boss_pronto(BOSS_IMPRESSORA, 0, 2);
+        boss_passos(1);
+        check("SV-1964", "ajuste: com recarga 0 e dano 2,0 a janela da Impressora abre", sv_boss_window_open());
+        vida = b->hp;
+        sv_damage_boss(10.0f);
+        check("SV-1965", "ajuste: 10 de dano dentro da janela tiram 20 de vida (x2,0)", fabsf((vida - b->hp) - 20.0f) < 0.01f);
+        boss_passos(5 * 60 + 5);
+        check("SV-1966", "ajuste: recarga 0 s: ao fechar pelo tempo o chefe já pode abrir outra janela (nenhum segundo de espera)", !sv_boss_window_open() && sv_boss_window_rearm_left() == 0.0f);
+        d.value[AJ_JANELA_RECARGA] = 60.0f;
+        d.version = 2;
+        sv_ajustes_set_site(&d);
+        ajustes_chegar();
+        b->cooldown[2] = 0.0f;
+        b->attack_anim = 0.0f;
+        b->scheduled = 0.0f;
+        boss_passos(1);
+        boss_passos(5 * 60 + 5);
+        check("SV-1967", "ajuste: com recarga de 60 s a recarga que começa agora vale 60 s", !sv_boss_window_open() && sv_boss_window_rearm_left() > 59.0f && sv_boss_window_rearm_left() <= 60.0f);
+        sv_ajustes_reset();
+        sv_cheat_clear_toggles();
+    }
+
+    // ---- Ajustes remotos: leitura do JSON ----
+    {
+        static const char *hostis[] = {
+            "", "null", "[]", "{}", "{", "}", "{\"versao\":}", "{\"versao\":3,\"dados\":}", "{\"versao\":3,\"dados\":[]}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":null}}",
+            "{\"versao\":3,\"dados\":{\"inimigo_vida\":\"2\"}}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":true}}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":1e999}}",
+            "{\"versao\":3,\"dados\":{\"inimigo_vida\":-1e999}}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":1e-999}}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":nan}}",
+            "{\"versao\":99999999999999999999,\"dados\":{}}", "{\"versao\":-7,\"dados\":{}}", "{\"versao\":3.7,\"dados\":{}}",
+            "{\"versao\":3,\"dados\":{\"preset\":7}}", "{\"versao\":3,\"dados\":{\"preset\":\"FACIL\"}}", "{\"versao\":3,\"dados\":{\"preset\":\"facil\\\"\"}}",
+            "{\"versao\":3,\"dados\":{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":5,\"inimigo_vida\":2}}",
+            "{\"versao\":3,\"dados\":{\"x\":{\"a\":[1,{\"b\":\"}\"}]},\"inimigo_vida\":2}}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":2,\"inimigo_vida\":1.5}}",
+            "{\"versao\":3,\"dados\":{\"inimigo_vida\":2}}lixo", "\xEF\xBB\xBF{\"versao\":3,\"dados\":{\"inimigo_vida\":2}}", "  \r\n\t{ \"versao\" : 3 ,\r\n \"dados\" : { \"inimigo_vida\" : 2 } }\r\n",
+            "{\"dados\":{\"inimigo_vida\":2},\"versao\":3}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":2,}}", "{\"versao\":3,\"dados\":{,\"inimigo_vida\":2}}",
+            "{\"versao\":3,\"dados\":{\"inimigo_vida\":0x10}}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":.5}}", "{\"versao\":3,\"dados\":{\"inimigo_vida\":2e}}",
+            "{\"versao\":3,\"dados\":{\"janela_segundos\":1.9999,\"janela_recarga\":-0.0}}", "<html>502 Bad Gateway</html>", "{\"error\":\"function not found\",\"code\":404}"
+        };
+        bool invariante = true;
+        int primeira_falha = -1;
+
+        for (int i = 0; i < (int)(sizeof(hostis) / sizeof(hostis[0])); i++)
+        {
+            SvAjustesData d;
+            bool leu = sv_ajustes_parse(hostis[i], &d);
+
+            if (!ajustes_leitura_sa(&d, leu))
+            {
+                invariante = false;
+                if (primeira_falha < 0) primeira_falha = i;
+            }
+        }
+        if (primeira_falha >= 0) printf("      primeira entrada que quebrou o invariante: #%d\n", primeira_falha);
+        check("SV-1970", "parser: 35 textos hostis (vazio, JSON quebrado, número gigante, texto no lugar do número, lixo no fim, BOM, chave enorme...): nunca sai valor fora da faixa, rótulo desconhecido ou NaN, e leitura recusada deixa tudo no padrão", invariante);
+    }
+    {
+        SvAjustesData d;
+        bool a, b2, c, e, f;
+
+        a = sv_ajustes_parse("{\"versao\":3,\"dados\":{\"inimigo_vida\":1e999,\"inimigo_dano\":-1e999,\"janela_segundos\":1.9999,\"janela_recarga\":-0.0}}", &d);
+        check("SV-1971", "parser: infinito vira o máximo, menos infinito o mínimo, 1,9999 s de janela sobe para o piso de 2 s e -0,0 vira 0", a && d.value[AJ_INIMIGO_VIDA] == 3.0f && d.value[AJ_INIMIGO_DANO] == 0.25f && d.value[AJ_JANELA_SEGUNDOS] == 2.0f && d.value[AJ_JANELA_RECARGA] == 0.0f);
+        b2 = sv_ajustes_parse("{\"versao\":3,\"dados\":{\"inimigo_vida\":2,\"inimigo_vida\":1.5}}", &d);
+        check("SV-1972", "parser: campo repetido vale o último", b2 && fabsf(d.value[AJ_INIMIGO_VIDA] - 1.5f) < 0.0001f);
+        c = sv_ajustes_parse("  \r\n\t{ \"versao\" : 3 ,\r\n \"dados\" : { \"inimigo_vida\" : 2 , \"preset\" : \"dificil\" } }\r\n", &d);
+        check("SV-1973", "parser: JSON com espaços, tabs e quebras de linha do Windows é lido igual (vida 2,0, rótulo difícil, versão 3)", c && d.value[AJ_INIMIGO_VIDA] == 2.0f && strcmp(d.preset, "dificil") == 0 && d.version == 3);
+        e = sv_ajustes_parse("{\"versao\":3,\"dados\":{\"x\":{\"a\":[1,{\"b\":\"}\"}]},\"inimigo_vida\":2}}", &d);
+        check("SV-1974", "parser: campo desconhecido com objeto e lista dentro (e um texto com '}') é pulado sem perder o campo seguinte", e && d.value[AJ_INIMIGO_VIDA] == 2.0f);
+        f = sv_ajustes_parse("{\"versao\":3,\"dados\":{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":5,\"inimigo_vida\":2}}", &d);
+        check("SV-1975", "parser: um campo novo do servidor com nome comprido (mais de 31 letras) não derruba a leitura inteira nem faz os outros campos sumirem", f && d.value[AJ_INIMIGO_VIDA] == 2.0f);
+    }
+    {
+        // Todo prefixo de um JSON válido é um JSON quebrado (resposta cortada no meio): nunca leitura boa, nunca valor fora do padrão
+        const char *completo = "{\"versao\":12,\"dados\":{\"preset\":\"dificil\",\"inimigo_vida\":1.25,\"inimigo_dano\":1.3,\"janela_segundos\":9,\"chefe_vida\":1.25}}";
+        size_t n = strlen(completo);
+        bool cortes_ok = true;
+        int aceitos = 0;
+        char pedaco[256];
+        SvAjustesData d;
+
+        for (size_t k = 1; k < n; k++)
+        {
+            bool leu;
+
+            memcpy(pedaco, completo, k);
+            pedaco[k] = '\0';
+            leu = sv_ajustes_parse(pedaco, &d);
+            if (leu) { aceitos++; cortes_ok = false; }
+            if (!ajustes_leitura_sa(&d, leu)) cortes_ok = false;
+        }
+        if (aceitos > 0) printf("      %d prefixos foram aceitos como leitura boa\n", aceitos);
+        check("SV-1976", "parser: a resposta cortada em qualquer ponto (todos os prefixos) é recusada e deixa o padrão; o JSON inteiro é aceito", cortes_ok && aceitos == 0 && sv_ajustes_parse(completo, &d) && d.value[AJ_JANELA_SEGUNDOS] == 9.0f && d.version == 12);
+    }
+
+    // ---- Ajustes remotos: caminhada de 20 s ----
+    {
+        // Trocas rápidas do site (a cada 1 s, para cima e para baixo): o valor em vigor nunca sai da faixa nem anda mais que a taxa de 1/20 da distância
+        SvAjustesData d = ajustes_site("personalizado", 1);
+        float anterior, maior_passo = 0.0f, menor = 99.0f, maior = -99.0f;
+        bool chegou_certo;
+
+        sv_ajustes_reset();
+        anterior = sv_ajuste(AJ_INIMIGO_DANO);
+        for (int s = 0; s < 120; s++)
+        {
+            d.version = s + 1;
+            d.value[AJ_INIMIGO_DANO] = (s % 2) ? 0.5f : 2.0f;
+            sv_ajustes_set_site(&d);
+            for (int f = 0; f < 60; f++)
+            {
+                float v;
+
+                sv_ajustes_tick(1.0f / 60.0f);
+                v = sv_ajuste(AJ_INIMIGO_DANO);
+                if (fabsf(v - anterior) > maior_passo) maior_passo = fabsf(v - anterior);
+                if (v < menor) menor = v;
+                if (v > maior) maior = v;
+                anterior = v;
+            }
+        }
+        sv_ajustes_tick(60.0f);
+        chegou_certo = sv_ajuste(AJ_INIMIGO_DANO) == 0.5f;
+        printf("      120 trocas de 1 s: valor entre %.3f e %.3f, maior passo por quadro %.5f\n", menor, maior, maior_passo);
+        check("SV-1977", "interpolação: 120 trocas de alvo a cada 1 s nunca fazem o valor sair do vão entre os alvos nem dar passo maior que 1,5/20 por segundo, e no fim chega ao último alvo",
+              menor >= 0.5f - 0.0001f && maior <= 2.0f + 0.0001f && maior_passo <= (1.5f / 20.0f) / 60.0f + 0.0001f && chegou_certo);
+    }
+    {
+        // Dt zero, negativo e enorme; reler o mesmo alvo no meio do caminho não reinicia os 20 s; ligar o "ignorar site" no meio não dá salto
+        SvAjustesData d = ajustes_site("personalizado", 5);
+        float no_meio;
+
+        sv_ajustes_reset();
+        d.value[AJ_XP] = 2.0f;
+        sv_ajustes_set_site(&d);
+        sv_ajustes_tick(0.0f);
+        sv_ajustes_tick(-5.0f);
+        check("SV-1978", "interpolação: dt 0 e dt negativo não movem o valor", sv_ajuste(AJ_XP) == 1.0f);
+        sv_ajustes_tick(10.0f);
+        no_meio = sv_ajuste(AJ_XP);
+        sv_ajustes_set_site(&d);   // O servidor devolve o mesmo alvo de novo (a cada 60 s o jogo lê)
+        sv_ajustes_tick(5.0f);
+        check("SV-1979", "interpolação: ler o mesmo alvo de novo no meio do caminho não reinicia a contagem (aos 15 s está em 75%)", fabsf(no_meio - 1.5f) < 0.001f && fabsf(sv_ajuste(AJ_XP) - 1.75f) < 0.001f);
+        {
+            float antes = sv_ajuste(AJ_XP);
+
+            sv_ajuste_set_local(AJ_XP, 0.5f);
+            sv_ajustes_set_ignore_site(true);
+            check("SV-1980", "interpolação: ligar 'ignorar configurações gerais' no meio do caminho não dá salto (o valor em vigor continua o mesmo no quadro da troca)", sv_ajuste(AJ_XP) == antes && sv_ajuste_target(AJ_XP) == 0.5f);
+            sv_ajustes_tick(1.0e6f);
+            check("SV-1981", "interpolação: dt gigante chega exatamente ao alvo, sem passar dele", sv_ajuste(AJ_XP) == 0.5f);
+        }
+        sv_ajustes_reset();
+    }
+    {
+        // Troca no meio da luta com o chefe vivo: vida do chefe na proporção, janela aberta intacta
+        SvAjustesData d = ajustes_site("dificil", 2);
+        SvBoss *b;
+        float vida_viva;
+
+        sv_ajustes_reset();
+        b = boss_pronto(BOSS_DIEGO, 2, -1);
+        vida_viva = b->max_hp;
+        b->hp = b->max_hp * 0.4f;
+        d.value[AJ_CHEFE_VIDA] = 3.0f;
+        d.value[AJ_JANELA_DANO] = 3.0f;
+        d.value[AJ_JANELA_SEGUNDOS] = 15.0f;
+        sv_ajustes_set_site(&d);
+        for (int f = 0; f < 60 * 10; f++)
+        {
+            sv_ajustes_tick(1.0f / 60.0f);
+            boss_passos(1);
+        }
+        check("SV-1982", "troca no meio da luta: a vida do chefe que está em cena e a proporção dela não mudam, e o multiplicador da janela caminha (aos 10 s está em 2,0)",
+              b->active && b->max_hp == vida_viva && fabsf(b->hp / b->max_hp - 0.4f) < 0.0001f && fabsf(sv_boss_damage_mult_adj(BOSS_DIEGO, true, sv_ajuste(AJ_JANELA_DANO)) - 2.0f) < 0.01f);
+        sv_ajustes_reset();
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Vida do jogador: voltar a 1,0 devolve a vida máxima exata de antes (sem deriva) e a dupla com um caído não ressuscita nem cura o caído
+        SvAjustesData d = ajustes_site("personalizado", 1);
+        float max0, max_dois;
+
+        sv_ajustes_reset();
+        sv_debug_mode = false;
+        start_duo(9600);
+        clear_enemies();
+        max0 = sv_duo_player(0)->max_hp;
+        sv_duo_player(1)->hp = 0.0f;
+        d.value[AJ_JOGADOR_VIDA] = 2.0f;
+        sv_ajustes_set_site(&d);
+        for (int f = 0; f < 60 * 25; f++) { sv_ajustes_tick(1.0f / 60.0f); sv_game_update_duo(1.0f / 60.0f, (Vector2){0, 0}, (Vector2){0, 0}); }
+        max_dois = sv_duo_player(0)->max_hp;
+        check("SV-1983", "dupla com um caído: a vida máxima dos dois dobra com o ajuste x2 e o caído continua com 0 de vida (não é curado pelo ajuste)", fabsf(max_dois - 2.0f * max0) < 0.05f && sv_duo_player(1)->hp <= 0.0f && fabsf(sv_duo_player(1)->max_hp - 2.0f * max0) < 0.05f);
+        d.value[AJ_JOGADOR_VIDA] = 1.0f;
+        d.version = 2;
+        sv_ajustes_set_site(&d);
+        for (int f = 0; f < 60 * 25; f++) { sv_ajustes_tick(1.0f / 60.0f); sv_game_update_duo(1.0f / 60.0f, (Vector2){0, 0}, (Vector2){0, 0}); }
+        check("SV-1984", "dupla: voltando o ajuste a 1,0 a vida máxima volta ao valor de antes sem deriva (diferença menor que 0,01)", fabsf(sv_duo_player(0)->max_hp - max0) < 0.01f && fabsf(sv_duo_player(1)->max_hp - max0) < 0.01f);
+        sv_ajustes_reset();
+        sv_cheat_clear_toggles();
+    }
+
+    // ---- Passo 36: desbloqueios e migração do save antigo ----
+    {
+        // Propriedade: quem as regras antigas liberavam fica liberado depois da migração, para qualquer progresso
+        bool ninguem_perde = true, mascara_dentro = true;
+        unsigned estado = 12345u;
+
+        for (int n = 0; n < 4000; n++)
+        {
+            SvProgress p = {0};
+
+            estado = estado * 1664525u + 1013904223u;
+            p.runs = (int)((estado >> 8) % 40u);
+            estado = estado * 1664525u + 1013904223u;
+            p.kills = (int)((estado >> 8) % 9000u);
+            estado = estado * 1664525u + 1013904223u;
+            p.best_act = (int)((estado >> 8) % 9u);
+            estado = estado * 1664525u + 1013904223u;
+            p.wins = (int)((estado >> 8) % 3u);
+            estado = estado * 1664525u + 1013904223u;
+            p.run_bosses = (int)((estado >> 8) % 6u);
+            p.legacy = sv_legacy_unlocked_mask(p);
+            if (p.legacy >> CH_COUNT) mascara_dentro = false;
+            for (int id = 0; id < CH_COUNT; id++)
+            {
+                if (sv_character_unlocked_old(id, p) && !sv_character_unlocked(id, p)) ninguem_perde = false;
+            }
+        }
+        check("SV-1990", "passo 36: em 4000 progressos sorteados, quem as regras antigas liberavam continua liberado com o legado, e a máscara nunca passa dos bits dos personagens", ninguem_perde && mascara_dentro);
+    }
+    {
+        // Migração de verdade, pelo arquivo: save versão 2 de quem jogou muito, versão 1, e o arquivo regravado
+        unsigned mascara;
+
+        sv_debug_mode = false;
+        sv_meta_reset();
+        escreve_arquivo(TEST_META_PATH, "versao=2\ncoins=500\nruns=12\nwins=0\nbest_seconds=700\nkills=3500\ncharacter=0\nbest_level=18\nrun_kills=900\nrun_bosses=2\nbest_act=5\n");
+        check("SV-1991", "migração: o save versão 2 (12 partidas, 3.500 abates, ato V) carrega, marca a migração uma vez e sobe para a versão 3", sv_meta_load(TEST_META_PATH) && sv_meta.migrated && sv_meta.version == SV_META_VERSION);
+        mascara = sv_meta.legacy_unlocked;
+        check("SV-1992", "migração: o legado guarda Anderson, Julio, Guilherme, Nicollas, Lucas e Danilo (regras antigas) e não guarda Zito (12 de 15 partidas), Vasco (6.000 abates), JV nem Baudel",
+              (mascara >> CH_ANDERSON & 1u) && !(mascara >> CH_ZITO & 1u) && (mascara >> CH_JULIO & 1u) && (mascara >> CH_GUILHERME & 1u) && (mascara >> CH_NICOLLAS & 1u) && (mascara >> CH_LUCAS & 1u) &&
+              (mascara >> CH_DANILO & 1u) && !(mascara >> CH_VASCO & 1u) && !(mascara >> CH_JV & 1u) && !(mascara >> CH_BAUDEL & 1u));
+        check("SV-1993", "migração: o Lucas (ato V, regra antiga) fica liberado só pelo legado, o Julio abre pela regra nova (ato V passou do III), o JV continua fechado",
+              sv_character_unlocked(CH_LUCAS, sv_progress_saved()) && !sv_character_unlocked_now(CH_LUCAS, sv_progress_saved()) && sv_character_unlocked_now(CH_JULIO, sv_progress_saved()) && sv_character_unlocked(CH_ZITO, sv_progress_saved()) && !sv_character_unlocked(CH_JV, sv_progress_saved()));
+        sv_meta_save(TEST_META_PATH);
+        check("SV-1994", "migração: o arquivo regravado traz versao=3 e a máscara em liberados_legado", arquivo_contem(TEST_META_PATH, "versao=3") && arquivo_contem(TEST_META_PATH, "liberados_legado="));
+        sv_meta_load(TEST_META_PATH);
+        check("SV-1995", "migração: carregar o arquivo regravado não migra de novo e dá a mesma máscara", !sv_meta.migrated && sv_meta.legacy_unlocked == mascara && sv_meta.version == SV_META_VERSION);
+        sv_meta_save(TEST_META_PATH);
+        sv_meta_load(TEST_META_PATH);
+        check("SV-1996", "migração: gravar e carregar de novo é estável (máscara igual, sem reembolso)", sv_meta.legacy_unlocked == mascara && sv_meta.refunded == 0 && sv_meta.coins == 500);
+        remove(TEST_META_PATH);
+    }
+    {
+        // Save versão 1 (sem 'versao'): reembolsa e também carrega o legado; chave do legado corrompida não libera o jogo todo
+        bool lixo_ok = true;
+        static const char *lixos[] = {"-1", "4294967295", "99999999999", "abc", "", "0", "1"};
+
+        sv_meta_reset();
+        escreve_arquivo(TEST_META_PATH, "coins=10\nruns=16\nkills=7000\ndano=3\nbest_level=10\nrun_kills=100\nrun_bosses=1\n");
+        sv_meta_load(TEST_META_PATH);
+        check("SV-1997", "migração: o save sem 'versao' (formato 1) reembolsa o upgrade gasto E guarda o legado (Zito com 16 partidas e Vasco com 7.000 abates)",
+              sv_meta.migrated && sv_meta.refunded > 0 && sv_meta.upgrades[UPG_DANO] == 0 && (sv_meta.legacy_unlocked >> CH_ZITO & 1u) && (sv_meta.legacy_unlocked >> CH_VASCO & 1u));
+        for (int i = 0; i < (int)(sizeof(lixos) / sizeof(lixos[0])); i++)
+        {
+            char texto[160];
+
+            snprintf(texto, sizeof(texto), "versao=3\nruns=1\nkills=1\nliberados_legado=%s\n", lixos[i]);
+            escreve_arquivo(TEST_META_PATH, texto);
+            sv_meta_load(TEST_META_PATH);
+            if (sv_meta.legacy_unlocked >> CH_COUNT) lixo_ok = false;
+            if (!sv_character_unlocked(CH_ESTAGIARIO, sv_progress_saved())) lixo_ok = false;
+        }
+        check("SV-1998", "migração: 'liberados_legado' com lixo (-1, 4294967295, número enorme, texto, vazio) nunca guarda bit fora dos personagens", lixo_ok);
+        remove(TEST_META_PATH);
+        sv_meta_reset();
+    }
+    {
+        // Os marcos de desbloqueio do passo 36, nos dois lados do limite
+        SvProgress p = {0};
+
+        check("SV-1999", "passo 36: Laura só com 1 chefe, Julio só no ato III, Guilherme no IV, Anderson com 3 partidas, Nicollas com 5, Zito com 500 abates, Danilo com 1000, Vasco com 3000, JV e Lucas vencendo a IARA, Baudel no ato VII; id fora da faixa fica fechado",
+              !sv_character_unlocked(CH_LAURA, p) && !sv_character_unlocked(CH_JULIO, p) && !sv_character_unlocked(CH_ANDERSON, p) &&
+              (p.run_bosses = 1, sv_character_unlocked(CH_LAURA, p)) && (p.best_act = 2, !sv_character_unlocked(CH_JULIO, p)) && (p.best_act = 3, sv_character_unlocked(CH_JULIO, p) && !sv_character_unlocked(CH_GUILHERME, p)) &&
+              (p.best_act = 4, sv_character_unlocked(CH_GUILHERME, p)) && (p.runs = 2, !sv_character_unlocked(CH_ANDERSON, p)) && (p.runs = 3, sv_character_unlocked(CH_ANDERSON, p) && !sv_character_unlocked(CH_NICOLLAS, p)) &&
+              (p.runs = 5, sv_character_unlocked(CH_NICOLLAS, p)) && (p.kills = 499, !sv_character_unlocked(CH_ZITO, p)) && (p.kills = 500, sv_character_unlocked(CH_ZITO, p) && !sv_character_unlocked(CH_DANILO, p)) &&
+              (p.kills = 1000, sv_character_unlocked(CH_DANILO, p) && !sv_character_unlocked(CH_VASCO, p)) && (p.kills = 3000, sv_character_unlocked(CH_VASCO, p)) && !sv_character_unlocked(CH_JV, p) && !sv_character_unlocked(CH_LUCAS, p) &&
+              (p.wins = 1, sv_character_unlocked(CH_JV, p) && sv_character_unlocked(CH_LUCAS, p)) && (p.best_act = 6, !sv_character_unlocked(CH_BAUDEL, p)) && (p.best_act = 7, sv_character_unlocked(CH_BAUDEL, p)) &&
+              !sv_character_unlocked(-1, p) && !sv_character_unlocked(CH_COUNT, p) && !sv_character_unlocked(999, p));
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Teste final (parte 2): atos de 2:00, calmaria, limite de tempo do servidor, x1 = 1,25, teto de inimigos e embaralhamento de ajustes
+// -----------------------------------------------------------------------------
+
+// O que a função iara_registrar_partida do supabase.sql recusa por tempo e por chefes (cópia das linhas do contrato)
+static bool servidor_aceita_tempo(int segundos, int segundos_extra, int chefes)
+{
+    if (segundos < 0 || segundos > 14400) return false;
+    if (segundos_extra < 0 || segundos_extra > segundos) return false;
+    if (chefes < 0 || chefes > 120) return false;
+    if (segundos < chefes * 110) return false;
+    if (segundos_extra > 0 && (chefes < 5 || segundos - segundos_extra < 600)) return false;
+    return true;
+}
+
+static bool numero_ok(float v)
+{
+    return v == v && fabsf(v) < 1.0e8f;
+}
+
+// Roda a partida com um andar de passeio e as escolhas sorteadas; devolve se tudo continuou em ordem
+static bool passeio_com_ajustes(unsigned seed, int ato, bool dupla, const float valores[AJ_COUNT], float segundos, int *pico_vivos)
+{
+    unsigned estado = seed * 2654435761u + 7u;
+    bool ok = true;
+    SvAjustesData d = ajustes_site("personalizado", 1);
+
+    sv_ajustes_reset();
+    for (int i = 0; i < AJ_COUNT; i++) d.value[i] = valores[i];
+    sv_ajustes_set_site(&d);
+    ajustes_chegar();
+    sv_debug_mode = false;
+    sv_meta_reset();
+    unlock_everything();
+    if (dupla)
+    {
+        sv_meta.character2 = CH_LAURA;
+        sv_duo_mode = true;
+    }
+    sv_game_start(seed);
+    sv_duo_mode = false;
+    sv_cheat_clear_toggles();
+    sv_cheat_bancada(ato < SV_ACT_COUNT ? ato : 0, 1);
+    sv_run.act_number = ato;
+    sv_run.act = sv_act_slot(ato);
+    sv_run.act_start = sv_run.time;
+    sv_run.boss_pending = true;
+    *pico_vivos = 0;
+    for (int f = 0; f < (int)(segundos * 60.0f) && ok; f++)
+    {
+        Vector2 m1, m2;
+
+        if (f % 90 == 0) estado = estado * 1664525u + 1013904223u;
+        m1 = (Vector2){cosf((float)(estado >> 8) * 0.001f), sinf((float)(estado >> 8) * 0.001f)};
+        m2 = (Vector2){-m1.y, m1.x};
+        if (sv_run.phase == SV_LEVELUP)
+        {
+            sv_game_choose((int)((estado >> 4) % (unsigned)(sv_run.choice_count > 0 ? sv_run.choice_count : 1)));
+            continue;
+        }
+        if (sv_run.phase != SV_PLAYING) break;
+        sv_run.player.hp = fmaxf(sv_run.player.hp, sv_run.player.max_hp * 0.5f);   // Imortal na prática, para a partida chegar ao chefe
+        sv_ajustes_tick(1.0f / 60.0f);
+        if (dupla) sv_game_update_duo(1.0f / 60.0f, m1, m2);
+        else sv_game_update(1.0f / 60.0f, m1);
+        if (sv_run.enemy_count > *pico_vivos) *pico_vivos = sv_run.enemy_count;
+        if (f % 30 == 0)
+        {
+            if (!numero_ok(sv_run.player.pos.x) || !numero_ok(sv_run.player.pos.y) || !numero_ok(sv_run.player.hp) || !numero_ok(sv_run.player.max_hp) || sv_run.player.hp > sv_run.player.max_hp * 1.001f) ok = false;
+            if (sv_run.boss.active && (!numero_ok(sv_run.boss.hp) || !numero_ok(sv_run.boss.pos.x) || !numero_ok(sv_run.boss.max_hp))) ok = false;
+            for (int i = 0; i < SV_MAX_ENEMIES && ok; i++)
+            {
+                const SvEnemy *e = &sv_run.enemies[i];
+
+                if (e->alive && (!numero_ok(e->pos.x) || !numero_ok(e->pos.y) || !numero_ok(e->hp))) ok = false;
+            }
+            if (sv_run.enemy_count < 0 || sv_run.enemy_count > SV_MAX_ENEMIES) ok = false;
+        }
+    }
+    return ok;
+}
+
+// Um quadro do jogo parado no lugar; se subiu de nível, escolhe a primeira carta
+static void quadro_com_escolha(void)
+{
+    if (sv_run.phase == SV_LEVELUP) sv_game_choose(0);
+    else sv_game_update(1.0f / 60.0f, (Vector2){0.0f, 0.0f});
+}
+
+static void test_final_parte2(void)
+{
+    printf("\nTeste final (parte 2): atos de 2:00, calmaria, servidor, x1, teto e ajustes extremos\n");
+
+    // ---- Atos de 2:00: eventos e calmaria em jogo ----
+    {
+        bool dois_eventos = true;
+        static const int atos[] = {1, 2, 3, 4, 5, 8, 9, 14};
+
+        for (int k = 0; k < (int)(sizeof(atos) / sizeof(atos[0])); k++)
+        {
+            sim_prepara(atos[k], 9700u + (unsigned)k, false);
+            sv_run.player.dmg_mult = 1.0f;
+            sv_cheat_clear_toggles();
+            sv_run.cheats[CHEAT_GOD] = true;
+            act_events_do_ato(atos[k]);
+            for (int f = 0; f < 60 * 118; f++)
+            {
+                sv_run.player.hp = sv_run.player.max_hp;
+                quadro_com_escolha();
+                if (sv_run.enemy_count > 100) clear_enemies();
+            }
+            printf("      ato %d: %d eventos disparados (horários %.1f e %.1f), chefe=%d, decorrido=%.1f, fase=%d\n", atos[k] + 1, sv_run.event_launched, sv_run.event_time[0], sv_run.event_time[1], sv_run.boss.active, sv_act_elapsed(), (int)sv_run.phase);
+            if (sv_run.event_launched != SV_EVENTS_PER_ACT) dois_eventos = false;
+        }
+        check("SV-2000", "atos de 2:00: nos atos II, III, IV, V e na Hora Extra (ciclos 1 a 3) os dois eventos disparam antes dos 118 s do ato (e o ato I também, em 1:00 e 2:00)", dois_eventos);
+    }
+    {
+        // Calmaria dos últimos 24 s: nada nasce no fluxo (só evento). Controle positivo um ato antes, que continua nascendo
+        bool calmaria_ok = true, controle_ok = true;
+        static const int atos_iara[] = {4, 9, 14};
+
+        for (int k = 0; k < 3; k++)
+        {
+            int ato = atos_iara[k];
+            int vivos_na_calmaria = 0;
+
+            sim_prepara(ato, 9710u + (unsigned)k, false);
+            sv_cheat_clear_toggles();
+            sv_run.cheats[CHEAT_GOD] = true;
+            sv_run.player.dmg_mult = 1.0f;
+            for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
+            for (int f = 0; f < 60 * 96; f++)
+            {
+                sv_run.player.hp = sv_run.player.max_hp;
+                quadro_com_escolha();
+                if (sv_run.enemy_count > 100) clear_enemies();
+            }
+            clear_enemies();
+            for (int f = 0; f < 60 * 23; f++)
+            {
+                sv_run.player.hp = sv_run.player.max_hp;
+                quadro_com_escolha();
+                if (sv_run.enemy_count > vivos_na_calmaria) vivos_na_calmaria = sv_run.enemy_count;
+            }
+            if (vivos_na_calmaria != 0 || sv_act_elapsed() < 118.0f || sv_run.phase != SV_PLAYING) calmaria_ok = false;
+            printf("      ato %d: inimigos nascidos nos 23 s da calmaria = %d\n", ato + 1, vivos_na_calmaria);
+        }
+        {
+            int vivos = 0;
+
+            sim_prepara(3, 9720u, false);
+            sv_cheat_clear_toggles();
+            sv_run.cheats[CHEAT_GOD] = true;
+            for (int i = 0; i < SV_EVENTS_PER_ACT; i++) sv_run.event_time[i] = 1.0e9f;
+            for (int f = 0; f < 60 * 96; f++) { sv_run.player.hp = sv_run.player.max_hp; quadro_com_escolha(); if (sv_run.enemy_count > 100) clear_enemies(); }
+            clear_enemies();
+            for (int f = 0; f < 60 * 23; f++) { sv_run.player.hp = sv_run.player.max_hp; quadro_com_escolha(); if (sv_run.enemy_count > vivos) vivos = sv_run.enemy_count; }
+            if (vivos < 10 || sv_act_elapsed() < 118.0f) controle_ok = false;
+        }
+        check("SV-2001", "calmaria: nos 23 s finais do ato V e dos atos IARA da Hora Extra (ciclos 2 e 3) não nasce nenhum inimigo do fluxo", calmaria_ok);
+        check("SV-2002", "calmaria (controle): no ato IV, no mesmo trecho, o fluxo segue nascendo", controle_ok);
+    }
+    {
+        // Limite de tempo do servidor (supabase.sql) e o relógio do jogo
+        SvScoreInput in;
+
+        check("SV-2003", "servidor: o supabase.sql ainda tem os limites que o jogo conhece (14400 s, 110 s por chefe, 600 s antes da Hora Extra)",
+              arquivo_contem("tools/nuvem/supabase.sql", "p_segundos not between 0 and 14400") && arquivo_contem("tools/nuvem/supabase.sql", "p_segundos < p_chefes * 110") && arquivo_contem("tools/nuvem/supabase.sql", "p_segundos - p_segundos_extra < 600"));
+        {
+            bool aceito = true;
+
+            // O chefe n só surge no fim do ato n: o tempo mínimo de n chefes é 150 + 120 x (n - 1) segundos
+            for (int n = 1; n <= 60; n++)
+            {
+                int minimo = 150 + 120 * (n - 1);
+                int extra = n >= 6 ? 0 : 0;
+
+                if (!servidor_aceita_tempo(minimo, extra, n)) aceito = false;
+            }
+            check("SV-2004", "servidor: a partida mais rápida possível de 1 a 60 chefes (150 s + 120 s por ato) passa no limite de 110 s por chefe", aceito);
+        }
+        sim_prepara(4, 9730u, false);
+        sv_cheat_clear_toggles();
+        sv_run.cheats[CHEAT_GOD] = true;
+        sv_run.time = 631.0f;
+        sv_run.act_start = 510.0f;
+        sv_run.bosses_defeated = 4;
+        sv_cheat_spawn_boss(BOSS_IARA);
+        sv_damage_boss(sv_run.boss.max_hp * 20.0f);
+        for (int f = 0; f < 5; f++) quadro_com_escolha();
+        check("SV-2005", "servidor: a IARA derrotada no menor tempo possível (631 s, 5 chefes) leva a partida ao fim com vitória", sv_run.phase == SV_WON && sv_run.bosses_defeated == 5);
+        sv_run.cheated = false;
+        sv_game_continue();
+        for (int f = 0; f < 60 * 10; f++)
+        {
+            sv_run.player.hp = sv_run.player.max_hp;
+            quadro_com_escolha();
+            if (sv_run.enemy_count > 100) clear_enemies();
+        }
+        in = sv_run_score_input();
+        printf("      depois de 10 s de Hora Extra: tempo %d, extra %d, chefes %d\n", in.seconds, in.extra_seconds, in.acts);
+        check("SV-2006", "servidor: 10 s depois de continuar, o relógio enviado (tempo total e tempo extra) é aceito pelo servidor: extra de 10 s, 5 chefes, mais de 600 s antes da Hora Extra",
+              in.extra_seconds >= 9 && in.extra_seconds <= 11 && in.acts == 5 && servidor_aceita_tempo(in.seconds, in.extra_seconds, in.acts));
+        sv_cheat_clear_toggles();
+    }
+
+    // ---- Velocidade x1 = 1,25 ----
+    {
+        float tempo_x1_a_20fps, tempo_x1_a_30fps, tempo_x2_a_20fps;
+
+        for (int caso = 0; caso < 3; caso++)
+        {
+            float dt_real = caso == 1 ? 1.0f / 30.0f : 1.0f / 20.0f;
+            int escala = caso == 2 ? 2 : 1;
+            int quadros = (int)(10.0f / dt_real + 0.5f);
+            float t;
+
+            sv_meta_reset();
+            sv_game_start(9740u + (unsigned)caso);
+            sv_cheat_toggle(CHEAT_NO_SPAWN);
+            sv_run.player.hp = sv_run.player.max_hp = 1000000.0f;
+            for (int q = 0; q < quadros; q++)
+                for (int passo = 0; passo < sv_time_scale_steps(escala); passo++) sv_game_update(sv_time_scale_step_dt(escala, dt_real), (Vector2){0.0f, 0.0f});
+            t = sv_run.time;
+            if (caso == 0) tempo_x1_a_20fps = t;
+            if (caso == 1) tempo_x1_a_30fps = t;
+            if (caso == 2) tempo_x2_a_20fps = t;
+            sv_cheat_clear_toggles();
+        }
+        printf("      10 s reais: x1 a 30 fps = %.2f s de jogo, x1 a 20 fps = %.2f, x2 a 20 fps = %.2f\n", tempo_x1_a_30fps, tempo_x1_a_20fps, tempo_x2_a_20fps);
+        check("SV-2007", "x1 a 30 quadros por segundo: 10 s reais dão 12,5 s de jogo", fabsf(tempo_x1_a_30fps - 12.5f) < 0.1f);
+        check("SV-2008", "x1 a 20 quadros por segundo: 10 s reais dão 12,5 s de jogo (o passo de 0,0625 s não é cortado pelo limite de 0,05 s por quadro)", fabsf(tempo_x1_a_20fps - 12.5f) < 0.1f);
+        check("SV-2009", "x2 a 20 quadros por segundo: 10 s reais dão 20 s de jogo", fabsf(tempo_x2_a_20fps - 20.0f) < 0.1f);
+    }
+
+    // ---- Teto de inimigos e dispersão em atos fundos da Hora Extra, com ajuste de quantidade ao máximo ----
+    {
+        int pico;
+        float v[AJ_COUNT];
+
+        for (int i = 0; i < AJ_COUNT; i++) v[i] = sv_ajuste_default((SvAjusteId)i);
+        v[AJ_INIMIGO_QUANTIDADE] = 3.0f;
+        v[AJ_INIMIGO_VELOCIDADE] = 2.0f;
+        check("SV-2010", "teto: com quantidade x3, o ciclo 8 da Hora Extra (ato 40) segue em ordem por 70 s, sem passar de SV_MAX_ENEMIES e sem número quebrado em ninguém", passeio_com_ajustes(9750u, 39, false, v, 70.0f, &pico) && pico <= SV_MAX_ENEMIES);
+        printf("      ato 40, quantidade x3: pico de %d inimigos vivos (limite do vetor %d)\n", pico, SV_MAX_ENEMIES);
+        v[AJ_INIMIGO_QUANTIDADE] = 0.25f;
+        check("SV-2011", "teto: com quantidade x0,25 o ato V não passa de 80 inimigos vivos (160 x 0,25 mais os especiais)", passeio_com_ajustes(9751u, 4, false, v, 100.0f, &pico) && pico <= 80);
+        printf("      ato V, quantidade x0,25: pico de %d inimigos vivos\n", pico);
+    }
+    {
+        // Ajustes extremos embaralhados: 24 partidas (solo e dupla, atos I a V e Hora Extra), cada campo no mínimo ou no máximo da faixa
+        bool todas_ok = true;
+        int falhou_seed = -1, pico, pico_max = 0;
+        unsigned estado = 99u;
+        static const int atos[] = {0, 1, 2, 3, 4, 5, 7, 9};
+
+        for (int n = 0; n < 24; n++)
+        {
+            float v[AJ_COUNT];
+            bool ok;
+
+            for (int i = 0; i < AJ_COUNT; i++)
+            {
+                SvAjusteId id = (SvAjusteId)i;
+
+                estado = estado * 1664525u + 1013904223u;
+                v[i] = (estado >> 20) & 1u ? sv_ajuste_max(id) : sv_ajuste_min(id);
+            }
+            ok = passeio_com_ajustes(9800u + (unsigned)n, atos[n % 8], n % 3 == 0, v, 140.0f, &pico);
+            if (pico > pico_max) pico_max = pico;
+            if (!ok)
+            {
+                todas_ok = false;
+                if (falhou_seed < 0) falhou_seed = n;
+            }
+        }
+        if (falhou_seed >= 0) printf("      primeira partida com número quebrado ou vida acima do máximo: #%d\n", falhou_seed);
+        printf("      24 partidas com ajustes nos extremos, pico de %d inimigos vivos\n", pico_max);
+        check("SV-2012", "ajustes extremos: 24 partidas de 140 s (solo e dupla, atos I a Hora Extra), cada ajuste no mínimo ou no máximo: sem NaN, sem posição ou vida absurda e sem passar do limite de inimigos", todas_ok && pico_max <= SV_MAX_ENEMIES);
+    }
+    sv_ajustes_reset();
+    sv_cheat_clear_toggles();
+}
+
+// -----------------------------------------------------------------------------
+// Teste final (parte 3): janela do chefe na dupla com um caído e textos de desbloqueio contra as regras
+// -----------------------------------------------------------------------------
+
+// Dupla com o jogador 2 caído e o chefe em cena (sem fúria), jogador 1 em pé e imortal
+static SvBoss *duo_chefe_com_caido(int boss, int ato, unsigned seed)
+{
+    SvBoss *b;
+
+    sv_ajustes_reset();
+    start_duo(seed);
+    clear_enemies();
+    sv_cheat_clear_toggles();
+    sv_cheat_toggle(CHEAT_NO_SPAWN);
+    sv_run.cheats[CHEAT_GOD] = true;
+    sv_run.act_number = ato;
+    sv_run.act = sv_act_slot(ato);
+    sv_duo_player(1)->down = true;
+    sv_duo_player(1)->hp = 0.0f;
+    sv_cheat_spawn_boss(boss);
+    b = &sv_run.boss;
+    if (b->rage)
+    {
+        b->rage = false;
+        b->window = 0.0f;
+        sv_banner(NULL, 0.0f);
+    }
+    for (int k = 0; k < 4; k++) b->cooldown[k] = 99.0f;
+    if (boss == BOSS_IARA) iara_falsos_no_fim();
+    return b;
+}
+
+static void test_final_parte3(void)
+{
+    printf("\nTeste final (parte 3): dupla com um jogador caído nos chefes, textos de desbloqueio\n");
+
+    {
+        // Diego: o Pelas Costas vai atrás de quem está em pé (o caído não conta) e a janela abre e fecha com recarga
+        SvBoss *b = duo_chefe_com_caido(BOSS_DIEGO, 2, 9900u);
+
+        b->cooldown[3] = 0.0f;
+        sv_duo_player(0)->facing_vector = (Vector2){1.0f, 0.0f};
+        sv_duo_player(0)->pos = (Vector2){800.0f, 800.0f};
+        sv_duo_player(1)->pos = (Vector2){2400.0f, 2000.0f};
+        boss_passos(60);
+        check("SV-2020", "dupla com um caído: o Pelas Costas do Diego aparece atrás de quem está de pé (nunca ao lado do caído) e abre a janela de 5 s",
+              Vector2Distance(b->pos, sv_duo_player(0)->pos) < 120.0f && Vector2Distance(b->pos, sv_duo_player(1)->pos) > 500.0f && sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.01f);
+        boss_passos(5 * 60 + 5);
+        check("SV-2021", "dupla com um caído: a janela fecha pelo tempo e a recarga de 20 s começa", !sv_boss_window_open() && sv_boss_window_rearm_left() > 19.0f);
+        check("SV-2022", "dupla com um caído: depois de 12 s de luta tudo segue finito e o caído continua caído", numero_ok(b->pos.x) && numero_ok(b->pos.y) && numero_ok(b->hp) && sv_duo_player(1)->down);
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Renê: com um só jogador em pé a sequência fecha sozinha (não exige os dois) e o escudo cai
+        SvBoss *b = duo_chefe_com_caido(BOSS_RENE, 3, 9901u);
+
+        boss_passos(80);
+        prova_fecha_cadeia();
+        prova_afasta();
+        check("SV-2023", "dupla com um caído: o jogador de pé sozinho fecha a sequência do Renê, derruba um escudo e abre a janela de 5 s", b->shields == 2 && sv_boss_window_open() && fabsf(sv_boss_window_total() - 5.0f) < 0.01f);
+        boss_passos(5 * 60 + 5);
+        check("SV-2024", "dupla com um caído: a janela do Renê fecha e a recarga de 20 s começa", !sv_boss_window_open() && sv_boss_window_rearm_left() > 19.0f);
+        sv_cheat_clear_toggles();
+    }
+    {
+        // IARA: quem está de pé desliga o terminal; o teto de 20% vale (no par, 30%) e o caído não segura o puzzle
+        SvBoss *b = duo_chefe_com_caido(BOSS_IARA, 4, 9902u);
+        float vida0;
+
+        boss_passos(2);
+        sv_duo_player(1)->pos = b->terminals[2].pos;   // O caído "em cima" de um terminal não conta como ninguém
+        iara_desconecta(0);
+        check("SV-2025", "dupla com um caído: o terminal desligado por quem está de pé abre a janela da IARA (5 s) e o terminal onde o caído jaz não abre puzzle", sv_boss_window_open() && !sv_boss_terminal_engaged(2));
+        vida0 = b->hp;
+        sv_damage_boss(b->max_hp * 10.0f);
+        check("SV-2026", "dupla com um caído: o teto de 20% da vida fecha a janela da IARA e começa a recarga", !sv_boss_window_open() && sv_boss_window_rearm_left() > 19.0f && vida0 - b->hp <= b->max_hp * 0.2f + 1.0f);
+        sv_cheat_clear_toggles();
+    }
+    {
+        // Os textos de desbloqueio na tela dizem o mesmo que as regras (passo 36)
+        const SvCharacter *c;
+        SvProgress p = {0};
+
+        c = sv_character(CH_ANDERSON);
+        check("SV-2027", "textos: Anderson pede 3 partidas, Nicollas 5, Zito 500 abates, Danilo 1000, Vasco 3000, Julio e Guilherme os chefes dos atos II e III e Baudel o ato VI da Hora Extra, exatamente como as regras",
+              strstr(c->unlock_text, "3 partidas") && strstr(sv_character(CH_NICOLLAS)->unlock_text, "5 partidas") && strstr(sv_character(CH_ZITO)->unlock_text, "500") && strstr(sv_character(CH_DANILO)->unlock_text, "1000") &&
+              strstr(sv_character(CH_VASCO)->unlock_text, "3000") && strstr(sv_character(CH_JULIO)->unlock_text, "Modelo") && strstr(sv_character(CH_GUILHERME)->unlock_text, "Diego") && strstr(sv_character(CH_BAUDEL)->unlock_text, "Hora Extra") &&
+              (p.runs = 3, sv_character_unlocked(CH_ANDERSON, p)) && (p.runs = 2, !sv_character_unlocked(CH_ANDERSON, p)));
+    }
+    sv_ajustes_reset();
+    sv_cheat_clear_toggles();
+}
+
+// -----------------------------------------------------------------------------
+// Teste final (parte 4): todos os poderes e personagens embaralhados, com chefe, solo e dupla
+// -----------------------------------------------------------------------------
+
+// Uma partida com 5 poderes sorteados (qualquer um dos 18) e 5 passivas sorteadas em níveis sorteados, o personagem sorteado, o chefe do ato aparecendo no meio
+static bool partida_embaralhada(unsigned seed, bool dupla, int *vivos_pico, int *poderes_usados)
+{
+    unsigned estado = seed * 2246822519u + 3u;
+    bool ok = true;
+    int ato, boss;
+
+#define SORTEIO(n) (estado = estado * 1664525u + 1013904223u, (int)((estado >> 10) % (unsigned)(n)))
+
+    sv_ajustes_reset();
+    sv_debug_mode = false;
+    sv_meta_reset();
+    unlock_everything();
+    sv_meta.character = SORTEIO(CH_COUNT);
+    if (dupla)
+    {
+        sv_meta.character2 = SORTEIO(CH_COUNT);
+        sv_duo_mode = true;
+    }
+    sv_game_start(seed);
+    sv_duo_mode = false;
+    sv_cheat_clear_toggles();
+    sv_run.cheats[CHEAT_GOD] = true;
+    ato = SORTEIO(10);
+    sv_run.act_number = ato;
+    sv_run.act = sv_act_slot(ato);
+    sv_run.act_start = sv_run.time;
+    for (int k = 0; k < SV_MAX_WEAPONS; k++) sv_cheat_set_weapon(SORTEIO(W_COUNT), 1 + SORTEIO(SV_WEAPON_MAX_LEVEL));
+    for (int k = 0; k < SV_MAX_PASSIVES; k++) sv_cheat_set_passive(SORTEIO(P_COUNT), 1 + SORTEIO(SV_PASSIVE_MAX_LEVEL));
+    boss = sv_act_boss(ato);
+    *vivos_pico = 0;
+    *poderes_usados = sv_run.player.weapon_count;
+    for (int f = 0; f < 60 * 50 && ok; f++)
+    {
+        Vector2 m1, m2;
+
+        if (f % 75 == 0) estado = estado * 1664525u + 1013904223u;
+        m1 = (Vector2){cosf((float)(estado >> 8) * 0.001f), sinf((float)(estado >> 8) * 0.001f)};
+        m2 = (Vector2){-m1.y, m1.x};
+        if (f == 60 * 8) sv_cheat_spawn_boss(boss);
+        if (sv_run.phase == SV_LEVELUP)
+        {
+            sv_game_choose(SORTEIO(sv_run.choice_count > 0 ? sv_run.choice_count : 1));
+            continue;
+        }
+        if (sv_run.phase != SV_PLAYING) break;
+        if (dupla) sv_game_update_duo(1.0f / 60.0f, m1, m2);
+        else sv_game_update(1.0f / 60.0f, m1);
+        if (sv_run.enemy_count > *vivos_pico) *vivos_pico = sv_run.enemy_count;
+        if (f % 30 == 0)
+        {
+            if (!numero_ok(sv_run.player.pos.x) || !numero_ok(sv_run.player.pos.y) || !numero_ok(sv_run.player.hp) || !numero_ok(sv_run.player.xp)) ok = false;
+            if (sv_run.boss.active && (!numero_ok(sv_run.boss.hp) || !numero_ok(sv_run.boss.pos.x) || !numero_ok(sv_run.boss.pos.y))) ok = false;
+            for (int i = 0; i < SV_MAX_ENEMIES && ok; i++)
+            {
+                const SvEnemy *e = &sv_run.enemies[i];
+
+                if (e->alive && (!numero_ok(e->pos.x) || !numero_ok(e->pos.y) || !numero_ok(e->hp))) ok = false;
+            }
+            for (int w = 0; w < W_COUNT && ok; w++)
+            {
+                if (!numero_ok(sv_run.player.stats.weapon_damage[w]) || sv_run.player.stats.weapon_damage[w] < 0.0f) ok = false;
+            }
+        }
+    }
+#undef SORTEIO
+    return ok;
+}
+
+static void test_final_parte4(void)
+{
+    bool todas = true;
+    int primeira = -1, pico, usados, maior_pico = 0;
+
+    printf("\nTeste final (parte 4): poderes, passivas e personagens embaralhados, com chefe\n");
+    for (unsigned n = 0; n < 60; n++)
+    {
+        bool ok = partida_embaralhada(10000u + n, n % 3 == 0, &pico, &usados);
+
+        if (pico > maior_pico) maior_pico = pico;
+        if (!ok)
+        {
+            todas = false;
+            if (primeira < 0) primeira = (int)n;
+        }
+    }
+    if (primeira >= 0) printf("      primeira partida com número quebrado: #%d\n", primeira);
+    printf("      60 partidas embaralhadas, pico de %d inimigos vivos\n", maior_pico);
+    check("SV-2030", "embaralhado: 60 partidas de 50 s (solo e dupla, 12 personagens, 5 poderes e 5 passivas sorteados, atos I a Hora Extra, chefe aos 8 s): sem NaN nem posição absurda e dano por poder sempre >= 0", todas);
+    sv_ajustes_reset();
+    sv_cheat_clear_toggles();
+}
+
 int main(void)
 {
     printf("Testes do Modo Sobrevivencia\n");
@@ -14270,6 +15234,10 @@ int main(void)
     test_passo38();
     test_passo39();
     test_ajustes_remotos();
+    test_final_23_a_40();
+    test_final_parte2();
+    test_final_parte3();
+    test_final_parte4();
 
     printf("\n%d verificacoes, todas passaram.\n", checks);
     return 0;
