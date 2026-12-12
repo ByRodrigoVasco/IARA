@@ -34,6 +34,9 @@ bool cj_read_key(cj_reader *reader, char *key, size_t size);
 /** @brief Lê um número inteiro (a parte decimal é ignorada; null vira 0). */
 bool cj_read_long(cj_reader *reader, long long *value);
 
+/** @brief Lê um número com parte decimal (null vira 0). */
+bool cj_read_double(cj_reader *reader, double *value);
+
 /** @brief Lê true ou false (null vira false). */
 bool cj_read_bool(cj_reader *reader, bool *value);
 
@@ -58,6 +61,9 @@ void cj_begin(cj_writer *writer);
 void cj_add_string(cj_writer *writer, const char *key, const char *value);
 void cj_add_int(cj_writer *writer, const char *key, long long value);
 void cj_add_bool(cj_writer *writer, const char *key, bool value);
+
+/** @brief Lista de inteiros: "chave":[1,2,3]. */
+void cj_add_int_array(cj_writer *writer, const char *key, const int *values, int count);
 
 /** @brief Fecha o objeto e entrega o texto (o chamador libera). NULL se faltou memória. */
 char *cj_end(cj_writer *writer);

@@ -37,6 +37,7 @@ typedef enum { TIER_ALERTA, TIER_ATAQUE, TIER_EVENTO, TIER_UI, TIER_PODER, TIER_
     X(notificacaoPing, TIER_INIMIGO, 0.5f, 1) X(esvaziadoGeme, TIER_INIMIGO, 0.25f, 2) X(dadoQuica, TIER_INIMIGO, 0.4f, 1)             \
     X(alucinacaoSome, TIER_INIMIGO, 0.25f, 2) X(autoRespostaDivide, TIER_INIMIGO, 0.25f, 2) X(afogadoCospe, TIER_INIMIGO, 0.25f, 2)    \
     X(grampeador, TIER_FREQUENTE, 0.12f, 2) X(naoperturbe, TIER_FREQUENTE, 1.0f, 1) X(tabela, TIER_FREQUENTE, 0.25f, 2)                 \
+    X(elastico, TIER_PODER, 0.1f, 2)                                                              \
     X(colega, TIER_FREQUENTE, 0.25f, 2) X(postits, TIER_FREQUENTE, 0.4f, 1) X(chamadoMorre, TIER_FREQUENTE, 0.3f, 1)                    \
     X(coletaXp, TIER_FREQUENTE, 0.12f, 2) X(acertaInimigo, TIER_MICRO, 0.14f, 2) X(novoDia, TIER_MICRO, 0.25f, 2) X(passo, TIER_PASSO, 0.3f, 1)
 
@@ -62,12 +63,10 @@ typedef enum
 
 // Desliga o áudio de vez (os testes automáticos não devem tocar nada no alto-falante).
 void sv_audio_disable(bool disabled);
-void sv_audio_init(void);
 
 /** @brief Abre o áudio e carrega o próximo som a cada chamada. Devolve o andamento, de 0 a 1. Para a tela de carregamento. */
 float sv_audio_init_step(void);
 void sv_audio_close(void);
-bool sv_audio_ready(void);
 
 void sv_sfx(SvSound sound);
 
@@ -85,8 +84,5 @@ void sv_audio_prepare(SvMusic music, int ambient);
 
 // Chamar uma vez por quadro: alimenta os streams e aplica o abaixamento.
 void sv_audio_update(float dt);
-
-// Quantos sons pequenos foram tocados no último segundo (para os testes e a depuração).
-int sv_audio_small_per_second(void);
 
 #endif // SV_AUDIO_H

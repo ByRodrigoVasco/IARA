@@ -782,9 +782,96 @@ Funcionalidade nova, para eventos com vários notebooks. Não corrige nem abre b
 |---|---|---|---|
 | BUG-45 | O ranking online recusava partidas com mais de 600 s | A IARA só aparece aos 10:00, então vitórias não entravam no ranking compartilhado | Corrigido no jogo e no `tools/nuvem/supabase.sql` (limite de 7200 s). **Exige rodar o SQL novo no Supabase** |
 | BUG-46 | O executável com nuvem não abria nem criava save sem internet | Sem rede, o jogo parava na tela de saves | Corrigido: o save é local e sincroniza quando há conexão; se online e local divergirem, o jogador escolhe. Testes NV-44 a NV-58 |
-| BUG-47 | `tools/pacote/testar_pacote.ps1` apaga os saves da campanha em `Documentos\IARA` de quem o roda | O script remove `saves/normal/*/progresso.save` para testar o fluxo do menu | **Aberto.** Antes de rodar, copie a pasta `Documentos\IARA\saves` |
+| BUG-47 | `tools/pacote/testar_pacote.ps1` apaga os saves da campanha em `Documentos\IARA` de quem o roda | O script remove `saves/normal/*/progresso.save` para testar o fluxo do menu | Corrigido em 08/12/2026: o script põe `Documentos\IARA` de lado antes do teste e devolve no fim, mesmo se parar no meio. Conferido comparando os arquivos antes e depois |
 
 **Execução dos testes (25/11/2026):** 13 dos 14 conjuntos passaram, com `test_cloud` em 60 de 60 e `test_survival` em 171 de 171. A única falha é o CT-100, o [BUG-42](#bug-42). No teste do pacote, PKG-10 e PKG-11 falham porque as teclas simuladas não chegam bem ao menu; precisam de conferência à mão.
 
 **Ainda não verificado:** a sincronização contra o banco real com a rede caindo, e dois dispositivos ao mesmo tempo.
 
+<a id="bug-48"></a>
+
+## BUG-48: Vera Fischer dava imunidade quase permanente (09/12/2026, passo 4 do rebalanceamento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-48 | A imunidade da Vera Fischer podia durar mais que a recarga dela | No nível máximo ela dava 1,3 s de imunidade e a recarga era 1,9 s vezes o multiplicador de recarga; com o Banco de Horas e o Café no máximo a recarga caía para cerca de 0,9 s, e cada golpe renovava a imunidade antes de ela acabar | Corrigido na branch `feature/rebalanceamento-sobrevivencia`: recarga mínima de 1,6 s e imunidade limitada à recarga menos 0,8 s de janela vulnerável (`sv_vera_cooldown` e `sv_vera_immunity`, em `sv_rules.c`). **Issue a critério do Rodrigo** |
+
+<a id="bug-49"></a>
+
+## BUG-49: a recarga da janela do chefe não começava (11/12/2026, suíte do rebalanceamento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-49 | Quando a janela de vulnerabilidade do chefe acabava pelo tempo, a recarga de 20 s não começava | `sv_boss_update` zerava o tempo da janela antes de chamar `close_window`, que só liga a recarga se a janela ainda estiver aberta; o chefe podia ficar vulnerável de novo logo em seguida. Vinha desde o passo 31 | Corrigido na branch `feature/rebalanceamento-sobrevivencia` (`sv_boss.c`). Testes SV-1703, SV-1704, SV-1709, SV-1710 e SV-1722. **Issue a critério do Rodrigo** |
+
+<a id="bug-50"></a>
+
+## BUG-50: o relatório dizia "ATO I" na Hora Extra (12/12/2026, teste da develop)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-50 | O relatório do expediente mostrava o ato errado em quem passava do ato V | A tela usava `sv_run.act`, que volta a 0 a cada volta da Hora Extra, em vez do número do ato | Corrigido na branch `feature/sv-barra-xp-e-textos` (`survival.c` usa `sv_act_name(sv_run.act_number)`). **Issue a critério do Rodrigo** |
+
+<a id="bug-51"></a>
+
+## BUG-51: casas e quadro do Renê difíceis de ler (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-51 | As casas coloridas sumiam sob inimigos e poderes, trocavam de lugar rápido demais, e o quadro da sequência ficava embaixo do relógio e da barra do chefe | As casas eram desenhadas só no chão, antes do escuro; a troca era a cada 5 s com 0,8 s de aviso; o quadro ficava sempre 78 px acima da cadeira | Corrigido na branch `feature/sv-rene-neon`: moldura e símbolo neon por cima de tudo, troca a cada 10 s (ajustável no admin) com 1,5 s de aviso, e o quadro desce quando a cadeira está no alto da tela. **Issue a critério do Rodrigo** |
+
+<a id="bug-52"></a>
+
+## BUG-52: chefe blindado pela multidão (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-52 | Com muitos inimigos em volta, os poderes que miram quase não acertavam o chefe, mesmo com ele perto e vulnerável | O alvo era sempre o inimigo mais próximo; o chefe só virava alvo se fosse ele o mais perto | Corrigido na branch `feature/sv-mira-no-chefe`: cada poder que mira prioriza o chefe até a distância dele (ajustável no admin). Testes SV-2235 a SV-2237. **Issue a critério do Rodrigo** |
+
+<a id="bug-53"></a>
+
+## BUG-53: luta da IARA sem dizer o que fazer (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-53 | Era difícil achar os terminais, saber qual cabo puxar e entender a Resposta Confiante | Os terminais sumiam no escuro, o cabo certo só piscava com a cor dos outros e a resposta falsa, depois de revelada, mostrava um "certo" verde enquanto machucava | Corrigido na branch `feature/sv-iara-neon`: anel neon verde nos terminais reais e rosa com X no falso, cabo certo em amarelo, círculos da resposta por cima do escuro e a falsa vira uma poça vermelha com X. Testes SV-2240 e SV-2241. **Issue a critério do Rodrigo** |
+
+<a id="bug-54"></a>
+
+## BUG-54: avisos demais, rápidos demais e piscando (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-54 | A tela juntava faixa, dica, barra do chefe e textos no mapa ao mesmo tempo, e muitos sumiam antes de dar para ler | Um aviso novo trocava o anterior na hora, no x3 a faixa durava um terço do tempo, e vários desenhos piscavam de 8 a 30 vezes por segundo | Corrigido na branch `feature/sv-iara-neon`: um aviso por vez, com 2 s no mínimo em tempo real; uma linha só de instrução embaixo da barra do chefe; piscadas rápidas removidas ou trocadas por pulsos lentos. Testes SV-2238, SV-2239 e SV-2242. **Issue a critério do Rodrigo** |
+
+<a id="bug-55"></a>
+
+## BUG-55: dois controles na dupla presos ao slot do sistema (12/12/2026, preparação do evento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-55 | Com dois controles de PS5, o Jogador 2 podia ficar sem controle ou andar com o controle do Jogador 1, e um controle que caía não pausava a partida nem avisava | A dupla lia sempre os slots 0 e 1 do sistema. Com Bluetooth ou Steam Input o mesmo controle pode ocupar dois slots, e um controle que cai e volta pode voltar em outro slot. Nada avisava quando um controle conectava ou caía | Corrigido na branch `feature/dois-controles`: `controle.c` guarda qual controle é de cada jogador (o primeiro é do Jogador 1, o segundo do Jogador 2, e quem perde o seu recebe o próximo que conectar), avisa na tela quando um controle conecta, cai ou volta, e a partida pausa quando o controle de quem joga cai (Sobrevivência solo e dupla, e o escritório da campanha). Teclado e mouse continuam valendo junto. Testes CTRL-14 a CTRL-19. **Issue a critério do Rodrigo** |
+
+<a id="bug-56"></a>
+
+## BUG-56: `test_controle` sem arquivos que a Sobrevivência passou a usar (12/12/2026, revisão do PR #161)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-56 | O `test_controle` não ligava (link) na `develop` atual | A lista de arquivos do `run_tests.ps1` foi feita quando a branch do controle estava atrás da `develop`, e faltavam `audio.c`, `preferences.c`, `sv_ajustes.c`, `sv_ajustes_cloud.c`, `sv_render_iara.c`, `sv_render_prova.c`, `sv_medicao.c` e `sv_nav.c` | Corrigido na branch `feature/dois-controles` (lista do `test_controle` em `tools/tests/run_tests.ps1`). **Issue a critério do Rodrigo** |
+
+<a id="bug-57"></a>
+
+## BUG-57: anel verde em volta do chefe vulnerável (12/12/2026, pedido do Rodrigo)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-57 | O anel verde que aparecia em volta do chefe na janela de vulnerabilidade poluía a tela e não ficou bom | `draw_boss_open_ring`, em `sv_render.c`, desenhava um anel verde pulsando em volta do chefe enquanto a janela estava aberta | Corrigido na branch `fix/sem-circulo-chefe-vulneravel`: o anel saiu. A janela continua avisada pela linha "ATAQUE AGORA" embaixo da barra do chefe. **Issue a critério do Rodrigo** |
+
+<a id="bug-58"></a>
+
+## BUG-58: dupla com dois controles, toques e telas (12/12/2026, revisão antes do evento)
+
+| Bug | Descrição | Como estava | Situação |
+|---|---|---|---|
+| BUG-58 | Com dois controles, toques se perdiam e um jogador escolhia pelo outro | Um jogador segurando o analógico engolia o toque do outro na mesma direção, o X de qualquer um confirmava a carta de nível do parceiro, as dicas só mostravam teclas e o nome do save exigia teclado | Corrigido na branch `feature/controle-complementos`: o toque é contado por controle, a carta é de quem está na vez, as dicas mostram os botões quando o controle está em uso e o nome pode ser escrito pelo controle. Testes CTRL-20 a CTRL-23. **Issue a critério do Rodrigo** |

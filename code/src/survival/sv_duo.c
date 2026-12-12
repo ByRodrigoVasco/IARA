@@ -1,9 +1,11 @@
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "raymath.h"
 #include "sv_duo.h"
 #include "sv_audio.h"
 #include "sv_map.h"
+#include "sv_ajustes.h"
 
 // Modo dupla. As regras estão explicadas em sv_duo.h.
 
@@ -122,6 +124,7 @@ Vector2 sv_duo_focus(void)
 
 static const char *fall_banner[SV_DUO_PLAYERS] = {"JOGADOR 1 CAIU", "JOGADOR 2 CAIU"};
 static const char *revive_banner[SV_DUO_PLAYERS] = {"JOGADOR 1 VOLTOU", "JOGADOR 2 VOLTOU"};
+static const char *out_banner[SV_DUO_PLAYERS] = {"JOGADOR 1 ESTÁ FORA", "JOGADOR 2 ESTÁ FORA"};
 
 void sv_duo_fall(int index)
 {
@@ -129,8 +132,11 @@ void sv_duo_fall(int index)
 
     if (p->down) return;
     p->down = true;
+    p->stats.falls++;
     p->hp = 0.0f;
     p->revive = 0.0f;
+    p->down_time = sv_ajuste(AJ_DUPLA_ESPERA);
+    p->out = false;
     p->moving = false;
     p->walk_time = 0.0f;
     p->slow = p->root = p->invert = 0.0f;
@@ -153,7 +159,22 @@ float sv_duo_revive_progress(int index)
 
     if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return 0.0f;
     p = sv_duo_player(index);
-    return p->down ? Clamp(p->revive / SV_DUO_REVIVE_TIME, 0.0f, 1.0f) : 0.0f;
+    return p->down ? Clamp(p->revive / sv_ajuste(AJ_DUPLA_LEVANTAR), 0.0f, 1.0f) : 0.0f;
+}
+
+float sv_duo_down_left(int index)
+{
+    SvPlayer *p;
+
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return 0.0f;
+    p = sv_duo_player(index);
+    return (p->down && !p->out) ? Clamp(p->down_time / sv_ajuste(AJ_DUPLA_ESPERA), 0.0f, 1.0f) : 0.0f;
+}
+
+bool sv_duo_out(int index)
+{
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return false;
+    return sv_duo_player(index)->out;
 }
 
 static void update_revive(float dt)
@@ -163,23 +184,51 @@ static void update_revive(float dt)
         SvPlayer *fallen = sv_duo_player(i);
         SvPlayer *partner = sv_duo_player(1 - i);
 
-        if (!fallen->down) continue;
+        if (!fallen->down || fallen->out) continue;
 
         // O parceiro precisa estar de pé e ao lado. Se sair de perto, o progresso vai voltando
+        // e o relógio de quem caiu volta a correr (com o parceiro ao lado, ele fica parado)
         if (!partner->down && Vector2Distance(fallen->pos, partner->pos) < SV_DUO_REVIVE_RANGE) fallen->revive += dt;
-        else fallen->revive = fmaxf(0.0f, fallen->revive - dt * 0.5f);
-
-        if (fallen->revive >= SV_DUO_REVIVE_TIME)
+        else
         {
-            fallen->down = false;
-            fallen->revive = 0.0f;
-            fallen->hp = fallen->max_hp * SV_DUO_REVIVE_HP;
-            fallen->invulnerable = 2.0f;
-            sv_spawn_fx(FX_WAVE, fallen->pos, 0.5f, 2.0f);
-            sv_banner(revive_banner[i], 2.0f);
-            sv_sfx(SND_evolucao);
+            fallen->revive = fmaxf(0.0f, fallen->revive - dt * 0.5f);
+            fallen->down_time -= dt;
+            if (fallen->down_time <= 0.0f)
+            {
+                fallen->down_time = 0.0f;
+                fallen->revive = 0.0f;
+                fallen->out = true;
+                sv_banner(out_banner[i], 2.5f);
+                sv_sfx(SND_morte);
+                continue;
+            }
         }
+
+        if (fallen->revive >= sv_ajuste(AJ_DUPLA_LEVANTAR)) sv_duo_raise(i, 1 - i);
     }
+}
+
+// Levantar ao lado (update_revive) e a carta Socorro (sv_game_choose) terminam do mesmo jeito
+void sv_duo_raise(int index, int helper)
+{
+    SvPlayer *fallen, *partner;
+
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS || helper < 0 || helper >= SV_DUO_PLAYERS) return;
+    fallen = sv_duo_player(index);
+    partner = sv_duo_player(helper);
+    if (!fallen->down) return;
+
+    fallen->down = false;
+    fallen->out = false;
+    fallen->revive = 0.0f;
+    fallen->down_time = 0.0f;
+    fallen->hp = fallen->max_hp * (sv_ajuste(AJ_DUPLA_VIDA) / 100.0f);
+    fallen->invulnerable = SV_DUO_REVIVE_INVULNERABLE;
+    fallen->stats.revived++;
+    if (partner != fallen) partner->stats.revives_given++;
+    sv_spawn_fx(FX_WAVE, fallen->pos, 0.5f, 2.0f);
+    sv_banner(revive_banner[index], 2.0f);
+    sv_sfx(SND_evolucao);
 }
 
 // -----------------------------------------------------------------------------
@@ -229,4 +278,68 @@ void sv_duo_update(float dt)
     if (!sv_run.duo) return;
     update_revive(dt);
     keep_together();
+}
+
+// -----------------------------------------------------------------------------
+// MVP e comparação do fim da partida
+// -----------------------------------------------------------------------------
+
+float sv_duo_share(float a, float b)
+{
+    if (a + b <= 0.0f) return 0.5f;
+    return a / (a + b);
+}
+
+float sv_duo_mvp_score(int index)
+{
+    const SvPlayerStats *me, *other;
+    float damage, kills;
+
+    if (!sv_run.duo || index < 0 || index >= SV_DUO_PLAYERS) return 0.0f;
+    me = &sv_duo_player(index)->stats;
+    other = &sv_duo_player(1 - index)->stats;
+    damage = sv_duo_share(me->damage_dealt, other->damage_dealt);
+    kills = sv_duo_share((float)me->kills, (float)other->kills);
+    return damage * SV_MVP_DAMAGE_WEIGHT + kills * SV_MVP_KILLS_WEIGHT +
+           (float)me->revives_given * SV_MVP_REVIVE_POINTS - (float)me->falls * SV_MVP_FALL_POINTS;
+}
+
+int sv_duo_mvp(char *reason, int size)
+{
+    float a, b;
+    int mvp;
+    const SvPlayerStats *me, *other;
+    char parts[2][48];
+    int count = 0;
+
+    if (reason && size > 0) reason[0] = '\0';
+    if (!sv_run.duo) return -1;
+
+    a = sv_duo_mvp_score(0);
+    b = sv_duo_mvp_score(1);
+    if (fabsf(a - b) < SV_MVP_TIE_MARGIN)
+    {
+        if (reason && size > 0) snprintf(reason, (size_t)size, "pontos muito próximos");
+        return -1;
+    }
+    mvp = a > b ? 0 : 1;
+    me = &sv_duo_player(mvp)->stats;
+    other = &sv_duo_player(1 - mvp)->stats;
+
+    // Os dois motivos mais fortes, na ordem: dano, abates, levantadas, quedas
+    if (me->damage_dealt > other->damage_dealt)
+        snprintf(parts[count++], sizeof(parts[0]), "%d%% do dano", (int)(sv_duo_share(me->damage_dealt, other->damage_dealt) * 100.0f + 0.5f));
+    if (me->kills > other->kills && count < 2)
+        snprintf(parts[count++], sizeof(parts[0]), "%d%% dos abates", (int)(sv_duo_share((float)me->kills, (float)other->kills) * 100.0f + 0.5f));
+    if (me->revives_given > 0 && count < 2)
+        snprintf(parts[count++], sizeof(parts[0]), "levantou o parceiro %d %s", me->revives_given, me->revives_given == 1 ? "vez" : "vezes");
+    if (me->falls < other->falls && count < 2)
+        snprintf(parts[count++], sizeof(parts[0]), "%s", me->falls == 0 ? "não caiu nenhuma vez" : "caiu menos vezes");
+
+    if (reason && size > 0)
+    {
+        if (count == 2) snprintf(reason, (size_t)size, "%s e %s", parts[0], parts[1]);
+        else if (count == 1) snprintf(reason, (size_t)size, "%s", parts[0]);
+    }
+    return mvp;
 }

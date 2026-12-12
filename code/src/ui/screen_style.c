@@ -6,6 +6,7 @@
 #include "fonts.h"
 #include "helper.h"
 #include "macros.h"
+#include "controle.h"
 
 #define ARROW_ICON_PATH "code/assets/icons/arrow-icon.png"
 #define ARROW_ICON_SCALE_DIVISOR 2.5f
@@ -41,68 +42,9 @@ void style_backdrop(void)
 #endif
 }
 
-void style_title(const char *title, const char *subtitle)
-{
-    float scale = get_ui_scale();
-    float margin_x = TEXT_HORIZONTAL_MARGIN * scale;
-    float title_size = style_font_size(1.0f);
-    Vector2 title_pos = {margin_x, TEXT_VERTICAL_MARGIN * 1.6f * scale};
-
-    DrawTextEx(default_game_font, title, title_pos, title_size, letter_spacing(title_size), STYLE_TEXT_COLOR);
-    if (subtitle != NULL && subtitle[0] != '\0')
-    {
-        float size = style_font_size(0.42f);
-
-        DrawTextEx(default_game_font, subtitle, (Vector2){margin_x, title_pos.y + title_size + 6.0f * scale}, size, letter_spacing(size), STYLE_DIM_COLOR);
-    }
-}
-
-float style_row_height(void)
-{
-    return (style_font_size(0.62f) + style_font_size(0.34f) + 26.0f * get_ui_scale());
-}
-
-float style_list_top(void)
-{
-    float scale = get_ui_scale();
-
-    return TEXT_VERTICAL_MARGIN * 1.6f * scale + style_font_size(1.0f) + style_font_size(0.42f) + 70.0f * scale;
-}
-
-Rectangle style_row(float y, const char *label, const char *detail, bool selected)
-{
-    float scale = get_ui_scale();
-    float margin_x = TEXT_HORIZONTAL_MARGIN * scale;
-    float label_size = style_font_size(0.62f);
-    float detail_size = style_font_size(0.34f);
-    Vector2 label_measure = MeasureTextEx(default_game_font, label, label_size, letter_spacing(label_size));
-    float row_width = (float)GetScreenWidth() - margin_x * 2.0f;
-    Rectangle area = {margin_x, y, row_width, label_size + detail_size + 12.0f * scale};
-
-    if (selected)
-    {
-        if (!arrow_texture.id) arrow_texture = acquire_smooth_texture(ARROW_ICON_PATH);
-        if (arrow_texture.id)
-        {
-            float arrow_width = (arrow_texture.width / ARROW_ICON_SCALE_DIVISOR) * scale;
-            float arrow_height = (arrow_texture.height / ARROW_ICON_SCALE_DIVISOR) * scale;
-
-            DrawTexturePro(arrow_texture, (Rectangle){0, 0, (float)arrow_texture.width, (float)arrow_texture.height},
-                           (Rectangle){margin_x - arrow_width - 6.0f * scale, y + (label_size - arrow_height) / 2.0f, arrow_width, arrow_height}, (Vector2){0, 0}, 0.0f, RAYWHITE);
-        }
-    }
-
-    DrawTextEx(default_game_font, label, (Vector2){margin_x, y}, label_size, letter_spacing(label_size), selected ? STYLE_TEXT_COLOR : (Color){200, 192, 206, 255});
-    if (detail != NULL && detail[0] != '\0')
-    {
-        DrawTextEx(default_game_font, detail, (Vector2){margin_x + 4.0f * scale, y + label_size + 2.0f * scale}, detail_size, letter_spacing(detail_size), STYLE_DIM_COLOR);
-    }
-    (void)label_measure;
-    return area;
-}
-
 void style_hint(const char *text)
 {
+    text = controle_dica(text);
     float scale = get_ui_scale();
     float size = DEFAULT_TEXT_FONT_SIZE * scale;
     Vector2 measure = MeasureTextEx(default_game_font, text, size, letter_spacing(size));

@@ -10,27 +10,23 @@
  * Pensado para eventos (como a Tech Night), em que várias pessoas jogam no mesmo computador:
  * o ranking é um arquivo só (iara.ranking, na pasta do jogo) e não depende de internet.
  *
- * Ordem: pela PONTUAÇÃO da partida (sv_ranking_score), que junta abates, tempo, chefes e vitória.
- * O que se faz depois dos 10 minutos (hora extra) vale o dobro: segundos e abates.
- * Os abates pesam mais que o tempo: quem só foge sem derrotar ninguém não passa na frente de quem
- * sobreviveu um pouco menos mas lutou mais. No empate de pontos, quem derrotou mais inimigos;
- * depois, quem sobreviveu mais tempo; persistindo o empate, quem chegou primeiro.
+ * Ordem: pela PONTUAÇÃO da partida (sv_ranking_score, a fórmula de sv_rules.h: segundos vivos, abates pelo nível do
+ * inimigo, atos concluídos e pontos das cartas do nível máximo; na Hora Extra o abate vale o dobro e o segundo vale 5).
+ * Desempate: mais atos concluídos; depois, menos tempo; persistindo o empate, quem chegou primeiro.
  *
- * A pontuação não é gravada no arquivo: é calculada a partir dos outros campos. Assim, mudar os
- * pesos abaixo reordena um ranking antigo sozinho, sem precisar apagar o arquivo.
+ * Versão das regras (SV_RANK_RULES): cada registro guarda a versão da fórmula. Os registros de versão antiga (arquivos
+ * anteriores ao passo 7, sem o campo) não entram na tabela nem nas consultas: ficam guardados no arquivo, intactos, como
+ * "evento arquivado" (veja sv_ranking_archived_count), e são regravados junto com os novos. Assim não se misturam.
+ *
+ * Os campos para refazer a pontuação (abates por nível, segundos da Hora Extra, atos, pontos de carta) vão no arquivo;
+ * a pontuação em si não é gravada, é calculada a partir deles.
  *
  * Regras puras, sem Raylib, para os testes automáticos.
  */
 
-// Pesos da pontuação. Ritmo de referência: um jogador derruba de 2 a 5 inimigos por segundo,
-// então os abates valem cerca de 4 a 10 vezes mais que o tempo na conta final.
-#define SV_SCORE_PER_KILL 10        // Cada inimigo derrotado
-#define SV_SCORE_PER_SECOND 5       // Cada segundo sobrevivido
-#define SV_SCORE_PER_BOSS 500       // Cada chefe derrotado
-#define SV_SCORE_WIN_BONUS 2000     // Desligou a IARA (venceu a partida)
-
 #define SV_RANKING_PATH "iara.ranking"
 #define SV_RANKING_DUO_PATH "iara_duplas.ranking"   // Ranking da Sobrevivência em dupla: separado do solo
+#define SV_RANKING_ARCHIVE_MAX 400  // Linhas antigas guardadas no arquivo
 #define SV_RANKING_MAX 200          // Quantas partidas o arquivo guarda
 #define SV_NAME_MAX_CHARS 20        // Letras do nome: o mesmo limite do nome do save (SAVE_NAME_MAX)
 #define SV_NAME_BYTES 64            // Espaço do nome em UTF-8
@@ -45,14 +41,20 @@ typedef struct
     int character;      // SvCharacterId usado
     bool won;           // Desligou a IARA
     long order;         // Ordem de chegada (desempate)
-    int extra_kills;    // Abates feitos depois dos 10 minutos (contam de novo)
+    int extra_kills;    // Abates feitos na Hora Extra (ato VI em diante); > 0 marca que a partida chegou lá
+    int rules;          // Versão das regras do registro (SV_RANK_RULES); lido da nuvem ou do arquivo
+    int kills_level[SV_SCORE_LEVELS];        // Abates fora da Hora Extra por nível de força (índice 0 = nível 1)
+    int extra_kills_level[SV_SCORE_LEVELS];  // Abates na Hora Extra por nível
+    int extra_seconds;  // Dos segundos, os vividos na Hora Extra
+    int bonus;          // Pontos das cartas do nível máximo
+    bool points_known;  // A pontuação veio pronta (linha da nuvem, que não traz a conta por nível): usa points
+    int points;
 } SvRankEntry;
 
 void sv_ranking_clear(void);
 
 /** @brief Arquivo em uso. NULL volta ao padrão (SV_RANKING_PATH). */
 void sv_ranking_set_path(const char *path);
-const char *sv_ranking_path(void);
 
 bool sv_ranking_load(void);
 bool sv_ranking_save(void);
@@ -62,13 +64,14 @@ bool sv_ranking_save(void);
  *
  * Cada nome aparece uma vez só (sem diferenciar maiúsculas): se o jogador já está no ranking, a
  * partida só entra se for melhor que o recorde dele.
+ * @param in Os acumuladores da partida (sv_run_score_input): abates por nível, segundos, atos e cartas.
  * @param new_record Se não for NULL, recebe true quando a partida virou o novo recorde do jogador.
  * @return A posição do jogador depois da partida (1 = primeiro lugar), ou 0 se ficou de fora.
  */
-int sv_ranking_add(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, bool *new_record);
+int sv_ranking_add_score(const char *name, const SvScoreInput *in, int level, int character, bool won, bool *new_record);
 
-/** @brief O mesmo, informando quantos dos abates foram feitos depois dos 10 minutos. */
-int sv_ranking_add_run(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, int extra_kills, bool *new_record);
+/** @brief Atalho para os testes: os abates entram todos como nível 1 e os chefes como atos concluídos. */
+int sv_ranking_add(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, bool *new_record);
 
 /** @brief Posição do jogador (0 = primeiro lugar), ou -1 se ele não está no ranking. */
 int sv_ranking_find(const char *name);
@@ -79,10 +82,15 @@ bool sv_ranking_remove(const char *name);
 int sv_ranking_count(void);
 const SvRankEntry *sv_ranking_get(int index);   // 0 = primeiro lugar
 
+/** @brief Registros guardados de versões antigas das regras (não aparecem na tabela). */
+int sv_ranking_archived_count(void);
+
+/** @brief Os dados da entrada no formato da fórmula (sv_score_total). */
+SvScoreInput sv_ranking_score_input(const SvRankEntry *e);
+
 /**
- * @brief Pontos de uma partida: abates × SV_SCORE_PER_KILL + segundos × SV_SCORE_PER_SECOND
- * + chefes × SV_SCORE_PER_BOSS + SV_SCORE_WIN_BONUS se venceu. Os segundos além de SV_RUN_SECONDS e
- * os abates da hora extra são somados mais uma vez.
+ * @brief Pontos de uma partida pela fórmula de sv_rules.h (sv_score_total). Entrada vinda da nuvem usa os pontos que o
+ * servidor calculou.
  */
 int sv_ranking_score(const SvRankEntry *e);
 

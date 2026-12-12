@@ -28,6 +28,22 @@ on conflict (chave) do update set valor = excluded.valor;
 
 Rodar de novo troca a senha. Sem a senha definida, nenhum save pode ser apagado.
 
+### Senha do admin (ajustes de dificuldade)
+
+A página `/admin` do site muda a dificuldade do Sobrevivência ao vivo (tabela `iara_ajustes`). Ela pede uma
+senha própria, também conferida no servidor e guardada só como hash SHA-256 na chave `senha_admin`. Rode no
+SQL Editor, trocando `SUA-SENHA-ADMIN`, e **não salve** a query nem a coloque no repositório:
+
+```sql
+insert into iara_config (chave, valor)
+values ('senha_admin', encode(sha256(convert_to('SUA-SENHA-ADMIN', 'UTF8')), 'hex'))
+on conflict (chave) do update set valor = excluded.valor;
+```
+
+Sem a senha definida, ninguém entra no admin. Depois de 5 senhas erradas em 10 minutos as tentativas ficam
+bloqueadas por 10 minutos. O jogo lê os ajustes sozinho (`iara_ler_ajustes`, a cada ~60 s); sem a função no banco ou
+sem internet ele segue com os valores padrão. Veja `docs/fds/ajustes-remotos.md`.
+
 ## 4. Configurar o build
 
 Crie o arquivo `tools/nuvem/nuvem.local` (ignorado pelo git) com duas linhas:
@@ -61,8 +77,9 @@ select
   (select status from iara_gravar_save('sobrevivencia', 'zz teste', 'pc-a', 'y', 0)) = 'conflito' as conflito,
   iara_liberar_save('sobrevivencia', 'zz teste', 'pc-a')                         = 'ok'       as liberar,
   (select status from iara_abrir_save('sobrevivencia', 'zz teste', 'pc-b'))      = 'ok'       as abrir_em_outro,
-  iara_registrar_partida('solo', 'zz teste', 300, 900, 10, 2, 0, false)          > 0          as partida_valida,
-  iara_registrar_partida('solo', 'zz teste', 9999, 900, 10, 2, 0, false)         = 0          as partida_impossivel,
+  iara_registrar_partida('solo', 'zz teste', 2, 900, 0, 10, 2, 0, false, '{300,0,0,0,0}', '{0,0,0,0,0}', 0) > 0 as partida_valida,
+  iara_registrar_partida('solo', 'zz teste', 2, 100, 0, 10, 5, 0, false, '{300,0,0,0,0}', '{0,0,0,0,0}', 0) = 0 as partida_impossivel,
+  iara_registrar_partida('solo', 'zz teste', 1, 900, 0, 10, 2, 0, false, '{300,0,0,0,0}', '{0,0,0,0,0}', 0) = 0 as regras_antigas,
   iara_apagar_save('sobrevivencia', 'zz teste', 'pc-b', 'senha errada')          = 'senha'    as senha_errada;
 ```
 
@@ -70,7 +87,7 @@ O ranking é conferido em uma **query separada**: `iara_ler_ranking` é `stable`
 foi escrito na mesma query (daria `NULL`). Deve dar `true`:
 
 ```sql
-select (select pontos from iara_ler_ranking('solo', 10) where nome = 'zz teste') = 900 * 10 + 300 * 5 + 2 * 500;
+select (select pontos from iara_ler_ranking('solo', 10) where nome = 'zz teste') = 900 * 2 + 300 * 5 + 3 * 1000;
 ```
 
 Depois apague os dados de teste:
@@ -106,18 +123,47 @@ ao mesmo tempo.
 
 | Regra | Valor |
 |---|---|
-| Nome do save | `[A-Za-z0-9 _-]{1,20}`, único por modo, sem diferenciar maiúsculas |
+| Nome do save | `[A-Za-z0-9 _-]{1,20}`, único por modo dentro do ranking atual, sem diferenciar maiúsculas |
 | Trava de um save aberto | vence em 2 min; o jogo renova a cada 30 s |
 | Gravação mais velha que a do servidor | recusada (`conflito`) |
 | Conteúdo de um save | até 65536 caracteres |
-| Partida impossível (mais de 7200 s, mais de 5 chefes, abates demais) | recusada (posição 0) |
+| Partida impossível (segundos e atos incoerentes, abates demais, pontos de carta acima do teto, regras que não são as atuais) | recusada (posição 0) |
+| Versão das regras do ranking | coluna `regras` (atual = 2). Partidas da fórmula antiga ficam guardadas com `regras = 1` e não aparecem no jogo |
 | Apagar save | exige a senha e também tira o jogador do ranking |
 | Personagem no ranking | solo: o número do personagem; dupla: J1 + 16 × (J2 + 1) |
 
-Os pesos da pontuação (`iara_pontos`) são os de `code/src/survival/sv_ranking.h`: ao mudar um,
-mude o outro e rode o `supabase.sql` de novo.
+A pontuação (`iara_pontos`) é a de `code/src/survival/sv_rules.h` (`sv_score_total`): 2 pontos por segundo vivo,
+abate = 5 × o nível do inimigo, ato concluído = número do ato × 1.000 e os pontos das cartas do nível máximo;
+na Hora Extra (ato VI em diante) o abate vale o dobro e o segundo vale 5. O servidor refaz a conta dos campos que
+o jogo manda (abates por nível, segundos, segundos da Hora Extra, atos e pontos de carta). Desempate: mais atos
+concluídos, depois menos tempo. Ao mudar a fórmula, mude as duas pontas, suba `SV_RANK_RULES` e `iara_regras_atual`
+e rode o `supabase.sql` de novo.
+
+**Atualizando um banco que já existe (passo 7 do rebalanceamento):** rode o `supabase.sql` inteiro no SQL Editor
+antes de abrir o jogo novo. Ele é idempotente: acrescenta as colunas, troca a chave do ranking para incluir as
+regras e recria as funções. Os registros antigos ficam no banco com `regras = 1` (evento arquivado) e saem do
+ranking do jogo. Enquanto o SQL novo não rodar, as partidas do jogo novo esperam na fila (HTTP 404) e sobem depois.
+Um jogo antigo (v1.1.0) contra o banco já atualizado não consegue mais registrar partida.
 
 O anon não lê as tabelas direto (`permission denied`): ele só executa as funções.
+
+## Um ranking por evento
+
+Cada save e cada partida do ranking pertencem a um ranking com nome (tabela `iara_eventos`). O primeiro é o
+**Tech Night**, e tudo o que existia antes ficou nele. Só um ranking é o atual por vez, e ele decide duas coisas:
+
+- o que aparece no telão, no site e na tabela do jogo;
+- quais saves o jogo lista e abre. Saves de outro ranking somem da lista, e um nome usado em outro ranking pode
+  ser criado de novo no atual.
+
+Os admins criam um ranking novo, escolhem o atual e renomeiam pela aba **Rankings** do painel do site
+(`iara_admin_rankings`). Voltar para um ranking antigo traz de volta os saves e as partidas dele. Nada é apagado
+ao trocar.
+
+Troque de ranking com ninguém jogando: um save aberto durante a troca passa a gravar no ranking novo. O jogo não
+precisa de versão nova, porque o filtro é feito no servidor. O ranking offline e os saves locais de cada
+computador não sabem de ranking: antes de um evento novo, apague nos notebooks as pastas `saves` e `nuvem` e os
+arquivos `iara.ranking` e `iara_duplas.ranking` em `Documentos\IARA`.
 
 ## Antes do evento
 

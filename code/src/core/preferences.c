@@ -5,6 +5,7 @@
 #include "accessibility.h"
 #include "helper.h"
 #include "audio.h"
+#include "sv_ajustes.h"
 
 #define PREFERENCES_LINE_SIZE 64
 
@@ -47,9 +48,17 @@ bool load_preferences(const char *path)
         {
             if ((enabled != 0) != is_high_contrast_enabled()) toggle_high_contrast();
         }
+        else if (sscanf(line, "numeros_dano=%d", &enabled) == 1)
+        {
+            if ((enabled != 0) != is_damage_numbers_enabled()) toggle_damage_numbers();
+        }
         else if (sscanf(line, "janela_maximizada=%d", &enabled) == 1)
         {
             if (enabled != 0) set_window_mode(WINDOW_MODE_MAXIMIZED);
+        }
+        else if (sv_ajustes_local_read_line(line))
+        {
+            // Ajuste local de dificuldade do Sobrevivência (menu de cheats); veja sv_ajustes.h
         }
         else if (sscanf(line, "tela_cheia=%d", &enabled) == 1)
         {
@@ -59,6 +68,7 @@ bool load_preferences(const char *path)
     }
 
     fclose(file);
+    sv_ajustes_snap();   // Os ajustes locais valem desde o primeiro quadro, sem a caminhada suave
 
     return true;
 }
@@ -73,9 +83,11 @@ bool save_preferences(const char *path)
     fprintf(file, "volume_musica=%.2f\n", audio_get_music_volume());
     fprintf(file, "volume_efeitos=%.2f\n", audio_get_effects_volume());
     fprintf(file, "alto_contraste=%d\n", is_high_contrast_enabled() ? 1 : 0);
+    fprintf(file, "numeros_dano=%d\n", is_damage_numbers_enabled() ? 1 : 0);
     // Na tela cheia vale a janela a que ela volta: o arquivo guarda as duas escolhas
     fprintf(file, "janela_maximizada=%d\n", get_windowed_mode() == WINDOW_MODE_MAXIMIZED ? 1 : 0);
     fprintf(file, "tela_cheia=%d\n", is_fullscreen_enabled() ? 1 : 0);
+    sv_ajustes_local_write(file);
 
     return fclose(file) == 0;
 }

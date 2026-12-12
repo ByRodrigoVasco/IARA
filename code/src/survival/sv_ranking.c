@@ -9,10 +9,21 @@ static int entry_count = 0;
 static long next_order = 1;
 static char ranking_path[512] = SV_RANKING_PATH;
 
+#define LINE_BYTES 512
+// Linhas de versões antigas das regras: guardadas como vieram, para voltarem ao arquivo na hora de gravar
+static char archived[SV_RANKING_ARCHIVE_MAX][LINE_BYTES];
+static int archived_count = 0;
+
 void sv_ranking_clear(void)
 {
     entry_count = 0;
     next_order = 1;
+    archived_count = 0;
+}
+
+int sv_ranking_archived_count(void)
+{
+    return archived_count;
 }
 
 void sv_ranking_set_path(const char *path)
@@ -20,31 +31,35 @@ void sv_ranking_set_path(const char *path)
     snprintf(ranking_path, sizeof(ranking_path), "%s", (path != NULL && path[0] != '\0') ? path : SV_RANKING_PATH);
 }
 
-const char *sv_ranking_path(void)
+SvScoreInput sv_ranking_score_input(const SvRankEntry *e)
 {
-    return ranking_path;
+    SvScoreInput in = {0};
+
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        in.kills[i] = e->kills_level[i];
+        in.extra_kills[i] = e->extra_kills_level[i];
+    }
+    in.seconds = e->seconds;
+    in.extra_seconds = e->extra_seconds;
+    in.acts = e->bosses;
+    in.bonus = e->bonus;
+    return in;
 }
 
 int sv_ranking_score(const SvRankEntry *e)
 {
-    int kills = e->kills < 0 ? 0 : e->kills;
-    int seconds = e->seconds < 0 ? 0 : e->seconds;
-    int bosses = e->bosses < 0 ? 0 : e->bosses;
+    SvScoreInput in;
 
-    int extra_kills = e->extra_kills < 0 ? 0 : e->extra_kills > kills ? kills : e->extra_kills;
-    int extra_seconds = seconds > (int)SV_RUN_SECONDS ? seconds - (int)SV_RUN_SECONDS : 0;
-
-    return (kills + extra_kills) * SV_SCORE_PER_KILL + (seconds + extra_seconds) * SV_SCORE_PER_SECOND + bosses * SV_SCORE_PER_BOSS + (e->won ? SV_SCORE_WIN_BONUS : 0);
+    if (e->points_known) return e->points;
+    in = sv_ranking_score_input(e);
+    return sv_score_total(&in);
 }
 
 bool sv_ranking_better(const SvRankEntry *a, const SvRankEntry *b)
 {
-    int score_a = sv_ranking_score(a), score_b = sv_ranking_score(b);
-
-    if (score_a != score_b) return score_a > score_b;
-    if (a->kills != b->kills) return a->kills > b->kills;
-    if (a->seconds != b->seconds) return a->seconds > b->seconds;
-    return a->order < b->order;
+    return sv_score_better(sv_ranking_score(a), a->bosses, a->seconds, a->order,
+                           sv_ranking_score(b), b->bosses, b->seconds, b->order);
 }
 
 // Quantos bytes tem o caractere UTF-8 que começa com este byte (1 a 4; 0 se for um byte de continuação)
@@ -163,25 +178,28 @@ static bool keep_best(const SvRankEntry *e)
     return true;
 }
 
-int sv_ranking_add(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, bool *new_record)
-{
-    return sv_ranking_add_run(name, seconds, kills, level, bosses, character, won, 0, new_record);
-}
-
-int sv_ranking_add_run(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, int extra_kills, bool *new_record)
+int sv_ranking_add_score(const char *name, const SvScoreInput *in, int level, int character, bool won, bool *new_record)
 {
     SvRankEntry e = {0};
     bool record;
     int index;
 
     sv_ranking_clean_name(name, e.name, sizeof(e.name));
-    e.seconds = seconds < 0 ? 0 : seconds;
-    e.kills = kills < 0 ? 0 : kills;
+    e.rules = SV_RANK_RULES;
+    e.seconds = in->seconds < 0 ? 0 : in->seconds;
+    e.extra_seconds = in->extra_seconds < 0 ? 0 : (in->extra_seconds > e.seconds ? e.seconds : in->extra_seconds);
+    for (int i = 0; i < SV_SCORE_LEVELS; i++)
+    {
+        e.kills_level[i] = in->kills[i] < 0 ? 0 : in->kills[i];
+        e.extra_kills_level[i] = in->extra_kills[i] < 0 ? 0 : in->extra_kills[i];
+        e.extra_kills += e.extra_kills_level[i];
+        e.kills += e.kills_level[i] + e.extra_kills_level[i];
+    }
     e.level = level;
-    e.bosses = bosses;
+    e.bosses = in->acts < 0 ? 0 : in->acts;
+    e.bonus = in->bonus < 0 ? 0 : in->bonus;
     e.character = character;
     e.won = won;
-    e.extra_kills = extra_kills < 0 ? 0 : extra_kills;
     e.order = next_order++;
 
     record = keep_best(&e) && sv_ranking_find(e.name) >= 0 && entries[sv_ranking_find(e.name)].order == e.order;
@@ -189,6 +207,16 @@ int sv_ranking_add_run(const char *name, int seconds, int kills, int level, int 
     if (record) sv_ranking_save();
     index = sv_ranking_find(e.name);
     return index >= 0 ? index + 1 : 0;
+}
+
+int sv_ranking_add(const char *name, int seconds, int kills, int level, int bosses, int character, bool won, bool *new_record)
+{
+    SvScoreInput in = {0};
+
+    in.seconds = seconds;
+    in.kills[0] = kills;
+    in.acts = bosses;
+    return sv_ranking_add_score(name, &in, level, character, won, new_record);
 }
 
 int sv_ranking_count(void)
@@ -202,28 +230,52 @@ const SvRankEntry *sv_ranking_get(int index)
     return &entries[index];
 }
 
-// Arquivo de texto, uma partida por linha: nome|segundos|abates|nível|chefes|personagem|venceu|ordem|abates da hora extra
+// Arquivo de texto, uma partida por linha:
+// nome|segundos|abates|nível|chefes|personagem|venceu|ordem|abates da hora extra|regras|abates por nível (5)|abates por nível na hora extra (5)|segundos da hora extra|pontos de carta
+// As linhas anteriores ao passo 7 acabam na ordem (ou nos abates da hora extra): não têm o campo regras e são regras antigas.
 bool sv_ranking_load(void)
 {
     FILE *file = fopen(ranking_path, "r");
-    char line[256];
+    char line[LINE_BYTES];
 
     sv_ranking_clear();
     if (!file) return false;
     while (fgets(line, sizeof(line), file))
     {
         SvRankEntry e = {0};
-        char *bar = strchr(line, '|');
-        int won = 0;
+        char *bar;
+        int won = 0, rules = 0;
+        int k[SV_SCORE_LEVELS] = {0}, x[SV_SCORE_LEVELS] = {0};
+        int fields;
+        char raw[LINE_BYTES];
+        size_t length = strlen(line);
 
+        while (length > 0 && (line[length - 1] == '\n' || line[length - 1] == '\r')) line[--length] = '\0';
+        bar = strchr(line, '|');
         if (!bar) continue;
+        snprintf(raw, sizeof(raw), "%s", line);   // Como veio, para guardar se for de regras antigas
         *bar = '\0';
         sv_ranking_clean_name(line, e.name, sizeof(e.name));
-        if (sscanf(bar + 1, "%d|%d|%d|%d|%d|%d|%ld|%d", &e.seconds, &e.kills, &e.level, &e.bosses, &e.character, &won, &e.order, &e.extra_kills) < 7) continue;
-        e.won = won != 0;
-        keep_best(&e);   // Arquivo de uma versão antiga pode ter o mesmo nome várias vezes
-
+        fields = sscanf(bar + 1, "%d|%d|%d|%d|%d|%d|%ld|%d|%d|%d,%d,%d,%d,%d|%d,%d,%d,%d,%d|%d|%d",
+                        &e.seconds, &e.kills, &e.level, &e.bosses, &e.character, &won, &e.order, &e.extra_kills, &rules,
+                        &k[0], &k[1], &k[2], &k[3], &k[4], &x[0], &x[1], &x[2], &x[3], &x[4], &e.extra_seconds, &e.bonus);
+        if (fields < 7) continue;
         if (e.order >= next_order) next_order = e.order + 1;
+
+        if (fields < 21 || rules != SV_RANK_RULES)
+        {
+            // Regras antigas (sem o campo, ou de outra versão): fica guardada como veio e fora da tabela
+            if (archived_count < SV_RANKING_ARCHIVE_MAX) snprintf(archived[archived_count++], LINE_BYTES, "%s", raw);
+            continue;
+        }
+        e.rules = rules;
+        e.won = won != 0;
+        for (int i = 0; i < SV_SCORE_LEVELS; i++)
+        {
+            e.kills_level[i] = k[i];
+            e.extra_kills_level[i] = x[i];
+        }
+        keep_best(&e);   // Arquivo com o mesmo nome várias vezes: fica o melhor
     }
     fclose(file);
     return true;
@@ -238,11 +290,16 @@ bool sv_ranking_save(void)
     snprintf(temp_path, sizeof(temp_path), "%s.tmp", ranking_path);
     file = fopen(temp_path, "w");
     if (!file) return false;
+    for (int i = 0; i < archived_count; i++) fprintf(file, "%s\n", archived[i]);   // O evento arquivado volta como estava
     for (int i = 0; i < entry_count; i++)
     {
         const SvRankEntry *e = &entries[i];
 
-        fprintf(file, "%s|%d|%d|%d|%d|%d|%d|%ld|%d\n", e->name, e->seconds, e->kills, e->level, e->bosses, e->character, e->won ? 1 : 0, e->order, e->extra_kills);
+        fprintf(file, "%s|%d|%d|%d|%d|%d|%d|%ld|%d|%d|%d,%d,%d,%d,%d|%d,%d,%d,%d,%d|%d|%d\n", e->name, e->seconds, e->kills, e->level, e->bosses,
+                e->character, e->won ? 1 : 0, e->order, e->extra_kills, SV_RANK_RULES,
+                e->kills_level[0], e->kills_level[1], e->kills_level[2], e->kills_level[3], e->kills_level[4],
+                e->extra_kills_level[0], e->extra_kills_level[1], e->extra_kills_level[2], e->extra_kills_level[3], e->extra_kills_level[4],
+                e->extra_seconds, e->bonus);
     }
     if (fclose(file) != 0) return false;
     remove(ranking_path);

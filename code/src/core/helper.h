@@ -12,9 +12,6 @@ typedef struct GAME_TEXTURE
     int middle_height;
 } GAME_TEXTURE;
 
-GAME_TEXTURE CreateGameTextureFromTexture2D(Texture2D texture);
-void UnloadGameTexture(GAME_TEXTURE Texture);
-
 /*
  * @brief Copia o tamanho atual da janela para screen_width, screen_height e o meio da tela.
  */

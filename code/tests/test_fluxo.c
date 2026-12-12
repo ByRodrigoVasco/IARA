@@ -45,30 +45,38 @@ unsigned int middle_screen_y = 0;
  * estado interno de cada tela: conduzir o personagem, mover a selecao do menu e
  * avancar o roteiro do quiz sem depender de teclado e mouse.
  */
+/* A raylib nao permite injetar teclas. Como credits.c e o resto do jogo leem as
+ * acoes por controle.c, controle.c entra aqui com o gancho de teclas ativo:
+ * creditos_tecla_de_voltar simula ESC nos creditos, e test_sprint03.c soma o
+ * gancho de teclas dele quando inclui este arquivo. */
+static bool creditos_tecla_de_voltar = false;
+
+#ifdef IsKeyPressed
+static bool tecla_apertada_com_creditos(int tecla)
+{
+    return (creditos_tecla_de_voltar && tecla == KEY_ESCAPE) || tecla_apertada_no_teste(tecla);
+}
+#undef IsKeyPressed
+#define IsKeyPressed(tecla) tecla_apertada_com_creditos(tecla)
+#else
+static bool tecla_dos_creditos(int tecla)
+{
+    return (creditos_tecla_de_voltar && tecla == KEY_ESCAPE) || (IsKeyPressed)(tecla);
+}
+#define IsKeyPressed(tecla) tecla_dos_creditos(tecla)
+#endif
+
+#include "controle.c"
 #include "computer_loop.c"
 
 #include "menu.c"
 #include "game_loop.c"
 #include "percurso_do_jogador.h"
-
-/* A raylib nao permite injetar teclas. A tela de creditos so volta ao menu
- * quando o jogador aperta uma tecla, entao, so enquanto credits.c e incluido,
- * a consulta de teclas passa por este gancho: o teste liga
- * creditos_tecla_de_voltar para simular o jogador apertando ESC. O resto da
- * tela (desenho, botao, retorno da funcao) e o codigo real. */
-static bool creditos_tecla_de_voltar = false;
-
-static bool tecla_dos_creditos(int tecla)
-{
-    return creditos_tecla_de_voltar && tecla == KEY_ESCAPE;
-}
-
-#define IsKeyPressed(tecla) tecla_dos_creditos(tecla)
 #include "credits.c"
-#undef IsKeyPressed
 
 /* O modo Sobrevivencia tambem entra direto, para o teste alcancar o estado interno das telas dele. */
 #include "survival.c"
+#undef IsKeyPressed
 
 #define LARGURA_JANELA 1280
 #define ALTURA_JANELA 720
@@ -2385,8 +2393,10 @@ static void testar_ajustes_do_modo_historia(void)
            calado_no_comeco && avisa_ao_errar && avisa_ao_demorar && sem_dono_sem_aviso);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    bool so_sobrevivencia = argc > 1 && strcmp(argv[1], "sobrevivencia") == 0;
+
     SetTraceLogLevel(LOG_WARNING);
 
     abrir_janela_de_teste(LARGURA_JANELA, ALTURA_JANELA, "IARA - testes de fluxo");
@@ -2407,6 +2417,20 @@ int main(void)
     initialize_fonts();
     initialize_menu_variables();
     preparar_saves_de_teste();
+
+    if (so_sobrevivencia)
+    {
+        testar_abertura();        /* o jogo precisa estar no menu */
+        testar_sobrevivencia();
+        testar_textos_do_sobrevivencia();
+
+        printf("\n Bloco 3 (so Sobrevivencia): %d de %d casos aprovados\n\n", casos_ok, total_casos);
+        limpar_saves_de_teste();
+        save_slots_set_root(NULL);
+        unload_fonts();
+        CloseWindow();
+        return (casos_ok == total_casos) ? 0 : 1;
+    }
 
     testar_estado_inicial();
     testar_abertura();

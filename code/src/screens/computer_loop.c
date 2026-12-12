@@ -89,11 +89,7 @@
 #define DESKTOP_WINDOW_WIDTH_RATIO 0.85f     // largura da janela da IARA
 #define DESKTOP_WINDOW_MARGIN_RATIO 0.025f   // folga acima e abaixo da janela da IARA
 
-// Recorte da arte da janela (computer-window.png): a imagem tem uma margem vazia
-// em volta e a barra de título ocupa o topo. Valores em fração da imagem.
-#define WINDOW_ART_MARGIN_RATIO 0.045f       // margem vazia em cada lado da imagem
 #define WINDOW_ART_TITLE_RATIO 0.082f        // barra de título (altura da janela recortada)
-#define WINDOW_ART_DOTS_WIDTH_RATIO 0.185f   // fim dos três botões da barra (largura da janela recortada)
 
 // Proporções do quiz, relativas à área útil da janela da IARA.
 // Largura: win_w (largura da área). Altura: win_h (altura da área).
@@ -131,9 +127,6 @@
 #define LED_OFF_COLOR (Color){120, 70, 40, 255}
 #define DESK_COLOR (Color){74, 50, 36, 255}
 #define DESK_EDGE_COLOR (Color){104, 74, 52, 255}
-#define KEYBOARD_COLOR (Color){30, 31, 37, 255}
-#define KEY_COLOR (Color){58, 60, 68, 255}
-#define DESK_MOUSE_COLOR (Color){40, 41, 48, 255}
 #define SCREEN_OFF_COLOR (Color){4, 5, 8, 255}
 
 // Cores do desktop.
@@ -145,7 +138,6 @@
 #define TASKBAR_START_COLOR (Color){0, 110, 120, 255}
 #define TASKBAR_PROGRAM_COLOR (Color){56, 62, 74, 255}
 #define TASKBAR_TEXT_COLOR (Color){200, 206, 214, 255}
-#define WINDOW_SHADOW_COLOR (Color){0, 0, 0, 90}
 #define SCANLINE_COLOR (Color){0, 0, 0, 16}
 #define QUESTION_BOX_COLOR (Color){20, 25, 35, 255}
 #define QUESTION_TEXT_COLOR (Color){235, 240, 240, 255}
@@ -457,6 +449,7 @@ static int triage_card_count(const DialogStep *step)
 }
 
 #include "computer_days.h"
+#include "controle.h"
 
 // Roteiro de um dia jogável: telas de abertura, chamados, conversas opcionais e relatório.
 typedef struct {
@@ -2400,7 +2393,7 @@ void render_current_step(void)
 // a tela desliga, o monitor desce e o game loop devolve o jogador ao mapa.
 void handle_computer_loop(void)
 {
-    if (IsKeyPressed(KEY_ESCAPE)) leave_computer();
+    if (acao_pressionada(ACAO_VOLTAR)) leave_computer();
 
     // O monitor só desce depois que a tela terminou de desligar
     if (!is_computer_shutting_down())

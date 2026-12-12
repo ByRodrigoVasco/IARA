@@ -6,17 +6,21 @@
 #include "raymath.h"
 #include "sv_debug.h"
 #include "sv_game.h"
+#include "sv_nav.h"
 #include "sv_render.h"
 #include "sv_map.h"
 #include "sv_rules.h"
+#include "controle.h"
+#include "sv_ajustes.h"
+#include "preferences.h"
 
 // -----------------------------------------------------------------------------
 // Estado
 // -----------------------------------------------------------------------------
 
-typedef enum { PAGE_MAIN, PAGE_WEAPONS, PAGE_PASSIVES, PAGE_BOSSES, PAGE_ENEMIES, PAGE_PLAYER, PAGE_MATCH, PAGE_COUNT } DebugPage;
+typedef enum { PAGE_MAIN, PAGE_WEAPONS, PAGE_PASSIVES, PAGE_BOSSES, PAGE_ENEMIES, PAGE_PLAYER, PAGE_MATCH, PAGE_BANCADA, PAGE_AJUSTES, PAGE_COUNT } DebugPage;
 
-#define MAIN_ITEMS 7
+#define MAIN_ITEMS 9
 #define MAX_ROWS 48
 #define FRAME_HISTORY 120
 
@@ -25,6 +29,7 @@ static DebugPage page = PAGE_MAIN;
 static int cursor = 0;
 static int first_row = 0;
 static int target_level = 1;                 // Nível dos poderes e passivos que o menu dá
+static int bancada_build = 1;                // Build da bancada (sv_rules.h): 0 fraca, 1 média, 2 forte
 static int amount_index = 1;                 // Quantos inimigos o menu chama
 static const int amounts[5] = {1, 5, 10, 25, 50};
 static char message[112];
@@ -33,7 +38,7 @@ static double message_until = 0.0;
 static float frame_ms[FRAME_HISTORY];
 static int frame_head = 0;
 
-static const char *main_labels[MAIN_ITEMS] = {"PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "FECHAR"};
+static const char *main_labels[MAIN_ITEMS] = {"PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA", "AJUSTES", "FECHAR"};
 
 static void show_message(const char *text)
 {
@@ -276,11 +281,11 @@ void sv_debug_draw_hud(void)
 
     snprintf(lines[count++], sizeof(lines[0]), "DEBUG   Shift+F1: sair   F2: cheats");
     snprintf(lines[count++], sizeof(lines[0]), "FPS %d   quadro %.1f ms   media %.1f   pior %.1f", GetFPS(), current, sum / FRAME_HISTORY, worst);
-    snprintf(lines[count++], sizeof(lines[0]), "tempo %d:%02d   ato %d   nascem %.1f/s   vida dos inimigos x%.2f", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_run.act + 1, sv_spawn_rate(sv_run.time), sv_enemy_hp_scale(sv_run.time));
+    snprintf(lines[count++], sizeof(lines[0]), "tempo %d:%02d   ato %d (%ds)   ciclo %d   nascem %.1f/s   vida dos inimigos x%.2f", (int)sv_run.time / 60, (int)sv_run.time % 60, sv_run.act_number + 1, (int)sv_act_elapsed(), sv_act_cycle(sv_run.act_number), sv_spawn_rate(sv_run.act_number, sv_act_elapsed()), sv_enemy_hp_scale(sv_run.act_number, sv_act_elapsed()));
     snprintf(lines[count++], sizeof(lines[0]), "inimigos %d/%d   tiros %d   zonas %d   perigos %d   itens %d", enemies, SV_MAX_ENEMIES, shots, zones, hazards, gems);
     snprintf(lines[count++], sizeof(lines[0]), "jogador (%.0f, %.0f)   area %d,%d   vida %.0f/%.0f", p->pos.x, p->pos.y, (int)(p->pos.x / SV_CELL_W), (int)(p->pos.y / SV_CELL_H), p->hp, p->max_hp);
     snprintf(lines[count++], sizeof(lines[0]), "dano x%.2f   recarga x%.2f   area x%.2f   velocidade x%.2f", p->dmg_mult, p->cooldown_mult, p->area_mult, p->speed_mult);
-    snprintf(lines[count++], sizeof(lines[0]), "armadura %.0f   coleta %.0f   xp x%.2f   critico %.0f%%", p->armor, p->magnet_range, p->xp_mult, p->crit_chance * 100.0f);
+    snprintf(lines[count++], sizeof(lines[0]), "armadura %.0f%% (reducao %.0f%%)   coleta %.0f   xp x%.2f   critico %.0f%%", p->armor * 100.0f, sv_player_damage_reduction(p) * 100.0f, p->magnet_range, p->xp_mult, p->crit_chance * 100.0f);
     snprintf(lines[count++], sizeof(lines[0]), "nivel %d   xp %.0f/%d   horas %d   abates %d", p->level, p->xp, p->xp_needed, sv_run.coins, sv_run.kills);
     for (int i = 0; i < p->weapon_count && count < 22; i++)
     {
@@ -303,6 +308,7 @@ void sv_debug_draw_hud(void)
     if (sv_cheat_active(CHEAT_NO_SPAWN)) append_text(cheats, sizeof(cheats), "SEM NASCIMENTOS ");
     if (sv_cheat_active(CHEAT_ONE_HIT)) append_text(cheats, sizeof(cheats), "UM GOLPE ");
     if (sv_cheat_active(CHEAT_FREEZE)) append_text(cheats, sizeof(cheats), "CONGELADO ");
+    if (!sv_nav_enabled()) append_text(cheats, sizeof(cheats), "NAVEGACAO ANTIGA ");
     snprintf(lines[count++], sizeof(lines[0]), "cheats ligados: %s", cheats[0] ? cheats : "nenhum");
     if (sv_run.cheated) snprintf(lines[count++], sizeof(lines[0]), "PARTIDA COM CHEATS: nao conta para o progresso");
 
@@ -387,6 +393,7 @@ static void build_rows(void)
     case PAGE_BOSSES:
         for (int i = 0; i < BOSS_COUNT; i++) add_row(sv_boss_name(i), "chamar");
         add_row("Derrotar o chefe que está na tela", sv_run.boss.active ? "ativo" : "nenhum");
+        add_row("Fúria no chefe que está na tela", !sv_run.boss.active ? "nenhum" : sv_run.boss.rage ? "ativa" : "ativar");
         break;
     case PAGE_ENEMIES:
         for (int i = 0; i < EN_COUNT; i++)
@@ -406,23 +413,57 @@ static void build_rows(void)
     case PAGE_MATCH:
         add_row("Pular 30 segundos", "");
         add_row("Pular 60 segundos", "");
-        for (int i = 0; i < BOSS_COUNT; i++)
-        {
-            snprintf(text, sizeof(text), "%d:%02d", (int)sv_boss_spawn_time((SvBossId)i) / 60, (int)sv_boss_spawn_time((SvBossId)i) % 60);
-            {
-                char label[96];
-
-                snprintf(label, sizeof(label), "Ir para pouco antes do chefe %d", i + 1);
-                add_row(label, text);
-            }
-        }
+        snprintf(text, sizeof(text), "%s", sv_boss_name((int)sv_act_boss(sv_run.act_number)));
+        add_row("Ir para pouco antes do chefe do ato", text);
         add_row("Parar os nascimentos de inimigos", on_off(sv_cheat_active(CHEAT_NO_SPAWN)));
         add_row("Congelar os inimigos", on_off(sv_cheat_active(CHEAT_FREEZE)));
+        add_row("Navegação nova dos inimigos (desligada = desvio antigo)", on_off(sv_nav_enabled()));
         add_row("Limpar os perigos dos chefes", "");
+        break;
+    case PAGE_BANCADA:
+    {
+        const SvBancadaBuild *b = sv_bancada_build(bancada_build);
+
+        snprintf(text, sizeof(text), "%s", b->name);
+        add_row("Build (Esq/Dir ou Enter troca)", text);
+        for (int i = 0; i < SV_ACT_COUNT; i++)
+        {
+            char label[96];
+
+            snprintf(label, sizeof(label), "Começar no %s", sv_act_name(i));
+            add_row(label, "ir");
+        }
+        break;
+    }
+    case PAGE_AJUSTES:
+        // Ajuste local de dificuldade (acessibilidade): não passa por nenhum cheat e não marca a partida (sv_ajustes.h)
+        add_row("Usar os valores desta página", on_off(sv_ajustes_ignore_site()));
+        add_row("Preencher com Fácil", "");
+        add_row("Preencher com Normal", "");
+        add_row("Preencher com Difícil", "");
+        for (int i = 0; i < AJ_GERAIS; i++)   // Só os gerais: os individuais são do site
+        {
+            float value = sv_ajuste_local((SvAjusteId)i);
+
+            if (i >= AJ_JANELA_SEGUNDOS) snprintf(text, sizeof(text), "%.0f s", value);
+            else snprintf(text, sizeof(text), "x%.2f", value);
+            add_row(sv_ajuste_label((SvAjusteId)i), text);
+        }
         break;
     default:
         break;
     }
+}
+
+// Esquerda e direita mudam o número da linha de ajuste local (direction = -1 ou 1)
+static void step_local_adjust(int direction)
+{
+    SvAjusteId id;
+
+    if (page != PAGE_AJUSTES || cursor < 4) return;
+    id = (SvAjusteId)(cursor - 4);
+    sv_ajuste_set_local(id, sv_ajuste_local(id) + (float)direction * sv_ajuste_step(id));
+    save_preferences(PREFERENCES_FILE_PATH);
 }
 
 static void apply_row(void)
@@ -451,7 +492,7 @@ static void apply_row(void)
         }
         else
         {
-            show_message("Não coube: o limite é de 6 poderes.");
+            show_message("Não coube: o limite é de 5 poderes.");
         }
         break;
     case PAGE_PASSIVES:
@@ -462,7 +503,7 @@ static void apply_row(void)
         }
         else
         {
-            show_message("Não coube: o limite é de 6 passivos.");
+            show_message("Não coube: o limite é de 5 passivos (a Lanterna é extra).");
         }
         break;
     case PAGE_BOSSES:
@@ -473,10 +514,17 @@ static void apply_row(void)
             show_message(text);
             menu_open = false;
         }
-        else
+        else if (cursor == BOSS_COUNT)
         {
             sv_cheat_kill_boss();
             show_message("Chefe derrotado.");
+        }
+        else
+        {
+            int result = sv_cheat_boss_rage();
+
+            show_message(result == 0 ? "Sem chefe na tela." : result == 2 ? "O chefe já está em fúria." : "Fúria chamada.");
+            if (result == 1) menu_open = false;
         }
         break;
     case PAGE_ENEMIES:
@@ -502,16 +550,46 @@ static void apply_row(void)
     case PAGE_MATCH:
         if (cursor == 0) sv_cheat_jump_time(30.0f);
         else if (cursor == 1) sv_cheat_jump_time(60.0f);
-        else if (cursor >= 2 && cursor < 2 + BOSS_COUNT)
+        else if (cursor == 2)
         {
-            float target = sv_boss_spawn_time((SvBossId)(cursor - 2)) - 4.0f;
-
-            if (target > sv_run.time) sv_cheat_jump_time(target - sv_run.time);
+            if (sv_run.boss_pending && sv_act_elapsed() < sv_act_seconds(sv_run.act_number) - 4.0f) sv_cheat_jump_to_boss(4.0f);
             else show_message("Esse momento já passou.");
         }
-        else if (cursor == 2 + BOSS_COUNT) sv_cheat_toggle(CHEAT_NO_SPAWN);
-        else if (cursor == 3 + BOSS_COUNT) sv_cheat_toggle(CHEAT_FREEZE);
+        else if (cursor == 3) sv_cheat_toggle(CHEAT_NO_SPAWN);
+        else if (cursor == 4) sv_cheat_toggle(CHEAT_FREEZE);
+        else if (cursor == 5)
+        {
+            sv_nav_set_enabled(!sv_nav_enabled());   // Não é trapaça: só troca o jeito de os inimigos desviarem
+            show_message(sv_nav_enabled() ? "Navegação nova ligada." : "Navegação antiga: desvio de 0,6 s pelo número do inimigo.");
+        }
         else { sv_cheat_clear_hazards(); show_message("Perigos removidos."); }
+        break;
+    case PAGE_BANCADA:
+        if (cursor == 0)
+        {
+            bancada_build = (bancada_build + 1) % SV_BANCADA_BUILDS;
+        }
+        else
+        {
+            sv_cheat_bancada(cursor - 1, bancada_build);
+            snprintf(text, sizeof(text), "Bancada: %s, build %s. A partida não conta.", sv_act_name(cursor - 1), sv_bancada_build(bancada_build)->name);
+            show_message(text);
+            menu_open = false;
+        }
+        break;
+    case PAGE_AJUSTES:
+        if (cursor == 0)
+        {
+            sv_ajustes_set_ignore_site(!sv_ajustes_ignore_site());
+            show_message(sv_ajustes_ignore_site() ? "Valores desta página ligados." : "Valores desta página desligados.");
+        }
+        else if (cursor <= 3)
+        {
+            sv_ajustes_local_preset(cursor == 1 ? "facil" : cursor == 2 ? "normal" : "dificil");
+            show_message("Valores preenchidos.");
+        }
+        else step_local_adjust(1);
+        save_preferences(PREFERENCES_FILE_PATH);
         break;
     default:
         break;
@@ -522,7 +600,12 @@ static void remove_row(void)
 {
     char text[96];
 
-    if (page == PAGE_WEAPONS && sv_cheat_set_weapon(cursor, 0))
+    if (page == PAGE_AJUSTES && cursor >= 4)
+    {
+        sv_ajuste_set_local((SvAjusteId)(cursor - 4), sv_ajuste_default((SvAjusteId)(cursor - 4)));   // Del volta o campo ao padrão
+        save_preferences(PREFERENCES_FILE_PATH);
+    }
+    else if (page == PAGE_WEAPONS && sv_cheat_set_weapon(cursor, 0))
     {
         snprintf(text, sizeof(text), "%s removido.", sv_weapon_name(cursor));
         show_message(text);
@@ -573,20 +656,24 @@ bool sv_debug_update(void)
     visible = visible_rows();
     if (visible < 4) visible = 4;
 
-    if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) cursor = (cursor + 1) % row_count;
-    if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) cursor = (cursor + row_count - 1) % row_count;
+    if (acao_pressionada(ACAO_BAIXO)) cursor = (cursor + 1) % row_count;
+    if (acao_pressionada(ACAO_CIMA)) cursor = (cursor + row_count - 1) % row_count;
     if (GetMouseWheelMove() < 0.0f) cursor = (cursor + 1) % row_count;
     if (GetMouseWheelMove() > 0.0f) cursor = (cursor + row_count - 1) % row_count;
 
-    if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A))
+    if (acao_pressionada(ACAO_ESQUERDA))
     {
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level > 1 ? target_level - 1 : 1;
         if (page == PAGE_ENEMIES) amount_index = amount_index > 0 ? amount_index - 1 : 0;
+        if (page == PAGE_BANCADA && bancada_build > 0) bancada_build--;
+        step_local_adjust(-1);
     }
-    if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D))
+    if (acao_pressionada(ACAO_DIREITA))
     {
         if (page == PAGE_WEAPONS || page == PAGE_PASSIVES) target_level = target_level < SV_WEAPON_MAX_LEVEL ? target_level + 1 : SV_WEAPON_MAX_LEVEL;
         if (page == PAGE_ENEMIES) amount_index = amount_index < 4 ? amount_index + 1 : 4;
+        if (page == PAGE_BANCADA && bancada_build < SV_BANCADA_BUILDS - 1) bancada_build++;
+        step_local_adjust(1);
     }
 
     if (first_row > cursor) first_row = cursor;
@@ -597,7 +684,7 @@ bool sv_debug_update(void)
     {
         if (CheckCollisionPointRec(GetMousePosition(), row_area(i)))
         {
-            if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f) cursor = first_row + i;
+            if (GetMouseDelta().x != 0.0f || GetMouseDelta().y != 0.0f || controle_cursor_mexeu()) cursor = first_row + i;
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
             {
                 cursor = first_row + i;
@@ -607,9 +694,9 @@ bool sv_debug_update(void)
         }
     }
 
-    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_KP_ENTER)) apply_row();
+    if (acao_pressionada(ACAO_CONFIRMAR) || IsKeyPressed(KEY_KP_ENTER)) apply_row();
     if (IsKeyPressed(KEY_DELETE)) remove_row();
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE))
+    if (acao_pressionada(ACAO_VOLTAR) || IsKeyPressed(KEY_BACKSPACE))
     {
         if (page == PAGE_MAIN) menu_open = false;
         else
@@ -629,7 +716,7 @@ void sv_debug_draw_menu(void)
     Rectangle panel = menu_panel();
     char text[96];
     int visible = visible_rows();
-    const char *titles[PAGE_COUNT] = {"CHEATS", "PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA"};
+    const char *titles[PAGE_COUNT] = {"CHEATS", "PODERES", "PASSIVOS", "CHEFES", "INIMIGOS", "JOGADOR", "PARTIDA", "BANCADA", "AJUSTES"};
 
     if (!sv_debug_menu_open()) return;
     if (visible < 4) visible = 4;
@@ -649,6 +736,17 @@ void sv_debug_draw_menu(void)
     {
         snprintf(text, sizeof(text), "Quantidade: %d   (Esq/Dir muda)", amounts[amount_index]);
         sv_text(text, panel.x + 18.0f * ui, panel.y + 56.0f * ui, 22.0f * ui, (Color){255, 214, 80, 255});
+    }
+    else if (page == PAGE_BANCADA)
+    {
+        const SvBancadaBuild *b = sv_bancada_build(bancada_build);
+
+        snprintf(text, sizeof(text), "%s: %d poder(es) e %d passiva(s) no nivel %d (jogador nivel %d)", b->name, b->weapons, b->passives, b->level, sv_bancada_player_level(bancada_build));
+        sv_text(text, panel.x + 18.0f * ui, panel.y + 56.0f * ui, 20.0f * ui, (Color){255, 214, 80, 255});
+    }
+    else if (page == PAGE_AJUSTES)
+    {
+        sv_text("Acessibilidade: não conta como cheat. Esq/Dir muda, Del volta ao padrão.", panel.x + 18.0f * ui, panel.y + 56.0f * ui, 18.0f * ui, (Color){255, 214, 80, 255});
     }
     else if (page == PAGE_MAIN)
     {

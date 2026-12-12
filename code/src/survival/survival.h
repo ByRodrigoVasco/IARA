@@ -12,9 +12,6 @@
 // Os trabalhos de carregamento do modo, para a tela de carregamento rodar um pedaço por quadro. Devolve quantos são.
 int survival_loading_jobs(loading_job *jobs);
 
-// Carrega tudo de uma vez (sem tela de carregamento).
-void initialize_survival(void);
-
 // Desenha um quadro. Devolve true quando o jogador volta ao menu principal.
 bool render_survival(void);
 

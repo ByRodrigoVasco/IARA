@@ -17,14 +17,6 @@ Rectangle tile_collision_rectangle(collision_tile tile);
 bool collides_with_tiles(Rectangle hitbox, const collision_tile *tiles, int count);
 
 /**
- * @brief Informa se o mouse está sobre um retângulo.
- *
- * @param collision_rectangle Área a ser testada.
- * @return true se a janela está em foco e o mouse está sobre a área.
- */
-bool is_mouse_hovering(Rectangle collision_rectangle);
-
-/**
  * @brief Informa se a hitbox bate em algum retângulo de uma lista de obstáculos.
  *
  * @param hitbox Área a ser testada.

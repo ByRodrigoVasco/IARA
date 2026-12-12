@@ -4,6 +4,11 @@
     Uso, a partir de qualquer pasta do repositorio:
         powershell -ExecutionPolicy Bypass -File tools/tests/run_tests.ps1
 
+    Sem -Modo roda tudo. Para testar so o modo que mudou:
+        ... run_tests.ps1 -Modo historia
+        ... run_tests.ps1 -Modo sobrevivencia
+    PR para a main, ou mudanca em codigo comum aos dois modos, pede tudo.
+
     Para gravar o screencast, o modo pausado espera uma tecla entre um conjunto
     e o outro, para dar tempo de narrar:
         powershell -ExecutionPolicy Bypass -File tools/tests/run_tests.ps1 -Pausado
@@ -13,6 +18,10 @@
 #>
 
 param(
+    # Quais testes rodar.
+    [ValidateSet("tudo", "historia", "sobrevivencia")]
+    [string]$Modo = "tudo",
+
     # Espera uma tecla entre os conjuntos, para narrar com calma na gravacao.
     [switch]$Pausado
 )
@@ -76,16 +85,19 @@ $raylib = @(
 $suite = @(
     @{
         Nome  = "test_collisions"
+        Modos = @("historia")
         Nota  = "Unidade: colisoes e movimento por eixo"
         Fonte = @("code/tests/test_collisions.c", "code/src/core/assets_fs.c", "code/src/game/collisions.c")
     },
     @{
         Nome  = "test_characters"
+        Modos = @("historia", "sobrevivencia")
         Nota  = "Unidade: frames do andar"
         Fonte = @("code/tests/test_characters.c", "code/src/core/assets_fs.c", "code/src/game/characters.c")
     },
     @{
         Nome  = "test_npcs"
+        Modos = @("historia")
         Nota  = "Unidade: dialogos e dicas dos NPCs"
         Fonte = @("code/tests/test_npcs.c", "code/src/core/assets_fs.c", "code/src/game/npcs.c",
                   "code/src/game/characters.c", "code/src/game/collisions.c",
@@ -93,9 +105,10 @@ $suite = @(
     },
     @{
         Nome  = "test_ux"
+        Modos = @("historia")
         Nota  = "Usabilidade: avisos, confirmacao, ajuda e pausa"
         Fonte = @(
-            "code/tests/test_ux.c", "code/src/core/assets_fs.c",
+            "code/tests/test_ux.c", "code/src/core/assets_fs.c", "code/src/core/controle.c",
             "code/src/ui/notice.c", "code/src/ui/ui_widgets.c", "code/src/ui/confirm_dialog.c",
             "code/src/screens/help.c", "code/src/ui/pause_menu.c",
             "code/src/ui/fonts.c", "code/src/core/helper.c", "code/src/core/game_state.c",
@@ -104,26 +117,31 @@ $suite = @(
     },
     @{
         Nome  = "test_symptoms"
+        Modos = @("historia")
         Nota  = "Unidade: limiares dos sintomas visuais (US10)"
         Fonte = @("code/tests/test_symptoms.c", "code/src/core/assets_fs.c", "code/src/game/symptoms.c", "code/src/core/game_state.c", "code/src/game/calendar.c")
     },
     @{
         Nome  = "test_save"
+        Modos = @("historia")
         Nota  = "Unidade: save e carregamento da partida"
         Fonte = @("code/tests/test_save.c", "code/src/core/assets_fs.c", "code/src/core/save.c", "code/src/core/game_state.c", "code/src/game/calendar.c")
     },
     @{
         Nome  = "test_save_slots"
+        Modos = @("historia", "sobrevivencia")
         Nota  = "Unidade: saves em pastas, nomes unicos e apagar"
         Fonte = @("code/tests/test_save_slots.c", "code/src/core/assets_fs.c", "code/src/core/save_slots.c")
     },
     @{
         Nome  = "test_cloud"
+        Modos = @("historia", "sobrevivencia")
         Nota  = "Unidade: nuvem sem rede, fila offline e respostas"
         Fonte = @("code/tests/test_cloud.c", "code/src/core/cloud.c", "code/src/core/cloud_json.c")
     },
     @{
         Nome  = "test_hints"
+        Modos = @("historia")
         Nota  = "Unidade: dica no mural e pontuacao"
         Fonte = @(
             "code/tests/test_hints.c", "code/src/core/assets_fs.c", "code/src/game/hints.c", "code/src/game/collisions.c",
@@ -132,9 +150,10 @@ $suite = @(
     },
     @{
         Nome  = "test_sistema"
+        Modos = @("historia")
         Nota  = "Sistema bloco 1: partida, movimento e colisoes"
         Fonte = @(
-            "code/tests/test_sistema.c", "code/src/core/assets_fs.c",
+            "code/tests/test_sistema.c", "code/src/core/assets_fs.c", "code/src/core/controle.c",
             "code/src/game/collisions.c", "code/src/game/characters.c", "code/src/game/npcs.c",
             "code/src/ui/fonts.c", "code/src/ui/animations.c", "code/src/ui/button.c",
             "code/src/core/helper.c", "code/src/core/game_state.c",
@@ -148,18 +167,20 @@ $suite = @(
     },
     @{
         Nome  = "test_conteudo"
+        Modos = @("historia")
         Nota  = "Sistema bloco 2: quiz do computador e menu"
         Fonte = @(
-            "code/tests/test_conteudo.c", "code/src/core/assets_fs.c",
+            "code/tests/test_conteudo.c", "code/src/core/assets_fs.c", "code/src/core/controle.c",
             "code/src/ui/fonts.c", "code/src/ui/animations.c", "code/src/ui/button.c",
             "code/src/core/helper.c", "code/src/core/game_state.c", "code/src/ui/accessibility.c",
-            "code/src/screens/settings.c", "code/src/core/preferences.c", "code/src/ui/cheat_sheet.c", "code/src/ui/computer_art.c", "code/src/ui/logic_text.c", "code/src/game/logic.c", "code/src/game/calendar.c",
+            "code/src/screens/settings.c", "code/src/core/preferences.c", "code/src/survival/sv_ajustes.c", "code/src/core/cloud_json.c", "code/src/ui/cheat_sheet.c", "code/src/ui/computer_art.c", "code/src/ui/logic_text.c", "code/src/game/logic.c", "code/src/game/calendar.c",
             "code/src/core/audio.c",
             "code/src/ui/notice.c", "code/src/ui/ui_widgets.c", "code/src/ui/confirm_dialog.c"
         )
     },
     @{
         Nome  = "test_fluxo"
+        Modos = @("historia", "sobrevivencia")
         Nota  = "Sistema bloco 3: o jogo do inicio ao fim"
         # menu.c, game_loop.c, computer_loop.c e credits.c nao entram aqui: o teste os
         # inclui direto, para alcancar o estado interno de cada tela e conduzir
@@ -174,8 +195,8 @@ $suite = @(
             "code/src/ui/fonts.c", "code/src/ui/animations.c", "code/src/ui/button.c",
             "code/src/ui/accessibility.c", "code/src/game/hints.c", "code/src/screens/settings.c",
             "code/src/core/preferences.c", "code/src/ui/cheat_sheet.c", "code/src/ui/computer_art.c", "code/src/ui/logic_text.c", "code/src/game/logic.c", "code/src/game/calendar.c",
-            "code/src/survival/sv_game.c", "code/src/survival/sv_boss.c", "code/src/survival/sv_render.c", "code/src/survival/sv_light.c", "code/src/survival/sv_ranking.c", "code/src/survival/sv_ranking_cloud.c", "code/src/survival/sv_duo.c", "code/src/survival/sv_debug.c",
-            "code/src/survival/sv_audio.c", "code/src/survival/sv_achievements.c", "code/src/survival/sv_map.c", "code/src/survival/sv_assets.c", "code/src/survival/sv_meta.c", "code/src/survival/sv_rules.c",
+            "code/src/survival/sv_game.c", "code/src/survival/sv_boss.c", "code/src/survival/sv_render.c", "code/src/survival/sv_render_prova.c", "code/src/survival/sv_render_iara.c", "code/src/survival/sv_light.c", "code/src/survival/sv_ranking.c", "code/src/survival/sv_ranking_cloud.c", "code/src/survival/sv_duo.c", "code/src/survival/sv_medicao.c", "code/src/survival/sv_debug.c",
+            "code/src/survival/sv_audio.c", "code/src/survival/sv_achievements.c", "code/src/survival/sv_map.c", "code/src/survival/sv_nav.c", "code/src/survival/sv_assets.c", "code/src/survival/sv_meta.c", "code/src/survival/sv_rules.c", "code/src/survival/sv_ajustes.c", "code/src/survival/sv_ajustes_cloud.c",
             "code/src/core/audio.c",
             "code/src/ui/notice.c", "code/src/ui/ui_widgets.c", "code/src/ui/confirm_dialog.c",
             "code/src/screens/help.c", "code/src/ui/pause_menu.c",
@@ -184,6 +205,7 @@ $suite = @(
     },
     @{
         Nome  = "test_sprint03"
+        Modos = @("historia")
         Nota  = "Sistema bloco 4: historias restantes da Sprint 03"
         # Inclui o test_fluxo.c e o audio.c direto, para trocar o teclado e registrar os
         # sons tocados; por isso o audio.c nao entra na lista.
@@ -197,8 +219,8 @@ $suite = @(
             "code/src/ui/fonts.c", "code/src/ui/animations.c", "code/src/ui/button.c",
             "code/src/ui/accessibility.c", "code/src/game/hints.c", "code/src/screens/settings.c",
             "code/src/core/preferences.c", "code/src/ui/cheat_sheet.c", "code/src/ui/computer_art.c", "code/src/ui/logic_text.c", "code/src/game/logic.c", "code/src/game/calendar.c",
-            "code/src/survival/sv_game.c", "code/src/survival/sv_boss.c", "code/src/survival/sv_render.c", "code/src/survival/sv_light.c", "code/src/survival/sv_ranking.c", "code/src/survival/sv_ranking_cloud.c", "code/src/survival/sv_duo.c", "code/src/survival/sv_debug.c",
-            "code/src/survival/sv_audio.c", "code/src/survival/sv_achievements.c", "code/src/survival/sv_map.c", "code/src/survival/sv_assets.c", "code/src/survival/sv_meta.c", "code/src/survival/sv_rules.c",
+            "code/src/survival/sv_game.c", "code/src/survival/sv_boss.c", "code/src/survival/sv_render.c", "code/src/survival/sv_render_prova.c", "code/src/survival/sv_render_iara.c", "code/src/survival/sv_light.c", "code/src/survival/sv_ranking.c", "code/src/survival/sv_ranking_cloud.c", "code/src/survival/sv_duo.c", "code/src/survival/sv_medicao.c", "code/src/survival/sv_debug.c",
+            "code/src/survival/sv_audio.c", "code/src/survival/sv_achievements.c", "code/src/survival/sv_map.c", "code/src/survival/sv_nav.c", "code/src/survival/sv_assets.c", "code/src/survival/sv_meta.c", "code/src/survival/sv_rules.c", "code/src/survival/sv_ajustes.c", "code/src/survival/sv_ajustes_cloud.c",
             "code/src/ui/notice.c", "code/src/ui/ui_widgets.c", "code/src/ui/confirm_dialog.c",
             "code/src/screens/help.c", "code/src/ui/pause_menu.c",
             "code/src/game/symptoms.c", "code/src/ui/office_symptoms.c"
@@ -206,18 +228,42 @@ $suite = @(
     },
     @{
         Nome  = "test_survival"
+        Modos = @("sobrevivencia")
         Nota  = "Modo Sobrevivencia: regras, progresso e uma partida simulada"
         Fonte = @(
             "code/tests/test_survival.c", "code/src/core/assets_fs.c",
-            "code/src/survival/sv_rules.c", "code/src/survival/sv_meta.c", "code/src/survival/sv_game.c",
-            "code/src/survival/sv_boss.c", "code/src/survival/sv_audio.c", "code/src/survival/sv_map.c", "code/src/survival/sv_ranking.c", "code/src/survival/sv_duo.c"
+            "code/src/survival/sv_rules.c", "code/src/survival/sv_ajustes.c", "code/src/core/cloud_json.c", "code/src/survival/sv_meta.c", "code/src/survival/sv_game.c",
+            "code/src/survival/sv_boss.c", "code/src/survival/sv_audio.c", "code/src/survival/sv_map.c", "code/src/survival/sv_nav.c", "code/src/survival/sv_ranking.c", "code/src/survival/sv_duo.c", "code/src/survival/sv_medicao.c"
+        )
+    },
+    @{
+        Nome  = "test_controle"
+        Modos = @("historia", "sobrevivencia")
+        Nota  = "Controle (PS4, PS5 e Steam Input): direcionais, analogico e menus"
+        Fonte = @(
+            "code/tests/test_controle.c", "code/src/core/assets_fs.c",
+            "code/src/core/game_state.c", "code/src/core/helper.c", "code/src/core/save_slots.c",
+            "code/src/core/cloud.c", "code/src/core/cloud_json.c", "code/src/core/cloud_http.c", "code/src/core/cloud_sync.c",
+            "code/src/ui/fonts.c", "code/src/ui/accessibility.c", "code/src/ui/notice.c", "code/src/ui/ui_widgets.c", "code/src/ui/screen_style.c",
+            "code/src/game/characters.c", "code/src/game/calendar.c",
+            "code/src/survival/sv_game.c", "code/src/survival/sv_boss.c", "code/src/survival/sv_render.c", "code/src/survival/sv_light.c",
+            "code/src/survival/sv_ranking.c", "code/src/survival/sv_ranking_cloud.c", "code/src/survival/sv_duo.c", "code/src/survival/sv_debug.c",
+            "code/src/survival/sv_audio.c", "code/src/survival/sv_achievements.c", "code/src/survival/sv_map.c", "code/src/survival/sv_assets.c",
+            "code/src/survival/sv_meta.c", "code/src/survival/sv_rules.c",
+            "code/src/survival/sv_render_prova.c", "code/src/survival/sv_render_iara.c", "code/src/survival/sv_medicao.c", "code/src/survival/sv_nav.c",
+            "code/src/survival/sv_ajustes.c", "code/src/survival/sv_ajustes_cloud.c",
+            "code/src/core/preferences.c", "code/src/core/audio.c"
         )
     }
 )
 
+if ($Modo -ne "tudo") {
+    $suite = @($suite | Where-Object { $_.Modos -contains $Modo })
+}
+
 Write-Host ""
 Write-Host "========================================================================"
-Write-Host " IARA - SUITE DE TESTES"
+Write-Host " IARA - SUITE DE TESTES (modo: $Modo)"
 Write-Host " $(Get-Date -Format 'dd/MM/yyyy HH:mm')"
 Write-Host "========================================================================"
 
@@ -247,7 +293,9 @@ $reprovados = @()
 foreach ($teste in $suite) {
     $exe = Join-Path $saida ($teste.Nome + ".exe")
 
-    & $exe
+    # No modo sobrevivencia, o test_fluxo roda so os casos do Sobrevivencia
+    if ($Modo -eq "sobrevivencia" -and $teste.Nome -eq "test_fluxo") { & $exe sobrevivencia }
+    else { & $exe }
 
     if ($LASTEXITCODE -ne 0) {
         $reprovados += $teste

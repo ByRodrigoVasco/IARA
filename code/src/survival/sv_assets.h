@@ -28,12 +28,10 @@ typedef struct
     int detail;       // Pixels do arquivo por pixel do mundo: 1 no pixel art, 6 na arte em alta resolução
     int frames;
     Texture2D glow;   // Só os pixels vermelhos-vivos (olhos, sangue), que brilham no escuro. id 0 = sem brilho
+    Texture2D tier[3];        // Só o Chamado (passo 34b): variantes dos níveis 1 a 3, com o cabeçalho tingido de leve; sem contorno e sem brilho próprio
 } SvSprite;
 
 extern SvSprite sv_sprites[SPR_COUNT];
-
-/** @brief Carrega todas as imagens de uma vez. */
-void sv_load_sprites(void);
 
 /** @brief Carrega a próxima imagem e devolve o andamento, de 0 a 1 (1 quando acabou). Para a tela de carregamento. */
 float sv_load_sprites_step(void);
@@ -47,6 +45,9 @@ void sv_draw(SvSpriteId id, int frame, Vector2 center, float scale, float rotati
 
 /** @brief Desenha só a parte que brilha de um quadro (mesmos parâmetros de sv_draw). Não faz nada se a imagem não tem brilho. */
 void sv_draw_glow(SvSpriteId id, int frame, Vector2 center, bool flip, Color tint);
+
+/** @brief Passo 34b: desenha o Chamado forte do nível (1 a 3) com o cabeçalho tingido de leve. Nível 0 ou fora da faixa não desenha nada. */
+void sv_draw_chamado_tier(int tier, int frame, Vector2 center, float scale, bool flip, Color tint);
 
 /** @brief Desenha um quadro esticado em largura e altura próprias (feixes e linhas). */
 void sv_draw_stretched(SvSpriteId id, int frame, Vector2 center, float width, float height, float rotation, Color tint);

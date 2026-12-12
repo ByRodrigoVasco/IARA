@@ -11,13 +11,16 @@
 #include "sv_light.h"
 #include "sv_meta.h"
 #include "sv_map.h"
+#include "sv_ajustes.h"
 #include "sv_debug.h"
 #include "sv_duo.h"
+#include "accessibility.h"
+#include "controle.h"
 
 static const SvSpriteId boss_sprites[BOSS_COUNT] = {SPR_bo_impressora, SPR_bo_modelo, SPR_bo_diego, SPR_bo_rene, SPR_bo_iara};
 
 #define COLOR_HP (Color){200, 40, 48, 255}
-#define COLOR_XP (Color){70, 200, 220, 255}
+#define COLOR_XP (Color){22, 239, 173, 255}   // O verde do chip de XP (it_xp): a barra do solo e o que se coleta são a mesma coisa
 #define COLOR_BAR_BACK (Color){10, 6, 14, 200}
 
 float sv_ui(void)
@@ -239,8 +242,8 @@ static void draw_lightning(void)
 
         if (z->delay > 0.0f)
         {
-            // Pouco antes de cair, um fio fino pisca no céu e avisa onde vai bater
-            if (z->delay < 0.14f && ((int)(sv_run.time * 40.0f) % 2) == 0) draw_bolt_path(top, z->pos, base_seed, 7.0f, 7, 1.0f, (Color){255, 230, 120, 40}, (Color){255, 255, 255, 120});
+            // Pouco antes de cair, um fio fino aparece no céu e avisa onde vai bater
+            if (z->delay < 0.14f) draw_bolt_path(top, z->pos, base_seed, 7.0f, 7, 1.0f, (Color){255, 230, 120, 40}, (Color){255, 255, 255, 120});
             continue;
         }
 
@@ -420,7 +423,7 @@ static void draw_zones(void)
             // No chão: o anel mostra até onde a onda do comando vai. A janela e as letras são desenhadas por cima, em draw_prompt_windows
             if (z->delay > 0.0f)
             {
-                float pulse = 0.5f + 0.5f * sinf(sv_run.time * 18.0f);
+                float pulse = 0.5f + 0.5f * sinf(sv_run.time * 9.0f);
 
                 DrawCircleV(z->pos, z->radius, (Color){56, 240, 228, 18});
                 DrawCircleLinesV(z->pos, z->radius, (Color){56, 240, 228, (unsigned char)(70 + 80 * pulse)});
@@ -446,7 +449,7 @@ static void draw_zones(void)
             if (z->delay > 0.0f)
             {
                 float charge = 1.0f - z->delay / DEPLOY_WARN;
-                float pulse = 0.5f + 0.5f * sinf(sv_run.time * 24.0f);
+                float pulse = 0.5f + 0.5f * sinf(sv_run.time * 9.0f);
 
                 DrawCircleV(z->pos, z->radius, (Color){255, 220, 70, (unsigned char)(18 + 40 * charge)});
                 DrawCircleLinesV(z->pos, z->radius, (Color){255, 230, 90, (unsigned char)(110 + 100 * pulse)});
@@ -470,14 +473,47 @@ static void draw_enemy(SvEnemy *e)
     {
         Color tint = WHITE;
         int frame;
+        float scale = e->type == EN_AUDITOR ? 1.0f + 0.02f * (float)(e->chips < 30 ? e->chips : 30) : 1.0f;   // O Auditor cresce a cada chip
 
         if (e->hurt_flash > 0.0f) tint = (Color){255, 140, 140, 255};
         else if (e->confused > 0.0f) tint = (Color){190, 150, 255, 255};
 
         frame = e->facing * 4 + anim_frame(e->anim, 6.0f) % 4;
-        draw_shadow(e->pos, 9.0f);
+        draw_shadow(e->pos, 9.0f * scale);
         if (e->type == EN_CRACHA) tint.a = 190; // atravessa objetos
-        sv_draw(sv_enemy_sprite(e->type), frame, e->pos, 1.0f, 0.0f, e->facing == 1 && e->flip, tint);
+        if (e->type == EN_CHAMADO && e->tier > 0) sv_draw_chamado_tier(e->tier, frame, e->pos, scale, e->facing == 1 && e->flip, tint);   // Passo 34b: cabeçalho tingido de leve (só o Chamado forte)
+        else sv_draw(sv_enemy_sprite(e->type), frame, e->pos, scale, 0.0f, e->facing == 1 && e->flip, tint);
+
+        // Eco: o círculo fecha em volta dele durante o aviso, e a linha mostra para onde o puxão vai
+        if (e->type == EN_ECO && e->warn > 0.0f)
+        {
+            float t = 1.0f - e->warn / sv_ajuste(AJ_ECO_AVISO);
+            Vector2 aim = sv_duo_player(sv_duo_nearest(e->pos) >= 0 ? sv_duo_nearest(e->pos) : 0)->pos;
+            Vector2 to = Vector2Subtract(aim, e->pos);
+            float length = Vector2Length(to);
+
+            DrawCircleLines((int)e->pos.x, (int)e->pos.y, 70.0f - 52.0f * t, (Color){230, 100, 255, (unsigned char)(120 + 120 * t)});
+            DrawCircleLines((int)e->pos.x, (int)e->pos.y, 14.0f + 8.0f * t, (Color){230, 100, 255, 230});
+            if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, sv_ajuste(AJ_ECO_PUXAO) / length))), 2.0f, (Color){230, 100, 255, (unsigned char)(80 + 120 * t)});
+        }
+
+        // Afogado (passo 35): nos últimos 0,8 s antes do cuspe o anel fecha em volta dele e a linha mostra para onde vai o tiro
+        if (e->type == EN_AFOGADO)
+        {
+            int near = sv_duo_nearest(e->pos) >= 0 ? sv_duo_nearest(e->pos) : 0;
+            Vector2 aim = sv_duo_player(near)->pos;
+            float t = Vector2Distance(aim, e->pos) < sv_ajuste(AJ_AFOGADO_ALCANCE) ? sv_afogado_warn_progress(e->timer) : 0.0f;
+
+            if (t > 0.0f)
+            {
+                Vector2 to = Vector2Subtract(aim, e->pos);
+                float length = Vector2Length(to);
+
+                DrawCircleLines((int)e->pos.x, (int)e->pos.y, 34.0f - 22.0f * t, (Color){90, 220, 255, (unsigned char)(120 + 120 * t)});
+                DrawCircleLines((int)e->pos.x, (int)e->pos.y, 13.0f, (Color){90, 220, 255, 230});
+                if (length > 1.0f) DrawLineEx(e->pos, Vector2Add(e->pos, Vector2Scale(to, fminf(1.0f, 60.0f / length))), 2.0f, (Color){90, 220, 255, (unsigned char)(90 + 140 * t)});
+            }
+        }
 
         // Negado (confuso): um ¬ pequeno em cima da cabeça
         if (e->confused > 0.0f)
@@ -495,19 +531,35 @@ static void draw_enemy(SvEnemy *e)
 // Dupla: cor de cada jogador (marcador sobre a cabeça e no HUD)
 static const Color duo_colors[SV_DUO_PLAYERS] = {{255, 90, 100, 255}, {90, 170, 255, 255}};
 
+Color sv_duo_color(int index)
+{
+    return duo_colors[(index == 1) ? 1 : 0];
+}
+
 // Dupla: quem caiu fica deitado e cinza, com o anel de quanto falta para levantar
 static void draw_fallen_player(SvPlayer *p, int index)
 {
     float progress = sv_duo_revive_progress(index);
+    float left = sv_duo_down_left(index);
+    bool out = sv_duo_out(index);
     char label[8];
 
+    // Quem está fora fica mais apagado e sem anel: não dá mais para levantar
     draw_shadow(p->pos, 12.0f);
-    sv_draw_player(p->direction, 0, p->pos, 1.0f, (Color){110, 105, 120, 220});
-    DrawCircleLinesV(p->pos, 20.0f, (Color){duo_colors[index].r, duo_colors[index].g, duo_colors[index].b, 120});
-    if (progress > 0.0f) DrawRing(p->pos, 18.0f, 22.0f, -90.0f, -90.0f + 360.0f * progress, 32, (Color){120, 230, 160, 255});
+    sv_draw_player(p->direction, 0, p->pos, 1.0f, out ? (Color){70, 66, 80, 150} : (Color){110, 105, 120, 220});
+    if (!out)
+    {
+        // Tempo que ainda resta: barra que encolhe acima da cabeça, do verde ao vermelho
+        Color time_color = left > 0.5f ? (Color){120, 230, 160, 255} : left > 0.2f ? (Color){240, 200, 80, 255} : (Color){235, 80, 80, 255};
+
+        DrawCircleLinesV(p->pos, 20.0f, (Color){duo_colors[index].r, duo_colors[index].g, duo_colors[index].b, 120});
+        if (progress > 0.0f) DrawRing(p->pos, 18.0f, 22.0f, -90.0f, -90.0f + 360.0f * progress, 32, (Color){120, 230, 160, 255});
+        DrawRectangleRec((Rectangle){p->pos.x - 17.0f, p->pos.y - 29.0f, 34.0f, 5.0f}, (Color){20, 18, 26, 200});
+        DrawRectangleRec((Rectangle){p->pos.x - 16.0f, p->pos.y - 28.0f, 32.0f * left, 3.0f}, time_color);
+    }
     snprintf(label, sizeof(label), "J%d", index + 1);
     sv_text_centered(label, p->pos.x, p->pos.y - 40.0f, 12.0f, duo_colors[index]);
-    sv_text_centered(progress > 0.0f ? "LEVANTANDO" : "FIQUE AO LADO", p->pos.x, p->pos.y + 18.0f, 9.0f, (Color){230, 230, 235, 230});
+    if (out) sv_text_centered("FORA", p->pos.x, p->pos.y + 18.0f, 9.0f, (Color){230, 230, 235, 230});
 }
 
 // Dupla: marcador J1 / J2 sobre a cabeça, para cada um achar o seu personagem
@@ -539,7 +591,7 @@ static void draw_player(void)
     }
 
     if (p->hurt_flash > 0.0f) tint = (Color){255, 120, 120, 255};
-    else if (p->invulnerable > 0.0f && ((int)(sv_run.time * 20.0f) % 2)) tint = (Color){255, 255, 255, 120};
+    else if (p->invulnerable > 0.0f) tint = (Color){255, 255, 255, 165};   // Translúcido, sem piscar
     if (p->root > 0.0f) tint = (Color){150, 150, 255, 255};
 
     // Auras e satélites ficam atrás da Estagiária
@@ -553,12 +605,6 @@ static void draw_player(void)
 
             sv_draw(SPR_fx_naoperturbe, anim_frame(sv_run.time, 8.0f) % 4, p->pos, radius * 2.0f / 64.0f, 0.0f, false, (Color){255, 255, 255, 110});
         }
-        else if (w->id == W_TABELA)
-        {
-            float radius = sv_weapon_stat(W_TABELA, WSTAT_AREA, w->level) * p->area_mult;
-
-            sv_draw(SPR_fx_tabela, anim_frame(sv_run.time, 3.0f) % 4, p->pos, radius * 2.0f / 61.0f, 0.0f, false, (Color){255, 255, 255, 150});
-        }
     }
 
     draw_shadow(p->pos, 10.0f);
@@ -568,6 +614,15 @@ static void draw_player(void)
     for (int i = 0; i < p->weapon_count; i++)
     {
         if (p->weapons[i].id == W_VERA && p->weapons[i].cooldown <= 0.0f) DrawCircleLinesV(p->pos, 16.0f + sinf(sv_run.time * 5.0f), (Color){120, 230, 255, 170});
+    }
+    // Feedback Imediato (Baudel): anel fino quando está pronto, e um anel que abre com o texto quando dispara
+    if (p->feedback_every > 0.0f && p->feedback_timer <= 0.0f) DrawCircleLinesV(p->pos, 18.0f + sinf(sv_run.time * 4.0f), (Color){255, 200, 90, 150});
+    if (p->feedback_flash > 0.0f)
+    {
+        float t = 1.0f - p->feedback_flash / 0.9f;
+
+        DrawCircleLinesV(p->pos, 20.0f + 70.0f * fminf(1.0f, t * 3.0f), (Color){255, 210, 100, (unsigned char)(220.0f * fmaxf(0.0f, 1.0f - t * 2.5f))});
+        sv_text_centered("feedback!", p->pos.x, p->pos.y - 46.0f - t * 14.0f, 13.0f, (Color){255, 220, 120, (unsigned char)(255.0f * fminf(1.0f, p->feedback_flash * 2.5f))});
     }
     if (p->pure_flash > 0.0f) sv_text_centered("sem efeito colateral", p->pos.x, p->pos.y - 46.0f - (0.9f - p->pure_flash) * 14.0f, 13.0f, (Color){150, 245, 180, (unsigned char)(255.0f * fminf(1.0f, p->pure_flash * 2.5f))});
     if (p->negate_flash > 0.0f) sv_text_centered("V -> F = F", p->pos.x, p->pos.y - 46.0f - (0.9f - p->negate_flash) * 14.0f, 13.0f, (Color){160, 240, 255, (unsigned char)(255.0f * fminf(1.0f, p->negate_flash * 2.5f))});
@@ -648,7 +703,7 @@ static void draw_prop(const SvMapProp *p)
 
 // Tudo o que tem altura (objetos, inimigos, chefe, jogador e colegas) é desenhado de cima para baixo pela base
 typedef struct { float y; int kind; int index; } Drawable;
-enum { DR_PROP, DR_ENEMY, DR_BOSS, DR_PLAYER, DR_COLEGA };
+enum { DR_PROP, DR_ENEMY, DR_BOSS, DR_PLAYER, DR_COLEGA, DR_CLONE };
 
 static int compare_drawables(const void *a, const void *b)
 {
@@ -681,6 +736,12 @@ static void draw_world_objects(Camera2D camera)
     }
 
     if (sv_run.boss.active) list[count++] = (Drawable){sv_run.boss.pos.y + 18.0f, DR_BOSS, 0};
+    for (int i = 0; i < sv_boss_copy_count() && i < SV_IARA_COPIES; i++)
+    {
+        Vector2 cp;
+
+        if (sv_boss_copy_info(i, &cp)) list[count++] = (Drawable){cp.y + 18.0f, DR_CLONE, i};
+    }
 
     // Na dupla, cada jogador entra na lista com os seus colegas (index = jogador * SV_MAX_COLEGAS + colega)
     for (int k = 0; k < sv_duo_count(); k++)
@@ -710,6 +771,7 @@ static void draw_world_objects(Camera2D camera)
         case DR_PROP: draw_prop(sv_map_prop(list[i].index)); break;
         case DR_ENEMY: draw_enemy(&sv_run.enemies[list[i].index]); break;
         case DR_BOSS: draw_boss(); break;
+        case DR_CLONE: sv_draw_iara_clone(list[i].index); break;
         case DR_PLAYER: sv_duo_use(list[i].index); draw_player(); break;
         default: sv_duo_use(list[i].index / SV_MAX_COLEGAS); draw_colega(list[i].index % SV_MAX_COLEGAS); break;
         }
@@ -718,6 +780,54 @@ static void draw_world_objects(Camera2D camera)
 }
 
 // Depois da escuridão: os olhos e o sangue dos monstros voltam com a cor cheia, como se brilhassem
+// Números de dano: sobem do alvo, desaceleram e somem. Desenhados depois da luz, para não sumirem no
+// escuro, com contorno escuro para ler sobre qualquer chão. Crítico vem maior, dourado e com "!" (não só
+// pela cor); na dupla, cada número tem a cor de quem acertou, como na tabela do fim da partida.
+// Desligáveis em CONFIGURAÇÕES ("Números de dano").
+static void draw_damage_texts(Camera2D camera)
+{
+    if (!is_damage_numbers_enabled()) return;
+
+    BeginMode2D(camera);
+    for (int i = 0; i < SV_MAX_DAMAGE_TEXT; i++)
+    {
+        const SvDamageText *d = &sv_run.damage_text[i];
+        int value;
+        float k, rise, pop, size;
+        unsigned char alpha;
+        Color color;
+        char text[16];
+
+        if (!d->alive) continue;
+        value = (int)(d->value + 0.5f);
+        if (value <= 0) continue;
+
+        k = d->t / SV_DAMAGE_TEXT_LIFE;
+        rise = 22.0f * (1.0f - (1.0f - k) * (1.0f - k));
+        pop = d->t < 0.08f ? 1.0f + (0.08f - d->t) * 4.0f : 1.0f;
+        size = (d->crit ? 14.0f : 10.0f) * (d->target < 0 ? 1.25f : 1.0f) * pop;
+        if (d->tone < 0) size *= 0.8f;        // IARA protegida: número pequeno e cinza
+        else if (d->tone > 0) size *= 1.5f;   // IARA travada: número grande e amarelo
+        alpha = k < 0.6f ? 255 : (unsigned char)(255.0f * (1.0f - (k - 0.6f) / 0.4f));
+        color = d->crit ? (Color){255, 214, 80, 255} : sv_run.duo ? duo_colors[d->owner == 1 ? 1 : 0] : (Color){255, 255, 255, 255};
+        if (d->tone < 0) color = (Color){150, 154, 165, 255};
+        else if (d->tone > 0) color = (Color){255, 214, 80, 255};
+        color.a = alpha;
+        snprintf(text, sizeof(text), d->crit ? "%d!" : "%d", value);
+
+        // Contorno em 4 direções: basta para ler, e mantém leve com muitos números na tela
+        for (int o = 0; o < 4; o++)
+        {
+            float dx = (o == 0) ? -1.0f : (o == 1) ? 1.0f : 0.0f;
+            float dy = (o == 2) ? -1.0f : (o == 3) ? 1.0f : 0.0f;
+
+            sv_text_centered(text, d->pos.x + dx, d->pos.y - rise + dy, size, (Color){12, 6, 14, alpha});
+        }
+        sv_text_centered(text, d->pos.x, d->pos.y - rise, size, color);
+    }
+    EndMode2D();
+}
+
 static void draw_glows(Camera2D camera)
 {
     float half_w = GetScreenWidth() / 2.0f / camera.zoom + 40.0f, half_h = GetScreenHeight() / 2.0f / camera.zoom + 40.0f;
@@ -733,6 +843,7 @@ static void draw_glows(Camera2D camera)
         SvEnemy *e = &sv_run.enemies[i];
 
         if (!e->alive || fabsf(e->pos.x - camera.target.x) > half_w || fabsf(e->pos.y - camera.target.y) > half_h) continue;
+        if (e->type == EN_AUDITOR && e->chips > 0) continue;   // O Auditor maior não casa com o brilho de tamanho fixo
         sv_draw_glow(sv_enemy_sprite(e->type), e->facing * 4 + anim_frame(e->anim, 6.0f) % 4, e->pos, e->facing == 1 && e->flip, (Color){255, 255, 255, e->type == EN_CRACHA ? 190 : 230});
     }
     if (sv_run.boss.active)
@@ -752,11 +863,13 @@ static void draw_boss(void)
 
     if (!b->active) return;
     if (b->hurt_flash > 0.0f) tint = (Color){255, 150, 150, 255};
-    if (b->invulnerable > 0.0f && ((int)(sv_run.time * 16.0f) % 2)) tint = (Color){150, 200, 255, 255};
+    if (b->invulnerable > 0.0f) tint = (Color){150, 200, 255, 255};
 
     frame = (b->attack_anim > 0.0f ? 12 : 0) + b->facing * 4 + anim_frame(b->timer, 6.0f) % 4;
     draw_shadow(b->pos, b->radius);
+    if (b->id == BOSS_IARA) sv_draw_iara_reflection(b->pos, frame, b->facing == 1 && b->flip);
     sv_draw(boss_sprites[b->id], frame, b->pos, 1.0f, 0.0f, b->facing == 1 && b->flip, tint);
+    sv_draw_prova_boss_shield(b->pos);
 }
 
 static void draw_shots(void)
@@ -801,6 +914,15 @@ static void draw_shots(void)
             }
             continue;
         }
+        if (s->kind == 5)
+        {
+            // Elástico: o laço rosa gira no ar, com um rastro esticado atrás
+            Vector2 tail = Vector2Subtract(s->pos, Vector2Scale(Vector2Normalize(s->vel), 16.0f));
+
+            DrawLineEx(tail, s->pos, 2.0f, (Color){255, 150, 170, 110});
+            sv_draw(SPR_fx_elastico, 0, s->pos, 1.0f, atan2f(s->vel.y, s->vel.x) * RAD2DEG + s->life * 720.0f, false, WHITE);
+            continue;
+        }
         if (s->kind == 4)
         {
             // Aviso prévio: o avião de papel, com um rastro tracejado
@@ -829,12 +951,125 @@ static void draw_shots(void)
     }
 }
 
+// A falha da zona falsa da Resposta Confiante: a borda perde pedaços, treme e pisca, com rachaduras nos vãos (a segura tem o aro inteiro e parado).
+// Agora errar custa o pulso inteiro, então a diferença precisa ser legível sem ser um letreiro.
+static void draw_broken_ring(Vector2 pos, float radius, Color color)
+{
+    float t = (float)sv_run.time;
+    float blink = 0.5f + 0.5f * sinf(t * 11.0f);
+    unsigned char alpha = (unsigned char)(110 + 140 * blink);
+
+    for (int i = 0; i < 12; i++)
+    {
+        float start, wobble = sinf(t * 7.0f + (float)i) * 2.5f;
+
+        if (i % 4 == 3)
+        {
+            // O vão: uma rachadura em zigue-zague que atravessa a borda
+            float a = ((float)i + 0.5f) * 30.0f * DEG2RAD;
+            Vector2 inner = {pos.x + cosf(a) * (radius - 9.0f), pos.y + sinf(a) * (radius - 9.0f)};
+            Vector2 mid = {pos.x + cosf(a + 0.06f) * radius, pos.y + sinf(a + 0.06f) * radius};
+            Vector2 outer = {pos.x + cosf(a - 0.04f) * (radius + 9.0f), pos.y + sinf(a - 0.04f) * (radius + 9.0f)};
+
+            DrawLineEx(inner, mid, 2.0f, (Color){color.r, color.g, color.b, (unsigned char)(80 + 170 * (1.0f - blink))});
+            DrawLineEx(mid, outer, 2.0f, (Color){color.r, color.g, color.b, (unsigned char)(80 + 170 * (1.0f - blink))});
+            continue;
+        }
+        start = (float)i * 30.0f;
+        DrawRing(pos, radius - 2.5f + wobble, radius + 1.5f + wobble, start, start + 24.0f, 6, (Color){color.r, color.g, color.b, alpha});
+    }
+}
+
+// Eventos (passo 13): durante o aviso de 2 s, e de novo 1 s antes de cada grupo seguinte, o chão mostra onde a formação vai nascer.
+// As marcas seguem quem está em cena, porque o grupo nasce onde elas estão na hora. O grupo mais próximo é forte; os de depois, fracos.
+// Tabela-Verdade: o tabuleiro no chão, antes de todo inimigo e objeto, preso à grade do mundo e centrado no jogador. As casas V ficam
+// acesas, sem piscar (são exatamente as que machucam), e na troca uma apaga enquanto a outra acende. Cores frias, para não lembrar do
+// evento Tabela-Verdade (V verde e F vermelho, que machuca o jogador).
+static void draw_tabela_floor(void)
+{
+    for (int k = 0; k < sv_duo_count(); k++)
+    {
+        SvPlayer *p = sv_duo_player(k);
+
+        if (p->down) continue;
+        for (int i = 0; i < p->weapon_count; i++)
+        {
+            const SvWeapon *w = &p->weapons[i];
+            float cell = SV_TABELA_CELL, in;
+            int phase = (w->pulse - 1) & 1;
+
+            if (w->id != W_TABELA || w->board_cells <= 0 || w->pulse <= 0) continue;
+            in = Clamp((SV_TABELA_SWAP - w->swap) / SV_TABELA_FADE, 0.0f, 1.0f);
+            for (int cy = 0; cy < w->board_cells; cy++)
+            {
+                for (int cx = 0; cx < w->board_cells; cx++)
+                {
+                    int gx = (int)w->mark.x + cx, gy = (int)w->mark.y + cy;
+                    float lit = sv_tabela_cell_hot(gx, gy, phase) ? in : (w->pulse > 1 ? 1.0f - in : 0.0f);
+                    Rectangle r = {(float)gx * cell, (float)gy * cell, cell, cell};
+
+                    DrawRectangleRec(r, (Color){20, 60, 90, (unsigned char)(45.0f * (1.0f - lit))});
+                    if (lit <= 0.0f) continue;
+                    DrawRectangleRec(r, (Color){70, 235, 200, (unsigned char)(95.0f * lit)});
+                    DrawRectangleLinesEx(r, 1.0f, (Color){170, 255, 235, (unsigned char)(170.0f * lit)});
+                    sv_text_centered("V", r.x + cell / 2.0f, r.y + cell / 2.0f - 7.0f, 14.0f, (Color){230, 255, 250, (unsigned char)(200.0f * lit)});
+                }
+            }
+        }
+    }
+}
+
+static void draw_event_marks(void)
+{
+    SvEventMark marks[40];
+    float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 5.0f);
+
+    for (int e = 0; e < sv_event_active_count(); e++)
+    {
+        int count = sv_event_marks(e, marks, (int)(sizeof(marks) / sizeof(marks[0])));
+
+        for (int i = 0; i < count; i++)
+        {
+            const SvEventMark *m = &marks[i];
+            float soon = m->seconds < 1.0f ? 1.0f - m->seconds : 0.0f;   // Fica mais forte perto de nascer
+            float alpha = m->strong ? 0.55f + 0.35f * pulse : 0.22f;
+            Color fill = {255, 70, 50, (unsigned char)(255.0f * alpha * 0.45f)};
+            Color edge = {255, 215, 120, (unsigned char)(255.0f * (alpha + 0.2f * soon > 1.0f ? 1.0f : alpha + 0.2f * soon))};
+
+            if (m->kind == 0)
+            {
+                float r = m->radius * (1.0f + 0.12f * pulse * (m->strong ? 1.0f : 0.0f));
+
+                DrawCircleV(m->pos, r, fill);
+                DrawCircleLinesV(m->pos, r, edge);
+                DrawCircleLinesV(m->pos, r * (0.4f + 0.6f * soon), edge);
+            }
+            else
+            {
+                Vector2 dir = {cosf(m->heading), sinf(m->heading)};
+                Vector2 axis = m->kind == 1 ? (Vector2){-dir.y, dir.x} : dir;
+                Vector2 a = Vector2Add(m->pos, Vector2Scale(axis, m->half_length));
+                Vector2 b = Vector2Subtract(m->pos, Vector2Scale(axis, m->half_length));
+                Vector2 tip = Vector2Add(m->pos, Vector2Scale(dir, 46.0f));
+
+                DrawLineEx(a, b, m->kind == 1 ? 16.0f : 22.0f, fill);
+                DrawLineEx(a, b, 3.0f, edge);
+                // Seta no sentido em que a formação anda
+                DrawLineEx(m->pos, tip, 4.0f, edge);
+                DrawLineEx(tip, Vector2Add(tip, Vector2Rotate(Vector2Scale(dir, -18.0f), 0.6f)), 4.0f, edge);
+                DrawLineEx(tip, Vector2Add(tip, Vector2Rotate(Vector2Scale(dir, -18.0f), -0.6f)), 4.0f, edge);
+            }
+        }
+    }
+}
+
 static void draw_hazard(SvHazard *h)
 {
-    float pulse = 0.5f + 0.5f * sinf(sv_run.time * 14.0f);
+    float pulse = 0.5f + 0.5f * sinf(sv_run.time * 7.0f);
 
     if (h->kind == HZ_PROJ)
     {
+        if (h->tag == HZT_WAVE) return;   // A Onda é desenhada como uma faixa só (sv_draw_iara_waves)
         if (h->sprite == -1)
         {
             // Cartão de rescisão
@@ -867,11 +1102,13 @@ static void draw_hazard(SvHazard *h)
         if (h->warn > 0.0f)
         {
             float fill = 1.0f - h->warn / h->warn_total;
-            Color danger = h->damage > 0.0f ? (Color){230, 30, 40, 255} : (Color){230, 190, 60, 255};
+            bool answer = h->tag == HZT_SAFE || h->tag == HZT_FALSE;   // Resposta Confiante: as duas zonas avisam com a mesma cor
+            Color danger = answer ? (Color){230, 190, 60, 255} : h->damage > 0.0f ? (Color){230, 30, 40, 255} : (Color){230, 190, 60, 255};
 
             DrawCircleV(h->pos, h->radius, (Color){danger.r, danger.g, danger.b, (unsigned char)(30 + 25 * pulse)});
             DrawCircleV(h->pos, h->radius * fill, (Color){danger.r, danger.g, danger.b, 70});
-            DrawCircleLinesV(h->pos, h->radius, danger);
+            if (h->tag == HZT_FALSE) draw_broken_ring(h->pos, h->radius, danger);
+            else DrawCircleLinesV(h->pos, h->radius, danger);
         }
         else
         {
@@ -880,16 +1117,18 @@ static void draw_hazard(SvHazard *h)
 
             int frame = anim_frame(sv_run.time, 10.0f) % sprite->frames;
 
-            if (h->sprite == SPR_bp_falsa)
+            // Resposta Confiante: as duas avisam iguais e, acabado o aviso, a falsa se revela: a poça vermelha com o X (quadros 2 e 3)
+            if (h->tag == HZT_SAFE) frame = anim_frame(sv_run.time, 3.0f) % 2;
+            if (h->tag == HZT_FALSE)
             {
-                // Resposta Confiante: parece segura até machucar pela primeira vez (1 s), depois mostra a mentira
-                float age = h->max_life - h->life;
-
-                if (age < 1.0f) frame = anim_frame(sv_run.time, 3.0f) % 2;
-                else frame = age < 1.25f ? 2 : 2 + anim_frame(sv_run.time, 3.0f) % 2;
+                DrawCircleV(h->pos, h->radius, (Color){230, 30, 40, 50});
+                sv_draw((SvSpriteId)h->sprite, 2 + anim_frame(sv_run.time, 3.0f) % 2, h->pos, scale < 1.0f ? 1.0f : scale, 0.0f, false, WHITE);
+                draw_broken_ring(h->pos, h->radius, (Color){255, 70, 70, 255});
+                return;
             }
             if (h->tick > 0.0f || h->damage == 0.0f) DrawCircleV(h->pos, h->radius, (Color){60, 220, 120, 40});
             sv_draw((SvSpriteId)h->sprite, frame, h->pos, scale < 1.0f ? 1.0f : scale, 0.0f, false, WHITE);
+            if (h->tag == HZT_SAFE) DrawCircleLinesV(h->pos, h->radius, (Color){120, 235, 150, 255});
         }
         return;
     }
@@ -940,6 +1179,15 @@ static void draw_fx(void)
             sv_draw_stretched(SPR_fx_modus, (int)(progress * 8.0f) % 4, mid, length, 20.0f, angle, WHITE);
             break;
         }
+        case FX_BAND:
+        {
+            // O elástico esticado até o próximo alvo: fino e tenso, que afina e some
+            float width = 4.0f * (1.0f - progress) + 1.0f;
+
+            DrawLineEx(fx->pos, fx->pos2, width + 2.0f, (Color){120, 30, 60, (unsigned char)(200 * (1.0f - progress))});
+            DrawLineEx(fx->pos, fx->pos2, width, (Color){255, 140, 170, (unsigned char)(255 * (1.0f - progress))});
+            break;
+        }
         case FX_WAVE:
             sv_draw(SPR_fx_novaconversa, (int)(progress * 4.0f) % 4, fx->pos, fx->scale * (0.3f + 0.7f * progress), 0.0f, false, (Color){255, 255, 255, (unsigned char)(230 * (1.0f - progress))});
             break;
@@ -965,28 +1213,65 @@ static void draw_bar(float x, float y, float w, float h, float fraction, Color f
     DrawRectangle((int)x, (int)y, (int)(w * fraction), (int)h, fill);
 }
 
+// Onde fica a seta de um ponto do mundo que está fora da tela: na borda, afastada dela e da barra de XP e da linha de poderes
+// (as mesmas margens da seta do chefe, do passo 10, para as setas dos terminais da IARA não irem para baixo da interface).
+// Devolve falso se o ponto está na tela.
+bool sv_offscreen_arrow(Camera2D camera, Vector2 world, Vector2 *arrow, float *angle)
+{
+    Vector2 screen = GetWorldToScreen2D(world, camera);
+    float ui = sv_ui();
+    float margin_x = 70.0f * ui, margin_top = 120.0f * ui, margin_bottom = 80.0f * ui;
+    float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
+    Vector2 center = {w / 2.0f, h / 2.0f};
+    Vector2 direction;
+
+    if (screen.x > 0 && screen.x < w && screen.y > 0 && screen.y < h) return false;
+    direction = Vector2Normalize(Vector2Subtract(screen, center));
+    if (arrow) *arrow = (Vector2){Clamp(center.x + direction.x * w, margin_x, w - margin_x), Clamp(center.y + direction.y * h, margin_top, h - margin_bottom)};
+    if (angle) *angle = atan2f(direction.y, direction.x);
+    return true;
+}
+
+// Seta do chefe fora da tela (passo 10): grande, com contorno escuro e borda clara para não sumir
+// contra nenhum fundo, pulsando em tamanho e brilho, com o nome do chefe logo atrás dela.
+// Fica afastada da borda de cima, para não cair debaixo da barra de XP e da linha de poderes.
 static void draw_offscreen_boss_arrow(Camera2D camera)
 {
     SvBoss *b = &sv_run.boss;
-    Vector2 screen;
-    float margin = 30.0f * sv_ui();
+    Vector2 arrow;
+    float angle;
+    float ui = sv_ui();
+    float margin_top = 120.0f * ui;
     float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
 
     if (!b->active) return;
-    screen = GetWorldToScreen2D(b->pos, camera);
-    if (screen.x > 0 && screen.x < w && screen.y > 0 && screen.y < h) return;
+    if (!sv_offscreen_arrow(camera, b->pos, &arrow, &angle)) return;
 
     {
-        Vector2 center = {w / 2.0f, h / 2.0f};
-        Vector2 direction = Vector2Normalize(Vector2Subtract(screen, center));
-        Vector2 arrow = {Clamp(center.x + direction.x * w, margin, w - margin), Clamp(center.y + direction.y * h, margin, h - margin)};
-        float angle = atan2f(direction.y, direction.x);
-        float size = 16.0f * sv_ui();
+        float pulse = 0.5f + 0.5f * sinf((float)GetTime() * 6.0f);
+        float size = (28.0f + 3.0f * pulse) * ui;
         Vector2 a = {arrow.x + cosf(angle) * size, arrow.y + sinf(angle) * size};
         Vector2 c = {arrow.x + cosf(angle + 2.5f) * size, arrow.y + sinf(angle + 2.5f) * size};
         Vector2 d = {arrow.x + cosf(angle - 2.5f) * size, arrow.y + sinf(angle - 2.5f) * size};
+        Vector2 ea = {arrow.x + cosf(angle) * size * 1.35f, arrow.y + sinf(angle) * size * 1.35f};
+        Vector2 ec = {arrow.x + cosf(angle + 2.5f) * size * 1.35f, arrow.y + sinf(angle + 2.5f) * size * 1.35f};
+        Vector2 ed = {arrow.x + cosf(angle - 2.5f) * size * 1.35f, arrow.y + sinf(angle - 2.5f) * size * 1.35f};
+        Color fill = {(unsigned char)(220 + 35 * pulse), (unsigned char)(30 + 40 * pulse), (unsigned char)(40 + 30 * pulse), 255};
+        const char *name = sv_boss_name(b->id);
+        float lx = Clamp(arrow.x - cosf(angle) * size * 2.6f, 90.0f * ui, w - 90.0f * ui);
+        float ly = Clamp(arrow.y - sinf(angle) * size * 2.2f - 11.0f * ui, margin_top - 20.0f * ui, h - 50.0f * ui);
 
-        DrawTriangle(a, d, c, (Color){230, 30, 40, 255});
+        // Contorno escuro maior, borda clara no meio, miolo vermelho pulsando por cima
+        DrawTriangle(ea, ed, ec, (Color){10, 6, 14, 230});
+        DrawTriangle(a, d, c, (Color){250, 235, 220, 255});
+        {
+            Vector2 ia = {arrow.x + cosf(angle) * size * 0.78f, arrow.y + sinf(angle) * size * 0.78f};
+            Vector2 ic = {arrow.x + cosf(angle + 2.5f) * size * 0.72f, arrow.y + sinf(angle + 2.5f) * size * 0.72f};
+            Vector2 id = {arrow.x + cosf(angle - 2.5f) * size * 0.72f, arrow.y + sinf(angle - 2.5f) * size * 0.72f};
+            DrawTriangle(ia, id, ic, fill);
+        }
+        sv_text_centered(name ? name : "CHEFE", lx + 2.0f * ui, ly + 2.0f * ui, 22.0f * ui, (Color){0, 0, 0, 230});
+        sv_text_centered(name ? name : "CHEFE", lx, ly, 22.0f * ui, (Color){255, 220, 210, 255});
     }
 }
 
@@ -1006,7 +1291,7 @@ static void draw_offscreen_partner_arrow(Camera2D camera)
         Vector2 screen;
         char label[8];
 
-        if (!p->down) continue;
+        if (!p->down || p->out) continue;   // Quem está fora não precisa mais da seta
         screen = GetWorldToScreen2D(p->pos, camera);
         if (screen.x > 0 && screen.x < w && screen.y > 0 && screen.y < h) continue;
 
@@ -1027,8 +1312,8 @@ static void draw_offscreen_partner_arrow(Camera2D camera)
     }
 }
 
-// O botão fica no canto de baixo à direita: é a única parte da tela que o HUD deixa livre
-// (vida no alto à esquerda, tempo no centro, Banco de Horas no alto à direita, poderes embaixo à esquerda).
+// O botão fica no canto de baixo à direita, sozinho: o resto do HUD mora no alto da tela
+// (barra de XP de borda a borda e, abaixo dela, poderes, tempo e Banco de Horas).
 // A largura vem do maior texto que ele mostra, então o texto nunca passa da borda.
 #define SPEED_BUTTON_TEXT_SIZE 24.0f
 
@@ -1036,68 +1321,274 @@ Rectangle sv_speed_button_rect(void)
 {
     float ui = sv_ui();
     float pad = 18.0f * ui;
-    float width = sv_text_width("TEMPO  x3  [TAB]", SPEED_BUTTON_TEXT_SIZE * ui) + 36.0f * ui;
+    float width = sv_text_width(controle_dica("TEMPO  x3  [TAB]"), SPEED_BUTTON_TEXT_SIZE * ui) + 36.0f * ui;
     float height = 44.0f * ui;
 
     return (Rectangle){(float)GetScreenWidth() - pad - width, (float)GetScreenHeight() - pad - height, width, height};
 }
 
-// Dupla: vida, XP, nível e poderes de um jogador, no lado esquerdo (jogador 1) ou direito (jogador 2)
-static void draw_duo_panel(int index)
+// -----------------------------------------------------------------------------
+// HUD do alto: a barra de XP atravessa a tela e o resto fica numa linha logo abaixo dela
+// -----------------------------------------------------------------------------
+
+#define HUD_XP_BAR_H 30.0f   // Altura da barra de XP do topo (referência 1080p)
+#define HUD_ROW_Y 46.0f      // Onde começa a linha de baixo da barra: poderes, tempo e contadores
+#define HUD_SLOT 48.0f       // Lado do espaço de uma arma
+#define HUD_SLOT_SMALL 36.0f // Lado do espaço de um passivo
+#define HUD_SLOT_GAP 8.0f
+
+// Um trecho da barra de XP do topo. from_right: enche da direita para a esquerda.
+// O texto fica dentro da barra, na ponta de onde ela começa a encher do lado oposto.
+static void draw_top_xp_bar(float x, float width, float fraction, bool from_right, Color fill, const char *label, bool label_right)
 {
-    SvPlayer *p = sv_duo_player(index);
-    bool right = index == 1;
+    float ui = sv_ui();
+    float height = HUD_XP_BAR_H * ui;
+    float size = 24.0f * ui;
+    float filled;
+
+    if (fraction < 0.0f) fraction = 0.0f;
+    if (fraction > 1.0f) fraction = 1.0f;
+    filled = width * fraction;
+
+    DrawRectangle((int)x, 0, (int)width, (int)height, (Color){14, 10, 22, 235});
+    if (filled > 0.0f)
+    {
+        float fx = from_right ? x + width - filled : x;
+        Color shine = {(unsigned char)(fill.r + (255 - fill.r) / 3), (unsigned char)(fill.g + (255 - fill.g) / 3), (unsigned char)(fill.b + (255 - fill.b) / 3), 255};
+
+        DrawRectangle((int)fx, 0, (int)filled, (int)height, fill);
+        DrawRectangle((int)fx, 0, (int)filled, (int)(3.0f * ui), shine);   // Brilho em cima, para não ficar chapada
+    }
+    DrawRectangle((int)x, (int)height, (int)width, (int)(3.0f * ui), (Color){0, 0, 0, 230});
+
+    if (label)
+    {
+        float tx = label_right ? x + width - 12.0f * ui - sv_text_width(label, size) : x + 12.0f * ui;
+
+        sv_text(label, tx + 2.0f * ui, (height - size) / 2.0f + 3.0f * ui, size, (Color){6, 10, 14, 255});   // Sombra: o texto branco precisa dela sobre o verde claro
+        sv_text(label, tx, (height - size) / 2.0f + 1.0f * ui, size, WHITE);   // Um pouco abaixo do meio: o acento do Í precisa de espaço em cima
+    }
+}
+
+// Armas numa linha e passivos na linha de baixo, a partir de (x, y). right: cresce da direita para a esquerda.
+// big e small: lado do espaço de uma arma e de um passivo, em pixels de tela.
+// Os espaços vazios também aparecem, apagados, para o jogador ver quantos poderes ainda cabem.
+// highlight (tela de novo nível): a carta em foco acende em verde o poder que ela sobe, com o nível
+// novo, ou mostra o poder novo no primeiro espaço livre. A Lanterna fica num espaço extra, à parte das 5 vagas de passiva.
+#define COLOR_FICHA_GREEN (Color){120, 230, 140, 255}
+
+static void draw_power_slots(const SvPlayer *p, float x, float y, bool right, float big, float small, const SvChoice *highlight)
+{
+    float ui = sv_ui();
+    float gap = HUD_SLOT_GAP * ui;
+    char text[8];
+
+    for (int row = 0; row < 2; row++)
+    {
+        float side = row == 0 ? big : small;
+        float level_size = (row == 0 ? 20.0f : 17.0f) * ui * (side / ((row == 0 ? HUD_SLOT : HUD_SLOT_SMALL) * ui));
+        // Passo 23: a Lanterna não ocupa vaga de passiva. Ela fica à parte, num espaço extra depois das 5 vagas
+        int ids[SV_PASSIVE_SLOTS], levels[SV_PASSIVE_SLOTS], count = 0;
+        int lanterna_level = 0;
+        int slots = row == 0 ? SV_MAX_WEAPONS : SV_MAX_PASSIVES + 1;
+        int new_kind = row == 0 ? 0 : 2, up_kind = row == 0 ? 1 : 3;
+        float sx = right ? x - side : x;
+
+        if (row == 0)
+        {
+            for (int i = 0; i < p->weapon_count; i++) { ids[count] = p->weapons[i].id; levels[count++] = p->weapons[i].level; }
+        }
+        else
+        {
+            for (int i = 0; i < p->passive_count; i++)
+            {
+                if (p->passives[i].id == P_LANTERNA) lanterna_level = p->passives[i].level;
+                else { ids[count] = p->passives[i].id; levels[count++] = p->passives[i].level; }
+            }
+        }
+
+        for (int i = 0; i < slots; i++)
+        {
+            bool extra = row == 1 && i == SV_MAX_PASSIVES;   // O espaço da Lanterna
+            bool used = extra ? lanterna_level > 0 : i < count;
+            int id = -1, level = 0;
+            bool lit = false;
+
+            if (extra)
+            {
+                sx += right ? -gap : gap;   // Um respiro a mais separa o espaço extra das 5 vagas
+                if (used)
+                {
+                    id = P_LANTERNA;
+                    level = lanterna_level;
+                    if (highlight && highlight->kind == 3 && highlight->id == P_LANTERNA) { lit = true; level++; }
+                }
+                else if (highlight && highlight->kind == 2 && highlight->id == P_LANTERNA)
+                {
+                    id = P_LANTERNA;
+                    level = 1;
+                    lit = true;
+                }
+            }
+            else if (used)
+            {
+                id = ids[i];
+                level = levels[i];
+                if (highlight && highlight->kind == up_kind && highlight->id == id) { lit = true; level++; }
+            }
+            else if (i == count && highlight && highlight->kind == new_kind && !(row == 1 && highlight->id == P_LANTERNA))
+            {
+                id = highlight->id;   // O poder novo entra no primeiro espaço livre
+                level = 1;
+                lit = true;
+            }
+
+            DrawRectangle((int)sx, (int)y, (int)side, (int)side, lit ? (Color){20, 60, 30, 220} : (Color){0, 0, 0, used ? 185 : 90});
+            DrawRectangleLinesEx((Rectangle){sx, y, side, side}, fmaxf(1.0f, 2.0f * ui), lit ? COLOR_FICHA_GREEN : extra ? (used ? (Color){235, 205, 110, 235} : (Color){120, 100, 60, 150}) : used ? (Color){120, 105, 130, 230} : (Color){70, 62, 80, 140});
+            if (id >= 0)
+            {
+                Color level_color = lit ? COLOR_FICHA_GREEN : row == 0 ? (Color){255, 220, 120, 255} : (Color){170, 230, 255, 255};
+
+                if (row == 0) sv_draw(sv_weapon_icon(id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){sx + side / 2.0f, y + side / 2.0f}, 1.75f * ui * side / (HUD_SLOT * ui), 0.0f, false, WHITE);
+                else sv_draw(sv_passive_icon(id), 0, (Vector2){sx + side / 2.0f, y + side / 2.0f}, 1.25f * ui * side / (HUD_SLOT_SMALL * ui), 0.0f, false, WHITE);
+                snprintf(text, sizeof(text), "%d", level);
+                sv_text(text, sx + side - sv_text_width(text, level_size) - 3.0f * ui, y + side - level_size, level_size, level_color);
+            }
+            sx += right ? -(side + gap) : side + gap;
+        }
+        y += side + gap;
+    }
+}
+
+// Banco de Horas (moeda + número) e abates numa linha só. right_edge: onde o texto termina (alinhado à direita);
+// com left_edge >= 0 ele começa ali, alinhado à esquerda.
+static void draw_counters(int coins, int kills, float left_edge, float right_edge, float y)
+{
+    float ui = sv_ui();
+    float size = 30.0f * ui;
+    float icon = 30.0f * ui;
+    float gap = 22.0f * ui;
+    char coin_text[24], kill_text[32];
+    float total, x;
+
+    snprintf(coin_text, sizeof(coin_text), "%d", coins);
+    snprintf(kill_text, sizeof(kill_text), "%d abates", kills);
+    total = icon + 8.0f * ui + sv_text_width(coin_text, size) + gap + sv_text_width(kill_text, size * 0.85f);
+    x = left_edge >= 0.0f ? left_edge : right_edge - total;
+
+    sv_draw(SPR_it_moeda, 0, (Vector2){x + icon / 2.0f, y + size / 2.0f + 2.0f * ui}, 1.5f * ui, 0.0f, false, WHITE);
+    x += icon + 8.0f * ui;
+    sv_text(coin_text, x, y, size, (Color){255, 214, 80, 255});
+    x += sv_text_width(coin_text, size) + gap;
+    sv_text(kill_text, x, y + size * 0.1f, size * 0.85f, (Color){220, 220, 220, 255});
+}
+
+// Vida embaixo do personagem, como no Vampire Survivors. Fica em medidas do mundo (acompanha o zoom)
+// e é desenhada por cima da luz, para nunca sumir no escuro.
+static void draw_player_hp(Camera2D camera, const SvPlayer *p)
+{
+    Vector2 top = GetWorldToScreen2D((Vector2){p->pos.x, p->pos.y + 19.0f}, camera);
+    float width = 40.0f * camera.zoom;
+    float height = fmaxf(4.0f, 4.0f * camera.zoom);
+    float fraction = p->max_hp > 0.0f ? p->hp / p->max_hp : 0.0f;
+    float border = fmaxf(1.0f, camera.zoom);
+    float x = top.x - width / 2.0f;
+
+    if (fraction < 0.0f) fraction = 0.0f;
+    if (fraction > 1.0f) fraction = 1.0f;
+
+    DrawRectangle((int)(x - border), (int)(top.y - border), (int)(width + border * 2.0f), (int)(height + border * 2.0f), (Color){0, 0, 0, 220});
+    DrawRectangle((int)x, (int)top.y, (int)width, (int)height, COLOR_BAR_BACK);
+    DrawRectangle((int)x, (int)top.y, (int)(width * fraction), (int)height, p->hurt_flash > 0.0f ? WHITE : COLOR_HP);
+}
+
+// Dupla: o tempo de quem caiu, grande, no meio da parte de baixo da tela.
+// A barra sobre quem caiu some quando ele sai da tela ou no meio da confusão; esta não sai do lugar.
+// Não depende só da cor: o texto diz quem caiu, o que fazer e quantos segundos faltam. No fim, a
+// borda pulsa devagar em vez de piscar, e nada cobre o meio da tela, onde está a ação.
+static void draw_down_timer(void)
+{
     float ui = sv_ui();
     float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
-    float pad = 18.0f * ui;
-    float bar_w = 300.0f * ui;
-    float x = right ? w - pad - bar_w : pad;
-    float icon = 24.0f * 2.0f * ui;
+    float bar_w = fminf(w * 0.4f, 640.0f * ui);
+    float bar_h = 22.0f * ui;
+    float x = w / 2.0f - bar_w / 2.0f;
+    float y = h - 18.0f * ui - 30.0f * ui - 50.0f * ui;
     char text[96];
 
-    snprintf(text, sizeof(text), "J%d", index + 1);
-    sv_text(text, right ? x - 46.0f * ui : x + bar_w + 12.0f * ui, pad - 6.0f * ui, 34.0f * ui, duo_colors[index]);
-
-    draw_bar(x, pad, bar_w, 20.0f * ui, p->down ? 0.0f : p->hp / p->max_hp, COLOR_HP);
-    if (p->down) snprintf(text, sizeof(text), "CAIU");
-    else snprintf(text, sizeof(text), "%d / %d", (int)ceilf(p->hp > 0 ? p->hp : 0), (int)p->max_hp);
-    sv_text(text, x + 8.0f * ui, pad - 2.0f * ui, 22.0f * ui, WHITE);
-
-    draw_bar(x, pad + 30.0f * ui, bar_w, 12.0f * ui, p->xp / (float)p->xp_needed, COLOR_XP);
-    snprintf(text, sizeof(text), "NÍVEL %d", p->level);
-    sv_text(text, right ? x + bar_w - sv_text_width(text, 24.0f * ui) : x, pad + 46.0f * ui, 24.0f * ui, COLOR_XP);
-
-    // Poderes embaixo: o jogador 1 a partir da esquerda, o jogador 2 a partir da direita, acima do botão de tempo
+    for (int i = 0; i < SV_DUO_PLAYERS; i++)
     {
-        float y = h - pad - icon - (right ? 54.0f * ui : 0.0f);
-        float step = icon + 8.0f * ui;
-        float small = icon * 0.75f;
+        SvPlayer *p = sv_duo_player(i);
+        float left = sv_duo_down_left(i);
+        float progress = sv_duo_revive_progress(i);
+        Color fill = left > 0.5f ? (Color){120, 230, 160, 255} : left > 0.2f ? (Color){240, 200, 80, 255} : (Color){235, 80, 80, 255};
+        Color frame = duo_colors[i];
 
-        x = right ? w - pad - icon : pad;
-        for (int i = 0; i < p->weapon_count; i++)
+        if (!p->down || p->out) continue;
+
+        if (progress > 0.0f) snprintf(text, sizeof(text), "J%d ESTÁ LEVANTANDO J%d: %d%%   (TEMPO PARADO)", 2 - i, i + 1, (int)(progress * 100.0f));
+        else snprintf(text, sizeof(text), "J%d CAIU: FIQUE AO LADO PARA LEVANTAR   %d s", i + 1, (int)ceilf(p->down_time));
+        sv_text_centered(text, w / 2.0f, y - 36.0f * ui, 28.0f * ui, frame);
+
+        // Nos últimos segundos, a borda pulsa (suave, 1 vez por segundo) em vez de piscar
+        if (left <= 0.2f && progress <= 0.0f)
         {
-            SvWeapon *wp = &p->weapons[i];
+            float pulse = 0.5f + 0.5f * sinf(sv_run.time * 2.0f * PI);
 
-            DrawRectangle((int)x - 2, (int)y - 2, (int)icon + 4, (int)icon + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_weapon_icon(wp->id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 2.0f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", wp->level);
-            sv_text(text, x + icon - 14.0f * ui, y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});
-            x += right ? -step : step;
+            frame = (Color){235, 80, 80, (unsigned char)(120 + 135 * pulse)};
         }
+        DrawRectangleRec((Rectangle){x - 4.0f * ui, y - 4.0f * ui, bar_w + 8.0f * ui, bar_h + 8.0f * ui}, frame);
+        draw_bar(x, y, bar_w, bar_h, left, fill);
+        y -= 90.0f * ui;   // Se um dia os dois puderem estar caídos ao mesmo tempo, uma barra fica acima da outra
+    }
+}
 
-        x = right ? w - pad - small : pad;
-        y -= icon + 10.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
+// Barra de XP do topo: inteira no solo, dividida no meio na dupla (o J1 enche da esquerda, o J2 da
+// direita, cada um com o seu nível, porque cada jogador sobe de nível separado). A tela de novo nível
+// também a desenha, por cima do escurecimento, para o jogador ver a barra cheia.
+static void draw_xp_strip(void)
+{
+    float ui = sv_ui();
+    float w = (float)GetScreenWidth();
+    char text[48];
+
+    if (sv_run.duo)
+    {
+        float half = w / 2.0f;
+        float gap = 2.0f * ui;
+
+        for (int k = 0; k < SV_DUO_PLAYERS; k++)
         {
-            SvPassive *ps = &p->passives[i];
+            SvPlayer *q = sv_duo_player(k);
 
-            DrawRectangle((int)x - 2, (int)y - 2, (int)small + 4, (int)small + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){x + small / 2.0f, y + small / 2.0f}, 1.5f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, x + small - 12.0f * ui, y + small - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
-            x += right ? -(small + 8.0f * ui) : small + 8.0f * ui;
+            snprintf(text, sizeof(text), k == 0 ? "J1 · NÍVEL %d" : "NÍVEL %d · J2", q->level);
+            draw_top_xp_bar(k == 0 ? 0.0f : half + gap, half - gap, q->xp / (float)q->xp_needed, k == 1, duo_colors[k], text, k == 1);
         }
     }
+    else
+    {
+        snprintf(text, sizeof(text), "NÍVEL %d", sv_run.player.level);
+        draw_top_xp_bar(0.0f, w, sv_run.player.xp / (float)sv_run.player.xp_needed, false, COLOR_XP, text, true);
+    }
+}
+
+// A única linha de instrução da luta com o chefe: sempre no mesmo lugar, sobre um fundo escuro e sem piscar
+static void draw_boss_tip(float center_x, float y, float ui)
+{
+    float seconds;
+    SvBossTip tip = sv_boss_tip(&seconds);
+    const char *text = sv_boss_tip_text(tip, seconds);
+    float size = 26.0f * ui, width;
+    Color color = {225, 225, 235, 255};
+
+    if (!text[0]) return;
+    if (tip == TIP_ATTACK || tip == TIP_TERMINAL) color = (Color){120, 255, 130, 255};
+    else if (tip == TIP_CABLE || tip == TIP_ANSWER) color = (Color){255, 226, 80, 255};
+    else if (tip == TIP_FAKE) color = (Color){255, 120, 220, 255};
+    else if (tip == TIP_WAIT || tip == TIP_BACK) color = (Color){170, 175, 195, 255};
+    width = sv_text_width(text, size) + 36.0f * ui;
+    DrawRectangleRounded((Rectangle){center_x - width / 2.0f, y - 4.0f * ui, width, size + 10.0f * ui}, 0.4f, 6, (Color){8, 6, 14, 190});
+    sv_text_centered(text, center_x, y, size, color);
 }
 
 static void draw_hud(Camera2D camera)
@@ -1106,38 +1597,28 @@ static void draw_hud(Camera2D camera)
     float ui = sv_ui();
     float w = (float)GetScreenWidth(), h = (float)GetScreenHeight();
     float pad = 18.0f * ui;
-    float font = 30.0f * ui;
     int seconds = (int)sv_run.time;
     char text[96];
 
-    // Vida e XP (na dupla, um painel para cada jogador)
-    if (sv_run.duo)
+    // Barra de XP no topo e a vida embaixo de cada personagem. Na dupla, quem caiu não mostra vida:
+    // o anel de levantar já fica em volta dele.
+    draw_xp_strip();
+    for (int k = 0; k < sv_duo_count(); k++)
     {
-        draw_duo_panel(0);
-        draw_duo_panel(1);
+        SvPlayer *q = sv_duo_player(k);
+
+        if (!q->down) draw_player_hp(camera, q);
     }
-    else
+    if (sv_run.duo) draw_down_timer();
+
+    // Tempo e ato, no centro, logo abaixo da barra de XP
     {
-        float bar_w = 300.0f * ui;
+        float top = HUD_ROW_Y * ui;
 
-        draw_bar(pad, pad, bar_w, 20.0f * ui, p->hp / p->max_hp, COLOR_HP);
-        snprintf(text, sizeof(text), "%d / %d", (int)ceilf(p->hp > 0 ? p->hp : 0), (int)p->max_hp);
-        sv_text(text, pad + 8.0f * ui, pad - 2.0f * ui, 22.0f * ui, WHITE);
-
-        draw_bar(pad, pad + 30.0f * ui, bar_w, 12.0f * ui, p->xp / (float)p->xp_needed, COLOR_XP);
-        snprintf(text, sizeof(text), "NÍVEL %d", p->level);
-        sv_text(text, pad, pad + 46.0f * ui, 24.0f * ui, COLOR_XP);
-    }
-
-    // Tempo e ato
-    {
-        float remaining = SV_RUN_SECONDS - sv_run.time;
-
-        if (sv_run.endless) snprintf(text, sizeof(text), "HORA EXTRA +%d:%02d  x%.1f", (int)(-remaining) / 60, (int)(-remaining) % 60, sv_extra_strength());
-        else if (remaining < 0.0f) snprintf(text, sizeof(text), "HORA EXTRA +%d:%02d", (int)(-remaining) / 60, (int)(-remaining) % 60);
-        else snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
-        sv_text_centered(text, w / 2.0f, pad - 4.0f * ui, 44.0f * ui, remaining < 0.0f ? (Color){230, 60, 60, 255} : WHITE);
-        sv_text_centered(sv_act_name(sv_run.act), w / 2.0f, pad + 38.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
+        // Só o tempo total, contando para cima desde o início da partida (vermelho na Hora Extra), e o ato (na Hora Extra a contagem continua: VI, VII...)
+        snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
+        sv_text_centered(text, w / 2.0f, top - 4.0f * ui, 44.0f * ui, sv_run.endless ? (Color){230, 60, 60, 255} : WHITE);
+        sv_text_centered(sv_act_name(sv_run.act_number), w / 2.0f, top + 38.0f * ui, 22.0f * ui, (Color){200, 170, 170, 255});
     }
 
     // Botão de velocidade do tempo
@@ -1150,68 +1631,43 @@ static void draw_hud(Camera2D camera)
         DrawRectangleRec(button, hot ? (Color){120, 40, 40, 230} : (Color){20, 20, 28, hover ? 230 : 170});
         DrawRectangleLinesEx(button, 2.0f * ui, hot ? (Color){255, 120, 100, 255} : (Color){160, 160, 175, 255});
         snprintf(text, sizeof(text), "TEMPO  x%d  [TAB]", sv_time_scale);
-        sv_text_centered(text, button.x + button.width / 2.0f, button.y + (button.height - SPEED_BUTTON_TEXT_SIZE * ui) / 2.0f - 2.0f * ui, SPEED_BUTTON_TEXT_SIZE * ui, WHITE);
+        sv_text_centered(controle_dica(text), button.x + button.width / 2.0f, button.y + (button.height - SPEED_BUTTON_TEXT_SIZE * ui) / 2.0f - 2.0f * ui, SPEED_BUTTON_TEXT_SIZE * ui, WHITE);
     }
 
-    // Banco de Horas e abates (na dupla o alto à direita é do jogador 2, então eles descem para o centro, embaixo)
+    // Poderes e contadores, na linha abaixo da barra de XP.
+    // Solo: poderes à esquerda e contadores à direita.
+    // Dupla: os poderes do J1 à esquerda e os do J2 espelhados à direita, e cada um com o seu
+    // Banco de Horas e abates logo ao lado dos próprios poderes, virado para o centro.
     if (sv_run.duo)
     {
-        snprintf(text, sizeof(text), "BANCO DE HORAS %d    ABATES %d", sv_run.coins, sv_run.kills);
-        sv_text_centered(text, w / 2.0f, h - pad - font, font * 0.8f, (Color){255, 214, 80, 255});
+        SvPlayer *j1 = sv_duo_player(0), *j2 = sv_duo_player(1);
+        float powers = (SV_MAX_WEAPONS * (HUD_SLOT + HUD_SLOT_GAP) - HUD_SLOT_GAP) * ui;
+        float space = 24.0f * ui;
+
+        draw_power_slots(j1, pad, HUD_ROW_Y * ui, false, HUD_SLOT * ui, HUD_SLOT_SMALL * ui, NULL);
+        draw_power_slots(j2, w - pad, HUD_ROW_Y * ui, true, HUD_SLOT * ui, HUD_SLOT_SMALL * ui, NULL);
+        draw_counters(j1->stats.coins, j1->stats.kills, pad + powers + space, 0.0f, HUD_ROW_Y * ui);
+        draw_counters(j2->stats.coins, j2->stats.kills, -1.0f, w - pad - powers - space, HUD_ROW_Y * ui);
     }
     else
     {
-        snprintf(text, sizeof(text), "BANCO DE HORAS %d", sv_run.coins);
-        sv_text(text, w - pad - sv_text_width(text, font), pad - 2.0f * ui, font, (Color){255, 214, 80, 255});
-        snprintf(text, sizeof(text), "ABATES %d", sv_run.kills);
-        sv_text(text, w - pad - sv_text_width(text, font * 0.8f), pad + 32.0f * ui, font * 0.8f, (Color){220, 220, 220, 255});
+        draw_power_slots(p, pad, HUD_ROW_Y * ui, false, HUD_SLOT * ui, HUD_SLOT_SMALL * ui, NULL);
+        draw_counters(sv_run.coins, sv_run.kills, -1.0f, w - pad, HUD_ROW_Y * ui);
     }
 
-    // Poderes e passivos
-    if (!sv_run.duo)
-    {
-        float icon = 24.0f * 2.0f * ui;
-        float x = pad;
-        float y = h - pad - icon;
-
-        for (int i = 0; i < p->weapon_count; i++)
-        {
-            SvWeapon *wp = &p->weapons[i];
-
-            DrawRectangle((int)x - 2, (int)y - 2, (int)icon + 4, (int)icon + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_weapon_icon(wp->id), anim_frame(sv_run.time, 4.0f) % 4, (Vector2){x + icon / 2.0f, y + icon / 2.0f}, 2.0f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", wp->level);
-            sv_text(text, x + icon - 14.0f * ui, y + icon - 20.0f * ui, 20.0f * ui, (Color){255, 220, 120, 255});
-            x += icon + 8.0f * ui;
-        }
-
-        x = pad;
-        y -= icon + 10.0f * ui;
-        for (int i = 0; i < p->passive_count; i++)
-        {
-            SvPassive *ps = &p->passives[i];
-
-            DrawRectangle((int)x - 2, (int)y - 2, (int)(icon * 0.75f) + 4, (int)(icon * 0.75f) + 4, (Color){0, 0, 0, 180});
-            sv_draw(sv_passive_icon(ps->id), 0, (Vector2){x + icon * 0.375f, y + icon * 0.375f}, 1.5f * ui, 0.0f, false, WHITE);
-            snprintf(text, sizeof(text), "%d", ps->level);
-            sv_text(text, x + icon * 0.75f - 12.0f * ui, y + icon * 0.75f - 18.0f * ui, 18.0f * ui, (Color){170, 230, 255, 255});
-            x += icon * 0.75f + 8.0f * ui;
-        }
-    }
-
-    // Barra do chefe: logo abaixo do ato (que termina em 78), sem encostar em nada do HUD
+    // Barra do chefe: logo abaixo do ato (que termina em 106), no centro, sem encostar em nada do HUD
     if (sv_run.boss.active)
     {
         SvBoss *b = &sv_run.boss;
         float bar_w = fminf(w * 0.5f, 900.0f * ui);
+        float top = 118.0f * ui;
 
-        sv_text_centered(sv_boss_name(b->id), w / 2.0f, 92.0f * ui, 28.0f * ui, (Color){255, 120, 110, 255});
-        draw_bar(w / 2.0f - bar_w / 2.0f, 128.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});
-        if (b->id == BOSS_RENE)
-        {
-            snprintf(text, sizeof(text), "ESCUDOS %d", b->shields);
-            sv_text_centered(text, w / 2.0f, 148.0f * ui, 20.0f * ui, (Color){190, 200, 255, 255});
-        }
+        snprintf(text, sizeof(text), "%s%s", sv_boss_name(b->id), sv_boss_in_rage() ? " EM FÚRIA" : "");
+        sv_text_centered(text, w / 2.0f, top, 28.0f * ui, (Color){255, 120, 110, 255});
+        draw_bar(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, b->hp / b->max_hp, (Color){180, 20, 40, 255});
+        sv_draw_prova_bar_shield(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, ui);   // Renê: piso e escudos na barra
+        if (b->id == BOSS_IARA) sv_draw_iara_shield(w / 2.0f - bar_w / 2.0f, top + 36.0f * ui, bar_w, 14.0f * ui, ui);
+        draw_boss_tip(w / 2.0f, top + 62.0f * ui, ui);
         draw_offscreen_boss_arrow(camera);
     }
     draw_offscreen_partner_arrow(camera);
@@ -1221,24 +1677,20 @@ static void draw_hud(Camera2D camera)
     {
         float alpha = sv_run.banner > 0.6f ? 1.0f : sv_run.banner / 0.6f;
 
-        sv_text_centered(sv_run.banner_text, w / 2.0f, h * 0.28f, 90.0f * ui, (Color){230, 40, 50, (unsigned char)(255 * alpha)});
+        if (alpha > sv_run.banner_age / 0.2f) alpha = sv_run.banner_age / 0.2f;   // Entra e sai devagar, sem piscar
+        sv_text_centered(sv_run.banner_text, w / 2.0f + 2.0f * ui, h * 0.25f + 3.0f * ui, 56.0f * ui, (Color){10, 4, 10, (unsigned char)(200 * alpha)});
+        sv_text_centered(sv_run.banner_text, w / 2.0f, h * 0.25f, 56.0f * ui, (Color){240, 90, 90, (unsigned char)(255 * alpha)});
     }
 
-    // Efeitos de estado
-    if (sv_run.duo)
+    // Efeitos de estado: em cima de quem está com eles, sem ocupar o alto da tela
+    for (int k = 0; k < sv_duo_count(); k++)
     {
-        for (int k = 0; k < SV_DUO_PLAYERS; k++)
-        {
-            SvPlayer *q = sv_duo_player(k);
+        SvPlayer *q = sv_duo_player(k);
+        Vector2 at = GetWorldToScreen2D((Vector2){q->pos.x, q->pos.y - (sv_run.duo ? 62.0f : 42.0f)}, camera);
 
-            if (q->invert > 0.0f) sv_text_centered(k == 0 ? "J1: CONTROLES INVERTIDOS" : "J2: CONTROLES INVERTIDOS", w / 2.0f, h * 0.2f + (float)k * 80.0f * ui, 34.0f * ui, (Color){255, 120, 255, 255});
-            if (q->root > 0.0f) sv_text_centered(k == 0 ? "J1: PRESO" : "J2: PRESO", w / 2.0f, h * 0.2f + 40.0f * ui + (float)k * 80.0f * ui, 34.0f * ui, (Color){150, 170, 255, 255});
-        }
-    }
-    else
-    {
-        if (p->invert > 0.0f) sv_text_centered("CONTROLES INVERTIDOS", w / 2.0f, h * 0.2f, 34.0f * ui, (Color){255, 120, 255, 255});
-        if (p->root > 0.0f) sv_text_centered("PRESO", w / 2.0f, h * 0.2f + 40.0f * ui, 34.0f * ui, (Color){150, 170, 255, 255});
+        if (q->down) continue;
+        if (q->root > 0.0f) sv_text_centered("PRESO", at.x, at.y, 24.0f * ui, (Color){150, 170, 255, 255});
+        else if (q->invert > 0.0f) sv_text_centered("INVERTIDO", at.x, at.y, 24.0f * ui, (Color){255, 120, 255, 255});
     }
 
     // Pouca vida: a borda da tela fica vermelha (na dupla, se alguém de pé estiver mal ou tiver caído)
@@ -1254,14 +1706,14 @@ static void draw_hud(Camera2D camera)
         }
         if (danger)
         {
-            unsigned char alpha = (unsigned char)(40 + 30 * sinf(sv_run.time * 6.0f));
+            unsigned char alpha = (unsigned char)(50 + 20 * sinf(sv_run.time * 3.0f));
 
             DrawRectangleLinesEx((Rectangle){0, 0, w, h}, 18.0f * ui, (Color){200, 0, 20, alpha});
         }
     }
     else if (p->hp < p->max_hp * 0.3f)
     {
-        unsigned char alpha = (unsigned char)(40 + 30 * sinf(sv_run.time * 6.0f));
+        unsigned char alpha = (unsigned char)(50 + 20 * sinf(sv_run.time * 3.0f));
 
         DrawRectangleLinesEx((Rectangle){0, 0, w, h}, 18.0f * ui, (Color){200, 0, 20, alpha});
     }
@@ -1337,6 +1789,10 @@ void sv_render_game(void)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind != HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
+    draw_event_marks();
+    draw_tabela_floor();
+    sv_draw_prova_floor(camera);
+    sv_draw_iara_floor();
     draw_world_objects(camera);
     draw_shots();
     draw_lightning();
@@ -1345,6 +1801,7 @@ void sv_render_game(void)
     {
         if (sv_run.hazards[i].alive && sv_run.hazards[i].kind == HZ_PROJ) draw_hazard(&sv_run.hazards[i]);
     }
+    sv_draw_iara_waves();
     draw_fx();
     draw_stamp_words();
     if (sv_debug_mode) sv_debug_draw_world();
@@ -1352,6 +1809,10 @@ void sv_render_game(void)
 
     sv_light_draw(camera);
     draw_glows(camera);
+    sv_draw_prova_neon(camera);   // As casas do Renê e o quadro ficam legíveis com inimigos e poderes em cima
+    sv_draw_iara_neon(camera);    // Os terminais da IARA e o cabo certo, do mesmo jeito
+    sv_draw_iara_tint((float)GetScreenWidth(), (float)GetScreenHeight());
+    draw_damage_texts(camera);
     draw_hud(camera);
     if (sv_debug_mode) sv_debug_draw_hud();
 }
@@ -1365,7 +1826,9 @@ Rectangle sv_levelup_card(int index)
     float ui = sv_ui();
     float card_w = SV_CARD_W * ui, card_h = SV_CARD_H * ui, gap = 30.0f * ui;
     float total = card_w * 3.0f + gap * 2.0f;
-    float x = (GetScreenWidth() - total) / 2.0f + (float)index * (card_w + gap);
+    // O grupo ficha + cartas fica centrado: as cartas andam metade da ficha para a direita
+    float shift = (SV_FICHA_W + SV_FICHA_GAP) * ui / 2.0f;
+    float x = (GetScreenWidth() - total) / 2.0f + shift + (float)index * (card_w + gap);
     float y = GetScreenHeight() / 2.0f - card_h / 2.0f + 60.0f * ui;
 
     return (Rectangle){x, y, card_w, card_h};
@@ -1441,15 +1904,106 @@ void sv_levelup_layout(const SvChoice *choice, SvCardLayout *layout)
     }
 }
 
+// Ficha do funcionário: os atributos de quem escolhe (o jogador em cena), à esquerda das cartas.
+// A carta em foco acende em verde a linha que ela muda, com "de -> para", e o poder que ela sobe.
+static void draw_ficha(const SvChoice *focus)
+{
+    SvPlayer *p = &sv_run.player;
+    float ui = sv_ui();
+    Rectangle first = sv_levelup_card(0);
+    Rectangle panel = {first.x - (SV_FICHA_W + SV_FICHA_GAP) * ui, first.y - SV_FICHA_TOP * ui, SV_FICHA_W * ui, first.height + SV_FICHA_TOP * ui};
+    float pad = 14.0f * ui;
+    float inner = panel.width - pad * 2.0f;
+    float row_size = 20.0f * ui, step = 25.0f * ui;
+    int lit = focus ? sv_choice_stat(focus) : -1;
+    Color accent = sv_run.duo ? duo_colors[sv_run.chooser] : (Color){230, 40, 50, 255};
+    float y;
+    char text[64];
+
+    DrawRectangleRec(panel, (Color){18, 10, 24, 240});
+    DrawRectangleLinesEx(panel, 2.0f * ui, (Color){110, 70, 90, 255});
+
+    // Cabeçalho: retrato, nome e "ficha do funcionário"
+    {
+        float box = 64.0f * ui;
+        Rectangle portrait = {panel.x + pad, panel.y + pad, box, box};
+
+        DrawRectangleRec(portrait, (Color){6, 3, 10, 255});
+        DrawRectangleLinesEx(portrait, 2.0f * ui, accent);
+        if (sv_run.duo) sv_use_player_slot(sv_run.chooser);
+        sv_draw_player(SOUTH, 0, (Vector2){portrait.x + box / 2.0f, portrait.y + box / 2.0f}, box * 0.9f / (float)CHARACTER_BASE_SIZE, WHITE);
+        if (sv_run.duo) sv_use_player_slot(0);
+
+        sv_text(sv_character(p->character)->name, portrait.x + box + 12.0f * ui, portrait.y + 2.0f * ui, 30.0f * ui, WHITE);
+        if (sv_run.duo) snprintf(text, sizeof(text), "J%d · FICHA DO FUNCIONÁRIO", sv_run.chooser + 1);
+        else snprintf(text, sizeof(text), "FICHA DO FUNCIONÁRIO");
+        sv_text(text, portrait.x + box + 12.0f * ui, portrait.y + 36.0f * ui, fit_text_size(text, 17.0f * ui, inner - box - 12.0f * ui, 12.0f * ui), accent);
+        y = portrait.y + box + 14.0f * ui;
+    }
+
+    // Atributos, por grupo
+    for (int group = 0; group < SV_STAT_GROUPS; group++)
+    {
+        sv_text(sv_stat_group_name(group), panel.x + pad, y, 19.0f * ui, (Color){255, 214, 80, 255});
+        y += 24.0f * ui;
+        for (int s = 0; s < SV_STAT_COUNT; s++)
+        {
+            char value[32], after[32];
+            bool active, is_lit;
+            Color label_color, value_color;
+            float size;
+
+            if (sv_stat_group((SvStat)s) != group) continue;
+            active = sv_stat_value((SvStat)s, value, sizeof(value));
+            is_lit = s == lit && sv_stat_preview(focus, (SvStat)s, after, sizeof(after));
+            if (is_lit)
+            {
+                snprintf(text, sizeof(text), "%s -> %s", value, after);
+                DrawRectangle((int)(panel.x + 6.0f * ui), (int)(y - 2.0f * ui), (int)(panel.width - 12.0f * ui), (int)step, (Color){30, 90, 45, 170});
+                label_color = value_color = COLOR_FICHA_GREEN;
+            }
+            else
+            {
+                snprintf(text, sizeof(text), "%s", value);
+                label_color = active ? (Color){220, 210, 225, 255} : (Color){110, 105, 120, 255};
+                value_color = active ? WHITE : (Color){110, 105, 120, 255};
+            }
+            // O valor manda: ele cabe primeiro, e o rótulo usa o espaço que sobra à esquerda
+            size = fit_text_size(text, row_size, inner * (is_lit ? 0.62f : 0.45f), 12.0f * ui);
+            sv_text(text, panel.x + panel.width - pad - sv_text_width(text, size), y + (row_size - size) / 2.0f, size, value_color);
+            {
+                float label_size = fit_text_size(sv_stat_label((SvStat)s), row_size, inner - sv_text_width(text, size) - 12.0f * ui, 13.0f * ui);
+
+                sv_text(sv_stat_label((SvStat)s), panel.x + pad, y + (row_size - label_size) / 2.0f, label_size, label_color);
+            }
+            y += step;
+        }
+        y += 8.0f * ui;
+    }
+
+    // Poderes que já tem (e o que a carta em foco sobe ou traz)
+    sv_text("PODERES", panel.x + pad, y, 19.0f * ui, (Color){255, 214, 80, 255});
+    y += 26.0f * ui;
+    {
+        float big = (inner - (SV_MAX_WEAPONS - 1) * HUD_SLOT_GAP * ui) / (float)SV_MAX_WEAPONS;
+
+        if (big > 42.0f * ui) big = 42.0f * ui;
+        draw_power_slots(p, panel.x + pad, y, false, big, big * 0.8f, focus);
+    }
+}
+
 void sv_render_levelup(int selected)
 {
     float ui = sv_ui();
-    float w = (float)GetScreenWidth();
+    Rectangle first = sv_levelup_card(0), last = sv_levelup_card(2);
+    float center = (first.x + last.x + last.width) / 2.0f;   // Títulos centrados sobre as cartas, não sobre a tela inteira
 
     DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){4, 0, 8, 200});
-    if (sv_run.duo) sv_text_centered(sv_run.chooser == 0 ? "NOVO NÍVEL: JOGADOR 1 ESCOLHE" : "NOVO NÍVEL: JOGADOR 2 ESCOLHE", w / 2.0f, GetScreenHeight() / 2.0f - 340.0f * ui, 70.0f * ui, duo_colors[sv_run.chooser]);
-    else sv_text_centered("NOVO NÍVEL", w / 2.0f, GetScreenHeight() / 2.0f - 340.0f * ui, 70.0f * ui, (Color){230, 40, 50, 255});
-    sv_text_centered("Escolha um poder. Setas ou 1, 2, 3 e Enter.", w / 2.0f, GetScreenHeight() / 2.0f - 260.0f * ui, 28.0f * ui, (Color){210, 200, 210, 255});
+    draw_xp_strip();   // A barra de XP continua visível, por cima do escurecimento
+    if (sv_run.duo) sv_text_centered(sv_run.chooser == 0 ? "NOVO NÍVEL: JOGADOR 1 ESCOLHE" : "NOVO NÍVEL: JOGADOR 2 ESCOLHE", center, GetScreenHeight() / 2.0f - 340.0f * ui, 70.0f * ui, duo_colors[sv_run.chooser]);
+    else sv_text_centered("NOVO NÍVEL", center, GetScreenHeight() / 2.0f - 340.0f * ui, 70.0f * ui, (Color){230, 40, 50, 255});
+    sv_text_centered(controle_dica("Escolha um poder. Setas ou 1, 2, 3 e Enter."), center, GetScreenHeight() / 2.0f - 260.0f * ui, 28.0f * ui, (Color){210, 200, 210, 255});
+    draw_ficha(selected >= 0 && selected < sv_run.choice_count ? &sv_run.choices[selected] : NULL);
 
     for (int i = 0; i < sv_run.choice_count; i++)
     {
@@ -1460,16 +2014,38 @@ void sv_render_levelup(int selected)
         int level = sv_choice_level(c);
         float center = card.x + card.width / 2.0f;
         char text[64];
+        bool rescue = c->kind == 7;
+        Color desc_color = rescue ? (Color){200, 208, 222, 255} : (Color){170, 165, 178, 255};
+        Color divider_color = (Color){110, 70, 90, 255};
 
         sv_levelup_layout(c, &layout);
 
-        DrawRectangleRec(card, is_selected ? (Color){60, 14, 24, 245} : (Color){24, 12, 28, 235});
-        DrawRectangleLinesEx(card, is_selected ? 5.0f * ui : 2.0f * ui, is_selected ? (Color){240, 50, 60, 255} : (Color){110, 70, 90, 255});
+        if (rescue)
+        {
+            // Carta Socorro: toda na cor de quem ela levanta (fundo escuro dessa cor, faixa no alto e borda),
+            // para se destacar das outras. Escolhida, a borda fica branca, que aparece sobre o vermelho e o azul
+            Color partner = duo_colors[c->id];
+            float shade = is_selected ? 0.34f : 0.22f;
+            float band_h = 30.0f * ui;
+
+            DrawRectangleRec(card, (Color){(unsigned char)(partner.r * shade), (unsigned char)(partner.g * shade), (unsigned char)(partner.b * shade), 245});
+            DrawRectangleRec((Rectangle){card.x, card.y, card.width, band_h}, partner);
+            sv_text_centered("PARCEIRO CAÍDO", card.x + card.width / 2.0f, card.y + (band_h - 20.0f * ui) / 2.0f, 20.0f * ui,
+                             (Color){(unsigned char)(partner.r * 0.15f), (unsigned char)(partner.g * 0.15f), (unsigned char)(partner.b * 0.15f), 255});
+            DrawRectangleLinesEx(card, (is_selected ? 6.0f : 4.0f) * ui, is_selected ? WHITE : partner);
+            divider_color = (Color){(unsigned char)(partner.r * 0.55f), (unsigned char)(partner.g * 0.55f), (unsigned char)(partner.b * 0.55f), 255};
+        }
+        else
+        {
+            DrawRectangleRec(card, is_selected ? (Color){60, 14, 24, 245} : (Color){24, 12, 28, 235});
+            DrawRectangleLinesEx(card, is_selected ? 5.0f * ui : 2.0f * ui, is_selected ? (Color){240, 50, 60, 255} : (Color){110, 70, 90, 255});
+        }
 
         sv_draw(sv_choice_icon(c), anim_frame(GetTime(), 4.0f) % 4, (Vector2){center, card.y + SV_CARD_ICON_Y * ui}, 4.0f * ui, 0.0f, false, WHITE);
         sv_text_centered(sv_choice_title(c), center, card.y + SV_CARD_TITLE_Y * ui, layout.title_size * ui, WHITE);
 
-        if (c->kind == 0 || c->kind == 2) snprintf(text, sizeof(text), "NOVO");
+        if (rescue) snprintf(text, sizeof(text), "RESGATE");
+        else if (c->kind == 0 || c->kind == 2) snprintf(text, sizeof(text), "NOVO");
         else if (level > 0) snprintf(text, sizeof(text), "NÍVEL %d", level);
         else snprintf(text, sizeof(text), "BÔNUS");
         sv_text_centered(text, center, card.y + SV_CARD_TAG_Y * ui, SV_CARD_TAG_SIZE * ui, (Color){255, 214, 80, 255});
@@ -1482,7 +2058,7 @@ void sv_render_levelup(int selected)
             if (count > SV_CARD_MAX_DESC_LINES) count = SV_CARD_MAX_DESC_LINES;
             for (int k = 0; k < count; k++)
             {
-                sv_text_centered(lines[k], center, card.y + (SV_CARD_DESC_Y + (float)k * layout.desc_size * 1.15f) * ui, layout.desc_size * ui, (Color){170, 165, 178, 255});
+                sv_text_centered(lines[k], center, card.y + (SV_CARD_DESC_Y + (float)k * layout.desc_size * 1.15f) * ui, layout.desc_size * ui, desc_color);
             }
         }
 
@@ -1491,7 +2067,7 @@ void sv_render_levelup(int selected)
             char changes[SV_CHOICE_LINES][96];
             int n = sv_choice_lines(c, changes);
 
-            DrawRectangle((int)(card.x + 20.0f * ui), (int)(card.y + layout.divider_y * ui), (int)(card.width - 40.0f * ui), (int)(2.0f * ui + 0.5f), (Color){110, 70, 90, 255});
+            DrawRectangle((int)(card.x + 20.0f * ui), (int)(card.y + layout.divider_y * ui), (int)(card.width - 40.0f * ui), (int)(2.0f * ui + 0.5f), divider_color);
             for (int k = 0; k < n; k++)
             {
                 float size = fit_text_size(changes[k], layout.change_size * ui, card.width - 2.0f * SV_CARD_TEXT_MARGIN * ui, SV_CARD_CHANGE_MIN * ui);
@@ -1501,6 +2077,7 @@ void sv_render_levelup(int selected)
         }
 
         snprintf(text, sizeof(text), "%d", i + 1);
-        sv_text(text, card.x + 12.0f * ui, card.y + 6.0f * ui, 28.0f * ui, (Color){150, 130, 150, 255});
+        // Na carta Socorro o número fica sobre a faixa colorida: escuro, para dar contraste
+        sv_text(text, card.x + 12.0f * ui, card.y + 6.0f * ui, 28.0f * ui, rescue ? (Color){20, 16, 24, 255} : (Color){150, 130, 150, 255});
     }
 }
